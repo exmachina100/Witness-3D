@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rulingStrips } from './radialMesh.js';
 import { chordal } from './filletShape.js';
 import { arrayMotions } from './arrayMotions.js';
 
@@ -335,7 +336,7 @@ export function hasSurfaceInflection(shape) {
     }
 }
 
-export function tessellate(shape, { deflection = 0.01, angle = 0.25 } = {}) {
+export function tessellate(shape, { deflection = 0.01, angle = 0.25, radial = false } = {}) {
     const o = oc();
     new o.BRepMesh_IncrementalMesh(shape, deflection, false, angle, false);
 
@@ -354,7 +355,22 @@ export function tessellate(shape, { deflection = 0.01, angle = 0.25 } = {}) {
             faceIndex.push(faceNo);
         }
         const reversed = face.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED;
-        for (let i = 1; i <= tri.NbTriangles(); i++) {
+        // Export Mesh's Simplify Radial Surfaces: cylinders and cones as strips along their rulings.
+        let own = null;
+        if (radial && tri.HasUVNodes()) {
+            const type = new o.BRepAdaptor_Surface(face, true).GetType();
+            if (type === o.GeomAbs_SurfaceType.GeomAbs_Cylinder || type === o.GeomAbs_SurfaceType.GeomAbs_Cone) {
+                const uv = [], ts = [];
+                for (let i = 1; i <= tri.NbNodes(); i++) { const q = tri.UVNode(i); uv.push(q.X(), q.Y()); }
+                for (let i = 1; i <= tri.NbTriangles(); i++) { const t = tri.Triangle(i); ts.push(t.Value(1) - 1, t.Value(2) - 1, t.Value(3) - 1); }
+                own = rulingStrips(uv, ts);
+            }
+        }
+        if (own) for (let i = 0; i < own.length; i += 3) {
+            const a = own[i] + base, b = own[i + 1] + base, c = own[i + 2] + base;
+            if (reversed) indices.push(a, c, b); else indices.push(a, b, c);
+        }
+        else for (let i = 1; i <= tri.NbTriangles(); i++) {
             const t = tri.Triangle(i);
             const a = t.Value(1) - 1 + base, b = t.Value(2) - 1 + base, c = t.Value(3) - 1 + base;
             if (reversed) indices.push(a, c, b); else indices.push(a, b, c);

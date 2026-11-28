@@ -300,7 +300,7 @@ impl Default for Refacet {
 impl Refacet {
     /// What the kernel's mesher takes: [edge chord, edge angle, face plane, face angle, min size],
     /// held to ranges that stay quick (no finer than 0.001 mm, angles 0.01 to 1.5 radians).
-    pub fn params(&self) -> [f64; 5] {
+    pub fn params(&self) -> [f64; 6] {
         let tol = |t: f64| if t.is_finite() { t.clamp(0.001, 10.0) } else { 0.01 };
         let ang = |a: f64| if a.is_finite() { a.clamp(0.01, 1.5) } else { 0.45 };
         let face_angle = self.face_angle_tolerance.unwrap_or(if self.ngon { std::f64::consts::FRAC_PI_4 } else { self.angle });
@@ -310,6 +310,7 @@ impl Refacet {
             tol(self.face_plane_tolerance.unwrap_or(self.tolerance)),
             ang(face_angle),
             if self.min_width.is_finite() { self.min_width.max(0.0) } else { 0.0 },
+            0.0,
         ]
     }
 }
@@ -1408,15 +1409,33 @@ pub struct MeshOut {
 }
 
 pub fn mesh_bodies(m: &Model, ids: Vec<BodyId>, tolerance: f64, angle: f64, inflect: bool) -> Result<Vec<MeshOut>, ApiError> {
-    if !(tolerance > 0.0) || !tolerance.is_finite() || !(angle > 0.0) || !angle.is_finite() {
-        return Err(KernelError::Invalid("the tolerance and angle must be greater than zero").into())
+    mesh_bodies_with(m, ids, MeshSettings { tolerance, angle, edge_tolerance: tolerance, edge_angle: angle, inflect, radial: false })
+}
+
+/// Export Mesh's settings (Plasticity's Export OBJ): the face plane and angle tolerances, the
+/// edge plane and angle tolerances (mm and radians), Inflect, and Simplify Radial Surfaces
+/// (cylinders and cones as strips along their rulings).
+#[derive(Debug, Clone, Copy)]
+pub struct MeshSettings {
+    pub tolerance: f64,
+    pub angle: f64,
+    pub edge_tolerance: f64,
+    pub edge_angle: f64,
+    pub inflect: bool,
+    pub radial: bool,
+}
+
+pub fn mesh_bodies_with(m: &Model, ids: Vec<BodyId>, s: MeshSettings) -> Result<Vec<MeshOut>, ApiError> {
+    let MeshSettings { tolerance, angle, edge_tolerance, edge_angle, inflect, radial } = s;
+    if [tolerance, angle, edge_tolerance, edge_angle].iter().any(|v| !(*v > 0.0) || !v.is_finite()) {
+        return Err(KernelError::Invalid("the tolerances and angles must be greater than zero").into())
     }
     m.call(move |doc| {
         ids.iter().map(|&id| {
             let solid = doc.get(id).ok_or(KernelError::Invalid("that body no longer exists"))?;
             let f = if inflect && doc.kernel.has_inflection(solid) { 0.5 } else { 1.0 };
             // On a copy, so the display facets stay as they are and a coarser export is coarser.
-            let t = doc.kernel.refacet(solid, [tolerance * f, angle * f, tolerance * f, angle * f, 0.0])?;
+            let t = doc.kernel.refacet(solid, [edge_tolerance * f, edge_angle * f, tolerance * f, angle * f, 0.0, if radial { 1.0 } else { 0.0 }])?;
             Ok(MeshOut { id, positions: t.positions.iter().flatten().map(|&c| c as f32).collect(), indices: t.indices })
         }).collect()
     })

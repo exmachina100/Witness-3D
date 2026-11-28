@@ -491,8 +491,10 @@ const SHELL = `
       <span class="label">FORMAT</span>
       <div class="seg" role="group" aria-label="Mesh format"><button data-mxf="obj" aria-pressed="true">OBJ</button><button data-mxf="stl" aria-pressed="false" title="Binary STL, millimetres">STL</button><button data-mxf="glb" aria-pressed="false" title="Binary glTF in metres, with each body's material">GLB</button><button data-mxf="3mf" aria-pressed="false" title="3MF for printing, millimetres, with each body's colour">3MF</button></div>
       <div class="field" title="Overall density: sets Tolerance and Angle together, coarse to fine"><label for="w3d-mx-density">DENSITY</label><input id="w3d-mx-density" data-id="mx-density" type="range" min="0" max="1" step="0.01" value="0.33"></div>
-      <div class="field"><label for="w3d-mx-tol">TOLERANCE</label><input id="w3d-mx-tol" data-id="mx-tol" type="number" step="0.01" min="0.001" value="0.05"></div>
-      <div class="field"><label for="w3d-mx-angle">ANGLE °</label><input id="w3d-mx-angle" data-id="mx-angle" type="number" step="1" min="0.5" value="15"></div>
+      <div class="field" title="Face plane tolerance: how far a facet may stand off the true surface (mm)"><label for="w3d-mx-tol">FACE PLANE TOL</label><input id="w3d-mx-tol" data-id="mx-tol" type="number" step="0.01" min="0.001" value="0.05"></div>
+      <div class="field" title="Face angle tolerance: the most neighbouring facets may turn (degrees)"><label for="w3d-mx-angle">FACE ANGLE °</label><input id="w3d-mx-angle" data-id="mx-angle" type="number" step="1" min="0.5" value="15"></div>
+      <div class="field" title="Edge plane tolerance: how far an edge's segments may stand off the true edge (mm)"><label for="w3d-mx-etol">EDGE PLANE TOL</label><input id="w3d-mx-etol" data-id="mx-etol" type="number" step="0.01" min="0.001" value="0.05"></div>
+      <div class="field" title="Edge angle tolerance: the most an edge's segments may turn (degrees)"><label for="w3d-mx-eangle">EDGE ANGLE °</label><input id="w3d-mx-eangle" data-id="mx-eangle" type="number" step="1" min="0.5" value="15"></div>
       <div class="field"><label for="w3d-mx-width">MAX WIDTH</label><input id="w3d-mx-width" data-id="mx-width" type="number" step="1" min="0" value="0"></div>
       <div class="field"><label for="w3d-mx-min">MIN WIDTH</label><input id="w3d-mx-min" data-id="mx-min" type="number" step="0.1" min="0" value="0" title="Edges shorter than this are merged away (0 keeps them all)"></div>
       <div class="field" data-id="mx-obj-scale"><label for="w3d-mx-scale">SCALE</label><input id="w3d-mx-scale" data-id="mx-scale" type="number" step="0.1" min="0.000001" value="1" title="OBJ: every coordinate multiplied by this, for the other program's units"></div>
@@ -503,6 +505,7 @@ const SHELL = `
       <div class="chips" data-id="mx-convex-row"><button data-id="mx-convex" aria-pressed="false" title="Ngons: only convex polygons; a run that is not convex stays triangles">CONVEX NGONS ONLY</button></div>
       <div class="field" title="Separate pieces smaller across (their bounding box's diagonal) than this are left out; 0 keeps them all"><label for="w3d-mx-small">REMOVE SMALL FEATURES</label><input id="w3d-mx-small" data-id="mx-small" type="number" step="0.5" min="0" value="0"></div>
       <div class="chips" data-id="mx-inflect-row" hidden><button data-id="mx-inflect" aria-pressed="false" title="Inflect: finer tessellation for bodies whose curvature reverses">INFLECT</button></div>
+      <div class="chips"><button data-id="mx-radial" aria-pressed="false" title="Simplify Radial Surfaces: cylinders and cones as strips running along their axis, for cleaner edge flow">SIMPLIFY RADIAL SURFACES</button></div>
       <output class="hint" data-xd-status role="status" aria-live="polite"></output>
       <div class="xd-foot"><button data-xd="cancel" title="Cancel (Esc)">CANCEL</button><button data-xd="ok" class="primary" title="Export (Enter)">EXPORT</button></div>
     </dialog>
@@ -11950,9 +11953,10 @@ export async function mount(root, backend) {
     // Density (Plasticity's one setting that moves the others): 0 is 0.5 mm and 30°, 1 is 0.0005 mm and 3°.
     $('mx-density').oninput = () => {
       const d = Math.min(1, Math.max(0, +$('mx-density').value || 0));
-      $('mx-tol').value = +(0.5 * 1000 ** -d).toPrecision(2);
-      $('mx-angle').value = +(30 * 10 ** -d).toFixed(1);
+      $('mx-tol').value = $('mx-etol').value = +(0.5 * 1000 ** -d).toPrecision(2);
+      $('mx-angle').value = $('mx-eangle').value = +(30 * 10 ** -d).toFixed(1);
     };
+    $('mx-radial').onclick = () => $('mx-radial').setAttribute('aria-pressed', String($('mx-radial').getAttribute('aria-pressed') !== 'true'));
     c.key = action => { if (['obj', 'stl', 'glb', '3mf'].includes(action)) { c.format = action; sync(); return true; } return false; };
     c.finish = async () => {
       const tolerance = num('mx-tol'), angle = num('mx-angle') * DEG, maxWidth = num('mx-width'), minWidth = num('mx-min');
@@ -11964,7 +11968,8 @@ export async function mount(root, backend) {
       };
       try {
         const masters = placed.map(n => n.master).filter((id, i, all) => all.indexOf(id) === i);
-        const made = await backend.meshBodies([...new Set([...ids, ...masters])], { tolerance, angle, inflect: !!backend.supportsInflectionRefinement && $('mx-inflect').getAttribute('aria-pressed') === 'true' });
+        const made = await backend.meshBodies([...new Set([...ids, ...masters])], { tolerance, angle, edgeTolerance: num('mx-etol') || tolerance, edgeAngle: (num('mx-eangle') || num('mx-angle')) * DEG,
+          inflect: !!backend.supportsInflectionRefinement && $('mx-inflect').getAttribute('aria-pressed') === 'true', radial: $('mx-radial').getAttribute('aria-pressed') === 'true' });
         // Each body's material, for the formats that carry one (glTF and 3MF).
         const look = id => { const m = materials.get(materialOf.get(id)); return m ? { color: m.color, roughness: m.roughness, metalness: m.metalness, opacity: m.opacity } : {}; };
         const sheet = id => !!current.find(b => b.id === id)?.sheet;
@@ -16282,7 +16287,7 @@ export async function mount(root, backend) {
   // Plasticity's Units: the model stays in millimetres; length fields show and take the chosen
   // unit (with arithmetic and unit suffixes, units.js), so code reading and writing them still
   // sees millimetres.
-  const LENGTH_FIELDS = ['blend-distance', 'spiral-radius', 'spiral-length', 'ex-distance', 'ex-back', 'ex-thickness', 'off-distance', 'mx-tol', 'mx-width', 'mx-min', 'mx-small', 'dr-tol',
+  const LENGTH_FIELDS = ['blend-distance', 'spiral-radius', 'spiral-length', 'ex-distance', 'ex-back', 'ex-thickness', 'off-distance', 'mx-tol', 'mx-etol', 'mx-width', 'mx-min', 'mx-small', 'dr-tol',
     'oc-d', 'oe-d', 'ov-d', 'sl-d', 'cs-tol', 'sa-d', 'tx-size', 'pl-d', 'rf-tol', 'rf-eu', 'rf-ev', 'fv-r', 'fc-r', 'draft-d', 'patch-tol', 'bs-w', 'es-d', 'th-f', 'th-b',
     'pipe-r', 'pipe-t', 'hole-d', 'hole-depth', 'ext-len', 'prim-w', 'prim-d', 'prim-r', 'prim-h', 'shell-t', 'mirror-at', 'form-thickness', 'distance', 'ra-sx', 'ra-sy', 'ra-sz', 'im-w'];
   const rawValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
