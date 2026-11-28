@@ -808,9 +808,10 @@ pub trait Kernel {
     fn is_valid(&self, s: &Self::Solid) -> bool;
     fn tessellate(&self, s: &Self::Solid, tolerance: f64) -> Result<Tessellation, KernelError>;
     /// Facets at the Blender bridge's Refacet settings, leaving the display facets alone: `p` is
-    /// [edge chord tolerance, edge angle (radians), face plane tolerance, face angle, min size].
+    /// [edge chord tolerance, edge angle (radians), face plane tolerance, face angle, min size,
+    /// Simplify Radial Surfaces (1 lays cylinders and cones as strips along their rulings)].
     /// Only positions, indices and face ids are filled.
-    fn refacet(&self, _s: &Self::Solid, _p: [f64; 5]) -> Result<Tessellation, KernelError> {
+    fn refacet(&self, _s: &Self::Solid, _p: [f64; 6]) -> Result<Tessellation, KernelError> {
         Err(KernelError::Refused("this kernel can't refacet".into()))
     }
     /// Whether some face's curvature reverses along an isoline (Export Mesh's Inflect).

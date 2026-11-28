@@ -2800,6 +2800,68 @@ inline W3dSplineFace w3d_spline_face(const TopoDS_Face &f) {
 // BRepMesh keeps facets that are already finer than asked; drop them so a coarser mesh takes.
 inline void w3d_clear_mesh(const TopoDS_Shape &shape) { BRepTools::Clean(shape, Standard_True); }
 
+// Simplify Radial Surfaces (mirrors web/src/radialMesh.js rulingStrips): a ruled face's facets
+// (uv: u round the axis, v along it; ts: triangles, 0-based) laid again as strips from one rim to the
+// other, zipped in order of u. Empty when the face is not one band from rim to rim.
+inline std::vector<int> w3d_ruling_strips(const std::vector<double> &uv, const std::vector<int> &ts) {
+  std::vector<int> none;
+  size_t n = uv.size() / 2;
+  if (!n || ts.size() < 3) return none;
+  auto U = [&](int i) { return uv[2 * i]; };
+  auto V = [&](int i) { return uv[2 * i + 1]; };
+  double u0 = 1e300, u1 = -1e300, v0 = 1e300, v1 = -1e300;
+  for (size_t i = 0; i < n; i++) { u0 = std::min(u0, U(i)); u1 = std::max(u1, U(i)); v0 = std::min(v0, V(i)); v1 = std::max(v1, V(i)); }
+  double ut = 1e-7 * std::max(1.0, u1 - u0), vt = 1e-7 * std::max(1.0, v1 - v0);
+  std::map<std::pair<int, int>, std::pair<std::pair<int, int>, int>> uses;
+  for (size_t t = 0; t + 2 < ts.size(); t += 3) for (int k = 0; k < 3; k++) {
+    int a = ts[t + k], b = ts[t + (k + 1) % 3];
+    auto key = std::make_pair(std::min(a, b), std::max(a, b));
+    auto it = uses.find(key);
+    if (it == uses.end()) uses[key] = std::make_pair(std::make_pair(a, b), 1); else it->second.second++;
+  }
+  std::map<int, int> next;
+  for (auto &e : uses) if (e.second.second == 1) {
+    if (next.count(e.second.first.first)) return none;
+    next[e.second.first.first] = e.second.first.second;
+  }
+  if (next.size() < 4) return none;
+  int start = next.begin()->first;
+  std::vector<int> loop{start};
+  for (auto it = next.find(start); ; ) {
+    int p = it->second;
+    if (p == start) break;
+    if (!next.count(p) || loop.size() > next.size()) return none;
+    loop.push_back(p);
+    it = next.find(p);
+  }
+  if (loop.size() != next.size()) return none;
+  size_t L = loop.size();
+  std::vector<bool> ruled(L);
+  for (size_t i = 0; i < L; i++) { int p = loop[i], q = loop[(i + 1) % L]; ruled[i] = std::abs(U(p) - U(q)) <= ut && std::abs(V(p) - V(q)) > vt; }
+  std::vector<std::pair<size_t, size_t>> runs;
+  for (size_t i = 0; i < L; i++) if (ruled[i] && !ruled[(i + L - 1) % L]) {
+    size_t j = i;
+    while (ruled[j % L] && j - i < L) j++;
+    runs.push_back(std::make_pair(i, j % L));
+  }
+  if (runs.size() != 2) return none;
+  auto chain = [&](size_t from, size_t to) { std::vector<int> out; for (size_t i = from; ; i = (i + 1) % L) { out.push_back(loop[i]); if (i == to) break; } return out; };
+  std::vector<int> a = chain(runs[0].second, runs[1].first), b = chain(runs[1].second, runs[0].first);
+  if (U(a.back()) < U(a.front())) std::reverse(a.begin(), a.end());
+  if (U(b.back()) < U(b.front())) std::reverse(b.begin(), b.end());
+  auto rising = [&](const std::vector<int> &r) { for (size_t i = 1; i < r.size(); i++) if (!(U(r[i]) > U(r[i - 1]) + ut)) return false; return true; };
+  if (a.size() < 2 || b.size() < 2 || !rising(a) || !rising(b)) return none;
+  std::vector<int> out;
+  size_t i = 0, j = 0;
+  while (i < a.size() - 1 || j < b.size() - 1) {
+    if (j == b.size() - 1 || (i < a.size() - 1 && U(a[i + 1]) <= U(b[j + 1]) + ut)) { out.push_back(a[i]); out.push_back(a[i + 1]); out.push_back(b[j]); i++; }
+    else { out.push_back(a[i]); out.push_back(b[j + 1]); out.push_back(b[j]); j++; }
+  }
+  auto area = [&](const std::vector<int> &l) { double s = 0; for (size_t t = 0; t + 2 < l.size(); t += 3) { int p = l[t], q = l[t + 1], r = l[t + 2]; s += (U(q) - U(p)) * (V(r) - V(p)) - (U(r) - U(p)) * (V(q) - V(p)); } return s; };
+  if ((area(out) > 0) != (area(ts) > 0)) for (size_t t = 0; t < out.size(); t += 3) std::swap(out[t + 1], out[t + 2]);
+  return out;
+}
+
 // Facets of `shape` at the bridge's Refacet settings (Plasticity: Refacet in the Blender add-on),
 // made on a copy so the viewport's facets stay as they are. p = [edge chord tolerance, edge angle
 // (radians), face plane tolerance, face angle, min size]. Per face, in TopExp order: [nv, nt, nv
@@ -2830,6 +2892,28 @@ inline rust::Vec<double> w3d_refacet(const TopoDS_Shape &shape, rust::Slice<cons
       out.push_back(q.X()); out.push_back(q.Y()); out.push_back(q.Z());
     }
     bool rev = f.Orientation() == TopAbs_REVERSED;
+    // Simplify Radial Surfaces: a cylinder's or cone's facets as strips along its rulings.
+    std::vector<int> own;
+    if (p.size() > 5 && p[5] > 0 && t->HasUVNodes()) {
+      GeomAbs_SurfaceType type = BRepAdaptor_Surface(f, Standard_True).GetType();
+      if (type == GeomAbs_Cylinder || type == GeomAbs_Cone) {
+        std::vector<double> uv;
+        std::vector<int> ts;
+        for (int i = 1; i <= t->NbNodes(); i++) { gp_Pnt2d q = t->UVNode(i); uv.push_back(q.X()); uv.push_back(q.Y()); }
+        for (int i = 1; i <= t->NbTriangles(); i++) { int a, b, c; t->Triangle(i).Get(a, b, c); ts.push_back(a - 1); ts.push_back(b - 1); ts.push_back(c - 1); }
+        own = w3d_ruling_strips(uv, ts);
+      }
+    }
+    if (!own.empty()) {
+      // The count written above was the old one: put the new count in its place.
+      out[out.size() - 3 * t->NbNodes() - 1] = (double)(own.size() / 3);
+      for (size_t i = 0; i < own.size(); i += 3) {
+        int a = own[i], b = own[i + 1], c = own[i + 2];
+        if (rev) std::swap(b, c);
+        out.push_back(a); out.push_back(b); out.push_back(c);
+      }
+      continue;
+    }
     for (int i = 1; i <= t->NbTriangles(); i++) {
       int a, b, c;
       t->Triangle(i).Get(a, b, c);

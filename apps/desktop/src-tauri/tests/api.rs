@@ -425,3 +425,18 @@ fn shared_edge_points_move_between_faces_of_different_degrees() {
         assert!(u.scene[0].volume > v, "side {side_how:?}");
     }
 }
+
+#[test]
+fn mesh_export_takes_face_and_edge_tolerances_and_radial_strips() {
+    let m = api::start_enclosure();
+    let id = api::scene(&m).unwrap()[0].id;
+    api::commit_blend(&m, fillet(id, vec![0], 8.0)).unwrap();
+    let tris = |s: api::MeshSettings| api::mesh_bodies_with(&m, vec![id], s).unwrap()[0].indices.len() / 3;
+    let base = api::MeshSettings { tolerance: 0.5, angle: 0.5, edge_tolerance: 0.5, edge_angle: 0.5, inflect: false, radial: false };
+    // A finer edge angle cuts the fillet's rims finer, so more facets reach across it.
+    assert!(tris(api::MeshSettings { edge_angle: 0.05, ..base }) > tris(base));
+    // Strips along the fillet's rulings: no more facets than before, and the body still meshes.
+    let fine = api::MeshSettings { angle: 0.05, edge_angle: 0.05, ..base };
+    assert!(tris(api::MeshSettings { radial: true, ..fine }) <= tris(fine));
+    assert!(api::mesh_bodies_with(&m, vec![id], api::MeshSettings { edge_tolerance: 0.0, ..base }).is_err());
+}

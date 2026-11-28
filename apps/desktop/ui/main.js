@@ -48,7 +48,7 @@ const rust = {
   hiddenLines: req => tauri.core.invoke('hidden_lines', { req }),
   // Export Mesh: chord tolerance, angle between normals, and Inflect (finer on reversing curvature).
   supportsInflectionRefinement: true,
-  meshBodies: (ids, { tolerance = 0.05, angle = 0.25, inflect = false } = {}) => tauri.core.invoke('mesh_bodies', { ids, tolerance, angle, inflect }),
+  meshBodies: (ids, { tolerance = 0.05, angle = 0.25, edgeTolerance = tolerance, edgeAngle = angle, inflect = false, radial = false } = {}) => tauri.core.invoke('mesh_bodies', { ids, tolerance, angle, edgeTolerance, edgeAngle, inflect, radial }),
   async saveExport(name, data) {
     const ext = name.split('.').pop();
     const path = await tauri.dialog.save({ defaultPath: name, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });

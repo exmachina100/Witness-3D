@@ -309,9 +309,14 @@ async fn mesh_bodies(
     ids: Vec<u32>,
     tolerance: f64,
     angle: Option<f64>,
+    edge_tolerance: Option<f64>,
+    edge_angle: Option<f64>,
     inflect: Option<bool>,
+    radial: Option<bool>,
 ) -> Result<Vec<api::MeshOut>, api::ApiError> {
-    on_model(&model, move |m| api::mesh_bodies(m, ids, tolerance, angle.unwrap_or(0.5), inflect.unwrap_or(false))).await?
+    let angle = angle.unwrap_or(0.5);
+    let s = api::MeshSettings { tolerance, angle, edge_tolerance: edge_tolerance.unwrap_or(tolerance), edge_angle: edge_angle.unwrap_or(angle), inflect: inflect.unwrap_or(false), radial: radial.unwrap_or(false) };
+    on_model(&model, move |m| api::mesh_bodies_with(m, ids, s)).await?
 }
 
 #[tauri::command]

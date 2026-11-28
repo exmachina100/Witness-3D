@@ -17,6 +17,7 @@ import { faceUvn } from '../faceUvn.js';
 import { deformBodies, deformReblend, warpBodies } from '../deformBody.js';
 import { filletFaces, rechamfer, refilletFaces, removeFaces, turnFlatFace } from '../removeFace.js';
 import { circleEdgeCaps, moveEdges, moveFlatFaces } from '../moveEdges.js';
+import { dropUnused } from '../radialMesh.js';
 import { offsetCurvedFaces } from '../offsetCurved.js';
 import { moveFacePoles, subdivideFaces } from '../movePoles.js';
 import { isoparamSplit } from '../isoparamSplit.js';
@@ -1979,15 +1980,18 @@ export class LocalBackend {
      */
     supportsInflectionRefinement = true;
 
-    async meshBodies(ids, { tolerance = 0.05, angle = 0.25, inflect = false } = {}) {
-        if (!(tolerance > 0) || !(angle > 0)) throw new Error('the tolerance and angle must be greater than zero');
+    async meshBodies(ids, { tolerance = 0.05, angle = 0.25, edgeTolerance = tolerance, edgeAngle = angle, inflect = false, radial = false } = {}) {
+        if (!(tolerance > 0) || !(angle > 0) || !(edgeTolerance > 0) || !(edgeAngle > 0)) throw new Error('the tolerances and angles must be greater than zero');
+        // opencascade.js has no binding for separate edge and face settings, so the browser meshes
+        // both at the finer of the two (the desktop keeps them apart).
+        const deflection = Math.min(tolerance, edgeTolerance), turn = Math.min(angle, edgeAngle);
         return ids.map(id => {
             const s = this.shapes.get(id);
             if (!s) throw new Error('that body no longer exists');
             oc().BRepTools.Clean(s, true);
             const factor = inflect && hasSurfaceInflection(s) ? 0.5 : 1;
-            const { mesh } = tessellate(s, { deflection: tolerance * factor, angle: angle * factor });
-            return { id, positions: Array.from(mesh.getAttribute('position').array), indices: Array.from(mesh.index.array) };
+            const { mesh } = tessellate(s, { deflection: deflection * factor, angle: turn * factor, radial });
+            return { id, ...dropUnused(Array.from(mesh.getAttribute('position').array), Array.from(mesh.index.array)) };
         });
     }
 

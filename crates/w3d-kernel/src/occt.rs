@@ -853,7 +853,7 @@ impl Kernel for Occt {
         Ok(t)
     }
 
-    fn refacet(&self, s: &Shape, p: [f64; 5]) -> Result<Tessellation, KernelError> {
+    fn refacet(&self, s: &Shape, p: [f64; 6]) -> Result<Tessellation, KernelError> {
         let data = s.refacet(&p).map_err(KernelError::Refused)?;
         let mut t = Tessellation::default();
         let mut i = 0;
