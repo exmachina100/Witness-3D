@@ -1000,9 +1000,10 @@ export class LocalBackend {
     /**
      * Imprint Curve Body's options: the curves carried along their normals (Normal) or `dir`
      * (Vector), forwards or `both` ways, onto faces seen along the way with `hide`, carried on
-     * past their ends with `complete` (Completion Edge); then other bodies imprint where they meet.
+     * past their ends with `complete` (Completion Edge), only until they meet each other with
+     * `connect` (Completion Boundary); then other bodies imprint where they meet.
      */
-    imprintProjected(s, body, faces, curves, tools, { dir = null, both = false, hide = false, complete = false }) {
+    imprintProjected(s, body, faces, curves, tools, { dir = null, both = false, hide = false, complete = false, connect = false }) {
         const cs = curves.map(id => { const c = this.curveMap.get(id); if (!c) throw new Error('that curve no longer exists'); return c; });
         for (const c of tools.shapes ?? []) { checkCurve(c); cs.push(c); }
         let fixed = null;
@@ -1012,7 +1013,7 @@ export class LocalBackend {
             fixed.normalize();
         }
         const dirOf = c => fixed ?? new THREE.Vector3(...c.normal).normalize();
-        let r = cs.length ? imprintEdgesWithHistory(s, projectedEdges(s, faces, cs, dirOf, { length: this.sheetSize(), both, hide, extend: complete })) : null;
+        let r = cs.length ? imprintEdgesWithHistory(s, projectedEdges(s, faces, cs, dirOf, { length: this.sheetSize(), both, hide, extend: connect ? 'boundary' : complete })) : null;
         const others = this.toolBodies(tools, body);
         if (others.length) {
             const next = imprintWithHistory(r ? r.shape : s, r ? [] : faces, others);

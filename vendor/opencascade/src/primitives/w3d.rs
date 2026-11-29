@@ -376,8 +376,9 @@ impl Shape {
     }
 
     /// Imprint Curve Body with its options: the faces split along the curves projected as
-    /// [`Shape::project_curves`] projects them, `extend` carrying open curves on past their ends.
-    pub fn imprint_projected_with_history(&self, faces: &[usize], data: &[f64], length: f64, both: bool, hide: bool, extend: bool) -> Result<(Shape, ShapeHistory), String> {
+    /// [`Shape::project_curves`] projects them, `extend` 1 carrying open curves on past their ends
+    /// (Completion Edge), 2 only until they meet each other (Completion Boundary).
+    pub fn imprint_projected_with_history(&self, faces: &[usize], data: &[f64], length: f64, both: bool, hide: bool, extend: i32) -> Result<(Shape, ShapeHistory), String> {
         let faces: Vec<i32> = faces.iter().map(|&f| f as i32).collect();
         let r = ffi::w3d::w3d_imprint_projected(&self.inner, &faces, data, length, both, hide, extend).map_err(reason)?;
         Ok((Shape::from_shape(&ffi::w3d::w3d_result_shape(&r)), history(&r, 1)))

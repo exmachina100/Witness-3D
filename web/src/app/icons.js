@@ -260,6 +260,7 @@ const ICONS = {
     // Completion: the imprinted edge left where it ends, or carried on to the face's edges.
     'completion-none': `<path d="M4 5h16v14H4z"/><path ${A} d="M9 12h6"/>`,
     'completion-edge': `<path d="M4 5h16v14H4z"/><path ${A} d="M4 12h16"/><path d="M9 12h6" stroke-width="3"/>`,
+    'completion-boundary': `<path d="M4 5h16v14H4z"/><path ${A} d="M4 12h11V5"/><path d="M8 12h4M15 9v-2" stroke-width="3"/>`,
     'remove-fillets': `<path d="M4 20V10a6 6 0 0 1 6-6h10" stroke-dasharray="2 2"/><path d="M4 20V4h16"/><path ${A} d="M14 14l5 5M19 14l-5 5"/>`,
     'boundary-edges': `<path d="M4 8l8-4 8 4-8 4z" stroke-dasharray="2 2"/><path ${A} d="M4 8v8l8 4 8-4V8"/>`,
     unify: `<path d="M4 6h16v12H4z"/><path ${A} d="M12 6v12" stroke-dasharray="2 2"/><path ${A} d="M9 10l-2 2 2 2M15 10l2 2-2 2"/>`,

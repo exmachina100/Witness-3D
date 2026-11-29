@@ -3757,14 +3757,64 @@ inline TopoDS_Wire w3d_extended(const TopoDS_Wire &w, double length) {
   return mk.IsDone() ? mk.Wire() : w;
 }
 
+// Imprint's Completion Boundary (inferred: the manual says only "extends and connects"): each open
+// wire of `wires` carried on straight past its ends as w3d_extended does, but each end only as far
+// as where it first meets another curve or that curve's own extension, seen along its direction
+// (`dirs`), so curves that stop short of each other are joined into one closed boundary. An end
+// that meets nothing is carried on the whole `length`; one already lying on another curve isn't.
+inline std::vector<TopoDS_Wire> w3d_connected(const std::vector<TopoDS_Wire> &wires, const std::vector<gp_Vec> &dirs, double length) {
+  std::vector<TopoDS_Wire> full;
+  std::vector<TopoDS_Shape> walls;
+  for (size_t i = 0; i < wires.size(); i++) {
+    full.push_back(w3d_extended(wires[i], length));
+    gp_Trsf back;
+    back.SetTranslation(dirs[i] * -length);
+    walls.push_back(BRepPrimAPI_MakePrism(BRepBuilderAPI_Transform(full[i], back, Standard_True).Shape(), dirs[i] * (2 * length)).Shape());
+  }
+  std::vector<TopoDS_Wire> out;
+  for (size_t i = 0; i < wires.size(); i++) {
+    const TopoDS_Wire &w = wires[i];
+    BRepAdaptor_CompCurve c(w);
+    gp_Pnt a, b;
+    gp_Vec ta, tb;
+    c.D1(c.FirstParameter(), a, ta);
+    c.D1(c.LastParameter(), b, tb);
+    if (a.Distance(b) < 1e-7 || ta.Magnitude() < 1e-12 || tb.Magnitude() < 1e-12) { out.push_back(w); continue; }
+    ta.Normalize();
+    tb.Normalize();
+    // How far the ray from `at` along `d` runs before it meets another curve's wall.
+    auto reach = [&](const gp_Pnt &at, const gp_Vec &d) {
+      const TopoDS_Edge ray = BRepBuilderAPI_MakeEdge(at, at.Translated(d * length)).Edge();
+      double best = length;
+      for (size_t j = 0; j < wires.size(); j++) {
+        if (j == i) continue;
+        BRepExtrema_DistShapeShape m(ray, walls[j]);
+        if (!m.IsDone() || m.Value() > 1e-6) continue;
+        for (int k = 1; k <= m.NbSolution(); k++) best = std::min(best, at.Distance(m.PointOnShape1(k)));
+      }
+      return best;
+    };
+    const double ra = reach(a, -ta), rb = reach(b, tb);
+    BRepBuilderAPI_MakeWire mk;
+    if (ra > 1e-6) mk.Add(BRepBuilderAPI_MakeEdge(a.Translated(ta * -ra), a).Edge());
+    for (BRepTools_WireExplorer ex(w); ex.More(); ex.Next()) mk.Add(ex.Current());
+    if (rb > 1e-6) mk.Add(BRepBuilderAPI_MakeEdge(b, b.Translated(tb * rb)).Edge());
+    out.push_back(mk.IsDone() ? mk.Wire() : w);
+  }
+  return out;
+}
+
 // The sheets of `data` (see w3d_cut) swept along each cutter's direction: `length` forwards, and as
-// far backwards too when `both`. Each sheet is paired with the wire it was swept from.
+// far backwards too when `both`. Each sheet is paired with the wire it was swept from. `extend` 1
+// carries open wires on past their ends (Completion Edge), 2 only until they meet each other
+// (Completion Boundary, w3d_connected).
 inline std::vector<std::pair<TopoDS_Wire, TopoDS_Shape>> w3d_curtains(rust::Slice<const double> data, double length, bool both,
-                                                                     std::vector<gp_Vec> &dirs, bool extend = false) {
+                                                                     std::vector<gp_Vec> &dirs, int32_t extend = 0) {
   const double *p = data.data(), *end = p + data.size();
   if (p >= end) throw std::runtime_error("select the curves to project");
   int m = int(*p++);
   std::vector<std::pair<TopoDS_Wire, TopoDS_Shape>> out;
+  std::vector<TopoDS_Wire> wires;
   for (int i = 0; i < m; i++) {
     if (p + 3 > end) throw std::runtime_error("a curve is cut short");
     gp_Vec n(p[0], p[1], p[2]);
@@ -3772,7 +3822,14 @@ inline std::vector<std::pair<TopoDS_Wire, TopoDS_Shape>> w3d_curtains(rust::Slic
     if (n.Magnitude() < 1e-12) throw std::runtime_error("the projection has no direction");
     n.Normalize();
     TopoDS_Wire w = w3d_section(p, end);
-    if (extend) w = w3d_extended(w, length);
+    if (extend == 1) w = w3d_extended(w, length);
+    wires.push_back(w);
+    dirs.push_back(n);
+  }
+  if (extend == 2) wires = w3d_connected(wires, dirs, length);
+  for (size_t i = 0; i < wires.size(); i++) {
+    const TopoDS_Wire &w = wires[i];
+    const gp_Vec &n = dirs[i];
     TopoDS_Shape start = w;
     if (both) {
       gp_Trsf back;
@@ -3780,7 +3837,6 @@ inline std::vector<std::pair<TopoDS_Wire, TopoDS_Shape>> w3d_curtains(rust::Slic
       start = BRepBuilderAPI_Transform(w, back, Standard_True).Shape();
     }
     out.push_back({w, BRepPrimAPI_MakePrism(start, n * (both ? 2 * length : length)).Shape()});
-    dirs.push_back(n);
   }
   return out;
 }
@@ -3864,7 +3920,7 @@ inline rust::Vec<double> w3d_curves_out(const std::vector<TopoDS_Edge> &edges) {
 // the direction from the curve, faces behind others left out; with `extend`, open curves are
 // carried on straight past their ends first (Imprint's Completion Edge).
 inline std::vector<TopoDS_Edge> w3d_projected_edges(const TopoDS_Shape &shape, rust::Slice<const int32_t> faces, rust::Slice<const double> data,
-                                                    double length, bool both, bool hide, bool extend) {
+                                                    double length, bool both, bool hide, int32_t extend) {
   TopTools_IndexedMapOfShape map;
   TopExp::MapShapes(shape, TopAbs_FACE, map);
   TopoDS_Compound targets;
@@ -3943,7 +3999,7 @@ inline std::vector<TopoDS_Edge> w3d_projected_edges(const TopoDS_Shape &shape, r
 inline rust::Vec<double> w3d_project(const TopoDS_Shape &shape, rust::Slice<const int32_t> faces, rust::Slice<const double> data,
                                      double length, bool both, bool hide) {
   try {
-    return w3d_curves_out(w3d_projected_edges(shape, faces, data, length, both, hide, false));
+    return w3d_curves_out(w3d_projected_edges(shape, faces, data, length, both, hide, 0));
   } catch (const Standard_Failure &f) {
     throw w3d_kernel_error(f);
   }
@@ -3951,9 +4007,10 @@ inline rust::Vec<double> w3d_project(const TopoDS_Shape &shape, rust::Slice<cons
 
 // Plasticity's Imprint Curve Body with its options: the faces of `shape` split along
 // w3d_projected_edges. Edges that end inside a face stay there as edges of it (Completion None);
-// `extend` carries open curves on until they cross their faces (Completion Edge).
+// `extend` 1 carries open curves on until they cross their faces (Completion Edge), 2 only until
+// they meet each other (Completion Boundary).
 inline std::unique_ptr<W3dResult> w3d_imprint_projected(const TopoDS_Shape &shape, rust::Slice<const int32_t> faces, rust::Slice<const double> data,
-                                                        double length, bool both, bool hide, bool extend) {
+                                                        double length, bool both, bool hide, int32_t extend) {
   try {
     auto edges = w3d_projected_edges(shape, faces, data, length, both, hide, extend);
     TopTools_ListOfShape args, tools;

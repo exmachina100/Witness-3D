@@ -1230,7 +1230,7 @@ impl<K: Kernel> Document<K> {
             }
             let s = self.get(body).ok_or(KernelError::Invalid("that body no longer exists"))?;
             let mut traced = if cutters.is_empty() { None } else {
-                Some(self.kernel.imprint_projected(s, faces, &cutters, SHEET, p.both, p.hide, p.complete)?)
+                Some(self.kernel.imprint_projected(s, faces, &cutters, SHEET, p.both, p.hide, p.completion())?)
             };
             // Other bodies imprint where they meet the faces, after the curves.
             let sheets = self.sheets(tools)?;
@@ -2458,7 +2458,8 @@ const SHEET: f64 = 1e5;
 
 /// Imprint Curve Body's options. `dir` is the Vector method's direction (each curve's own normal
 /// without it, the Normal method); `both` sweeps both ways; `hide` keeps to faces seen along the
-/// direction from the curve; `complete` carries open curves on past their ends (Completion Edge).
+/// direction from the curve; `complete` carries open curves on past their ends (Completion Edge),
+/// and `connect` only until they meet each other (Completion Boundary, inferred).
 #[derive(Default, Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Projection {
     #[serde(default)]
@@ -2469,6 +2470,15 @@ pub struct Projection {
     pub hide: bool,
     #[serde(default)]
     pub complete: bool,
+    #[serde(default)]
+    pub connect: bool,
+}
+
+impl Projection {
+    /// The kernel's completion: 0 None, 1 Edge, 2 Boundary.
+    pub fn completion(&self) -> i32 {
+        if self.connect { 2 } else if self.complete { 1 } else { 0 }
+    }
 }
 
 /// Cut and Imprint's tools beside curves: faces (grown past their body), a plane, whole bodies.

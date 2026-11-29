@@ -772,6 +772,7 @@ const SHELL = `
       <div class="chips" data-id="imp-complete">
         <button data-impcomp="none" aria-pressed="true" title="Completion None: edges stay where the curves end (C)">NONE</button>
         <button data-impcomp="edge" aria-pressed="false" title="Completion Edge: carried on until they meet the face's edges (C)">EDGE</button>
+        <button data-impcomp="boundary" aria-pressed="false" title="Completion Boundary: carried on until they meet each other, joining into one boundary (C)">BOUNDARY</button>
       </div>
       <div class="field"><label>DIRECTION</label><output data-id="imp-dir">—</output></div>
     </div>
@@ -10371,7 +10372,7 @@ export async function mount(root, backend) {
     const dirName = () => c.screen ? 'SCREEN' : c.method === 'normal' ? 'EACH CURVE\'S NORMAL' : c.axis ? `${c.flip ? '−' : '+'}${c.axis.toUpperCase()}` : `−${cplane.name} NORMAL`;
     c.request = () => ({
       body: c.body, faces: c.faces, curves: c.curves, tools: { bodies: c.tools },
-      projection: { dir: c.method === 'vector' || c.screen ? vector().toArray() : null, both: c.both, hide: c.hide, complete: c.complete === 'edge' },
+      projection: { dir: c.method === 'vector' || c.screen ? vector().toArray() : null, both: c.both, hide: c.hide, complete: c.complete === 'edge', connect: c.complete === 'boundary' },
     });
     const showOptions = () => {
       for (const b of $$('[data-imp]')) {
@@ -10396,8 +10397,8 @@ export async function mount(root, backend) {
         c.method = action;
         c.screen = false;
       } else if (action === 'both' || action === 'hide' || action === 'tool') c[action] = !c[action];
-      else if (action === 'complete') c.complete = c.complete === 'none' ? 'edge' : 'none';
-      else if (action === 'complete-none' || action === 'complete-edge') c.complete = action.slice(9);
+      else if (action === 'complete') c.complete = { none: 'edge', edge: 'boundary', boundary: 'none' }[c.complete];
+      else if (action === 'complete-none' || action === 'complete-edge' || action === 'complete-boundary') c.complete = action.slice(9);
       else return false;
       c.onSelection();
       return true;
@@ -10417,7 +10418,7 @@ export async function mount(root, backend) {
       showPreviewBody(b);
       for (const m of more) showPreviewBody(m);
       const by = [c.curves.length && `${c.curves.length} CURVE${c.curves.length > 1 ? 'S' : ''}`, ...c.tools.map(label)].filter(Boolean).join(' · ');
-      setHud(`IMPRINT ${by}${c.tool && c.tools.length ? ' · TOOL TOO' : ''}${c.curves.length ? ` · ${dirName()}${c.both ? ' · BOTH WAYS' : ''}${c.hide ? ' · SEEN FACES' : ''}${c.complete === 'edge' ? ' · TO EDGES' : ''}` : ''}`);
+      setHud(`IMPRINT ${by}${c.tool && c.tools.length ? ' · TOOL TOO' : ''}${c.curves.length ? ` · ${dirName()}${c.both ? ' · BOTH WAYS' : ''}${c.hide ? ' · SEEN FACES' : ''}${c.complete === 'edge' ? ' · TO EDGES' : c.complete === 'boundary' ? ' · TO EACH OTHER' : ''}` : ''}`);
     }, 'imp-hint');
     c.onSelection = () => {
       drawOverlays();
