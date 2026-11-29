@@ -34,6 +34,7 @@ fn extent(distance: f64, back: f64, angle: f64, thickness: f64) -> Extent {
         back,
         angle,
         thickness,
+        outer: 0.0,
     }
 }
 
@@ -239,6 +240,7 @@ fn bad_shapes_are_refused_in_words() {
             back: 0.0,
             angle: PI / 2.0,
             thickness: 0.0,
+            outer: 0.0,
             operation: Operation::Auto,
             face: None,
             direction: None, more_faces: vec![], individual: false, more_regions: vec![],
@@ -257,6 +259,7 @@ fn bad_shapes_are_refused_in_words() {
             back: -1.0,
             angle: 0.0,
             thickness: 0.0,
+            outer: 0.0,
             operation: Operation::Auto,
             face: None,
             direction: None, more_faces: vec![], individual: false, more_regions: vec![],

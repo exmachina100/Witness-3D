@@ -1045,17 +1045,18 @@ function regionStack(base, n, d, back, angle, grow) {
 }
 
 /** `base` (a planar face, holes and all) extruded along unit `n`, with Plasticity's Extrude options. */
-export function shapedExtrude(base, n, d, back = 0, angle = 0, thickness = 0) {
+export function shapedExtrude(base, n, d, back = 0, angle = 0, thickness = 0, outer = 0) {
     const o = oc();
-    if (![d, back, angle, thickness].every(Number.isFinite)) throw new Error('a distance is not a number');
-    if (back < 0 || thickness < 0) throw new Error("the far side and the thickness can't be negative");
+    if (![d, back, angle, thickness, outer].every(Number.isFinite)) throw new Error('a distance is not a number');
+    if (back < 0 || thickness < 0 || outer < 0) throw new Error("the far side and the thickness can't be negative");
     if (Math.abs(angle) >= Math.PI / 2 - 1e-6) throw new Error('the angle must be less than 90 degrees');
-    if (Math.abs(angle) < 1e-12 && thickness < 1e-12) {
+    if (Math.abs(angle) < 1e-12 && thickness < 1e-12 && outer < 1e-12) {
         const sign = d < 0 ? -1 : 1, f = o.TopoDS.Face(moved(base, n.clone().multiplyScalar(-sign * back))), v = n.clone().multiplyScalar(d + sign * back);
         return new o.BRepPrimAPI_MakePrism(f, new o.gp_Vec(v.x, v.y, v.z), false, true).Shape();
     }
-    const solid = regionStack(base, n, d, back, angle, 0);
-    if (thickness < 1e-12) return solid;
+    // `outer`, Plasticity's second Thickness: the walls also reach that far outside the outline (inferred).
+    const solid = regionStack(base, n, d, back, angle, outer);
+    if (thickness < 1e-12 && outer < 1e-12) return solid;
     return boolean(solid, regionStack(base, n, d, back, angle, -thickness), 'difference');
 }
 

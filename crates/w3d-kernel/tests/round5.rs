@@ -25,7 +25,7 @@ fn ground(y: f64) -> Frame {
 }
 
 fn extent(distance: f64, angle: f64, thickness: f64) -> Extent {
-    Extent { distance, back: 0.0, angle, thickness }
+    Extent { distance, back: 0.0, angle, thickness, outer: 0.0 }
 }
 
 fn on_ground(shape: CurveShape) -> Curve {
@@ -169,4 +169,16 @@ fn drawn_ellipses_and_contours_are_checked() {
     for bad in [flat, gap, ring] {
         assert!(doc.commit_curves(vec![bad]).is_err());
     }
+}
+
+#[test]
+fn a_second_thickness_puts_the_walls_outside_the_outline_too() {
+    let k = Occt;
+    let sq = Profile::rectangle(20.0, 20.0);
+    // Walls 2 inside and 3 outside a 20 square, 10 high: (26² − 16²) × 10.
+    let both = k.extrude(&sq, &ground(0.0), &Extent { distance: 10.0, back: 0.0, angle: 0.0, thickness: 2.0, outer: 3.0 }).unwrap();
+    close(volume(&k, &both), (26.0 * 26.0 - 16.0 * 16.0) * 10.0, 1e-3);
+    // Outside only: the walls stand round the square, which stays open.
+    let out = k.extrude(&sq, &ground(0.0), &Extent { distance: 10.0, back: 0.0, angle: 0.0, thickness: 0.0, outer: 3.0 }).unwrap();
+    close(volume(&k, &out), (26.0 * 26.0 - 20.0 * 20.0) * 10.0, 1e-3);
 }

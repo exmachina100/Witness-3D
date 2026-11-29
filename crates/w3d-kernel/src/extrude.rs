@@ -32,6 +32,8 @@ pub struct ExtrudeParams {
     pub angle: f64,
     /// Wall thickness, zero for a filled solid (Shift+T).
     pub thickness: f64,
+    /// Plasticity's second Thickness: how far the walls also reach outside the outline.
+    pub outer: f64,
     pub operation: Operation,
     /// Extrude this face of the target along its normal instead of `profile` (Plasticity's
     /// Extrude on a face). `frame` and `profile` are then unused.
@@ -49,16 +51,16 @@ pub struct ExtrudeParams {
 }
 
 impl ExtrudeParams {
-    pub fn extent(&self) -> Extent { Extent { distance: self.distance, back: self.back, angle: self.angle, thickness: self.thickness } }
+    pub fn extent(&self) -> Extent { Extent { distance: self.distance, back: self.back, angle: self.angle, thickness: self.thickness, outer: self.outer } }
 }
 
 /// The extruded shape on its own, before any boolean.
 pub fn tool<K: Kernel>(k: &K, target: Option<&K::Solid>, p: &ExtrudeParams) -> Result<K::Solid, KernelError> {
     let e = p.extent();
-    if !e.distance.is_finite() || !e.back.is_finite() || !e.angle.is_finite() || !e.thickness.is_finite() {
+    if !e.distance.is_finite() || !e.back.is_finite() || !e.angle.is_finite() || !e.thickness.is_finite() || !e.outer.is_finite() {
         return Err(KernelError::Invalid("a distance is not a number"));
     }
-    if e.back < 0.0 || e.thickness < 0.0 { return Err(KernelError::Invalid("the far side and the thickness can't be negative")) }
+    if e.back < 0.0 || e.thickness < 0.0 || e.outer < 0.0 { return Err(KernelError::Invalid("the far side and the thickness can't be negative")) }
     if e.angle.abs() >= std::f64::consts::FRAC_PI_2 - 1e-6 { return Err(KernelError::Invalid("the angle must be less than 90 degrees")) }
     let direction = match p.direction {
         Some(d) if !d.is_finite() || d.length() < 1e-9 => return Err(KernelError::Invalid("the freestyle direction has no length")),

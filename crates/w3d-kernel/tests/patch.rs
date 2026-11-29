@@ -85,7 +85,7 @@ fn edges_of_a_body_close_a_hole_flat_or_tangent() {
     let frame = Frame::new(DVec3::ZERO, DVec3::X, DVec3::Z);
     let ring = Profile::Circle { center: (0.0, 0.0), radius: 5.0 };
     let lean = 30f64.to_radians();
-    let can = k.extrude(&ring, &frame, &Extent { distance: 5.0, back: 0.0, angle: lean, thickness: 0.0 }).unwrap();
+    let can = k.extrude(&ring, &frame, &Extent { distance: 5.0, back: 0.0, angle: lean, thickness: 0.0, outer: 0.0 }).unwrap();
     let rim = edges_at(&k, &can, 5.0);
     assert_eq!(rim.len(), 1);
     let r = 5.0 - 5.0 * lean.tan();
@@ -199,7 +199,7 @@ fn an_edge_can_ask_for_curvature_as_well_as_tangency() {
     let frame = Frame::new(DVec3::ZERO, DVec3::X, DVec3::Z);
     let ring = Profile::Circle { center: (0.0, 0.0), radius: 5.0 };
     let lean = 30f64.to_radians();
-    let can = k.extrude(&ring, &frame, &Extent { distance: 5.0, back: 0.0, angle: lean, thickness: 0.0 }).unwrap();
+    let can = k.extrude(&ring, &frame, &Extent { distance: 5.0, back: 0.0, angle: lean, thickness: 0.0, outer: 0.0 }).unwrap();
     let rim = edges_at(&k, &can, 5.0);
     match k.patch(&[], &[(&can, vec![(rim[0], 2)])]) {
         Ok(sheet) => {

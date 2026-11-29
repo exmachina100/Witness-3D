@@ -115,11 +115,13 @@ pub struct Extent {
     pub angle: f64,
     /// Walls this thick inside the outline instead of a filled solid (Shift+T); zero for solid.
     pub thickness: f64,
+    /// Plasticity's second Thickness: the walls also reach this far outside the outline.
+    pub outer: f64,
 }
 
 impl Extent {
-    pub fn to(distance: f64) -> Self { Extent { distance, back: 0.0, angle: 0.0, thickness: 0.0 } }
-    pub fn is_plain(&self) -> bool { self.back.abs() < 1e-12 && self.angle.abs() < 1e-12 && self.thickness.abs() < 1e-12 }
+    pub fn to(distance: f64) -> Self { Extent { distance, back: 0.0, angle: 0.0, thickness: 0.0, outer: 0.0 } }
+    pub fn is_plain(&self) -> bool { self.back.abs() < 1e-12 && self.angle.abs() < 1e-12 && self.thickness.abs() < 1e-12 && self.outer.abs() < 1e-12 }
 }
 
 /// A sketch plane: origin, in-plane x axis, and normal (the extrude direction).

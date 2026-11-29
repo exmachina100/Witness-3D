@@ -225,6 +225,11 @@ Modeling (youtube.com/watch?v=cZZKKyJqprI, an older build). Full list in the pro
   SEARCH with a USE ↵ chip at its right once something is typed (Basics 02:06).
   Boolean's Operation is a row of five icon buttons (Union, Difference, Intersect, Slice, Region,
   keys in the tooltips) and Target/Tool Material fold under ADVANCED (Basics 05:04).
+- Extrude dialog (2026-11-29, both builds; source: Basics 00:44, Tutorial for Beginners 12:34): the
+  angle field reads DEGREES; a ⇅ SWAP DISTANCES chip trades Distance 1 and Distance 2; THICKNESS has
+  its second field, the walls then running from Thickness inside the outline to Thickness 2 outside
+  it (which side each field takes is inferred; 2 and 3 on a 20 square give (26² − 16²) × height,
+  shots/extrude-thickness2.png). Kernel: Extent.outer, ExtrudeRequest.thickness2.
 - Selection info (2026-11-29, both builds; source: Tutorial for Beginners 09:32 and 13:00): moved
   from the foot of the left sidebar to the SELECTION section at the foot of the right panel, as
   Plasticity's. It lists what is selected, a curve's LENGTH and a circle's CIRCLE ⌀, the selected

@@ -171,7 +171,7 @@ export class LocalBackend {
             f.xAxis.copy(v3(req.xAxis));
         }
         f.distance = req.distance;
-        Object.assign(f, { back: req.back ?? 0, angle: req.angle ?? 0, thickness: req.thickness ?? 0 });
+        Object.assign(f, { back: req.back ?? 0, angle: req.angle ?? 0, thickness: req.thickness ?? 0, outer: req.thickness2 ?? 0 });
         if (req.direction) f.direction = v3(req.direction);
         if (req.faces?.length) f.faces = req.faces;
         f.individual = !!req.individual;

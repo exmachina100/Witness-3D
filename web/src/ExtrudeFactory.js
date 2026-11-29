@@ -31,6 +31,8 @@ export class ExtrudeFactory extends GeometryFactory {
         this.back = 0;
         this.angle = 0;
         this.thickness = 0;
+        /** Plasticity's second Thickness: how far the walls also reach outside the outline. */
+        this.outer = 0;
         /** Freestyle (F): extrude along this direction instead of the normal. */
         this.direction = undefined;
         /** More faces of the target extruded with `face`, the tools joined; Individual (I) takes
@@ -69,11 +71,11 @@ export class ExtrudeFactory extends GeometryFactory {
         return this.direction.clone().normalize();
     }
 
-    get plain() { return Math.abs(this.back) < 1e-12 && Math.abs(this.angle) < 1e-12 && Math.abs(this.thickness) < 1e-12 }
+    get plain() { return Math.abs(this.back) < 1e-12 && Math.abs(this.angle) < 1e-12 && Math.abs(this.thickness) < 1e-12 && Math.abs(this.outer) < 1e-12 }
 
     tool() {
         if (Math.abs(this.distance) < 1e-6 && Math.abs(this.back) < 1e-6) throw new NoOpError();
-        const shaped = (face, n) => shapedExtrude(face, n, this.distance, this.back, this.angle, this.thickness);
+        const shaped = (face, n) => shapedExtrude(face, n, this.distance, this.back, this.angle, this.thickness, this.outer);
         const free = this.freestyle;
         if (this.face !== undefined) {
             const faces = [...new Set([this.face, ...this.faces])];
