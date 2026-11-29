@@ -72,3 +72,10 @@ test('Boolean Shift+Q slices the target by each tool as one step', async () => {
     assert.equal(scene.length, 2);
     close(scene.reduce((a, b) => a + b.volume, 0), 120000, 0.01);
 });
+
+test('a second thickness puts the walls outside the outline too', async () => {
+    const be = new LocalBackend({ seed: 'enclosure' });
+    const { ids: [sq] } = await be.addCurves([ground({ kind: 'polyline', points: [[-10, -10], [10, -10], [10, 10], [-10, 10]], closed: true })]);
+    close((await be.preview({ region: sq, distance: 10, thickness: 2, thickness2: 3, op: 'new' })).tool.volume, (26 * 26 - 16 * 16) * 10, 0.5);
+    close((await be.preview({ region: sq, distance: 10, thickness2: 3, op: 'new' })).tool.volume, (26 * 26 - 20 * 20) * 10, 0.5);
+});

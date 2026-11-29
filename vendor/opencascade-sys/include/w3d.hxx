@@ -2284,12 +2284,14 @@ inline TopoDS_Shape w3d_region_stack(const TopoDS_Face &base, const gp_Vec &n, d
   return solid;
 }
 
+// `outer` is Plasticity's second Thickness: walls also that far outside the outline (inferred), so
+// the walls run from `thickness` inside it to `outer` outside it.
 inline TopoDS_Shape w3d_extrude_base(const TopoDS_Face &base, const gp_Vec &n, double d, double back, double angle,
-                                     double thickness) {
+                                     double thickness, double outer = 0) {
   if (std::fabs(d) < 1e-12 && back < 1e-12) throw std::runtime_error("the extrude has no length");
-  if (back < 0 || thickness < 0) throw std::runtime_error("distances on the far side and thicknesses are positive");
+  if (back < 0 || thickness < 0 || outer < 0) throw std::runtime_error("distances on the far side and thicknesses are positive");
   if (std::fabs(angle) >= M_PI / 2 - 1e-6) throw std::runtime_error("the angle must be less than 90 degrees");
-  bool plain = std::fabs(angle) < 1e-12 && thickness < 1e-12;
+  bool plain = std::fabs(angle) < 1e-12 && thickness < 1e-12 && outer < 1e-12;
   if (plain) {
     double sign = d < 0 ? -1 : 1;
     gp_Trsf t;
@@ -2299,14 +2301,15 @@ inline TopoDS_Shape w3d_extrude_base(const TopoDS_Face &base, const gp_Vec &n, d
     if (!mk.IsDone()) throw std::runtime_error("the profile could not be extruded");
     return mk.Shape();
   }
-  TopoDS_Shape solid = w3d_region_stack(base, n, d, back, angle, 0);
-  if (thickness < 1e-12) return solid;
+  TopoDS_Shape solid = w3d_region_stack(base, n, d, back, angle, outer);
+  if (thickness < 1e-12 && outer < 1e-12) return solid;
   return w3d_cut(solid, w3d_region_stack(base, n, d, back, angle, -thickness), "the walls could not be made that thick");
 }
 
 // A profile (see w3d_section) extruded along unit `dir`.
 inline std::unique_ptr<TopoDS_Shape> w3d_extrude(rust::Slice<const double> section, rust::Slice<const double> dir,
-                                                 double distance, double back, double angle, double thickness) {
+                                                 double distance, double back, double angle, double thickness,
+                                                 double outer) {
   try {
     if (dir.size() != 3) throw std::runtime_error("a direction is three numbers");
     TopoDS_Wire w = w3d_one_section(section);
@@ -2314,7 +2317,7 @@ inline std::unique_ptr<TopoDS_Shape> w3d_extrude(rust::Slice<const double> secti
     TopoDS_Face base = BRepBuilderAPI_MakeFace(w, Standard_True).Face();
     gp_Vec n(dir[0], dir[1], dir[2]);
     if (n.Magnitude() < 1e-12) throw std::runtime_error("the extrude has no direction");
-    TopoDS_Shape r = w3d_extrude_base(base, n.Normalized(), distance, back, angle, thickness);
+    TopoDS_Shape r = w3d_extrude_base(base, n.Normalized(), distance, back, angle, thickness, outer);
     return std::unique_ptr<TopoDS_Shape>(new TopoDS_Shape(r));
   } catch (const Standard_Failure &f) {
     throw w3d_kernel_error(f);
@@ -2324,7 +2327,7 @@ inline std::unique_ptr<TopoDS_Shape> w3d_extrude(rust::Slice<const double> secti
 // The numbered face of `shape` extruded along `dir` (its outward normal, from the caller).
 inline std::unique_ptr<TopoDS_Shape> w3d_extrude_face(const TopoDS_Shape &shape, int32_t face,
                                                       rust::Slice<const double> dir, double distance, double back,
-                                                      double angle, double thickness) {
+                                                      double angle, double thickness, double outer) {
   TopTools_IndexedMapOfShape map;
   TopExp::MapShapes(shape, TopAbs_FACE, map);
   if (face < 0 || face >= map.Extent()) throw std::out_of_range("no such face");
@@ -2334,7 +2337,7 @@ inline std::unique_ptr<TopoDS_Shape> w3d_extrude_face(const TopoDS_Shape &shape,
     if (n.Magnitude() < 1e-12) throw std::runtime_error("that face has no direction to extrude in");
     TopoDS_Face base = TopoDS::Face(map(face + 1));
     base.Orientation(TopAbs_FORWARD);
-    TopoDS_Shape r = w3d_extrude_base(base, n.Normalized(), distance, back, angle, thickness);
+    TopoDS_Shape r = w3d_extrude_base(base, n.Normalized(), distance, back, angle, thickness, outer);
     return std::unique_ptr<TopoDS_Shape>(new TopoDS_Shape(r));
   } catch (const Standard_Failure &f) {
     throw w3d_kernel_error(f);

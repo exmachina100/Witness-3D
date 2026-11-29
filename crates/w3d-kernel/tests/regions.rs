@@ -52,7 +52,7 @@ fn lines_meeting_end_to_end_close_a_region_that_extrudes() {
     let mut doc = Document::new(Occt);
     let ids = doc.commit_curves(vec![poly(&[[0.0, 0.0], [10.0, 0.0]], false), poly(&[[10.0, 0.0], [10.0, 10.0]], false), poly(&[[10.0, 10.0], [0.0, 10.0], [0.0, 0.0]], false), poly(&[[20.0, 0.0], [30.0, 0.0]], false)]).unwrap();
     close(&areas(&doc, &ids), &[100.0], 1e-6);
-    let p = ExtrudeParams { profile: Profile::rectangle(1.0, 1.0), frame: Frame::new(glam::DVec3::ZERO, glam::DVec3::X, glam::DVec3::Z), distance: 5.0, back: 0.0, angle: 0.0, thickness: 0.0, operation: Operation::Auto, face: None, direction: None, more_faces: vec![], individual: false, more_regions: vec![] };
+    let p = ExtrudeParams { profile: Profile::rectangle(1.0, 1.0), frame: Frame::new(glam::DVec3::ZERO, glam::DVec3::X, glam::DVec3::Z), distance: 5.0, back: 0.0, angle: 0.0, thickness: 0.0, outer: 0.0, operation: Operation::Auto, face: None, direction: None, more_faces: vec![], individual: false, more_regions: vec![] };
     let id = doc.commit_extrude_pieces(None, &[], &p, &ids, &[0]).unwrap();
     assert!((doc.kernel.tessellate(doc.get(id).unwrap(), 0.001).unwrap().volume() - 500.0).abs() < 1e-6);
 }

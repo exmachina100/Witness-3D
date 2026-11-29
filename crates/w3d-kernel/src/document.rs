@@ -1012,7 +1012,7 @@ impl<K: Kernel> Document<K> {
             let n = self.kernel.face_normal(solid, f).ok_or(KernelError::Invalid("that face no longer exists"))?;
             let across = n.dot(dir);
             if across.abs() < 1e-6 { continue }
-            let sweep = self.kernel.extrude_face_along(solid, f, dir, &Extent { distance: len, back: 0.0, angle: 0.0, thickness: 0.0 })?;
+            let sweep = self.kernel.extrude_face_along(solid, f, dir, &Extent { distance: len, back: 0.0, angle: 0.0, thickness: 0.0, outer: 0.0 })?;
             sweeps.push((sweep, if across > 0.0 { BooleanOp::Union } else { BooleanOp::Difference }));
         }
         if sweeps.is_empty() { return Err(KernelError::Invalid("a face moved along itself makes no step; move it off its plane")) }
@@ -2478,7 +2478,7 @@ impl<K: Kernel> Document<K> {
     pub fn region_params(&self, curve: CurveId, distance: f64, operation: crate::Operation) -> Result<ExtrudeParams, KernelError> {
         let c = self.curve(curve).ok_or(KernelError::Invalid("that curve no longer exists"))?;
         let profile = c.profile().ok_or(KernelError::Invalid("only a closed curve has a region to extrude"))?;
-        Ok(ExtrudeParams { profile, frame: c.frame(), distance, back: 0.0, angle: 0.0, thickness: 0.0, operation, face: None, direction: None, more_faces: vec![], individual: false, more_regions: vec![] })
+        Ok(ExtrudeParams { profile, frame: c.frame(), distance, back: 0.0, angle: 0.0, thickness: 0.0, outer: 0.0, operation, face: None, direction: None, more_faces: vec![], individual: false, more_regions: vec![] })
     }
 
     /// Extrude several closed curves' regions at once, `holes` cut from the rest.

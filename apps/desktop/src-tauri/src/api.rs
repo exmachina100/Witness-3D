@@ -191,6 +191,9 @@ pub struct ExtrudeRequest {
     /// Wall thickness; zero for a filled solid (Shift+T).
     #[serde(default)]
     pub thickness: f64,
+    /// Plasticity's second Thickness: the walls also reach this far outside the outline.
+    #[serde(default)]
+    pub thickness2: f64,
     /// Freestyle (F): the direction to extrude in instead of the normal.
     #[serde(default)]
     pub direction: Option<[f64; 3]>,
@@ -393,7 +396,7 @@ impl ExtrudeRequest {
 
     fn curve_direction(&self) -> Result<DVec3, String> {
         if !matches!(self.operation(), Operation::Auto | Operation::NewBody) { return Err("a curve makes a sheet, a new body; pick a region or face to join, cut or intersect".into()) }
-        if self.angle.abs() > 1e-12 || self.thickness.abs() > 1e-12 { return Err("angle and thickness take a region or face; set them back to 0".into()) }
+        if self.angle.abs() > 1e-12 || self.thickness.abs() > 1e-12 || self.thickness2.abs() > 1e-12 { return Err("angle and thickness take a region or face; set them back to 0".into()) }
         self.direction.map(DVec3::from_array).ok_or_else(|| "say which way to extrude the curves".to_string())
     }
 
@@ -412,7 +415,7 @@ impl ExtrudeRequest {
     fn params(&self, doc: &Document<Occt>) -> Result<ExtrudeParams, String> {
         if let Some(id) = self.region {
             let p = doc.regions_params(id, &self.more_regions, &self.holes, self.distance, self.operation()).map_err(|e| e.to_string())?;
-            return Ok(ExtrudeParams { back: self.back, angle: self.angle, thickness: self.thickness, direction: self.direction.map(DVec3::from_array), ..p });
+            return Ok(ExtrudeParams { back: self.back, angle: self.angle, thickness: self.thickness, outer: self.thickness2, direction: self.direction.map(DVec3::from_array), ..p });
         }
         let profile = match self.profile {
             Some(ProfileShape::Rect { width, height }) => Profile::rectangle(width, height),
@@ -427,6 +430,7 @@ impl ExtrudeRequest {
             back: self.back,
             angle: self.angle,
             thickness: self.thickness,
+            outer: self.thickness2,
             operation: self.operation(),
             face: self.face,
             direction: self.direction.map(DVec3::from_array),

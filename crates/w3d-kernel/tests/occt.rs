@@ -17,6 +17,7 @@ fn setup() -> (Occt, opencascade::primitives::Shape, ExtrudeParams) {
         back: 0.0,
         angle: 0.0,
         thickness: 0.0,
+        outer: 0.0,
         operation: Operation::Auto,
         face: None,
         direction: None, more_faces: vec![], individual: false, more_regions: vec![],

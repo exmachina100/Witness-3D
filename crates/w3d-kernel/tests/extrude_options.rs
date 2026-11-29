@@ -18,6 +18,7 @@ fn square(distance: f64, direction: Option<DVec3>) -> ExtrudeParams {
         profile: Profile::rectangle(10.0, 10.0),
         frame: Frame::new(DVec3::ZERO, DVec3::X, DVec3::Z),
         distance, back: 0.0, angle: 0.0, thickness: 0.0,
+        outer: 0.0,
         operation: Operation::NewBody, face: None, direction, more_faces: vec![], individual: false, more_regions: vec![],
     }
 }
@@ -121,6 +122,7 @@ fn a_curved_face_extrudes_along_a_direction_and_joins() {
     let p = ExtrudeParams {
         profile: Profile::rectangle(1.0, 1.0), frame: Frame::new(DVec3::ZERO, DVec3::X, DVec3::Z),
         distance: 3.0, back: 0.0, angle: 0.0, thickness: 0.0,
+        outer: 0.0,
         operation: Operation::Auto, face: Some(side), direction: Some(DVec3::X), more_faces: vec![], individual: false, more_regions: vec![],
     };
     let before = volume(&k, &cyl);

@@ -218,14 +218,14 @@ impl Shape {
     /// The numbered faces moved `distance` along their normals, neighbours following, with history.
     /// The profile extruded along `dir` by `distance`, and `back` the other way; its sides lean in
     /// by `angle` radians and `thickness` leaves walls instead of a filled solid.
-    pub fn extrude_section(section: &[f64], dir: [f64; 3], distance: f64, back: f64, angle: f64, thickness: f64) -> Result<Shape, String> {
-        let s = ffi::w3d::w3d_extrude(section, &dir, distance, back, angle, thickness).map_err(reason)?;
+    pub fn extrude_section(section: &[f64], dir: [f64; 3], distance: f64, back: f64, angle: f64, thickness: f64, outer: f64) -> Result<Shape, String> {
+        let s = ffi::w3d::w3d_extrude(section, &dir, distance, back, angle, thickness, outer).map_err(reason)?;
         Ok(Shape::from_shape(&s))
     }
 
     /// The numbered face extruded along `dir`, with the options of [`Shape::extrude_section`].
-    pub fn extrude_face_shaped(&self, face: usize, dir: [f64; 3], distance: f64, back: f64, angle: f64, thickness: f64) -> Result<Shape, String> {
-        let s = ffi::w3d::w3d_extrude_face(&self.inner, face as i32, &dir, distance, back, angle, thickness).map_err(reason)?;
+    pub fn extrude_face_shaped(&self, face: usize, dir: [f64; 3], distance: f64, back: f64, angle: f64, thickness: f64, outer: f64) -> Result<Shape, String> {
+        let s = ffi::w3d::w3d_extrude_face(&self.inner, face as i32, &dir, distance, back, angle, thickness, outer).map_err(reason)?;
         Ok(Shape::from_shape(&s))
     }
 
