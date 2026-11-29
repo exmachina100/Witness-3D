@@ -160,6 +160,44 @@ function extended(wire, length) {
     return mk.IsDone() ? mk.Wire() : wire;
 }
 
+/**
+ * Imprint's Completion Boundary (inferred: the manual says only "extends and connects"), as
+ * w3d_connected does it on the desktop: each open wire carried on straight past its ends, but each
+ * end only as far as where it first meets another curve or that curve's own extension, seen along
+ * its direction, so curves stopping short of each other are joined into one boundary. An end that
+ * meets nothing goes the whole `length`; one already on another curve isn't carried on.
+ */
+function connected(wires, dirs, length) {
+    const o = oc();
+    const pnt = v => new o.gp_Pnt(v.x, v.y, v.z);
+    const walls = wires.map((w, i) => curtain(extended(w, length), dirs[i], length, true));
+    return wires.map((w, i) => {
+        const a = new o.BRepAdaptor_CompCurve(w, false), t0 = a.FirstParameter(), t1 = a.LastParameter();
+        const at = t => { const p = a.Value(t); return new THREE.Vector3(p.X(), p.Y(), p.Z()); };
+        const p = at(t0), q = at(t1), h = (t1 - t0) * 1e-6;
+        if (p.distanceTo(q) < 1e-7) return w;
+        const tp = p.clone().sub(at(t0 + h)).normalize(), tq = q.clone().sub(at(t1 - h)).normalize();
+        // How far the ray from `from` along `d` runs before it meets another curve's wall.
+        const reach = (from, d) => {
+            const ray = new o.BRepBuilderAPI_MakeEdge(pnt(from), pnt(from.clone().addScaledVector(d, length))).Edge();
+            let best = length;
+            walls.forEach((wall, j) => {
+                if (j === i) return;
+                const m = new o.BRepExtrema_DistShapeShape(ray, wall);
+                if (!m.IsDone() || m.Value() > 1e-6) return;
+                for (let k = 1; k <= m.NbSolution(); k++) best = Math.min(best, pnt(from).Distance(m.PointOnShape1(k)));
+            });
+            return best;
+        };
+        const rp = reach(p, tp), rq = reach(q, tq);
+        const mk = new o.BRepBuilderAPI_MakeWire();
+        if (rp > 1e-6) mk.Add(new o.BRepBuilderAPI_MakeEdge(pnt(p.clone().addScaledVector(tp, rp)), pnt(p)).Edge());
+        mk.Add(w);
+        if (rq > 1e-6) mk.Add(new o.BRepBuilderAPI_MakeEdge(pnt(q), pnt(q.clone().addScaledVector(tq, rq))).Edge());
+        return mk.IsDone() ? mk.Wire() : w;
+    });
+}
+
 /** Whether `face` is flat and lies along `dir`. */
 function edgeOn(face, dir) {
     const o = oc(), a = new o.BRepAdaptor_Surface(o.TopoDS.Face(face), true);
@@ -172,7 +210,8 @@ function edgeOn(face, dir) {
  * The drawn curves carried along their directions (`dirOf(curve)`, unit THREE.Vector3s) onto
  * `faces` of `shape` (all when empty), as edges lying on them: forwards only unless `both`; with
  * `hide`, only what is seen looking along the direction from the curve; with `extend`, open curves
- * carried on straight past their ends first (Imprint's Completion Edge). Throws when nothing lands.
+ * carried on straight past their ends first (Imprint's Completion Edge), or with `extend`
+ * 'boundary' only until they meet each other (Completion Boundary). Throws when nothing lands.
  */
 export function projectedEdges(shape, faces, curves, dirOf, { length, both = false, hide = false, extend = false }) {
     const o = oc();
@@ -183,9 +222,11 @@ export function projectedEdges(shape, faces, curves, dirOf, { length, both = fal
     // The mesh lies within its deflection of the faces, so rays start a little off them, and a
     // piece no longer than that start is the rim of a face seen edge-on, not a curve.
     const skip = 1e-2, kept = [];
-    for (const c of curves) {
-        const dir = dirOf(c);
-        const wire = extend ? extended(curveWire(c), length) : curveWire(c);
+    const dirs = curves.map(dirOf), drawn = curves.map(c => curveWire(c));
+    const wires = extend === 'boundary' ? connected(drawn, dirs, length) : extend ? drawn.map(w => extended(w, length)) : drawn;
+    for (let ci = 0; ci < curves.length; ci++) {
+        const dir = dirs[ci];
+        const wire = wires[ci];
         const sheet = curtain(wire, dir, length, both);
         if (!hide) { kept.push(...targets.flatMap(f => meet(f, sheet))); continue; }
         // Flat faces met edge-on, looking along the way, can't be seen.

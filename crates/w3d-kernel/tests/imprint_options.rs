@@ -34,7 +34,7 @@ fn normal_goes_forwards_only_unless_bidirectional() {
 fn vector_with_hide_occlusion_imprints_only_what_is_seen() {
     let (mut doc, block, _) = setup(40.0, 0.0, 0.0, 0.0);
     let across = doc.commit_curves(vec![Curve { origin: [0.0, 40.0, 0.0], x: [1.0, 0.0, 0.0], normal: [0.0, 1.0, 0.0], shape: CurveShape::Polyline { points: vec![[10.0, -100.0], [10.0, 100.0]], closed: false } }]).unwrap()[0];
-    let down = Projection { dir: Some([0.0, -1.0, 0.0]), both: true, hide: false, complete: false };
+    let down = Projection { dir: Some([0.0, -1.0, 0.0]), both: true, hide: false, complete: false, connect: false };
     let all = doc.preview_imprint_with(block, &[], &[across], &Tools::default(), Some(&down)).unwrap();
     assert_eq!(doc.kernel.face_count(&all.solid), 10, "seen or not, every face crossed");
     let seen = Projection { hide: true, ..down };
@@ -46,7 +46,7 @@ fn vector_with_hide_occlusion_imprints_only_what_is_seen() {
 fn completion_edge_carries_short_curves_on_across_the_face() {
     // A short line in the middle of the top, x −10..10 at z = 0.
     let (mut doc, block, line) = setup(40.0, -10.0, 10.0, 0.0);
-    let down = Projection { dir: Some([0.0, -1.0, 0.0]), both: true, hide: true, complete: false };
+    let down = Projection { dir: Some([0.0, -1.0, 0.0]), both: true, hide: true, complete: false, connect: false };
     let edges = |doc: &Document<Occt>| doc.kernel.edge_count(doc.get(block).unwrap());
     let before = edges(&doc);
     let none = doc.preview_imprint_with(block, &[], &[line], &Tools::default(), Some(&down)).unwrap();
@@ -62,7 +62,25 @@ fn hide_occlusion_leaves_flat_faces_seen_edge_on() {
     // Drawn on the top itself: carried on, it runs past the top's edges and down the sides, which
     // looking straight down are seen edge-on and so stay whole.
     let (mut doc, block, line) = setup(30.0, -10.0, 10.0, 0.0);
-    let down = Projection { dir: Some([0.0, -1.0, 0.0]), both: true, hide: true, complete: true };
+    let down = Projection { dir: Some([0.0, -1.0, 0.0]), both: true, hide: true, complete: true, connect: false };
     doc.commit_imprint_with(block, &[], &[line], &Tools::default(), false, Some(&down)).unwrap();
     assert_eq!(faces(&doc, block), 7);
+}
+
+#[test]
+fn completion_boundary_carries_curves_on_only_until_they_meet() {
+    // On the top: a line x −10..10 at z = 0 and one x = 15, z 5..20, stopping short of each other.
+    let (mut doc, block, line) = setup(40.0, -10.0, 10.0, 0.0);
+    let other = doc.commit_curves(vec![Curve { origin: [0.0, 40.0, 0.0], x: [1.0, 0.0, 0.0], normal: [0.0, 1.0, 0.0], shape: CurveShape::Polyline { points: vec![[15.0, -5.0], [15.0, -20.0]], closed: false } }]).unwrap()[0];
+    let edge = Projection { dir: Some([0.0, -1.0, 0.0]), both: true, hide: true, complete: true, connect: false };
+    let crossed = doc.preview_imprint_with(block, &[], &[line, other], &Tools::default(), Some(&edge)).unwrap();
+    assert_eq!(doc.kernel.face_count(&crossed.solid), 9, "Edge carries both across the whole top, in four");
+    // Boundary: the first runs on to the second (x = 15) and out to the left edge, the second down
+    // to the first (z = 0) and out to the back edge: the top in two, a corner cut off.
+    let boundary = Projection { connect: true, ..edge };
+    doc.commit_imprint_with(block, &[], &[line, other], &Tools::default(), false, Some(&boundary)).unwrap();
+    assert_eq!(faces(&doc, block), 7);
+    // Twelve edges, the two lines in three pieces each (the curve and its two runs on), and the
+    // left and back edges split where they end: 20. The first run right across alone would make 17.
+    assert_eq!(doc.kernel.edge_count(doc.get(block).unwrap()), 20);
 }

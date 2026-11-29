@@ -49,3 +49,19 @@ test('Hide Occlusion leaves flat faces seen edge-on alone', async () => {
     await be.commitImprint({ body: seed.id, curves: [line], projection: { dir: [0, -1, 0], both: true, hide: true, complete: true } });
     assert.equal(be.scene()[0].facePlanes.length, seed.facePlanes.length + 1);
 });
+
+test('Completion Boundary carries curves on only until they meet each other', async () => {
+    // On the top: a line x −10..10 at z = 0 and one at x = 15, z 5..20, stopping short of each other.
+    const { be, seed, line } = await setup([[-10, 0], [10, 0]]);
+    const { ids: [other] } = await be.addCurves([{ origin: [0, 40, 0], x: [1, 0, 0], normal: [0, 1, 0], kind: 'polyline', points: [[15, -5], [15, -20]], closed: false }]);
+    const down = { dir: [0, -1, 0], both: true, hide: true };
+    const edge = be.imprintResult({ body: seed.id, curves: [line, other], projection: { ...down, complete: true } });
+    assert.equal(count(edge.shape, 'TopAbs_FACE'), seed.facePlanes.length + 3, 'Edge carries both across the top, in four');
+    // Boundary: each runs on to the other and out to one edge of the top: the top in two, the
+    // curves in three pieces each, the left and back edges split where they end.
+    const edges = count(be.shapes.get(seed.id), 'TopAbs_EDGE');
+    await be.commitImprint({ body: seed.id, curves: [line, other], projection: { ...down, connect: true } });
+    const s = be.shapes.get(seed.id);
+    assert.equal(count(s, 'TopAbs_FACE'), seed.facePlanes.length + 1);
+    assert.equal(count(s, 'TopAbs_EDGE'), edges + 2 * 8, 'eight more edges, each met once per face beside it');
+});
