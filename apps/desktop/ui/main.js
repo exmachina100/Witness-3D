@@ -4,6 +4,7 @@ import '@fontsource/space-mono/400.css';
 import '@fontsource/space-mono/700.css';
 import '@fontsource/space-grotesk/700.css';
 import '../../../web/src/app/app.css';
+import '../../../web/src/app/theme.css';
 import { mount } from '../../../web/src/app/App.js';
 
 const tauri = window.__TAURI__;
