@@ -57,6 +57,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { paintSwatch } from './materialSwatch.js';
+import { PROC_TEXTURES, procKind, procPixels } from './materialTextures.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -1011,7 +1012,7 @@ const SHELL = `
       </details>
       <details class="advanced" data-id="mat-texture">
         <summary title="An image laid on the body from three sides (Plasticity's Texture)">TEXTURE</summary>
-        ${MAP_SLOTS.map(([k, label]) => `<div class="field mat-map"><label>${label}</label><output data-mapname="${k}">NONE</output><button data-mapload="${k}" title="Load an image (PNG, JPEG) as the ${label.toLowerCase()} map">${icon('matcap-load')}</button><button data-mapclear="${k}" title="Take the ${label.toLowerCase()} map off">${icon('delete')}</button></div>`).join('')}
+        ${MAP_SLOTS.map(([k, label]) => `<div class="field mat-map"><label>${label}</label><select data-mapname="${k}" aria-label="${label} map" title="One of our own textures, or an image you load"><option value="">NONE</option>${PROC_TEXTURES.map(([p, name]) => `<option value="proc:${p}">${name}</option>`).join('')}<option value="image" disabled>IMAGE</option></select><button data-mapload="${k}" title="Load an image (PNG, JPEG) as the ${label.toLowerCase()} map">${icon('matcap-load')}</button><button data-mapclear="${k}" title="Take the ${label.toLowerCase()} map off">${icon('delete')}</button></div>`).join('')}
         <input data-id="mat-tex-file" type="file" accept="image/*" hidden>
         ${TEXTURE_FIELDS.map(([k, label, lo, hi, step]) => `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="number" step="${step}" min="${lo}" max="${hi}" value="0"></div>`).join('')}
         <div class="field three" title="Turn the mapping about X, Y and Z, in degrees"><label>ROTATE</label><input data-mat="textureRotX" aria-label="Rotate X" type="number" step="5" value="0"><input data-mat="textureRotY" aria-label="Rotate Y" type="number" step="5" value="0"><input data-mat="textureRotZ" aria-label="Rotate Z" type="number" step="5" value="0"></div>
@@ -2244,6 +2245,17 @@ export async function mount(root, backend) {
   function textureOf(url, color = true) {
     const key = `${color ? 'c' : 'd'}:${url}`;
     let t = matTextures.get(key);
+    const proc = !t && procKind(url);
+    if (proc) {
+      // One of our own textures: its colour picture, or its data picture (height in red, roughness in green).
+      const size = 512;
+      t = new THREE.DataTexture(procPixels(proc.kind, { size, seed: proc.seed, role: color ? 'color' : 'data' }), size, size);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+      if (color) t.colorSpace = THREE.SRGBColorSpace;
+      t.needsUpdate = true;
+      matTextures.set(key, t);
+    }
     if (!t) {
       t = new THREE.TextureLoader().load(url);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -12110,7 +12122,9 @@ export async function mount(root, backend) {
       $('mat-hint').textContent = `${c.mat.name} · USED BY ${users}`;
       paintSwatch($('mat-preview'), c.mat);
       for (const [k] of MAP_SLOTS) {
-        root.querySelector(`[data-mapname="${k}"]`).textContent = c.mat[k] ? (c.mat[`${k}Name`] ?? (c.mat[k].startsWith('proc:') ? c.mat[k].slice(5).toUpperCase() : 'IMAGE')) : 'NONE';
+        const pick = root.querySelector(`[data-mapname="${k}"]`), img = pick.querySelector('option[value="image"]');
+        img.textContent = c.mat[`${k}Name`] ?? 'IMAGE';
+        pick.value = !c.mat[k] ? '' : procKind(c.mat[k]) ? c.mat[k] : 'image';
         root.querySelector(`[data-mapclear="${k}"]`).disabled = !c.mat[k];
       }
       for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat];
@@ -12144,6 +12158,7 @@ export async function mount(root, backend) {
       Object.assign(c.mat, { [slot]: cv.toDataURL('image/jpeg', 0.9), [`${slot}Name`]: file.name.toUpperCase() });
       sync();
     };
+    c.setTexture = (slot, url) => { Object.assign(c.mat, { [slot]: url || null, [`${slot}Name`]: undefined }); sync(); };
     c.clearTexture = (slot = 'texture') => { Object.assign(c.mat, { [slot]: null, [`${slot}Name`]: undefined }); sync(); };
     c.fork = () => {
       const copy = newMaterial(nextMaterial++, { ...c.mat });
@@ -17735,6 +17750,7 @@ export async function mount(root, backend) {
   for (const b of $$('[data-mapload]')) b.onclick = () => { mapSlot = b.dataset.mapload; $('mat-tex-file').click(); };
   $('mat-tex-file').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f && cmd?.id === 'material') { try { await cmd.loadTexture(f, mapSlot); } catch { toast('THAT IMAGE COULD NOT BE READ'); } } };
   for (const b of $$('[data-mapclear]')) b.onclick = () => cmd?.id === 'material' && cmd.clearTexture(b.dataset.mapclear);
+  for (const s of $$('select[data-mapname]')) s.onchange = () => cmd?.id === 'material' && cmd.setTexture(s.dataset.mapname, s.value);
   for (const input of $$('[data-mat]')) input.addEventListener('input', () => { if (cmd?.id === 'material' && !cmd.edit(input.dataset.mat, input.value)) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); });
   $('mat-fork').onclick = () => cmd?.id === 'material' && cmd.fork();
   $('mat-remove').onclick = () => cmd?.id === 'material' && cmd.remove();

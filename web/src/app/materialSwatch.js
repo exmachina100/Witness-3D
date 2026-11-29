@@ -4,6 +4,7 @@
 // mode; each picture is cached by the material's values.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { procKind, procPixels } from './materialTextures.js';
 
 const SIZE = 96;
 let kit = null;
@@ -48,8 +49,11 @@ export async function swatchOf(m) {
         kit ??= setup();
         const { renderer, scene, camera, mat, loader, canvas } = kit;
         const load = async (url, color) => {
-            if (!url || url.startsWith('proc:')) return null;
-            const t = await loader.loadAsync(url).catch(() => null);
+            if (!url) return null;
+            const proc = procKind(url);
+            const t = proc ? new THREE.DataTexture(procPixels(proc.kind, { size: 256, seed: proc.seed, role: color ? 'color' : 'data' }), 256, 256)
+                : await loader.loadAsync(url).catch(() => null);
+            if (proc) { t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; }
             if (t) { if (color) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1.5); }
             return t;
         };
