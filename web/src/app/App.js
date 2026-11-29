@@ -333,7 +333,7 @@ const SHELL = `
       <div class="stepper" data-id="shader-option" hidden><span data-id="shader-option-label">STRIPES</span><button data-id="shader-option-dec" aria-label="Less">−</button><output data-id="shader-option-value">24</output><button data-id="shader-option-inc" aria-label="More">+</button></div>
       <div data-id="render-options" hidden>
         <span class="label">ENVIRONMENT</span>
-        <div class="chips">${ENVIRONMENTS.map(e => `<button data-env="${e.id}" aria-pressed="${e.id === 'studio'}" title="${e.use}">${e.name.toUpperCase()}</button>`).join('')}<button data-id="hdr-custom" aria-pressed="false" hidden title="Your HDR environment">HDR</button><button data-id="hdr-load" title="Load an HDR or EXR environment image (equirectangular) to light render mode">LOAD HDR</button></div>
+        <div class="chips icons view-icons env-icons" role="group" aria-label="Environment">${ENVIRONMENTS.map(e => `<button data-env="${e.id}" aria-pressed="${e.id === 'studio'}" aria-label="${e.name}" title="${e.name}: ${e.use}">${icon(`env-${e.id}`)}</button>`).join('')}<button data-id="hdr-custom" aria-pressed="false" hidden aria-label="Your HDR" title="Your HDR environment"></button><button data-id="hdr-load" aria-label="Load HDR" title="Load HDR: an HDR or EXR environment image (equirectangular) to light render mode"></button></div>
         <input type="file" data-id="hdr-file" accept=".hdr,.exr" hidden>
         <div class="field"><label for="w3d-env-rot">ROTATION</label><input id="w3d-env-rot" data-id="env-rot" type="range" min="-180" max="180" step="1" value="0"></div>
         <div class="field"><label for="w3d-env-int">INTENSITY</label><input id="w3d-env-int" data-id="env-int" type="range" min="0" max="10" step="0.1" value="1"></div>
