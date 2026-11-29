@@ -151,8 +151,9 @@ const ICONS = {
     centre: `<rect x="4" y="6" width="16" height="12"/><path ${A} d="M12 9v6M9 12h6"/>`,
     knife: `<path d="M3 21L15 9l3 3L6 21z"/><path ${A} d="M15 9l4-4 2 2-3 5"/>`,
     // The VIEW chips: what each shows, with the accent on what the toggle adds.
-    'view-edges': `<path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path ${A} d="M4 8l8 4 8-4M12 12v9"/>`,
-    'view-faces': `<path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path ${A} d="M12 12l8-4v9l-8 4zM4 8l8 4v9l-8-4z"/>`,
+    // Edges: a wire cube with its corner points, no faces. Faces: the same cube shaded, no lines inside.
+    'view-edges': `<path ${A} d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/><circle cx="4" cy="8" r="1.3"/><circle cx="20" cy="8" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="21" r="1.3"/>`,
+    'view-faces': `<path d="M4 8l8-4 8 4v9l-8 4-8-4z" fill="currentColor" fill-opacity="0.25"/><path ${A} d="M12 12l8-4v9l-8 4z" fill="currentColor" fill-opacity="0.6"/>`,
     'view-xray': `<path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path ${A} d="M4 17l8-4 8 4M12 4v9" stroke-dasharray="2 2"/>`,
     'view-snap': `<path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 4h4M14 4h4"/><path ${A} d="M6 8h4M14 8h4"/>`,
     'view-images': `<rect x="3" y="5" width="18" height="14" rx="1"/><path ${A} d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/>`,
