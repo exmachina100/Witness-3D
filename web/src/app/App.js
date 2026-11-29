@@ -338,6 +338,9 @@ const SHELL = `
         <input type="file" data-id="hdr-file" accept=".hdr,.exr" hidden>
         <div class="field"><label for="w3d-env-rot">ROTATION</label><input id="w3d-env-rot" data-id="env-rot" type="range" min="-180" max="180" step="1" value="0"></div>
         <div class="field"><label for="w3d-env-int">INTENSITY</label><input id="w3d-env-int" data-id="env-int" type="range" min="0" max="10" step="0.1" value="1"></div>
+        <div class="field"><label for="w3d-ao-radius">AO RADIUS</label><input id="w3d-ao-radius" data-id="ao-radius" type="range" min="1" max="60" step="1" value="15" title="How far ambient occlusion reaches out of creases and corners"></div>
+        <div class="field"><label for="w3d-ao-falloff">AO FALLOFF</label><input id="w3d-ao-falloff" data-id="ao-falloff" type="range" min="0.05" max="1" step="0.05" value="0.5" title="How quickly ambient occlusion fades with distance: lower is a tighter shadow"></div>
+        <button data-id="render-reset" class="wide" title="Rotation, intensity, AO radius and AO falloff back to their defaults">RESET TO DEFAULT</button>
       </div>
       <div class="stepper"><span>GRID</span><button data-id="grid-dec" aria-label="Smaller grid step">−</button><input data-id="grid" type="number" min="0.001" max="1000" step="any" value="2.5" title="Snap to grid size, in millimetres (type a size, or step with − and +)" aria-label="Snap to grid size"><button data-id="grid-inc" aria-label="Larger grid step">+</button></div>
         </div>
@@ -2050,7 +2053,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false };
+  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5 };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -2419,7 +2422,7 @@ export async function mount(root, backend) {
   }
   // Ambient occlusion: the view drawn into a linear buffer, darkened in creases by ground-truth AO,
   // then turned into screen colours.
-  let composer = null, aoCamera = null, aoRadius = 0;
+  let composer = null, aoCamera = null, aoRadius = 0, aoFalloff = 0;
   function renderAO() {
     const w = canvas.width, h = canvas.height;
     // GTAO is built for one kind of camera; switching between perspective and orthographic rebuilds it.
@@ -2437,8 +2440,10 @@ export async function mount(root, backend) {
     if (composer.renderTarget1.width !== w || composer.renderTarget1.height !== h) composer.setSize(w, h);
     // The darkening reaches a few percent of the view across, so it reads the same at any zoom.
     const across = camera.isOrthographicCamera ? (camera.top - camera.bottom) / camera.zoom : camera.position.distanceTo(controls.target);
-    const radius = 0.04 * across;
-    if (Math.abs(radius - aoRadius) > 0.01 * radius) { composer.passes[1].updateGtaoMaterial({ radius, thickness: radius, distanceExponent: 1, scale: 1 }); aoRadius = radius; }
+    // Plasticity's AO radius and falloff (defaults 15 and 0.5): 15 reaches 4% of the view, and 0.5
+    // is GTAO's falloff as is. The scale of both is our reading of Plasticity's fields (inferred).
+    const radius = 0.04 * across * (view.aoRadius ?? 15) / 15, falloff = view.aoFalloff ?? 0.5;
+    if (Math.abs(radius - aoRadius) > 0.01 * radius || falloff !== aoFalloff) { composer.passes[1].updateGtaoMaterial({ radius, thickness: radius, distanceExponent: 1, distanceFallOff: falloff, scale: 1 }); aoRadius = radius; aoFalloff = falloff; }
     composer.render();
   }
 
@@ -17909,6 +17914,14 @@ export async function mount(root, backend) {
   $('comb-auto').onclick = () => { $('comb-scale').value = 1; drawCombs(); };
   $('env-rot').addEventListener('input', e => { view.envRotation = parseFloat(e.target.value); applyView(); });
   $('env-int').addEventListener('input', e => { view.envIntensity = parseFloat(e.target.value); applyView(); });
+  $('ao-radius').addEventListener('input', e => { view.aoRadius = parseFloat(e.target.value); applyView(); });
+  $('ao-falloff').addEventListener('input', e => { view.aoFalloff = parseFloat(e.target.value); applyView(); });
+  // Plasticity's OPTIONS Reset to default: the environment's rotation and intensity and the AO settings.
+  $('render-reset').onclick = () => {
+    Object.assign(view, { envRotation: 0, envIntensity: 1, aoRadius: 15, aoFalloff: 0.5 });
+    for (const [id, v] of [['env-rot', 0], ['env-int', 1], ['ao-radius', 15], ['ao-falloff', 0.5]]) $(id).value = v;
+    applyView();
+  };
   for (const [id, dir] of [['shader-option-dec', -1], ['shader-option-inc', 1]]) $(id).onclick = () => {
     const k = shader(view.shader).option, o = SHADER_OPTIONS[k];
     if (!k) return;
