@@ -17,6 +17,9 @@ registry, `web/src/labsTools.js`, used three ways:
 
 ## MCP server
 
+The LABS tools are now part of the Witness 3D MCP server, with the rest of the tool set; see
+[mcp.md](mcp.md). What follows still holds for the LABS tools.
+
     node <repo>/web/mcp/server.mjs
 
 Run `npm install` in `web/` once first. Claude Code:

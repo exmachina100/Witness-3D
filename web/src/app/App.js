@@ -71,7 +71,9 @@ import { filterFillets } from '../filletFilter.js';
 import { navAction, navHints, orbitMode } from '../navPresets.js';
 import { MagnitudeGizmo, typed } from '../MagnitudeGizmo.js';
 import { CurveHandle, pointAlong } from '../CurveHandle.js';
-import { TOOLS, check, tool as toolInfo, withDefaults } from './tools.js';
+import { TOOLS, check, schema, tool as toolInfo, withDefaults } from './tools.js';
+import { connectMcp, mcpError, mcpResult } from './mcpLink.js';
+import { LABS_TOOLS, labsSession } from '../labsTools.js';
 import { ACTIONS, COMMAND, VIEWPORT, keyFor, keyOf, useKeys } from './keymap.js';
 import { adjacent, edgeLoop, edgeRing, topology } from './edgeLoops.js';
 import { Selection, faceBoundEdges, faceEdges, faceNeighbours, faceRim } from './Selection.js';
@@ -16657,7 +16659,7 @@ export async function mount(root, backend) {
   }
   // Preferences: Plasticity's window of settings, by section; each change applies and is kept at once.
   // The bridge settings live with the desktop app and take effect the next time it starts.
-  const PREF_SECTIONS = { navigation: 'NAVIGATION', spaceMouse: 'SPACEMOUSE', appearance: 'APPEARANCE', commands: 'COMMANDS', units: 'UNITS', performance: 'PERFORMANCE', backup: 'BACKUP', network: 'NETWORK' };
+  const PREF_SECTIONS = { navigation: 'NAVIGATION', spaceMouse: 'SPACEMOUSE', appearance: 'APPEARANCE', commands: 'COMMANDS', units: 'UNITS', performance: 'PERFORMANCE', backup: 'BACKUP', network: 'NETWORK', mcp: 'MCP' };
   // Performance: the facets the bodies are drawn with, as last asked of the backend.
   let facetQuality = 1, aoShader = false;
   // Plasticity's Units: the model stays in millimetres; length fields show and take the chosen
@@ -16779,6 +16781,7 @@ export async function mount(root, backend) {
     shell.style.height = z === 1 ? '' : `${100 / z}vh`;
     // UI standard spacing: the padding and gaps of rows, panel sections and option buttons.
     root.style.setProperty('--space', String(look.spacing ?? 1));
+    syncMcp();
   }
   function paintGrid(major, minor) {
     // Two points a line; gridLines says which lines are major.
@@ -17321,6 +17324,94 @@ export async function mount(root, backend) {
     if (e.key === 'Enter') { e.preventDefault(); submitAsk(); }
     else if (e.key === 'Escape') { e.preventDefault(); closeAsk(); }
   });
+
+  // --- MCP: AI clients through the Witness 3D MCP server (web/mcp, Preferences › MCP) ---------
+  // With Preferences › MCP on, the app connects to the server on this computer and offers it the
+  // whole tool set: every registry tool (as Ctrl+K Ask runs them), the command palette, selection,
+  // view and screenshots, and the LABS tools. Each change lands in the history as one step, named
+  // MCP · <tool>. No API key is involved: the AI client brings its own model.
+  let mcpConn = null, mcpReady = false, mcpOn = '', mcpLabs = null, mcpState = 'off';
+  const MCP_NO_ARGS = { type: 'object', properties: {} };
+  function mcpTools() {
+    const m = prefs.mcp, out = [];
+    const add = (group, list) => { if (m[group]) out.push(...list.map(t => ({ ...t, group }))); };
+    const kept = m.confirm === 'ask' ? ' The app shows its preview and the call waits for the user to keep it (Enter) or discard it (Escape).' : ' It is kept straight away, as one undo step.';
+    add('model', [
+      { name: 'describe_model', description: 'The model as it is now: bodies with their faces and edges (numbers and refs, points in mm, x right, y back, z up), the drawn curves, the selection and the construction plane.', inputSchema: MCP_NO_ARGS },
+      ...schema().map(t => ({ name: t.name, description: t.description + kept, inputSchema: t.input_schema })),
+      { name: 'undo', description: 'Undo the last step in the history.', inputSchema: MCP_NO_ARGS },
+      { name: 'redo', description: 'Redo the last undone step.', inputSchema: MCP_NO_ARGS },
+    ]);
+    add('labs', LABS_TOOLS.filter(t => t.name !== 'describe_model').map(t => ({ name: t.name, description: t.description, inputSchema: t.input_schema })));
+    add('view', [
+      { name: 'select', description: 'Replace the selection. Items: { kind: "solid", body }, { kind: "face", body, n }, { kind: "edge", body, n }, { kind: "curve", id } or { kind: "region", id }; an empty list clears it.', inputSchema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object' } } }, required: ['items'] } },
+      { name: 'set_view', description: 'Look from a named view.', inputSchema: { type: 'object', properties: { view: { type: 'string', enum: ['iso', 'front', 'back', 'left', 'right', 'top', 'bottom'] } }, required: ['view'] } },
+      { name: 'screenshot', description: 'A PNG of the viewport as the user sees it.', inputSchema: { type: 'object', properties: { size: { type: 'integer', minimum: 128, maximum: 1600, description: 'longest side in pixels, default 768' } } } },
+    ]);
+    add('commands', [
+      { name: 'list_commands', description: 'Every command the palette (F) has: its id and name. Most act on the selection, so select first.', inputSchema: MCP_NO_ARGS },
+      { name: 'run_command', description: 'Run a palette command by its id (see list_commands), as picking it in the palette does. Commands that open a tool leave it running for keep/discard.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+      { name: 'keep', description: 'Finish the running command and keep its result (Enter).', inputSchema: MCP_NO_ARGS },
+      { name: 'discard', description: 'Abort the running command (Escape).', inputSchema: MCP_NO_ARGS },
+    ]);
+    return out;
+  }
+  const mcpHello = async () => ({ app: backend.setNetworkPrefs ? 'desktop' : 'browser', document: $('file-name').textContent, tools: mcpTools() });
+  function mcpModel() {
+    const d = describe({ bodies: current, curves: curveList, hidden: current.map(b => b.id).filter(id => !org.shows(id)), context: api.context(), toUser });
+    for (const b of d.bodies) { b.faces?.forEach((f, n) => { f.face = n; }); if (Array.isArray(b.edges)) b.edges.forEach((e, n) => { e.edge = n; }); }
+    return d;
+  }
+  const mcpSummary = before => ({ bodies: current.map(b => b.id), made: current.map(b => b.id).filter(id => !before.has(id)), curves: curveList.length, history: history.length });
+  async function mcpCall(name, args) {
+    if (!mcpTools().some(t => t.name === name)) throw new Error(`${name} is switched off in Preferences › MCP`);
+    const before = new Set(current.map(b => b.id));
+    if (name === 'describe_model') return mcpResult(mcpModel());
+    if (name === 'undo' || name === 'redo') { await doAction(name); return mcpResult(mcpSummary(before)); }
+    if (name === 'select') { api.select(args.items ?? []); return mcpResult({ selection: api.context() }); }
+    if (name === 'set_view') { setView(args.view, { animate: false }); return mcpResult({ view: args.view }); }
+    if (name === 'screenshot') return mcpResult({ width: renderer.domElement.width, height: renderer.domElement.height }, previewPng(Math.max(128, Math.min(1600, args.size ?? 768))));
+    if (name === 'list_commands') return mcpResult(ENTRIES.map(e => ({ id: e.action, name: e.label })));
+    if (name === 'run_command') {
+      if (!ENTRIES.some(e => e.action === args.id)) throw new Error(`no palette command ${args.id}; see list_commands`);
+      if (cmd) await finish();
+      await doAction(args.id);
+      return mcpResult({ running: cmd?.id ?? null, ...mcpSummary(before) });
+    }
+    if (name === 'keep') { if (!cmd) return mcpResult({ kept: false, reason: 'no command is running' }); const id = cmd.id; await finish(); return mcpResult({ kept: id, ...mcpSummary(before) }); }
+    if (name === 'discard') { if (!cmd) return mcpResult({ discarded: false }); const id = cmd.id; abort(); return mcpResult({ discarded: id }); }
+    const labs = LABS_TOOLS.find(t => t.name === name);
+    if (labs) {
+      mcpLabs ??= labsSession(backend, { onScene: list => showScene(list), onCommit: (what, id) => record(`MCP · ${what.toUpperCase().replace(/_/g, ' ')}`, id ?? undefined), onUndo: () => { history.pop(); renderHistory(); } });
+      mcpLabs.scene = current;
+      return mcpResult(await labs.run(mcpLabs, args));
+    }
+    // A registry tool: started as Ask starts it, then kept, or left for the user to confirm.
+    const steps = history.length;
+    await api.run(name, args);
+    if (prefs.mcp.confirm === 'ask') {
+      toast(`${toolInfo(name)?.label ?? name.toUpperCase()} FROM AN AI CLIENT · ⏎ TO KEEP, ESC TO DISCARD`);
+      while (cmd) await new Promise(r => setTimeout(r, 150));
+    } else if (cmd) await finish();
+    if (cmd) { const id = cmd.id; abort(); throw new Error(`${id} could not finish with those arguments; nothing changed`); }
+    return mcpResult({ kept: history.length > steps, ...mcpSummary(before) });
+  }
+  /** Start, stop or refresh the link as Preferences › MCP says. */
+  function syncMcp() {
+    if (!mcpReady) return;
+    const m = prefs.mcp, want = m.enabled ? String(m.port) : '';
+    if (want !== mcpOn) {
+      mcpConn?.stop();
+      mcpConn = null;
+      mcpOn = want;
+      if (want) mcpConn = connectMcp({ port: m.port, hello: mcpHello, call: (n, a) => mcpCall(n, a).catch(mcpError), onState: s => { mcpState = s; showMcpState(); } });
+      else { mcpState = 'off'; showMcpState(); }
+    } else mcpConn?.refresh();
+  }
+  function showMcpState() {
+    const el = $('mcp-state');
+    if (el) el.textContent = { off: 'OFF', connecting: 'CONNECTING…', waiting: `WAITING FOR THE SERVER ON PORT ${prefs.mcp.port}`, connected: 'CONNECTED · AI CLIENTS CAN USE THE OPEN DOCUMENT' }[mcpState] ?? mcpState;
+  }
 
   // --- Blender bridge status (desktop) -------------------------------------------
   function showBridge([connected, live] = [0, 0]) {
@@ -18706,6 +18797,8 @@ export async function mount(root, backend) {
     ask,
     get lastAsk() { return lastAsk },
   };
+  mcpReady = true;
+  syncMcp();
   return api;
 }
 
