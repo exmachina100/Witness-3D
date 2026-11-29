@@ -1564,7 +1564,7 @@ export class LocalBackend {
         return { id: req.body, scene: this.bodies(), rebuilt };
     }
 
-    extendSheetResult({ body, edge, more = [], distance, natural = false, shape, limit, outside = false, modify = true }) {
+    extendSheetResult({ body, edge, more = [], distance, natural = false, shape, limit, outside = false, inside = false, modify = true }) {
         const s = this.shapes.get(body);
         if (!s) throw new Error('that body no longer exists');
         let grow = (x, e) => extendSheet(x, e, distance, shape ?? natural);
@@ -1572,7 +1572,7 @@ export class LocalBackend {
             if (limit === body) throw new Error('limit the sheet by another body, not itself');
             const t = this.shapes.get(limit);
             if (!t) throw new Error('the limiting body no longer exists');
-            grow = (x, e) => extendSheetTo(x, e, t, shape ?? (natural ? 'natural' : 'linear'), outside);
+            grow = (x, e) => extendSheetTo(x, e, t, shape ?? (natural ? 'natural' : 'linear'), inside ? 'inside' : outside ? 'outside' : 'minimal');
         }
         // More edges: each found again in the grown sheet by its old middle, as on the desktop.
         const mids = [...new Set(more)].filter(e => e !== edge).map(e => edgeMiddle(s, e));

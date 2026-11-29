@@ -169,7 +169,7 @@ fn the_document_extends_the_sheet_in_its_body_in_one_undo_step() {
     let sheet = doc.commit_patch(&[id], &[], 0.0).unwrap();
     doc.clear_history();
     let e = edge_where(&doc.kernel, doc.get(sheet).unwrap(), |p| (p[1] - 10.0).abs() < 1e-9);
-    assert_eq!(doc.commit_extend_sheet(sheet, e, 4.0, SheetExtension::Linear, None, false).unwrap(), sheet);
+    assert_eq!(doc.commit_extend_sheet(sheet, e, 4.0, SheetExtension::Linear, None, SheetLimit::Minimal).unwrap(), sheet);
     let t = doc.kernel.tessellate(doc.get(sheet).unwrap(), 0.001).unwrap();
     assert!((area(&t) - 140.0).abs() < 1e-6, "area {}", area(&t));
     assert!(doc.undo());
@@ -185,27 +185,27 @@ fn limit_carries_the_sheet_on_until_it_meets_the_body() {
     let e = edge_where(&k, &a, |p| (p[0] - 10.0).abs() < 1e-9);
     // A wall standing square across the sheet's path at x = 20: the sheet reaches it and stops.
     let wall = k.box_from_corners(DVec3::new(20.0, -5.0, -5.0), DVec3::new(30.0, 15.0, 5.0));
-    let s = k.extend_sheet_to(&a, e, &wall, SheetExtension::Linear, false).unwrap();
+    let s = k.extend_sheet_to(&a, e, &wall, SheetExtension::Linear, SheetLimit::Minimal).unwrap();
     assert!(k.is_valid(&s) && k.is_sheet(&s));
     let t = k.tessellate(&s, 0.001).unwrap();
     assert!((area(&t) - 200.0).abs() < 1e-6, "area {}", area(&t));
     // A round post lying across the path (axis along y at x = 30, radius 8): the sheet stops at its
     // near side, x = 22, and nothing of it carries on inside or beyond.
     let post = primitive(&k, &Primitive::Cylinder { frame: Frame::new(DVec3::new(30.0, -5.0, 0.0), DVec3::X, DVec3::Y), radius: 8.0, height: 20.0 }).unwrap();
-    let t = k.tessellate(&k.extend_sheet_to(&a, e, &post, SheetExtension::Linear, false).unwrap(), 0.001).unwrap();
+    let t = k.tessellate(&k.extend_sheet_to(&a, e, &post, SheetExtension::Linear, SheetLimit::Minimal).unwrap(), 0.001).unwrap();
     let (lo, hi) = range(&t, 0);
     assert!(lo.abs() < 1e-9 && (hi - 22.0).abs() < 1e-6, "x {lo}..{hi}");
     assert!((area(&t) - 220.0).abs() < 1e-6, "area {}", area(&t));
     // Natural and Soft reach it too; Reflective cannot, and a body off to the side is never met.
     for shape in [SheetExtension::Natural, SheetExtension::Soft] {
-        let s = k.extend_sheet_to(&a, e, &wall, shape, false).unwrap_or_else(|e| panic!("{shape:?}: {e}"));
+        let s = k.extend_sheet_to(&a, e, &wall, shape, SheetLimit::Minimal).unwrap_or_else(|e| panic!("{shape:?}: {e}"));
         assert!(k.is_valid(&s), "{shape:?}");
         assert!((range(&k.tessellate(&s, 0.001).unwrap(), 0).1 - 20.0).abs() < 1e-6, "{shape:?}");
     }
-    let err = k.extend_sheet_to(&a, e, &wall, SheetExtension::Reflective, false).err().expect("refused").to_string();
+    let err = k.extend_sheet_to(&a, e, &wall, SheetExtension::Reflective, SheetLimit::Minimal).err().expect("refused").to_string();
     assert!(err.contains("reflective"), "{err}");
     let above = k.box_from_corners(DVec3::new(20.0, -5.0, 10.0), DVec3::new(30.0, 15.0, 20.0));
-    let err = k.extend_sheet_to(&a, e, &above, SheetExtension::Linear, false).err().expect("refused").to_string();
+    let err = k.extend_sheet_to(&a, e, &above, SheetExtension::Linear, SheetLimit::Minimal).err().expect("refused").to_string();
     assert!(err.contains("never meets"), "{err}");
 }
 
@@ -217,7 +217,7 @@ fn outside_carries_the_sheet_on_through_the_body() {
     let e = edge_where(&k, &a, |p| (p[0] - 10.0).abs() < 1e-9);
     // The round post across the path (x 22..38 at the sheet): Outside goes on to its far side.
     let post = primitive(&k, &Primitive::Cylinder { frame: Frame::new(DVec3::new(30.0, -5.0, 0.0), DVec3::X, DVec3::Y), radius: 8.0, height: 20.0 }).unwrap();
-    let s = k.extend_sheet_to(&a, e, &post, SheetExtension::Linear, true).unwrap();
+    let s = k.extend_sheet_to(&a, e, &post, SheetExtension::Linear, SheetLimit::Outside).unwrap();
     assert!(k.is_valid(&s));
     let t = k.tessellate(&s, 0.001).unwrap();
     let (lo, hi) = range(&t, 0);
@@ -233,10 +233,31 @@ fn a_sheet_already_crossing_the_body_keeps_all_of_itself() {
     // A block over x 5..15: the edge is inside it. Minimal stops where the extension comes out
     // (x = 15) and keeps the sheet's own part outside the block (x 0..5) too.
     let block = k.box_from_corners(DVec3::new(5.0, -5.0, -5.0), DVec3::new(15.0, 15.0, 5.0));
-    let t = k.tessellate(&k.extend_sheet_to(&a, e, &block, SheetExtension::Linear, false).unwrap(), 0.001).unwrap();
+    let t = k.tessellate(&k.extend_sheet_to(&a, e, &block, SheetExtension::Linear, SheetLimit::Minimal).unwrap(), 0.001).unwrap();
     let (lo, hi) = range(&t, 0);
     assert!(lo.abs() < 1e-9 && (hi - 15.0).abs() < 1e-6, "x {lo}..{hi}");
     assert!((area(&t) - 150.0).abs() < 1e-6, "area {}", area(&t));
+}
+
+#[test]
+fn inside_lets_the_sheet_out_of_the_body_and_stops_where_it_meets_it_again() {
+    let k = Occt;
+    let a = square(&k, 0.0, 0.0);
+    let e = edge_where(&k, &a, |p| (p[0] - 10.0).abs() < 1e-9);
+    // A block over x 5..35 cut in two by a slot at x 15..25: the edge starts inside the first
+    // piece. Minimal stops where the extension leaves it (x = 15); Inside lets that pass and stops
+    // where the sheet meets the target again from outside (x = 25), the slot's far wall.
+    let block = k.box_from_corners(DVec3::new(5.0, -5.0, -5.0), DVec3::new(35.0, 15.0, 5.0));
+    let slot = k.box_from_corners(DVec3::new(15.0, -10.0, -10.0), DVec3::new(25.0, 20.0, 10.0));
+    let slotted = k.boolean(&block, &slot, BooleanOp::Difference).unwrap().solid;
+    let x = |how| { let t = k.tessellate(&k.extend_sheet_to(&a, e, &slotted, SheetExtension::Linear, how).unwrap(), 0.001).unwrap(); range(&t, 0) };
+    assert!((x(SheetLimit::Minimal).1 - 15.0).abs() < 1e-6);
+    let (lo, hi) = x(SheetLimit::Inside);
+    assert!(lo.abs() < 1e-9 && (hi - 25.0).abs() < 1e-6, "x {lo}..{hi}");
+    // From outside the body Inside stops at the first meeting, as Minimal does.
+    let wall = k.box_from_corners(DVec3::new(20.0, -5.0, -5.0), DVec3::new(30.0, 15.0, 5.0));
+    let t = k.tessellate(&k.extend_sheet_to(&a, e, &wall, SheetExtension::Linear, SheetLimit::Inside).unwrap(), 0.001).unwrap();
+    assert!((range(&t, 0).1 - 20.0).abs() < 1e-6);
 }
 
 #[test]
@@ -251,7 +272,7 @@ fn several_edges_grow_in_one_undo_step() {
     let right = edge_where(&doc.kernel, s, |p| (p[0] - 10.0).abs() < 1e-9);
     let top = edge_where(&doc.kernel, s, |p| (p[1] - 10.0).abs() < 1e-9);
     let left = edge_where(&doc.kernel, s, |p| p[0].abs() < 1e-9);
-    doc.commit_extend_sheet_edges(sheet, &[right, top, left], 3.0, SheetExtension::Linear, None, false).unwrap();
+    doc.commit_extend_sheet_edges(sheet, &[right, top, left], 3.0, SheetExtension::Linear, None, SheetLimit::Minimal).unwrap();
     let t = doc.kernel.tessellate(doc.get(sheet).unwrap(), 0.001).unwrap();
     assert!((range(&t, 0).0 + 3.0).abs() < 1e-6 && (range(&t, 0).1 - 13.0).abs() < 1e-6, "x {:?}", range(&t, 0));
     assert!((range(&t, 1).1 - 13.0).abs() < 1e-6, "y {:?}", range(&t, 1));
@@ -285,7 +306,7 @@ fn modify_off_makes_the_extension_a_sheet_of_its_own() {
     let s = doc.get(sheet).unwrap();
     let right = edge_where(&doc.kernel, s, |p| (p[0] - 10.0).abs() < 1e-9);
     let top = edge_where(&doc.kernel, s, |p| (p[1] - 10.0).abs() < 1e-9);
-    let piece = doc.commit_extension_edges(sheet, &[right, top], 3.0, SheetExtension::Linear, None, false).unwrap();
+    let piece = doc.commit_extension_edges(sheet, &[right, top], 3.0, SheetExtension::Linear, None, SheetLimit::Minimal).unwrap();
     assert_ne!(piece, sheet);
     let t = doc.kernel.tessellate(doc.get(sheet).unwrap(), 0.001).unwrap();
     assert!((area(&t) - 100.0).abs() < 1e-6, "the sheet is left as it was: {}", area(&t));

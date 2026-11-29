@@ -296,13 +296,18 @@ export function extendSheet(shape, n, distance, natural = false) {
 
 /**
  * Extend Sheet's Limit, as w3d_extend_sheet_to does it on the desktop: sheet `shape` carried on past
- * its open edge `n` in shape `kind` until it first meets `target` (Plasticity's Minimal) or, with
- * `outside`, on through a solid target until it comes out of the far side. The sheet is extended
+ * its open edge `n` in shape `kind` until it first meets `target` (Plasticity's Minimal), with
+ * `how` 'outside' on through a solid target until it comes out of the far side, or with 'inside'
+ * past where it leaves a solid target from inside, to where it next meets it from outside (inferred
+ * from the manual's "the inside intersection will be ignored"). `true` means 'outside', as it did
+ * before Inside came. The sheet is extended
  * well past the target, split by it, and the pieces reached from the edge are kept; the sheet's own
  * pieces always are.
  */
-export function extendSheetTo(shape, n, target, kind = 'natural', outside = false) {
+export function extendSheetTo(shape, n, target, kind = 'natural', how = 'minimal') {
     const o = oc();
+    if (how === true) how = 'outside';
+    if (!how) how = 'minimal';
     if (kind === 'reflective') throw new Error("reflective mirrors only as much sheet as there is, so it can't reach to a body; pick another shape");
     const edge = numberedEdges(shape)[n];
     if (!edge) throw new Error('that edge no longer exists');
@@ -337,13 +342,15 @@ export function extendSheetTo(shape, n, target, kind = 'natural', outside = fals
         return on;
     };
     const centre = f => { const g = new o.GProp_GProps(); o.BRepGProp.SurfaceProperties(f, g, false, false); return g.CentreOfMass(); };
-    // Which pieces lie inside the target, for Outside: only a solid has an inside.
+    // Which pieces lie inside the target, for Outside and Inside: only a solid has an inside.
     let inside = faces.map(() => false);
-    if (outside && numbered(target, 'TopAbs_SOLID').length) {
-        // A point inside a solid is at no distance from it, an inner solution.
+    const solids = numbered(target, 'TopAbs_SOLID');
+    if (how !== 'minimal' && solids.length) {
+        // A point inside a solid is at no distance from it, an inner solution; each solid of a
+        // target in several asked on its own, since a compound of them has no inside.
         inside = faces.map(f => {
-            const d = new o.BRepExtrema_DistShapeShape(new o.BRepBuilderAPI_MakeVertex(centre(f)).Shape(), target);
-            return d.IsDone() && d.InnerSolution() && d.Value() < 1e-9;
+            const at = new o.BRepBuilderAPI_MakeVertex(centre(f)).Shape();
+            return solids.some(b => { const d = new o.BRepExtrema_DistShapeShape(at, b); return d.IsDone() && d.InnerSolution() && d.Value() < 1e-9; });
         });
     }
     const keep = faces.map(f => near(mid, f, 1e-6) || near(new o.BRepBuilderAPI_MakeVertex(centre(f)).Shape(), shape, 1e-6));
@@ -359,8 +366,10 @@ export function extendSheetTo(shape, n, target, kind = 'natural', outside = fals
                 if (g === f || !es.some(x => x.IsSame(e))) return;
                 across++;
                 if (keep[g]) return;
-                // Across the target only into it, on Outside; coming out again is as far as it goes.
-                if (crossing && !(inside[g] && !inside[f])) { reached = true; return; }
+                // Across the target only into it on Outside (coming out again is as far as it goes),
+                // only out of it on Inside (going in again is), never on Minimal.
+                const pass = how === 'outside' ? inside[g] && !inside[f] : how === 'inside' ? inside[f] && !inside[g] : false;
+                if (crossing && !pass) { reached = true; return; }
                 keep[g] = true;
                 todo.push(g);
             });

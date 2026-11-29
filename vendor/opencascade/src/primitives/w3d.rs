@@ -621,8 +621,9 @@ impl Shape {
         Ok(Shape::from_shape(&s))
     }
 
-    pub fn extend_sheet_to(&self, edge: usize, target: &Shape, kind: i32, through: bool) -> Result<Shape, String> {
-        let sheet = ffi::w3d::w3d_extend_sheet_to(&self.inner, edge as i32, &target.inner, kind, through).map_err(reason)?;
+    /// `mode`: 0 Minimal, 1 Outside, 2 Inside (see `w3d_extend_sheet_to`).
+    pub fn extend_sheet_to(&self, edge: usize, target: &Shape, kind: i32, mode: i32) -> Result<Shape, String> {
+        let sheet = ffi::w3d::w3d_extend_sheet_to(&self.inner, edge as i32, &target.inner, kind, mode).map_err(reason)?;
         Ok(Shape::from_shape(&sheet))
     }
 

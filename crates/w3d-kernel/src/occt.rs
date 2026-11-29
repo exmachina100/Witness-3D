@@ -9,7 +9,7 @@ use opencascade::primitives::{BooleanKind, Edge, Face, Shape, ShapeHistory, Shap
 #[cfg(feature = "rhino")]
 use uuid;
 
-use crate::{Blend, BooleanOp, Material, CombTooth, DeformOptions, DrawnLine, Extent, FaceRebuild, FaceSurface, Frame, History, Kernel, KernelError, Motion, Path, Plane, Profile, RebuiltFace, Segment, SheetExtension, Tessellation, Traced, SubdCage, SubdivOptions, SubdivResult};
+use crate::{Blend, BooleanOp, Material, CombTooth, DeformOptions, DrawnLine, Extent, FaceRebuild, FaceSurface, Frame, History, Kernel, KernelError, Motion, Path, Plane, Profile, RebuiltFace, Segment, SheetExtension, SheetLimit, Tessellation, Traced, SubdCage, SubdivOptions, SubdivResult};
 
 pub struct Occt;
 
@@ -718,8 +718,8 @@ impl Kernel for Occt {
         s.extension_only(grown).map_err(shim)
     }
 
-    fn extend_sheet_to(&self, s: &Shape, edge: u32, target: &Shape, shape: SheetExtension, outside: bool) -> Result<Shape, KernelError> {
-        s.extend_sheet_to(edge as usize, target, shape as i32, outside).map_err(shim)
+    fn extend_sheet_to(&self, s: &Shape, edge: u32, target: &Shape, shape: SheetExtension, how: SheetLimit) -> Result<Shape, KernelError> {
+        s.extend_sheet_to(edge as usize, target, shape as i32, how as i32).map_err(shim)
     }
 
     fn extend_sheet(&self, s: &Shape, edge: u32, distance: f64, shape: SheetExtension) -> Result<Shape, KernelError> {

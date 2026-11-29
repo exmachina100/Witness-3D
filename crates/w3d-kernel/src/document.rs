@@ -18,7 +18,7 @@ use crate::blend::{blend, BlendParams};
 use crate::extrude::{extrude, ExtrudeMany, ExtrudeParams, ExtrudeResult, Operation};
 use crate::form::{form, match_faces_grow, offset_faces_grow, FormKind, FormParams, Grow};
 use crate::solids::{ArraySpec, Primitive};
-use crate::{BooleanOp, Material, Materials, FaceRebuild, Frame, History, Kernel, KernelError, Motion, Path, Profile, RebuiltFace, Segment, SheetExtension, SubdCage, SubdivOptions, Traced};
+use crate::{BooleanOp, Material, Materials, FaceRebuild, Frame, History, Kernel, KernelError, Motion, Path, Profile, RebuiltFace, Segment, SheetExtension, SheetLimit, SubdCage, SubdivOptions, Traced};
 
 /// Length unit of every coordinate in a document. Fixed for now; stored in files so a later
 /// version can convert.
@@ -1684,15 +1684,15 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Plasticity's Extend Sheet, without changing the document: sheet `body` grown past its open `edge`,
-    /// by `distance` or, with `limit`, until it meets that body (on through it with `outside`).
-    pub fn preview_extend_sheet(&self, body: BodyId, edge: u32, distance: f64, shape: SheetExtension, limit: Option<BodyId>, outside: bool) -> Result<K::Solid, KernelError> {
+    /// by `distance` or, with `limit`, until it meets that body (how, per `outside`: Minimal, Outside or Inside).
+    pub fn preview_extend_sheet(&self, body: BodyId, edge: u32, distance: f64, shape: SheetExtension, limit: Option<BodyId>, outside: SheetLimit) -> Result<K::Solid, KernelError> {
         self.preview_extend_sheet_edges(body, &[edge], distance, shape, limit, outside)
     }
 
     /// Extend Sheet on one or more open edges of the sheet, one after another: each later edge is
     /// found again in the grown sheet as the edge through its old middle (extending one side only
     /// lengthens the sides beside it, so the old stretch stays on them).
-    pub fn preview_extend_sheet_edges(&self, body: BodyId, edges: &[u32], distance: f64, shape: SheetExtension, limit: Option<BodyId>, outside: bool) -> Result<K::Solid, KernelError> {
+    pub fn preview_extend_sheet_edges(&self, body: BodyId, edges: &[u32], distance: f64, shape: SheetExtension, limit: Option<BodyId>, outside: SheetLimit) -> Result<K::Solid, KernelError> {
         let sheet = self.get(body).ok_or(KernelError::Invalid("that body no longer exists"))?;
         let target = match limit {
             Some(t) if t == body => return Err(KernelError::Invalid("limit the sheet by another body, not itself")),
@@ -1737,25 +1737,25 @@ impl<K: Kernel> Document<K> {
 
     /// Extend Sheet with Modify off (inferred), without changing the document: only what the
     /// extension adds, a sheet of its own; the original is left as it is.
-    pub fn preview_extension_edges(&self, body: BodyId, edges: &[u32], distance: f64, shape: SheetExtension, limit: Option<BodyId>, outside: bool) -> Result<K::Solid, KernelError> {
+    pub fn preview_extension_edges(&self, body: BodyId, edges: &[u32], distance: f64, shape: SheetExtension, limit: Option<BodyId>, outside: SheetLimit) -> Result<K::Solid, KernelError> {
         let grown = self.preview_extend_sheet_edges(body, edges, distance, shape, limit, outside)?;
         let sheet = self.get(body).ok_or(KernelError::Invalid("that body no longer exists"))?;
         self.kernel.extension_only(sheet, &grown)
     }
 
     /// Extend Sheet with Modify off as one undoable step: the extension a new body.
-    pub fn commit_extension_edges(&mut self, body: BodyId, edges: &[u32], distance: f64, shape: SheetExtension, limit: Option<BodyId>, outside: bool) -> Result<BodyId, KernelError> {
+    pub fn commit_extension_edges(&mut self, body: BodyId, edges: &[u32], distance: f64, shape: SheetExtension, limit: Option<BodyId>, outside: SheetLimit) -> Result<BodyId, KernelError> {
         let piece = self.preview_extension_edges(body, edges, distance, shape, limit, outside)?;
         Ok(self.add(piece))
     }
 
     /// Extend Sheet as one undoable step: the sheet keeps its body.
-    pub fn commit_extend_sheet(&mut self, body: BodyId, edge: u32, distance: f64, shape: SheetExtension, limit: Option<BodyId>, outside: bool) -> Result<BodyId, KernelError> {
+    pub fn commit_extend_sheet(&mut self, body: BodyId, edge: u32, distance: f64, shape: SheetExtension, limit: Option<BodyId>, outside: SheetLimit) -> Result<BodyId, KernelError> {
         self.commit_extend_sheet_edges(body, &[edge], distance, shape, limit, outside)
     }
 
     /// Extend Sheet on several edges as one undoable step.
-    pub fn commit_extend_sheet_edges(&mut self, body: BodyId, edges: &[u32], distance: f64, shape: SheetExtension, limit: Option<BodyId>, outside: bool) -> Result<BodyId, KernelError> {
+    pub fn commit_extend_sheet_edges(&mut self, body: BodyId, edges: &[u32], distance: f64, shape: SheetExtension, limit: Option<BodyId>, outside: SheetLimit) -> Result<BodyId, KernelError> {
         let sheet = self.preview_extend_sheet_edges(body, edges, distance, shape, limit, outside)?;
         self.checkpoint();
         self.replace_traced(body, Traced { solid: sheet, history: History::default() });
