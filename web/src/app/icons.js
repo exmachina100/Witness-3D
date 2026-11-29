@@ -285,6 +285,7 @@ const ICONS = {
     'limit-point': `<path d="M3 17c4-8 10-12 18-12"/><circle ${A} cx="9" cy="10" r="2.2"/><path ${A} d="M9 14v6"/>`,
     'limit-minimal': `<path d="M15 3v18"/><path ${A} d="M3 12h12"/><path ${A} d="M11 8l4 4-4 4"/>`,
     'limit-outside': `<path d="M9 3v18M15 3v18"/><path ${A} d="M3 12h18"/><path ${A} d="M17 8l4 4-4 4"/>`,
+    'limit-inside': `<path d="M3 3v18M9 3v18M18 3v18"/><path ${A} d="M5 12h13"/><path ${A} d="M14 8l4 4-4 4"/>`,
     untrim: `<path d="M3 5h18v14H3z" stroke-dasharray="2 2"/><path ${A} d="M7 9c3-2 7-2 10 0v6c-3 2-7 2-10 0z"/><path ${A} d="M14 12l5-5M19 7h-3M19 7v3"/>`,
     // Unwrap Face: a curved strip and the flat piece it lays out as.
     unwrap: `<path d="M4 9c4-5 12-5 16 0" /><path d="M4 9v3M20 9v3"/><path ${A} d="M3 17h18v4H3z"/><path ${A} d="M12 13v2M10.5 13.5L12 15l1.5-1.5"/>`,

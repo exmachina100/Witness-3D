@@ -829,7 +829,7 @@ const SHELL = `
       <div class="chips"><button data-esshape="natural" aria-pressed="true" title="Carry on with the surface's curvature (Tab)"><kbd>TAB</kbd>NATURAL</button><button data-esshape="linear" aria-pressed="false" title="Carry straight on from the edge (Tab)">LINEAR</button><button data-esshape="soft" aria-pressed="false" title="Leave tangent and with the same curvature, easing out flat (Tab)">SOFT</button><button data-esshape="reflective" aria-pressed="false" title="Mirror the sheet's shape through the edge (Tab)">REFLECTIVE</button></div>
       <span class="label">LIMIT</span>
       <div class="field"><span class="hint" data-id="es-limit" title="Ctrl-click a body: the sheet carries on until it meets it">—</span><button data-id="es-unlimit" hidden title="Extend by the distance instead">CLEAR</button></div>
-      <div class="seg" data-id="es-limit-how" role="group" aria-label="Limit" hidden><button data-eslimit="minimal" aria-pressed="true" title="Stop where the sheet first meets the body">MINIMAL</button><button data-eslimit="outside" aria-pressed="false" title="Carry on through the body to its far side">OUTSIDE</button></div>
+      <div class="seg" data-id="es-limit-how" role="group" aria-label="Limit" hidden><button data-eslimit="minimal" aria-pressed="true" title="Stop where the sheet first meets the body">MINIMAL</button><button data-eslimit="outside" aria-pressed="false" title="Carry on through the body to its far side">OUTSIDE</button><button data-eslimit="inside" aria-pressed="false" title="Carry on past where the sheet leaves the body, to where it next meets it from outside">INSIDE</button></div>
       <div class="chips"><button data-id="es-modify" aria-pressed="true" title="Modify: the sheet itself grows, one sheet; off, the extension is made as a sheet of its own and the sheet stays as it was">MODIFY</button></div>
     </div>
     <div class="sec" data-panel="thicken" hidden>
@@ -10600,13 +10600,14 @@ export async function mount(root, backend) {
     $('es-limit-how').hidden = true;
     $('es-d').disabled = false;
     setState('none');
-    c.outside = false;
-    c.request = () => ({ body: c.edge.body, edge: c.edge.n, more: more(), distance: num('es-d'), natural: c.shape === 'natural', shape: c.shape, modify: c.modify, ...(c.limit != null && { limit: c.limit, outside: c.outside }) });
+    c.how = 'minimal';
+    c.request = () => ({ body: c.edge.body, edge: c.edge.n, more: more(), distance: num('es-d'), natural: c.shape === 'natural', shape: c.shape, modify: c.modify, ...(c.limit != null && { limit: c.limit, outside: c.how === 'outside', inside: c.how === 'inside' }) });
     $('es-modify').setAttribute('aria-pressed', 'true');
     c.setModify = on => { c.modify = on; $('es-modify').setAttribute('aria-pressed', String(on)); c.preview(); };
-    c.setOutside = on => {
-      c.outside = on;
-      for (const b of $$('[data-eslimit]')) b.setAttribute('aria-pressed', String((b.dataset.eslimit === 'outside') === on));
+    // Limit Minimal, Outside or Inside.
+    c.setHow = how => {
+      c.how = how;
+      for (const b of $$('[data-eslimit]')) b.setAttribute('aria-pressed', String(b.dataset.eslimit === how));
       c.preview();
     };
     for (const b of $$('[data-eslimit]')) b.setAttribute('aria-pressed', String(b.dataset.eslimit === 'minimal'));
@@ -10658,7 +10659,7 @@ export async function mount(root, backend) {
     c.preview = () => (c.armed = true) && livePreview(c, () => backend.previewExtendSheet(c.request()), b => {
       const m = showPreviewBody(b, phantom.add.face, phantom.add.edge);
       m.renderOrder = 5;
-      const how = c.limit != null ? `${c.outside ? 'THROUGH' : 'UP TO'} ${label(c.limit)}` : `${len(num('es-d'))} ${U()}`;
+      const how = c.limit != null ? `${c.how === 'outside' ? 'THROUGH' : c.how === 'inside' ? 'OUT TO' : 'UP TO'} ${label(c.limit)}` : `${len(num('es-d'))} ${U()}`;
       $('es-hint').textContent = `${label(c.edge.body)}${edgesText()} · ${c.limit != null ? how : `${how} PAST THE EDGE${more().length ? 'S' : ''}`}${c.modify ? '' : ' · AS A SHEET OF ITS OWN'}`;
       setHud(`EXTEND SHEET ${how} · ${c.shape.toUpperCase()}`);
       c.gizmo?.render(num('es-d'));
@@ -17682,7 +17683,7 @@ export async function mount(root, backend) {
     const t = parseFloat($('blend-tension').value);
     if (cmd?.id === 'fillet' && t >= 0.05 && t <= 0.95) { cmd.tension = t; cmd.good = cmd.bad = null; previewFillet(); }
   });
-  for (const b of $$('[data-eslimit]')) b.onclick = () => cmd?.id === 'extend-sheet' && cmd.setOutside(b.dataset.eslimit === 'outside');
+  for (const b of $$('[data-eslimit]')) b.onclick = () => cmd?.id === 'extend-sheet' && cmd.setHow(b.dataset.eslimit);
   $('es-unlimit').onclick = () => cmd?.id === 'extend-sheet' && cmd.setLimit(null);
   $('es-modify').onclick = () => cmd?.id === 'extend-sheet' && cmd.setModify(!cmd.modify);
   $('shell-local').onclick = () => cmd?.id === 'shell' && cmd.setLocal(!cmd.local);

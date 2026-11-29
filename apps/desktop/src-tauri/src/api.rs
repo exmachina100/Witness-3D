@@ -2081,12 +2081,19 @@ pub struct ExtendSheetRequest {
     /// Limit Outside: on through the body until the sheet comes out of its far side.
     #[serde(default)]
     pub outside: bool,
+    /// Limit Inside: past where the sheet leaves the body from inside, to where it next meets it.
+    #[serde(default)]
+    pub inside: bool,
     /// Modify (on unless turned off): the sheet itself grows; off, the extension is a sheet of its own.
     #[serde(default = "yes")]
     pub modify: bool,
 }
 
 impl ExtendSheetRequest {
+    fn how(&self) -> w3d_kernel::SheetLimit {
+        use w3d_kernel::SheetLimit::*;
+        if self.inside { Inside } else if self.outside { Outside } else { Minimal }
+    }
     fn edges(&self) -> Vec<u32> {
         let mut v = vec![self.edge];
         for &e in &self.more { if !v.contains(&e) { v.push(e) } }
@@ -2432,10 +2439,10 @@ pub fn commit_rebuild_faces(m: &Model, req: RebuildFacesRequest) -> Result<Rebui
 pub fn preview_extend_sheet(m: &Model, req: ExtendSheetRequest) -> Option<Result<Body, ApiError>> {
     m.preview(move |doc| {
         if !req.modify {
-            let piece = doc.preview_extension_edges(req.body, &req.edges(), req.distance, req.shape(), req.limit, req.outside)?;
+            let piece = doc.preview_extension_edges(req.body, &req.edges(), req.distance, req.shape(), req.limit, req.how())?;
             return Ok(body(&doc.kernel, doc.next_id(), &piece)?);
         }
-        let sheet = doc.preview_extend_sheet_edges(req.body, &req.edges(), req.distance, req.shape(), req.limit, req.outside)?;
+        let sheet = doc.preview_extend_sheet_edges(req.body, &req.edges(), req.distance, req.shape(), req.limit, req.how())?;
         Ok(body(&doc.kernel, req.body, &sheet)?)
     })
 }
@@ -2443,9 +2450,9 @@ pub fn preview_extend_sheet(m: &Model, req: ExtendSheetRequest) -> Option<Result
 pub fn commit_extend_sheet(m: &Model, req: ExtendSheetRequest) -> Result<Committed, ApiError> {
     m.call(move |doc| {
         let id = if req.modify {
-            doc.commit_extend_sheet_edges(req.body, &req.edges(), req.distance, req.shape(), req.limit, req.outside)?
+            doc.commit_extend_sheet_edges(req.body, &req.edges(), req.distance, req.shape(), req.limit, req.how())?
         } else {
-            doc.commit_extension_edges(req.body, &req.edges(), req.distance, req.shape(), req.limit, req.outside)?
+            doc.commit_extension_edges(req.body, &req.edges(), req.distance, req.shape(), req.limit, req.how())?
         };
         Ok(Committed { id, scene: bodies(doc)? })
     })

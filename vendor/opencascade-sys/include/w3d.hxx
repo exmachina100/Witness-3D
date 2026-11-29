@@ -5372,9 +5372,11 @@ inline std::unique_ptr<TopoDS_Shape> w3d_extend_sheet(const TopoDS_Shape &shape,
 // Extend Sheet's Limit (Plasticity's Minimal): the sheet carried on past its open edge `index` in
 // shape `kind` until it first meets `target`, and no further. The sheet is extended well past the
 // target, split by it, and the pieces reached from the edge without crossing the target are kept.
-// With `through` (Plasticity's Outside) the extension goes on into a solid target and stops where
-// it comes out of the far side; otherwise (Minimal) it stops where it first meets the target.
-inline std::unique_ptr<TopoDS_Shape> w3d_extend_sheet_to(const TopoDS_Shape &shape, int32_t index, const TopoDS_Shape &target, int32_t kind, bool through) {
+// `mode` 1 (Plasticity's Outside): the extension goes on into a solid target and stops where it
+// comes out of the far side. 2 (Inside): where it leaves a solid target from inside is let pass,
+// and it stops where it next meets the target from outside, at its outer boundary. 0 (Minimal):
+// it stops where it first meets the target.
+inline std::unique_ptr<TopoDS_Shape> w3d_extend_sheet_to(const TopoDS_Shape &shape, int32_t index, const TopoDS_Shape &target, int32_t kind, int32_t mode) {
   if (kind == 3) throw std::runtime_error("reflective mirrors only as much sheet as there is, so it can't reach to a body; pick another shape");
   TopTools_IndexedMapOfShape map;
   TopExp::MapShapes(shape, TopAbs_EDGE, map);
@@ -5420,9 +5422,9 @@ inline std::unique_ptr<TopoDS_Shape> w3d_extend_sheet_to(const TopoDS_Shape &sha
       }
       return onTarget[e] = on;
     };
-    // Which pieces lie inside the target, for Outside: only a solid has an inside.
+    // Which pieces lie inside the target, for Outside and Inside: only a solid has an inside.
     std::vector<bool> inside(faces.Extent() + 1, false);
-    if (through && TopExp_Explorer(target, TopAbs_SOLID).More()) {
+    if (mode != 0 && TopExp_Explorer(target, TopAbs_SOLID).More()) {
       BRepClass3d_SolidClassifier in(target);
       for (int i = 1; i <= faces.Extent(); i++) {
         GProp_GProps props;
@@ -5452,8 +5454,10 @@ inline std::unique_ptr<TopoDS_Shape> w3d_extend_sheet_to(const TopoDS_Shape &sha
         for (TopTools_ListIteratorOfListOfShape it(owners(e)); it.More(); it.Next()) {
           const int g = faces.FindIndex(it.Value());
           if (g <= 0 || g == f || keep[g]) continue;
-          // Across the target only into it, on Outside; coming out again is as far as it goes.
-          if (crossing && !(inside[g] && !inside[f])) { reached = true; continue; }
+          // Across the target only into it on Outside (coming out again is as far as it goes), only
+          // out of it on Inside (going in again is), never on Minimal.
+          const bool pass = mode == 1 ? inside[g] && !inside[f] : mode == 2 ? inside[f] && !inside[g] : false;
+          if (crossing && !pass) { reached = true; continue; }
           keep[g] = true;
           todo.push_back(g);
         }

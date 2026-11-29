@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import * as THREE from 'three';
 import { LocalBackend } from '../src/app/LocalBackend.js';
-import { box, count, loadKernel, numbered, numberedEdges, oc, primitive, tessellate } from '../src/Kernel.js';
+import { boolean, box, count, loadKernel, numbered, numberedEdges, oc, primitive, tessellate } from '../src/Kernel.js';
 import { bridgeSurface } from '../src/BridgeSurface.js';
 import { extendSheet, extendSheetTo, extensionOnly } from '../src/ExtendSheet.js';
 import { patch } from '../src/Patch.js';
@@ -168,6 +168,28 @@ test('outside carries the sheet on through the body, and a sheet already crossin
     const m = extendSheetTo(a, e, block, 'linear');
     close(range(points(m), 'x')[1], 15, 1e-6);
     close(meshArea(m), 150, 1e-6);
+});
+
+test('inside lets the sheet out of the body and stops where it next meets it from outside', async () => {
+    const a = square(0, 0);
+    const e = edgeWhere(a, p => Math.abs(p.x - 10) < 1e-9);
+    // A block over x 5..35 cut in two by a slot at x 15..25; the edge starts inside the first piece.
+    const slotted = boolean(box(new THREE.Vector3(5, -5, -5), new THREE.Vector3(35, 15, 5)), box(new THREE.Vector3(15, -10, -10), new THREE.Vector3(25, 20, 10)), 'difference');
+    close(range(points(extendSheetTo(a, e, slotted, 'linear')), 'x')[1], 15, 1e-6);
+    const [lo, hi] = range(points(extendSheetTo(a, e, slotted, 'linear', 'inside')), 'x');
+    close(lo, 0, 1e-9);
+    close(hi, 25, 1e-6);
+    // From outside the body it stops at the first meeting, as Minimal does.
+    const wall = box(new THREE.Vector3(20, -5, -5), new THREE.Vector3(30, 15, 5));
+    close(range(points(extendSheetTo(a, e, wall, 'linear', 'inside')), 'x')[1], 20, 1e-6);
+    // Through the backend, by body.
+    const be = new LocalBackend({ seed: 'enclosure' });
+    const { ids } = await be.addCurves([{ origin: [0, 0, 0], x: [1, 0, 0], normal: [0, 0, 1], kind: 'polyline', points: [[0, 0], [10, 0], [10, 10], [0, 10]], closed: true }]);
+    const { id: sheet } = await be.commitPatch({ curves: ids, edges: [] });
+    const n = edgeWhere(be.shapes.get(sheet), p => Math.abs(p.x - 10) < 1e-9);
+    const { id: block } = await be.commitPrimitive({ kind: 'box', frame: { origin: [20, -5, 5], x: [1, 0, 0], normal: [0, 0, -1] }, width: 10, depth: -20, height: 10, op: 'new' });
+    await be.commitExtendSheet({ body: sheet, edge: n, distance: 1, shape: 'linear', limit: block, inside: true });
+    close(range(points(be.shapes.get(sheet)), 'x')[1], 20, 1e-6);
 });
 
 test('several edges of one sheet grow in one undo step, each found again after the last', async () => {

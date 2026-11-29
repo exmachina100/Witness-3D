@@ -313,6 +313,20 @@ pub struct RebuiltFace {
     pub deviation: f64,
 }
 
+/// How Extend Sheet's Limit meets its target body (Plasticity's Limit options).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SheetLimit {
+    /// Stop where the sheet first meets the body.
+    #[default]
+    Minimal,
+    /// On through a solid body, stopping where the sheet comes out of its far side.
+    Outside,
+    /// Past where the sheet leaves a solid body from inside, stopping where it next meets the body
+    /// from outside (inferred from the manual: "the inside intersection will be ignored").
+    Inside,
+}
+
 /// The shape of Extend Sheet's extension (Plasticity's Shape option, Tab cycling them).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -697,12 +711,13 @@ pub trait Kernel {
         Err(KernelError::Invalid("this kernel cannot match faces"))
     }
     /// Extend Sheet's Limit: the sheet carried on past its open `edge` until it first meets `target`
-    /// (Minimal) or, with `outside`, on through a solid target until it comes out of the far side.
+    /// (Minimal), on through a solid target until it comes out of the far side (Outside), or past
+    /// where it leaves the target from inside (Inside).
     /// Extend Sheet with Modify off: what `grown` (sheet `s` extended) added, alone.
     fn extension_only(&self, _s: &Self::Solid, _grown: &Self::Solid) -> Result<Self::Solid, KernelError> {
         Err(KernelError::Invalid("this kernel cannot keep an extension apart"))
     }
-    fn extend_sheet_to(&self, _s: &Self::Solid, _edge: u32, _target: &Self::Solid, _shape: SheetExtension, _outside: bool) -> Result<Self::Solid, KernelError> {
+    fn extend_sheet_to(&self, _s: &Self::Solid, _edge: u32, _target: &Self::Solid, _shape: SheetExtension, _how: SheetLimit) -> Result<Self::Solid, KernelError> {
         Err(KernelError::Invalid("this kernel cannot extend sheets to a body"))
     }
     /// Plasticity's Extend Sheet: the sheet grown `distance` past its open `edge` in the given shape.
