@@ -106,7 +106,7 @@ import { P_MENU, RADIALS, mergeKeys, parseRadial, shortLabel, showKey, sliceAt, 
 import { formatLength, fromUnit, parseAngle, parseLength, showLength, showMass, showVolume, toUnit } from '../units.js';
 import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
-import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_FIELDS, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
+import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
 import { claude, describe, MODEL, reply, request } from './ai.js';
 import { icon } from './icons.js';
 import { limitEdges, mergeShortEdges, polygonize, removeSmallParts, to3mf, toGlb, toObj, toStl } from '../meshExport.js';
@@ -283,8 +283,8 @@ const SHELL = `
     <div class="list mats-tab" data-id="materials-tab" hidden>
       <span class="label">USED MATERIALS</span>
       <div data-id="mats-used"></div>
-      <span class="label">ALL MATERIALS</span>
-      <div class="mats-grid" data-id="mats-all">${MATERIAL_LIBRARY.map((m, i) => `<div class="mat-tile" draggable="true" data-libdrag="${i}" title="Drag onto a body to give it ${m.name} · ${m.density} G/CM³"><span class="sw" style="background: ${m.color}"></span><span class="nm">${m.name}</span></div>`).join('')}</div>
+      <div class="mats-filter"><select data-id="mats-category" aria-label="Material category" title="Show one category of the library"><option value="">ALL MATERIALS</option>${MATERIAL_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('')}</select><input type="search" data-id="mats-search" placeholder="SEARCH" aria-label="Search materials" title="Show only materials whose name has this"></div>
+      <div class="mats-grid" data-id="mats-all">${MATERIAL_LIBRARY.map((m, i) => `<div class="mat-tile" draggable="true" data-libdrag="${i}" data-cat="${m.category}" data-name="${m.name}" title="Drag onto a body to give it ${m.name} · ${m.density} G/CM³"><span class="sw" style="background: ${m.color}"></span><span class="nm">${m.name}</span></div>`).join('')}</div>
     </div>
     <div class="pair">
       <button data-id="undo" title="Undo (Ctrl+Z)">${icon('undo')}UNDO</button>
@@ -12060,6 +12060,13 @@ export async function mount(root, backend) {
   // Library tiles show each material on a lit sphere, not a flat colour (docs/materials-plan.md, step 1).
   for (const t of $$('[data-libdrag]')) paintSwatch(t.querySelector('.sw'), newMaterial(0, MATERIAL_LIBRARY[Number(t.dataset.libdrag)]));
   for (const b of $$('[data-matlib]')) paintSwatch(b, newMaterial(0, MATERIAL_LIBRARY[Number(b.dataset.matlib)]));
+  // The Materials tab's category list and search, as Plasticity's library has.
+  const filterLibrary = () => {
+    const cat = $('mats-category').value, q = $('mats-search').value.trim().toUpperCase();
+    for (const t of $$('[data-libdrag]')) t.hidden = (cat && t.dataset.cat !== cat) || (q && !t.dataset.name.includes(q));
+  };
+  $('mats-category').onchange = filterLibrary;
+  $('mats-search').oninput = filterLibrary;
   for (const t of $$('[data-libdrag]')) t.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-material', JSON.stringify({ library: Number(t.dataset.libdrag) })); e.dataTransfer.effectAllowed = 'copy'; };
   /** A material dragged from the Materials tab and dropped on the viewport: the body under it takes it. */
   function dropMaterial(e, what) {
