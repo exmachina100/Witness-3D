@@ -81,7 +81,7 @@ html[data-theme="soft"] .field input:focus, html[data-theme="soft"] .field input
 html[data-theme="soft"] .field button.pick, html[data-theme="soft"] .stepper, html[data-theme="soft"] .saved-plane button { border-radius: var(--r-sm); border-color: var(--bd-2); }
 html[data-theme="soft"] .swatches button { border-color: var(--bd-2); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
 html[data-theme="soft"] .swatches button[aria-pressed="true"] { outline-offset: 2px; }
-html[data-theme="soft"] .mats-tab .sw, html[data-theme="soft"] .mat-tile .sw { border-radius: var(--r-sm); }
+html[data-theme="soft"] .mats-tab .sw:not(.mat-tile .sw):not(.mat-row .sw) { border-radius: var(--r-sm); }
 html[data-theme="soft"] .chips { gap: 6px; }
 html[data-theme="soft"] .chips button { border-radius: var(--r-sm); border-color: var(--bd-2); background: var(--sf-2); font-size: 12px; padding: 7px 8px; }
 html[data-theme="soft"] .chips.icons button { padding: 8px 0; }
