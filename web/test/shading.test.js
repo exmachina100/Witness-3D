@@ -56,3 +56,13 @@ test('a material texture: an image, a positive scale, blending 0 to 1, turns wit
     assert.equal(checkMaterial({ ...m, textureBlend: 2 }).length, 1);
     assert.equal(checkMaterial({ ...m, textureRotX: 400 }).length, 1);
 });
+
+test('roughness and bump maps sit beside the colour map, each an image or one of our own textures', () => {
+    const m = newMaterial(1);
+    assert.equal(m.roughnessTexture, null);
+    assert.equal(m.bumpTexture, null);
+    assert.equal(m.bumpStrength, 1);
+    assert.deepEqual(checkMaterial({ ...m, roughnessTexture: 'data:image/jpeg;base64,AA', bumpTexture: 'proc:wood', bumpStrength: 4 }), []);
+    assert.equal(checkMaterial({ ...m, bumpTexture: 'file:///a.png' }).length, 1);
+    assert.equal(checkMaterial({ ...m, bumpStrength: -1 }).length, 1);
+});

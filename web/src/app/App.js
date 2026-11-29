@@ -105,7 +105,7 @@ import { P_MENU, RADIALS, mergeKeys, parseRadial, shortLabel, showKey, sliceAt, 
 import { formatLength, fromUnit, parseAngle, parseLength, showLength, showMass, showVolume, toUnit } from '../units.js';
 import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
-import { ADVANCED_MATERIAL, ENVIRONMENTS, TEXTURE_FIELDS, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
+import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_FIELDS, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
 import { claude, describe, MODEL, reply, request } from './ai.js';
 import { icon } from './icons.js';
 import { limitEdges, mergeShortEdges, polygonize, removeSmallParts, to3mf, toGlb, toObj, toStl } from '../meshExport.js';
@@ -1011,8 +1011,7 @@ const SHELL = `
       </details>
       <details class="advanced" data-id="mat-texture">
         <summary title="An image laid on the body from three sides (Plasticity's Texture)">TEXTURE</summary>
-        <div class="field"><label>IMAGE</label><output data-id="mat-tex-name">NONE</output></div>
-        <div class="chips"><button data-id="mat-tex-load" title="Load an image (PNG, JPEG) to lay on the bodies">LOAD IMAGE</button><button data-id="mat-tex-clear" title="Take the image off">REMOVE</button></div>
+        ${MAP_SLOTS.map(([k, label]) => `<div class="field mat-map"><label>${label}</label><output data-mapname="${k}">NONE</output><button data-mapload="${k}" title="Load an image (PNG, JPEG) as the ${label.toLowerCase()} map">${icon('matcap-load')}</button><button data-mapclear="${k}" title="Take the ${label.toLowerCase()} map off">${icon('delete')}</button></div>`).join('')}
         <input data-id="mat-tex-file" type="file" accept="image/*" hidden>
         ${TEXTURE_FIELDS.map(([k, label, lo, hi, step]) => `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="number" step="${step}" min="${lo}" max="${hi}" value="0"></div>`).join('')}
         <div class="field three" title="Turn the mapping about X, Y and Z, in degrees"><label>ROTATE</label><input data-mat="textureRotX" aria-label="Rotate X" type="number" step="5" value="0"><input data-mat="textureRotY" aria-label="Rotate Y" type="number" step="5" value="0"><input data-mat="textureRotZ" aria-label="Rotate Z" type="number" step="5" value="0"></div>
@@ -1639,11 +1638,11 @@ export async function mount(root, backend) {
     plasticityInspector(root);
   }
   // Panel options carry their icon ahead of the key and name.
-  for (const b of root.querySelectorAll('[data-proj],[data-imp],[data-impcomp],[data-draw],[data-bop],[data-btmat],[data-bumat],[data-xop],[data-fop],[data-spiral],[data-toggle],[data-gmethod],[data-galign],[data-gcorner],[data-grow],[data-mfgrow],[data-mfstep],[data-drgrow],[data-eslimit],[data-flshape],[data-chshape],[data-drtaper],[data-avaxis],[data-extshape],[data-esshape],[data-isodir],[data-id="oe-both"],[data-id="iso-subdivide"],[data-id="oe-individual"],[data-id="blend-tangent"],[data-id="blend-yblend"],[data-id="ex-lock"],[data-id="blend-link"],[data-id="ex-keep"],[data-id="bool-keep"],[data-id="prim-keep"],[data-id="form-keep"],[data-pipeop],[data-id="pipe-keep"],[data-id="ex-free"],[data-id="ex-pivot"],[data-id="ex-individual"],[data-id="patch-individual"],[data-id="patch-quad"],[data-id="as-symmetric"],[data-id="as-analysis"],[data-id="as-ratio"],[data-id="as-constrain"],[data-id="sq-analysis"],[data-id="sq-constrain"],[data-id="dr-hidden"],[data-id="dr-curves"],[data-id="oc-lock"],[data-id="oc-free"],[data-id="oc-slot"],[data-id="oc-combine"],[data-id="es-unlimit"],[data-id="shell-local"],[data-id="es-modify"],[data-rbmethod],[data-rcmethod],[data-id="rb-corners"],[data-oecorner],[data-saplane],[data-plaxis],[data-plop],[data-id="pl-flip"],[data-id="pl-instance"],[data-id="mirror-instance"],[data-id="mirror-neg"],[data-id="mirror-free"],[data-id="mirror-cut"],[data-id="ra-instance"],[data-id="ra-spacing"],[data-id="ra-extent"],[data-id="rr-total"],[data-id="rr-spacing"],[data-id="rr-instance"],[data-id="ca-instance"],[data-caalign],[data-camethod],[data-id="br-trim"],[data-id="br-comb"],[data-id="br-constrain"],[data-id="ac-constrain"],[data-id="ac-comb"],[data-id="dc-reblend"],[data-id="section-btn"],[data-id="sa-flip"],[data-id="rf-shrink"],[data-id="ut-keep"],[data-txfont],[data-id="tx-load"],[data-id="tx-system"],[data-txalign],[data-sldir],[data-dcflip],[data-id="dc-keep"],[data-imdepth],[data-imcull],[data-id="im-delete"],[data-id="im-dup"],[data-id="cc-extend"],[data-id="cc-screen"],[data-id="cut-extend"],[data-id="cut-screen"],[data-inmode],[data-pfmode],[data-pfmirror],[data-xforient],[data-xfpivot],[data-id="xf-pick"],[data-id="xf-unpivot"],[data-id="xf-free"],[data-id="ls-loop"],[data-id="ls-limit"],[data-id="ls-simplify"],[data-id="ls-trim-guides"],[data-id="ls-trim-profiles"],[data-id="sw-simplify"],[data-pmethod],[data-mxtopo],[data-id="mx-convex"],[data-sqbound],[data-asbound],[data-assolver],[data-bsshape],[data-bstrim],[data-id="bs-add"],[data-id="bs-s1"],[data-id="bs-s2"],[data-id="in-realize"],[data-id="in-dup"],[data-id="in-delete"],[data-id="matcap-load"],[data-id="matcap-custom"],[data-id="hdr-load"],[data-id="hdr-custom"],[data-id="mat-tex-load"],[data-id="mat-tex-clear"]')) {
+  for (const b of root.querySelectorAll('[data-proj],[data-imp],[data-impcomp],[data-draw],[data-bop],[data-btmat],[data-bumat],[data-xop],[data-fop],[data-spiral],[data-toggle],[data-gmethod],[data-galign],[data-gcorner],[data-grow],[data-mfgrow],[data-mfstep],[data-drgrow],[data-eslimit],[data-flshape],[data-chshape],[data-drtaper],[data-avaxis],[data-extshape],[data-esshape],[data-isodir],[data-id="oe-both"],[data-id="iso-subdivide"],[data-id="oe-individual"],[data-id="blend-tangent"],[data-id="blend-yblend"],[data-id="ex-lock"],[data-id="blend-link"],[data-id="ex-keep"],[data-id="bool-keep"],[data-id="prim-keep"],[data-id="form-keep"],[data-pipeop],[data-id="pipe-keep"],[data-id="ex-free"],[data-id="ex-pivot"],[data-id="ex-individual"],[data-id="patch-individual"],[data-id="patch-quad"],[data-id="as-symmetric"],[data-id="as-analysis"],[data-id="as-ratio"],[data-id="as-constrain"],[data-id="sq-analysis"],[data-id="sq-constrain"],[data-id="dr-hidden"],[data-id="dr-curves"],[data-id="oc-lock"],[data-id="oc-free"],[data-id="oc-slot"],[data-id="oc-combine"],[data-id="es-unlimit"],[data-id="shell-local"],[data-id="es-modify"],[data-rbmethod],[data-rcmethod],[data-id="rb-corners"],[data-oecorner],[data-saplane],[data-plaxis],[data-plop],[data-id="pl-flip"],[data-id="pl-instance"],[data-id="mirror-instance"],[data-id="mirror-neg"],[data-id="mirror-free"],[data-id="mirror-cut"],[data-id="ra-instance"],[data-id="ra-spacing"],[data-id="ra-extent"],[data-id="rr-total"],[data-id="rr-spacing"],[data-id="rr-instance"],[data-id="ca-instance"],[data-caalign],[data-camethod],[data-id="br-trim"],[data-id="br-comb"],[data-id="br-constrain"],[data-id="ac-constrain"],[data-id="ac-comb"],[data-id="dc-reblend"],[data-id="section-btn"],[data-id="sa-flip"],[data-id="rf-shrink"],[data-id="ut-keep"],[data-txfont],[data-id="tx-load"],[data-id="tx-system"],[data-txalign],[data-sldir],[data-dcflip],[data-id="dc-keep"],[data-imdepth],[data-imcull],[data-id="im-delete"],[data-id="im-dup"],[data-id="cc-extend"],[data-id="cc-screen"],[data-id="cut-extend"],[data-id="cut-screen"],[data-inmode],[data-pfmode],[data-pfmirror],[data-xforient],[data-xfpivot],[data-id="xf-pick"],[data-id="xf-unpivot"],[data-id="xf-free"],[data-id="ls-loop"],[data-id="ls-limit"],[data-id="ls-simplify"],[data-id="ls-trim-guides"],[data-id="ls-trim-profiles"],[data-id="sw-simplify"],[data-pmethod],[data-mxtopo],[data-id="mx-convex"],[data-sqbound],[data-asbound],[data-assolver],[data-bsshape],[data-bstrim],[data-id="bs-add"],[data-id="bs-s1"],[data-id="bs-s2"],[data-id="in-realize"],[data-id="in-dup"],[data-id="in-delete"],[data-id="matcap-load"],[data-id="matcap-custom"],[data-id="hdr-load"],[data-id="hdr-custom"]')) {
     const name = (b.dataset.proj && (b.dataset.proj === 'screen' ? 'view-screen' : `proj-${b.dataset.proj}`)) ?? (b.dataset.imp && (b.dataset.imp === 'screen' ? 'view-screen' : `proj-${b.dataset.imp}`)) ?? (b.dataset.impcomp && `completion-${b.dataset.impcomp}`) ?? b.dataset.draw ?? b.dataset.bop ?? (b.dataset.xforient && `orient-${b.dataset.xforient}`) ?? (b.dataset.xfpivot && `pivot-${b.dataset.xfpivot}`) ?? (b.dataset.btmat && `mat-${b.dataset.btmat}`) ?? (b.dataset.bumat && `mat-${b.dataset.bumat}`) ?? b.dataset.xop ?? b.dataset.fop ?? b.dataset.spiral ?? (b.dataset.toggle && `view-${b.dataset.toggle}`)
       ?? (b.dataset.gmethod && `guide-${b.dataset.gmethod}`) ?? (b.dataset.galign && `align-${b.dataset.galign}`) ?? (b.dataset.caalign && `align-${b.dataset.caalign}`) ?? (b.dataset.camethod && `array-${b.dataset.camethod}`) ?? (b.dataset.gcorner && (b.dataset.gcorner === 'round' ? 'corner-round' : 'corner-linear')) ?? (b.dataset.grow && `grow-${b.dataset.grow}`) ?? (b.dataset.mfgrow && `grow-${b.dataset.mfgrow}`) ?? (b.dataset.mfstep && `step-${b.dataset.mfstep}`) ?? (b.dataset.drgrow && `grow-${b.dataset.drgrow}`) ?? (b.dataset.eslimit && `limit-${b.dataset.eslimit}`) ?? (b.dataset.flshape && `fillet-${b.dataset.flshape}`) ?? (b.dataset.chshape && `chamfer-${b.dataset.chshape}`) ?? (b.dataset.drtaper && `taper-${b.dataset.drtaper}`) ?? (b.dataset.avaxis && `axis-${b.dataset.avaxis}`) ?? (b.dataset.extshape && `extend-${b.dataset.extshape}`) ?? (b.dataset.esshape && `extend-${b.dataset.esshape}`) ?? (b.dataset.isodir && `iso-${b.dataset.isodir}`) ?? (b.dataset.rbmethod && `rebuild-${b.dataset.rbmethod}`) ?? (b.dataset.rcmethod && `rebuild-${b.dataset.rcmethod}`) ?? (b.dataset.oecorner && `corner-${b.dataset.oecorner}`) ?? (b.dataset.saplane && `section-${b.dataset.saplane}`) ?? (b.dataset.plaxis && (b.dataset.plaxis === 'normal' ? 'place-normal' : `axis-${b.dataset.plaxis}`)) ?? b.dataset.plop ?? b.dataset.pipeop
       ?? (b.dataset.txfont && `font-${b.dataset.txfont}`) ?? (b.dataset.txalign && `txalign-${b.dataset.txalign}`) ?? (b.dataset.sldir && { u: 'slide-u', '-u': 'slide-back', v: 'slide-v', '-v': 'slide-vback', n: 'slide-n' }[b.dataset.sldir]) ?? (b.dataset.dcflip && { mirror: 'mirror', swap: 'swap-uv', normal: 'reverse-sheet' }[b.dataset.dcflip]) ?? (b.dataset.imdepth && `depth-${b.dataset.imdepth}`) ?? (b.dataset.imcull && `cull-${b.dataset.imcull}`) ?? b.dataset.inmode ?? (b.dataset.bsshape && `bridge-${b.dataset.bsshape}`) ?? (b.dataset.bstrim && `trimwall-${b.dataset.bstrim}`) ?? (b.dataset.mxtopo && `topo-${b.dataset.mxtopo}`) ?? (b.dataset.pmethod && (b.dataset.pmethod === 'fill' ? 'patch-fill' : `trim-${b.dataset.pmethod}`)) ?? (b.dataset.pfmode && `falloff-${b.dataset.pfmode}`) ?? ((b.dataset.sqbound ?? b.dataset.asbound) && `bound-${b.dataset.sqbound ?? b.dataset.asbound}`) ?? (b.dataset.pfmirror && `mirror-${b.dataset.pfmirror}`) ?? (b.dataset.assolver && `solver-${b.dataset.assolver}`)
-      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete', 'mat-tex-load': 'matcap-load', 'mat-tex-clear': 'delete' }[b.dataset.id];
+      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
     b.insertAdjacentHTML('afterbegin', icon(name));
   }
   const $ = id => root.querySelector(`[data-id="${id}"]`);
@@ -2061,18 +2060,35 @@ export async function mount(root, backend) {
   // break where faces only touch (G0). In render mode the faces keep the lit physical material.
   const shade = (own = false) => shader => {
     if (own) {
-      shader.fragmentShader = 'uniform bool texOn;\nuniform sampler2D texMap;\nuniform float texScale;\nuniform float texBlend;\nuniform mat3 texRot;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      if (texOn) {
-        // Box mapping: the image projected along each world axis of the turned frame, mixed by how
-        // squarely the face looks along it.
-        vec3 tw = texRot * (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz / texScale;
+      shader.fragmentShader = 'uniform bool texOn;\nuniform sampler2D texMap;\nuniform bool roughOn;\nuniform sampler2D roughMap;\nuniform bool bumpOn;\nuniform sampler2D bumpMap2;\nuniform float bumpStrength;\nuniform float texScale;\nuniform float texBlend;\nuniform mat3 texRot;\n' + shader.fragmentShader
+        .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>
+      // Box mapping: each map projected along each world axis of the turned frame, mixed by how
+      // squarely the face looks along it.
+      vec3 boxAt() { return texRot * (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz / texScale; }
+      vec3 boxWeights() {
         vec3 tn = abs(texRot * normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz));
         vec3 wt = pow(tn, vec3(1.0 + 15.0 * (1.0 - texBlend)));
-        wt /= max(wt.x + wt.y + wt.z, 1e-5);
-        vec4 tex = texture2D(texMap, tw.zy) * wt.x + texture2D(texMap, tw.xz) * wt.y + texture2D(texMap, tw.xy) * wt.z;
-        diffuseColor.rgb *= tex.rgb;
+        return wt / max(wt.x + wt.y + wt.z, 1e-5);
+      }
+      vec4 boxSample(sampler2D m, vec3 tw, vec3 wt) { return texture2D(m, tw.zy) * wt.x + texture2D(m, tw.xz) * wt.y + texture2D(m, tw.xy) * wt.z; }
+      // A height's screen-space slope turned into a tilted normal (the usual bump mapping).
+      vec3 bumpNormal(vec3 surf, vec3 n, vec2 dH, float faceDir) {
+        vec3 sx = dFdx(surf), sy = dFdy(surf);
+        vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+        float det = dot(sx, r1) * faceDir;
+        vec3 grad = sign(det) * (dH.x * r1 + dH.y * r2);
+        return normalize(abs(det) * n - grad);
+      }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+      if (texOn) diffuseColor.rgb *= boxSample(texMap, boxAt(), boxWeights()).rgb;`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      if (roughOn) roughnessFactor *= boxSample(roughMap, boxAt(), boxWeights()).g;`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (bumpOn) {
+        float h = boxSample(bumpMap2, boxAt(), boxWeights()).r * bumpStrength;
+        normal = bumpNormal(-vViewPosition, normal, vec2(dFdx(h), dFdy(h)), faceDirection);
       }`);
-      for (const k of ['texOn', 'texMap', 'texScale', 'texBlend', 'texRot']) shader.uniforms[k] = { value: null };
+      for (const k of ['texOn', 'texMap', 'roughOn', 'roughMap', 'bumpOn', 'bumpMap2', 'bumpStrength', 'texScale', 'texBlend', 'texRot']) shader.uniforms[k] = { value: null };
     }
     Object.assign(shader.uniforms, { ownColor: { value: own }, sectioned: shadeU.sectioned, shadeMode: shadeU.mode, pull: shadeU.pull, stripes: shadeU.stripes, draftSin: shadeU.draftSin, spacing: shadeU.spacing, bend: shadeU.bend, matcap: shadeU.matcap });
     shader.fragmentShader = 'uniform bool ownColor;\nuniform bool sectioned;\nuniform int shadeMode;\nuniform vec3 pull;\nuniform float stripes;\nuniform float draftSin;\nuniform float spacing;\nuniform float bend;\nuniform sampler2D matcap;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `
@@ -2199,7 +2215,7 @@ export async function mount(root, backend) {
       mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
       const own = shade(true);
       // Its texture's uniforms are the material's own; the program is shared.
-      mat.userData.tex = { texOn: { value: false }, texMap: { value: null }, texScale: { value: 100 }, texBlend: { value: 0.5 }, texRot: { value: new THREE.Matrix3() } };
+      mat.userData.tex = { texOn: { value: false }, texMap: { value: null }, roughOn: { value: false }, roughMap: { value: null }, bumpOn: { value: false }, bumpMap2: { value: null }, bumpStrength: { value: 1 }, texScale: { value: 100 }, texBlend: { value: 0.5 }, texRot: { value: new THREE.Matrix3() } };
       mat.onBeforeCompile = shader => { own(shader); Object.assign(shader.uniforms, mat.userData.tex); };
       mat.customProgramCacheKey = () => 'own';
       mat.clippingPlanes = section.plane ? [section.plane] : null;
@@ -2212,6 +2228,11 @@ export async function mount(root, backend) {
     const t = mat.userData.tex;
     t.texOn.value = !!m.texture;
     t.texMap.value = m.texture ? textureOf(m.texture) : null;
+    t.roughOn.value = !!m.roughnessTexture;
+    t.roughMap.value = m.roughnessTexture ? textureOf(m.roughnessTexture, false) : null;
+    t.bumpOn.value = !!m.bumpTexture;
+    t.bumpMap2.value = m.bumpTexture ? textureOf(m.bumpTexture, false) : null;
+    t.bumpStrength.value = m.bumpStrength ?? 1;
     t.texScale.value = m.textureScale ?? 100;
     t.texBlend.value = m.textureBlend ?? 0.5;
     t.texRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((m.textureRotX ?? 0) * DEG, (m.textureRotY ?? 0) * DEG, (m.textureRotZ ?? 0) * DEG)));
@@ -2219,13 +2240,15 @@ export async function mount(root, backend) {
   }
   // Material textures, one three.js texture per image, repeating.
   const matTextures = new Map();
-  function textureOf(url) {
-    let t = matTextures.get(url);
+  // `color` false for data maps (roughness, bump), which are read as plain numbers.
+  function textureOf(url, color = true) {
+    const key = `${color ? 'c' : 'd'}:${url}`;
+    let t = matTextures.get(key);
     if (!t) {
       t = new THREE.TextureLoader().load(url);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.colorSpace = THREE.SRGBColorSpace;
-      matTextures.set(url, t);
+      if (color) t.colorSpace = THREE.SRGBColorSpace;
+      matTextures.set(key, t);
     }
     return t;
   }
@@ -12086,8 +12109,10 @@ export async function mount(root, backend) {
       const users = [...materialOf.values()].filter(m => m === c.mat.id).length;
       $('mat-hint').textContent = `${c.mat.name} · USED BY ${users}`;
       paintSwatch($('mat-preview'), c.mat);
-      $('mat-tex-name').textContent = c.mat.texture ? (c.mat.textureName ?? 'IMAGE') : 'NONE';
-      $('mat-tex-clear').disabled = !c.mat.texture;
+      for (const [k] of MAP_SLOTS) {
+        root.querySelector(`[data-mapname="${k}"]`).textContent = c.mat[k] ? (c.mat[`${k}Name`] ?? (c.mat[k].startsWith('proc:') ? c.mat[k].slice(5).toUpperCase() : 'IMAGE')) : 'NONE';
+        root.querySelector(`[data-mapclear="${k}"]`).disabled = !c.mat[k];
+      }
       for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat];
       const g = ids.reduce((sum, id) => sum + massOf(bodyOf(id)?.volume ?? 0, c.mat.density), 0);
       $('mat-mass').textContent = showMass(g, prefs.units.mass);
@@ -12110,16 +12135,16 @@ export async function mount(root, backend) {
       sync();
     };
     // An image for the TEXTURE section, kept in the file as a data URL, made no wider than 1024 px.
-    c.loadTexture = async file => {
+    c.loadTexture = async (file, slot = 'texture') => {
       const img = await createImageBitmap(file);
       const k = Math.min(1, 1024 / Math.max(img.width, img.height));
       const cv = document.createElement('canvas');
       cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k));
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      Object.assign(c.mat, { texture: cv.toDataURL('image/jpeg', 0.9), textureName: file.name.toUpperCase() });
+      Object.assign(c.mat, { [slot]: cv.toDataURL('image/jpeg', 0.9), [`${slot}Name`]: file.name.toUpperCase() });
       sync();
     };
-    c.clearTexture = () => { Object.assign(c.mat, { texture: null, textureName: undefined }); sync(); };
+    c.clearTexture = (slot = 'texture') => { Object.assign(c.mat, { [slot]: null, [`${slot}Name`]: undefined }); sync(); };
     c.fork = () => {
       const copy = newMaterial(nextMaterial++, { ...c.mat });
       copy.id = nextMaterial - 1; copy.name = `MATERIAL ${copy.id}`;
@@ -17706,9 +17731,10 @@ export async function mount(root, backend) {
   $('hole-through').onclick = () => cmd?.id === 'hole' && cmd.key('through');
   for (const n of ['1', '2', '3']) for (const e of 'ab') $(`br-t${n}${e}`).addEventListener('input', () => cmd?.id === 'bridge' && cmd.preview());
   for (const b of $$('[data-matlib]')) b.onclick = () => cmd?.id === 'material' && cmd.pick(Number(b.dataset.matlib));
-  $('mat-tex-load').onclick = () => $('mat-tex-file').click();
-  $('mat-tex-file').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f && cmd?.id === 'material') { try { await cmd.loadTexture(f); } catch { toast('THAT IMAGE COULD NOT BE READ'); } } };
-  $('mat-tex-clear').onclick = () => cmd?.id === 'material' && cmd.clearTexture();
+  let mapSlot = 'texture';
+  for (const b of $$('[data-mapload]')) b.onclick = () => { mapSlot = b.dataset.mapload; $('mat-tex-file').click(); };
+  $('mat-tex-file').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f && cmd?.id === 'material') { try { await cmd.loadTexture(f, mapSlot); } catch { toast('THAT IMAGE COULD NOT BE READ'); } } };
+  for (const b of $$('[data-mapclear]')) b.onclick = () => cmd?.id === 'material' && cmd.clearTexture(b.dataset.mapclear);
   for (const input of $$('[data-mat]')) input.addEventListener('input', () => { if (cmd?.id === 'material' && !cmd.edit(input.dataset.mat, input.value)) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); });
   $('mat-fork').onclick = () => cmd?.id === 'material' && cmd.fork();
   $('mat-remove').onclick = () => cmd?.id === 'material' && cmd.remove();

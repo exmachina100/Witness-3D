@@ -26,6 +26,10 @@ is taken from Plasticity's library files.
    `normalMap` (with strength), `bumpMap` and anisotropy (direction and strength, for brushed metal).
    Box mapping (the shader from #481) applies to every map with the same scale and rotate. The
    material editor's TEXTURE fold gets a slot per map. Saved in the .w3d file like `texture`.
+   *Done (first part):* COLOR, ROUGHNESS (green channel scales roughness) and BUMP (red channel is a
+   height, BUMP STRENGTH scales it) slots, each loadable and removable, all on the same box mapping;
+   swatches show them too. Slots accept an image or `proc:<kind>` for step 3. Normal maps and
+   anisotropy come with the brushed-metal texture in step 3, since nothing feeds them before then.
 3. **Procedural texture set of our own.** Textures are generated at runtime (canvas and noise code in
    `web/src/app/materialTextures.js`), so there are no image files and no licences to track:
    - brushed metal: anisotropic streaks, roughness and normal;
