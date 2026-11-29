@@ -72,7 +72,7 @@ import { navAction, navHints, orbitMode } from '../navPresets.js';
 import { MagnitudeGizmo, typed } from '../MagnitudeGizmo.js';
 import { CurveHandle, pointAlong } from '../CurveHandle.js';
 import { TOOLS, check, schema, tool as toolInfo, withDefaults } from './tools.js';
-import { connectMcp, mcpError, mcpResult } from './mcpLink.js';
+import { MCP_GROUPS, clientConfigs, connectMcp, mcpError, mcpResult } from './mcpLink.js';
 import { LABS_TOOLS, labsSession } from '../labsTools.js';
 import { ACTIONS, COMMAND, VIEWPORT, keyFor, keyOf, useKeys } from './keymap.js';
 import { adjacent, edgeLoop, edgeRing, topology } from './edgeLoops.js';
@@ -16812,6 +16812,7 @@ export async function mount(root, backend) {
       const input = f.type === 'bool' ? `<input type="checkbox" id="${id}" ${v ? 'checked' : ''}>`
         : f.type === 'color' ? (f.presets ? `<span class="pf-swatches">${f.presets.map(c => `<button type="button" data-swatch="${c}" style="background:${c}" title="${c.toUpperCase()}" aria-label="Preset ${c}"></button>`).join('')}</span>` : '') + `<input type="color" id="${id}" value="${v}">`
         : f.type === 'choice' ? `<select id="${id}">${f.options.map(o => `<option value="${o}"${o === v ? ' selected' : ''}>${o.toUpperCase()}</option>`).join('')}</select>`
+        : f.type === 'text' ? `<input type="text" id="${id}" value="${attr(v)}" placeholder="${attr(f.placeholder ?? '')}" spellcheck="false">`
         : `<input type="number" id="${id}" value="${v}" min="${f.min}" max="${f.max}" step="${f.step ?? 0.1}">`;
       const note = off ? 'DESKTOP APP ONLY' : f.restart ? 'AFTER A RESTART' : '';
       return `<label class="pf-row${off ? ' off' : ''}" data-pref="${s}.${f.key}" title="${note ? note.charAt(0) + note.slice(1).toLowerCase() : f.label}"><span>${f.label}${note ? `<small>${note}</small>` : ''}</span>${input.replace('>', off ? ' disabled>' : '>')}</label>`;
@@ -16822,7 +16823,7 @@ export async function mount(root, backend) {
     el.innerHTML = `<div class="pf-head"><span>PREFERENCES</span><button data-id="prefs-reset" title="Put every setting back to its default">RESET</button><button data-id="prefs-close" title="Close (Esc)" aria-label="Close">${icon('close')}</button></div>`
       + `<div class="pf-body"><nav class="pf-tabs" role="tablist" aria-orientation="vertical">`
       + Object.keys(PREF_FIELDS).map(s => `<button role="tab" data-pftab="${s}" aria-selected="${s === tab}" title="${PREF_SECTIONS[s].charAt(0) + PREF_SECTIONS[s].slice(1).toLowerCase()} settings">${PREF_SECTIONS[s]}</button>`).join('')
-      + `</nav>` + Object.entries(PREF_FIELDS).map(([s, fs]) => `<section class="pf-page" role="tabpanel" data-pfpage="${s}"${s === tab ? '' : ' hidden'}><div class="pf-title">${PREF_SECTIONS[s]}</div>` + fs.map(f => field(s, f)).join('') + '</section>').join('')
+      + `</nav>` + Object.entries(PREF_FIELDS).map(([s, fs]) => `<section class="pf-page" role="tabpanel" data-pfpage="${s}"${s === tab ? '' : ' hidden'}><div class="pf-title">${PREF_SECTIONS[s]}</div>` + fs.map(f => field(s, f)).join('') + (s === 'mcp' ? mcpPageHtml() : '') + '</section>').join('')
       + `</div>`;
     for (const b of el.querySelectorAll('[data-pftab]')) b.onclick = () => {
       prefsTab = b.dataset.pftab;
@@ -16851,10 +16852,69 @@ export async function mount(root, backend) {
       prefs = setPref(prefs, s, key, b.dataset.swatch);
       keepPrefs(s);
     };
+    wireMcpPage(el);
     $('prefs-close').onclick = closePrefs;
     $('prefs-reset').onclick = () => { prefs = readPrefs(null); keepPrefs('network'); openPrefs(); toast('PREFERENCES BACK TO THEIR DEFAULTS'); };
   }
+  // Preferences › MCP: whether the server is there, what to paste into each AI client, and the
+  // tools offered. Nothing secret is shown or kept here: MCP clients bring their own model and key.
+  const attr = v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const MCP_CLIENTS = [
+    ['claudeCode', 'CLAUDE CODE', 'Run in a terminal'],
+    ['claudeDesktop', 'CLAUDE DESKTOP', 'Add to claude_desktop_config.json (Settings › Developer › Edit config)'],
+    ['other', 'CURSOR, VS CODE, WINDSURF AND OTHERS', 'Add to the client\'s mcp.json'],
+    ['http', 'OVER HTTP (ANY CLIENT THAT TAKES A URL)', 'Start the server once, then give clients the URL and token'],
+  ];
+  function mcpConfigs() {
+    const m = prefs.mcp, groups = MCP_GROUPS.filter(g => g.key !== 'files').map(g => g.key);
+    const off = groups.filter(g => !m[g]);
+    return clientConfigs({ server: m.server || undefined, port: m.port, groups: off.length ? [...groups.filter(g => m[g]), 'files'] : null });
+  }
+  function mcpPageHtml() {
+    const c = mcpConfigs();
+    return `<div class="pf-mcp">`
+      + `<div class="pf-mcp-status"><span class="pf-mcp-ico">${icon('plug')}</span><span data-id="mcp-state"></span><span data-id="mcp-server"></span>`
+      + `<button type="button" data-mcp="check" title="Check whether the MCP server is running on this port" aria-label="Check the server">${icon('refresh')}</button></div>`
+      + `<div class="pf-mcp-note">No API key is needed here: the AI client brings its own model. Keys stay in each client; an HTTP token is printed by the server, never saved in this app or a document.</div>`
+      + MCP_CLIENTS.map(([k, name, how]) => `<div class="pf-mcp-snip"><div class="pf-mcp-head"><span>${name}<small>${how}</small></span>`
+        + `<button type="button" data-mcp-copy="${k}" title="Copy the ${name.toLowerCase()} config" aria-label="Copy">${icon('copy')}</button></div><pre data-mcp-snip="${k}">${attr(c[k])}</pre></div>`).join('')
+      + `<div class="pf-title">TOOLS OFFERED <span data-id="mcp-count"></span></div><div class="pf-mcp-tools" data-id="mcp-tools"></div>`
+      + `<div class="pf-mcp-note">With the app closed or this switch off, the server works headless on its own model (primitives, booleans, fillets, LABS, STEP files). See docs/mcp.md.</div></div>`;
+  }
+  function refreshMcpPage() {
+    const el = $('prefs');
+    if (!el || el.hidden) return;
+    const c = mcpConfigs();
+    for (const pre of el.querySelectorAll('[data-mcp-snip]')) pre.textContent = c[pre.dataset.mcpSnip];
+    const tools = mcpTools(), list = $('mcp-tools');
+    if (list) list.innerHTML = MCP_GROUPS.filter(g => g.key !== 'files').map(g => {
+      const names = tools.filter(t => t.group === g.key).map(t => t.name);
+      return `<div class="pf-mcp-group${names.length ? '' : ' off'}" title="${attr(g.describe)}"><b>${g.label}</b><span>${names.length ? names.join(' · ') : 'off'}</span></div>`;
+    }).join('');
+    if ($('mcp-count')) $('mcp-count').textContent = `(${tools.length})`;
+    showMcpState();
+  }
+  async function checkMcpServer() {
+    const out = $('mcp-server');
+    if (!out) return;
+    out.textContent = 'CHECKING…';
+    try {
+      const st = await (await fetch(`http://127.0.0.1:${prefs.mcp.port}/status`, { cache: 'no-store' })).json();
+      out.textContent = `SERVER ${st.version ?? ''} RUNNING${st.http ? ' · HTTP ON' : ''}${st.app ? ` · ${String(st.app.app).toUpperCase()} ATTACHED` : ''}`;
+    } catch { out.textContent = `NO SERVER ON PORT ${prefs.mcp.port}: START IT FROM YOUR AI CLIENT OR WITH NODE`; }
+  }
+  function wireMcpPage(el) {
+    el.querySelector('[data-mcp="check"]')?.addEventListener('click', e => { e.preventDefault(); checkMcpServer(); });
+    for (const b of el.querySelectorAll('[data-mcp-copy]')) b.onclick = async e => {
+      e.preventDefault();
+      const text = el.querySelector(`[data-mcp-snip="${b.dataset.mcpCopy}"]`).textContent;
+      try { await navigator.clipboard.writeText(text); toast('COPIED'); } catch { toast('COPY FAILED: SELECT THE TEXT AND COPY IT'); }
+    };
+    refreshMcpPage();
+    checkMcpServer();
+  }
   function keepPrefs(section) {
+    if (section === 'mcp') setTimeout(refreshMcpPage, 0);
     const { network, ...kept } = changedPrefs(prefs);
     store.set('w3d-prefs', kept);
     if (section === 'network' && backend.setNetworkPrefs) backend.setNetworkPrefs({ bridge: prefs.network.bridge, port: prefs.network.bridgePort }).catch(e => toast(say(e)));

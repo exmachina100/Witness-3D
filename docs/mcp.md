@@ -34,7 +34,9 @@ live preview in the app and the call waits until the user presses Enter (keep) o
 
 ## Clients
 
-Preferences › MCP shows these with your own path and port, with a copy button each.
+Preferences › MCP shows these with your own path (Server script path), port and tool groups, each with
+a copy button, plus whether the server is running (check button), the connection state and the tools
+offered.
 
 Claude Code:
 

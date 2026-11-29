@@ -108,6 +108,8 @@ export const PREF_FIELDS = {
         { key: 'labs', label: 'LABS SURFACING TOOLS', type: 'bool', value: true },
         { key: 'view', label: 'VIEW, SELECTION AND SCREENSHOTS', type: 'bool', value: true },
         { key: 'commands', label: 'COMMAND PALETTE', type: 'bool', value: true },
+        // Where web/mcp/server.mjs is on this computer, for the client config below (only text: no key).
+        { key: 'server', label: 'SERVER SCRIPT PATH', type: 'text', value: '', placeholder: '/path/to/Witness-3D/web/mcp/server.mjs' },
     ],
 };
 
@@ -134,6 +136,7 @@ export function defaultPrefs() {
 export function checkPref(field, v) {
     if (field.type === 'bool') return typeof v === 'boolean' ? v : field.value;
     if (field.type === 'choice') return field.options.includes(v) ? v : field.value;
+    if (field.type === 'text') return typeof v === 'string' && v.length <= (field.max ?? 1024) ? v.trim() : field.value;
     if (field.type === 'color') return typeof v === 'string' && HEX.test(v) ? v.toLowerCase() : field.value;
     const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
     if (typeof n !== 'number' || !Number.isFinite(n)) return field.value;

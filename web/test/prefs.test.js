@@ -48,3 +48,11 @@ test('picking a theme takes its colours', () => {
     assert.deepEqual(s.appearance, defaultPrefs().appearance);
     assert.equal(withTheme(c, 'neon').appearance.theme, 'soft');
 });
+
+test('text settings keep a trimmed string and refuse anything else', () => {
+    const f = PREF_FIELDS.mcp.find(x => x.key === 'server');
+    assert.equal(f.type, 'text');
+    assert.equal(setPref(defaultPrefs(), 'mcp', 'server', '  /a/b/server.mjs ').mcp.server, '/a/b/server.mjs');
+    assert.equal(setPref(defaultPrefs(), 'mcp', 'server', 42).mcp.server, '');
+    assert.equal(readPrefs({ mcp: { enabled: true, port: 99999 } }).mcp.port, 65535);
+});
