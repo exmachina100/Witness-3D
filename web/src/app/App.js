@@ -1418,10 +1418,12 @@ export function plasticityInspector(root) {
   // a reset. The same settings as Preferences › Grid and Units.
   const unitsBox = document.createElement('div');
   unitsBox.className = 'units-fields';
-  unitsBox.innerHTML = `<label class="field"><span>UNITS</span><select data-id="units-length" title="Length unit for every typed and shown length">${['mm', 'cm', 'm', 'in', 'ft'].map(u => `<option value="${u}">${u.toUpperCase()}</option>`).join('')}</select></label>`
+  // Plasticity's Units section: Length, then Mass (the unit the selection's and materials' mass shows in).
+  unitsBox.innerHTML = `<label class="field"><span>LENGTH</span><select data-id="units-length" title="Length unit for every typed and shown length">${[['mm', 'MILLIMETER'], ['cm', 'CENTIMETER'], ['m', 'METER'], ['in', 'INCH'], ['ft', 'FOOT']].map(([u, name]) => `<option value="${u}">${name}</option>`).join('')}</select></label>`
+    + `<label class="field"><span>MASS</span><select data-id="units-mass" title="Mass unit for the selection's and the materials' mass">${[['g', 'GRAM'], ['kg', 'KILOGRAM'], ['oz', 'OUNCE'], ['lb', 'POUND']].map(([u, name]) => `<option value="${u}">${name}</option>`).join('')}</select></label>`
     + `<label class="field"><span>GRID SIZE</span><input data-id="units-grid-size" type="number" min="10" max="100000" step="10" value="400" title="How far the grid reaches across, in millimetres"></label>`
     + `<label class="field"><span>LINE EVERY</span><input data-id="units-line-every" type="number" min="1" max="100" step="1" value="10" title="A major grid line every this many grid steps"></label>`
-    + `<button data-id="units-reset" class="wide" title="Units, grid size and line spacing back to their defaults">RESET TO DEFAULT</button>`;
+    + `<button data-id="units-reset" class="wide" title="Length, mass, grid size and line spacing back to their defaults">RESET TO DEFAULT</button>`;
   const units = inspectorSection('UNITS', unitsBox);
   const snapping = q('[data-id="snapping"]')?.closest('details');
   // Snapping as Plasticity's panel has it: Object snapping, then the Object snaps one per kind,
@@ -16744,7 +16746,7 @@ export async function mount(root, backend) {
     $('distance').step = gs;
     if (cmd?.gizmo) cmd.gizmo.step = gs;
     buildGrid(gs, prefs.units.lineEvery, prefs.units.gridExtent);
-    if ($('units-length')) { $('units-length').value = prefs.units.length; $('units-line-every').value = prefs.units.lineEvery; $('units-grid-size').value = prefs.units.gridExtent; }
+    if ($('units-length')) { $('units-length').value = prefs.units.length; $('units-mass').value = prefs.units.mass; $('units-line-every').value = prefs.units.lineEvery; $('units-grid-size').value = prefs.units.gridExtent; }
     $('fov').value = prefs.navigation.fov; $('fov-value').textContent = `${prefs.navigation.fov}°`;
     scene.background.setHex(c.ground);
     COLORS.ground = c.ground;
@@ -17723,6 +17725,7 @@ export async function mount(root, backend) {
   $('grid').onblur = () => { $('grid').value = prefs.units.gridSize; };
   $('units-label').onclick = () => { prefsTab = 'units'; openPrefs(); };
   $('units-length').onchange = () => { prefs = setPref(prefs, 'units', 'length', $('units-length').value); keepPrefs('units'); };
+  $('units-mass').onchange = () => { prefs = setPref(prefs, 'units', 'mass', $('units-mass').value); keepPrefs('units'); renderTotals(); selectionChanged?.({ quiet: true }); };
   $('units-line-every').onkeydown = $('units-grid-size').onkeydown = e => e.stopPropagation();
   $('units-grid-size').onchange = () => { prefs = setPref(prefs, 'units', 'gridExtent', parseFloat($('units-grid-size').value)); keepPrefs('units'); };
   $('camera-reset').onclick = () => { prefs = setPref(prefs, 'navigation', 'fov', defaultPrefs().navigation.fov); prefs = setPref(prefs, 'navigation', 'squish', defaultPrefs().navigation.squish); keepPrefs('navigation'); };
@@ -17730,8 +17733,10 @@ export async function mount(root, backend) {
   $('units-line-every').onchange = () => { prefs = setPref(prefs, 'units', 'lineEvery', parseFloat($('units-line-every').value)); keepPrefs('units'); };
   $('units-reset').onclick = () => {
     const d = defaultPrefs().units;
-    for (const k of ['length', 'gridSize', 'gridExtent', 'lineEvery']) prefs = setPref(prefs, 'units', k, d[k]);
+    for (const k of ['length', 'mass', 'gridSize', 'gridExtent', 'lineEvery']) prefs = setPref(prefs, 'units', k, d[k]);
     keepPrefs('units');
+    renderTotals();
+    selectionChanged?.({ quiet: true });
   };
   $('snap-object').onclick = () => doAction('snap:object');
   for (const b of $$('[data-snapkind]')) b.onclick = () => {
