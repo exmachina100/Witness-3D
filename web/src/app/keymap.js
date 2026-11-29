@@ -142,7 +142,7 @@ export const COMMAND = {
     slide: { d: 'distance', u: 'u', 'shift-u': '-u', v: 'v', 'shift-v': '-v', n: 'n' },
     // Offset Edge / Offset Face Loop (manual: D distance, V gap fill)
     'offset-edge': { d: 'distance', v: 'corner', s: 'both', i: 'individual' },
-    isoparam: { tab: 'direction', u: 'u', v: 'v', s: 'subdivide' },
+    isoparam: { tab: 'direction', u: 'u', v: 'v', s: 'subdivide', arrowup: 'more', arrowdown: 'fewer' },
     'fillet-vertex': { d: 'distance', c: 'chamfer' },
     'align-vertex': { x: 'x', y: 'y', z: 'z', v: 'value' },
     // Vertex Align (manual): Tab continuity, D tension, C constraints, P partial alignment.
@@ -200,8 +200,8 @@ export const COMMAND = {
     // Round 6: Shell's D types the thickness; Mirror and Radial Array take X/Y/Z for the axis and J to join.
     shell: { d: 'thickness' },
     mirror: { x: 'x', y: 'y', z: 'z', 'shift-x': '-x', 'shift-y': '-y', 'shift-z': '-z', q: 'join', j: 'join', i: 'instance', f: 'freestyle' },
-    'rect-array': { x: 'x', y: 'y', z: 'z', tab: 'mode', j: 'join', i: 'instance' },
-    'radial-array': { x: 'x', y: 'y', z: 'z', tab: 'mode', j: 'join', i: 'instance' },
+    'rect-array': { x: 'x', y: 'y', z: 'z', tab: 'mode', j: 'join', i: 'instance', arrowup: 'more', arrowdown: 'fewer' },
+    'radial-array': { x: 'x', y: 'y', z: 'z', tab: 'mode', j: 'join', i: 'instance', arrowup: 'more', arrowdown: 'fewer' },
     'curve-array': { a: 'align', m: 'method', j: 'join', i: 'instance' },
     // Place (manual: S scale, A angle, D offset, F flip, X/Y/Z axis, Q W Shift+E Shift+Q B boolean)
     // Dimension (manual: Tab types the next size)
