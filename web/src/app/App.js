@@ -311,8 +311,8 @@ const SHELL = `
       <button data-id="vh-ortho" aria-pressed="false" aria-label="Orthographic" title="Orthographic (Numpad 5)">${icon('nav-ortho')}</button>
       <button data-id="vh-overlays" aria-pressed="true" aria-label="Overlays" title="Overlays: grid, navigation and key hints (Alt+Shift+Z)">${icon('overlays')}</button>
 
-        <button data-toggle="edges" aria-pressed="true" aria-label="Edges" title="Edges"></button>
-        <button data-toggle="faces" aria-pressed="true" aria-label="Faces" title="Faces"></button>
+        <button data-toggle="edges" aria-pressed="true" aria-label="Show edges" title="Show edges: the lines drawn along the edges of solids and sheets (Viewport: toggle edges)"></button>
+        <button data-toggle="faces" aria-pressed="true" aria-label="Show faces" title="Show faces: the shaded faces of solids and sheets (Viewport: toggle faces)"></button>
         <button data-toggle="xray" aria-pressed="false" aria-label="X-ray" title="X-ray (Alt+Z)"></button>
         <button data-toggle="curves" aria-pressed="true" aria-label="Curves" title="Curves: show or hide them in the viewport"></button>
         <button data-toggle="curvature" aria-pressed="false" aria-label="Curvature" title="Curvature combs on curves (Toggle Curvature)"></button>
@@ -1393,9 +1393,14 @@ export function plasticityInspector(root) {
   icons.className = 'chips icons view-icons';
   icons.setAttribute('role', 'group');
   icons.setAttribute('aria-label', 'Viewport');
-  icons.append(...['edges', 'curves', 'faces', 'images', 'constraints', 'curvature', 'ao'].map(toggle).filter(Boolean), q('[data-id="section-btn"]'));
-  // Plasticity's ALL MATCAPS, then its Show switches under them (here the icon row) without a title.
-  const show = inspectorSection('ALL MATCAPS', q('[data-id="matcap-swatches"]'), icons, q('[data-id="comb-scale"]')?.parentElement);
+  // Plasticity's order: Show edges, Show faces, Show curves first, then our extra switches.
+  icons.append(...['edges', 'faces', 'curves', 'images', 'constraints', 'curvature', 'ao'].map(toggle).filter(Boolean), q('[data-id="section-btn"]'));
+  // Plasticity's ALL MATCAPS is a closed list under the shader's own; its Show switches follow
+  // as their own section, so they are seen without opening or scrolling past the matcaps.
+  const matcaps = inspectorSection('ALL MATCAPS', q('[data-id="matcap-swatches"]'));
+  matcaps.open = false;
+  const show = inspectorSection('SHOW', icons, q('[data-id="comb-scale"]')?.parentElement);
+  show.dataset.id = 'inspector-show';
   const camReset = document.createElement('button');
   camReset.dataset.id = 'camera-reset';
   camReset.className = 'wide';
@@ -1465,7 +1470,7 @@ export function plasticityInspector(root) {
   }
   const selection = q('[data-id="inspector-selection"]')?.closest('details');
   if (selection) selection.querySelector('summary').textContent = 'SELECTION';
-  header.after(shader, show, camera, grid, units);
+  header.after(shader, matcaps, show, camera, grid, units);
   if (snapping) units.after(snapping);
   if (planes) (snapping ?? units).after(planes);
   if (selection) (planes ?? snapping ?? units).after(selection);
