@@ -2114,12 +2114,32 @@ export async function mount(root, backend) {
       // turned away from the scene's lights (a twisted sheet's underside, say) still shows its
       // shape instead of going black. A body with a material shows its colour in it without
       // needing an environment (render mode, -1, leaves everything to the physical material).
-      if (shadeMode == 0) gl_FragColor.rgb = ownColor ? base * (0.25 + 0.7 * lam) + 0.2 * spec
+      // A material in the colour modes (docs/materials-plan.md, step 5): metal turns the colour into
+      // a tinted reflection of a soft sky-and-floor and tints the highlight; roughness widens and
+      // dims the highlight and flattens the reflection. Its texture and bump are already in base and n.
+      vec3 matLit = base * (0.25 + 0.7 * lam) + 0.2 * spec;
+      #ifdef STANDARD
+      if (ownColor) {
+        float rough = clamp(roughnessFactor, 0.04, 1.0), metal = clamp(metalnessFactor, 0.0, 1.0);
+        vec3 lt = normalize(vec3(-0.4, 0.6, 0.7));
+        float hi = pow(clamp(dot(reflect(-lt, n), v), 0.0, 1.0), mix(120.0, 6.0, rough)) * mix(1.0, 0.15, rough);
+        vec3 rv = reflect(-v, n);
+        // A studio of a bright top, a soft horizon band and a mid-grey floor, varying across x so
+        // flat faces aren't one flat tone.
+        float sky = 0.32 + 0.55 * smoothstep(-0.3, 0.7, rv.y) + 0.18 * exp(-24.0 * rv.y * rv.y) + 0.08 * rv.x;
+        sky = mix(sky, 0.55, rough * 0.7);
+        vec3 refl = base * sky * 1.1;
+        // Dark materials (rubber, carbon) keep a neutral lift so their shape and grain still read.
+        vec3 dif = base * (0.25 + 0.7 * lam) + vec3(0.035 + 0.09 * lam) * (1.0 - metal);
+        matLit = mix(dif, refl, metal) + mix(vec3(0.35), base * 1.2, metal) * hi + (1.0 - rough) * 0.08 * fres;
+      }
+      #endif
+      if (shadeMode == 0) gl_FragColor.rgb = ownColor ? matLit
         : vec3(0.10, 0.10, 0.11) + vec3(0.33, 0.335, 0.345) * lam + vec3(0.22 * spec) + 0.10 * fres;
       else if (shadeMode == 1) gl_FragColor.rgb = mix(vec3(0.07, 0.10, 0.16), vec3(0.42, 0.52, 0.64), lam) + vec3(spec) + 0.35 * fres * vec3(0.6, 0.75, 1.0);
       else if (shadeMode == 2) gl_FragColor.rgb = vec3(0.03 + 0.17 * lam) + vec3(spec) * 1.2 + 0.25 * fres;
       else if (shadeMode == 3) gl_FragColor.rgb = mix(vec3(0.24, 0.23, 0.21), vec3(0.86, 0.84, 0.79), 0.5 + 0.5 * n.y);
-      else if (shadeMode == 4) gl_FragColor.rgb = base * (0.35 + 0.75 * lam) + vec3(pow(spec, 0.5) * 0.8);
+      else if (shadeMode == 4) gl_FragColor.rgb = ownColor ? matLit * 1.15 + 0.1 * spec : base * (0.35 + 0.75 * lam) + vec3(pow(spec, 0.5) * 0.8);
       else if (shadeMode == 5) gl_FragColor.rgb = base * (0.3 + 0.8 * lam);
       else if (shadeMode == 6) gl_FragColor.rgb = vec3(0.0);
       else if (shadeMode == 7) gl_FragColor.rgb = base;

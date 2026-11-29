@@ -68,6 +68,12 @@ is taken from Plasticity's library files.
 5. **Shader modes show the material.** In the colour matcap modes, a body with a material shows its
    colour and texture lit by the matcap, with metal tinting the highlight and roughness softening it.
    Render mode stays fully physical. The default grey matcap stays for bodies without a material.
+
+   *Done:* in Ceramic dark (0) and Ceramic light (4) a body with a material is lit from its
+   values: metal shows a tinted reflection of a soft studio (bright top, horizon band, grey floor)
+   and tints its highlight, roughness widens and dims the highlight and flattens the reflection,
+   dark materials keep a small neutral lift so their grain reads, and colour textures and bump
+   show as in Render mode. The other colour modes keep their flat material colour.
 6. **Materials leave with the model.** GLB and 3MF exports carry the physical values. GLB also carries
    the maps, baked through per-face box UVs made at export. The C4D and Blender bridges send the
    values so a render there starts close.
