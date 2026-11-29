@@ -304,6 +304,7 @@ const SHELL = `
     <div class="vtl">
       <span class="hud" data-id="hud" data-idle>SELECT · F SEARCH</span>
     </div>
+    <div class="vtitle" data-id="vtitle" hidden><button data-id="vtitle-x" aria-label="Leave this view" title="Leave: back to the perspective view, or to the world plane from a temp plane">×</button><span class="vt-ico" data-id="vtitle-ico"></span><span data-id="vtitle-text"></span></div>
     <div class="vhead" role="toolbar" aria-label="View">
       <button data-id="vh-ortho" aria-pressed="false" aria-label="Orthographic" title="Orthographic (Numpad 5)">${icon('nav-ortho')}</button>
       <button data-id="vh-overlays" aria-pressed="true" aria-label="Overlays" title="Overlays: grid, navigation and key hints (Alt+Shift+Z)">${icon('overlays')}</button>
@@ -2003,6 +2004,7 @@ export async function mount(root, backend) {
     for (const g of [cmd?.gizmo, cmd?.tc, ...(cmd?.extraGizmos?.() ?? [])]) if (g) g.camera = camera;
     resize(true);
     $('vh-ortho')?.setAttribute('aria-pressed', String(on));
+    viewTitle();
   }
   /** Where the Home view looks: the centre of every shown body, or the world origin when there are none. */
   function homeTarget() {
@@ -3620,6 +3622,31 @@ export async function mount(root, backend) {
     grid.quaternion.setFromUnitVectors(UP, cplane.normal);
     if ($('plane')) $('plane').textContent = name;
     $('status-plane').textContent = name;
+    viewTitle();
+  }
+  /**
+   * Plasticity's view title at the top centre, shown only in an orthographic named view ("× Top")
+   * or on a temp construction plane ("× Temp plane"); × leaves it [Basics 00:24, Tutorial 06:56,
+   * 12:26, 15:57].
+   */
+  let viewTitleWas = '';
+  function viewTitle() {
+    const el = $('vtitle');
+    if (!el) return;
+    const temp = !['XY', 'XZ', 'YZ'].includes(cplane.name) && !savedPlanes.some(q => q.name === cplane.name);
+    let text = '';
+    if (temp) text = 'TEMP PLANE';
+    else if (camera.isOrthographicCamera) {
+      const dir = camera.position.clone().sub(controls.target).normalize();
+      const named = Object.entries(VIEWS).find(([n, v]) => n !== 'iso' && dir.dot(new THREE.Vector3(...v.dir).normalize()) > 0.9999);
+      if (named) text = named[0].toUpperCase();
+    }
+    if (text === viewTitleWas) return;
+    viewTitleWas = text;
+    el.hidden = !text;
+    el.dataset.kind = temp ? 'plane' : 'view';
+    $('vtitle-text').textContent = text;
+    $('vtitle-ico').innerHTML = icon(temp ? 'plane-face' : 'nav-ortho');
   }
   // --- reference images -----------------------------------------------------
   // Plasticity's reference images: pictures standing on the construction plane they were imported
@@ -17773,6 +17800,8 @@ export async function mount(root, backend) {
   // The viewport header: Ortho, Overlays and X-ray. The shader, view switches and field of view
   // are in the Inspector, as in Plasticity's right panel.
   $('vh-ortho').onclick = () => doAction('view:ortho');
+  $('vtitle-x').onclick = () => { if ($('vtitle').dataset.kind === 'plane') doAction('plane:world'); else setOrtho(false); };
+  controls.addEventListener('change', viewTitle);
   $('fov').value = prefs.navigation.fov; $('fov-value').textContent = `${prefs.navigation.fov}°`;
   $('fov').oninput = () => { prefs = setPref(prefs, 'navigation', 'fov', $('fov').value); keepPrefs('navigation'); $('fov-value').textContent = `${prefs.navigation.fov}°`; };
   $('vh-overlays').onclick = () => doAction('overlays:toggle');
