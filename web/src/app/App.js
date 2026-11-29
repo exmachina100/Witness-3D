@@ -101,7 +101,7 @@ import { Constraints } from './constraints.js';
 import { OBJECT_SNAPS, SNAP_KINDS, allowed as snapAllowed, kindOf as snapKindOf, parseSnaps } from './snapKinds.js';
 import { Organise, curveKey } from './Organise.js';
 import { P_MENU, RADIALS, mergeKeys, parseRadial, shortLabel, showKey, sliceAt, slicePosition } from './menus.js';
-import { formatLength, fromUnit, parseAngle, parseLength, showMass, showVolume, toUnit } from '../units.js';
+import { formatLength, fromUnit, parseAngle, parseLength, showLength, showMass, showVolume, toUnit } from '../units.js';
 import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
@@ -277,12 +277,6 @@ const SHELL = `
       <span class="label">ALL MATERIALS</span>
       <div class="mats-grid" data-id="mats-all">${MATERIAL_LIBRARY.map((m, i) => `<div class="mat-tile" draggable="true" data-libdrag="${i}" title="Drag onto a body to give it ${m.name} · ${m.density} G/CM³"><span class="sw" style="background: ${m.color}"></span><span class="nm">${m.name}</span></div>`).join('')}</div>
     </div>
-    <dl class="stats">
-      <dt>SELECTED</dt><dd data-id="sel-count">—</dd>
-      <dt>VOLUME</dt><dd data-id="volume">—</dd>
-      <dt>FACES</dt><dd data-id="faces">—</dd>
-      <dt>MASS</dt><dd data-id="mass">—</dd>
-    </dl>
     <div class="pair">
       <button data-id="undo" title="Undo (Ctrl+Z)">${icon('undo')}UNDO</button>
       <button data-id="redo" title="Redo (Ctrl+Shift+Z)">${icon('redo')}REDO</button>
@@ -383,7 +377,17 @@ const SHELL = `
     <details class="inspector-section" open>
       <summary>SELECTION PROPERTIES</summary>
       <div class="sec">
-        <div class="field"><span>SELECTED</span><output data-id="inspector-selection">—</output></div>
+        <output data-id="inspector-selection" hidden>—</output>
+        <dl class="stats sel-info">
+          <dt>SELECTED</dt><dd data-id="sel-count">—</dd>
+          <dt data-sel-row="length" hidden>LENGTH</dt><dd data-id="sel-length" data-sel-row="length" hidden>—</dd>
+          <dt data-sel-row="diameter" hidden>CIRCLE ⌀</dt><dd data-id="sel-diameter" data-sel-row="diameter" hidden>—</dd>
+          <dt>VOLUME</dt><dd data-id="volume">—</dd>
+          <dt data-sel-row="area" hidden>AREA</dt><dd data-id="sel-area" data-sel-row="area" hidden>—</dd>
+          <dt>FACES</dt><dd data-id="faces">—</dd>
+          <dt>MASS</dt><dd data-id="mass">—</dd>
+          <dt data-sel-row="xyz" hidden>XYZ</dt><dd data-id="sel-xyz" data-sel-row="xyz" hidden>—</dd>
+        </dl>
       </div>
     </details>
     <details class="inspector-section" data-id="tool-properties" hidden>
@@ -3878,8 +3882,39 @@ export async function mount(root, backend) {
   function renderTotals() {
     // Disabled bodies are left out of the scene, so out of its totals too.
     const placed = placedSolids().filter(({ n }) => !org.disabled.has(n.master)), on = current.filter(b => !org.disabled.has(b.id));
-    $('volume').textContent = showVolume(on.reduce((v, b) => v + b.volume, 0) + placed.reduce((v, { n, b }) => v + b.volume * n.scale ** 3, 0), lengthUnit);
-    $('faces').textContent = on.reduce((k, b) => k + b.facePlanes.length, 0) + placed.reduce((k, { b }) => k + b.facePlanes.length, 0);
+    // Plasticity's SELECTION section shows the selected solids' own volume [T 13:00]; with none, the scene's.
+    const picked = sel.bodies.map(bodyOf).filter(Boolean);
+    const list = picked.length ? picked : on, extra = picked.length ? [] : placed;
+    $('volume').textContent = showVolume(list.reduce((v, b) => v + b.volume, 0) + extra.reduce((v, { n, b }) => v + b.volume * n.scale ** 3, 0), lengthUnit);
+    $('faces').textContent = list.reduce((k, b) => k + b.facePlanes.length, 0) + extra.reduce((k, { b }) => k + b.facePlanes.length, 0);
+  }
+  /** The surface area of a body, summed over its shown triangles (a close estimate on curved faces). */
+  function meshArea(b) {
+    const p = b.positions, ix = b.indices;
+    let area = 0;
+    for (let t = 0; t + 2 < ix.length; t += 3) {
+      const a = 3 * ix[t], c = 3 * ix[t + 1], d = 3 * ix[t + 2];
+      const ux = p[c] - p[a], uy = p[c + 1] - p[a + 1], uz = p[c + 2] - p[a + 2];
+      const vx = p[d] - p[a], vy = p[d + 1] - p[a + 1], vz = p[d + 2] - p[a + 2];
+      area += 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    }
+    return area;
+  }
+  /**
+   * Plasticity's SELECTION section at the foot of its right panel [T 09:32, 13:00]: what is selected,
+   * a curve's length (and a circle's diameter), a solid's volume and area, and where it sits (XYZ,
+   * the middle of the box round the selection, inferred).
+   */
+  function renderSelectionInfo() {
+    const show = (row, text) => { for (const el of $$(`[data-sel-row="${row}"]`)) el.hidden = text === null; if (text !== null) $(`sel-${row}`).textContent = text; };
+    const curves = sel.curves.map(curveById).filter(Boolean), solids = sel.bodies.map(bodyOf).filter(Boolean);
+    show('length', curves.length ? showLength(curves.reduce((l, c) => l + curveLength(c), 0), lengthUnit) : null);
+    show('diameter', curves.length === 1 && curves[0].kind === 'circle' ? showLength(2 * curves[0].radius, lengthUnit) : null);
+    show('area', solids.length ? `${+(solids.reduce((a, b) => a + meshArea(b), 0) / (fromUnit(1, lengthUnit) ** 2)).toFixed(3)} ${lengthUnit.toUpperCase()}²` : null);
+    const box = new THREE.Box3();
+    for (const b of solids) { const m = bodyMesh(b.id); if (m) box.expandByObject(m); }
+    for (const o of curveGroup.children) if (sel.curves.includes(o.userData.curve)) box.expandByObject(o);
+    show('xyz', box.isEmpty() ? null : toUser(box.getCenter(new THREE.Vector3()).toArray()).map(v => formatLength(v, lengthUnit, 2)).join('  '));
   }
   function drawInstances() {
     renderTotals();
@@ -4533,6 +4568,8 @@ export async function mount(root, backend) {
     $('sel-count').textContent = n ? `${n} ${[...new Set(sel.list().map(it => it.kind === 'pole' ? 'surface point' : it.kind))].join('+').toUpperCase()}` : '—';
     $('inspector-selection').textContent = $('sel-count').textContent;
     renderMass();
+    renderTotals();
+    renderSelectionInfo();
     if (cmd?.onSelection) return cmd.onSelection();
     if (quiet) return;
     // Plasticity's default command: with edges selected the fillet's dot is already there to drag.

@@ -103,6 +103,8 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .stats { padding: 10px 14px; border-top: 1px solid var(--rule-soft); display: grid; grid-template-columns: 1fr auto; row-gap: 5px; font-size: 10px; }
 .stats dt { color: var(--muted); }
 .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+.stats.sel-info { padding: 0; border-top: 0; }
+.stats [hidden] { display: none; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--rule); }
 .pair button { height: 44px; }
 .pair button + button { border-left: 1px solid var(--rule-soft); }

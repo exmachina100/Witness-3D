@@ -219,5 +219,11 @@ Modeling (youtube.com/watch?v=cZZKKyJqprI, an older build). Full list in the pro
   options; Object Snaps list; units list.
 - Since matched (2026-11-29): Fillet Shape list (#471), Move XYZ row ticks and Step on faces (#472),
   Rectangular Array dialog. Still differing: Move on faces Grow mode; Array Shift reference line;
-  material TEXTURE section (the Materials tab and icon tabs now match); selection info sits
-  in the right panel in Plasticity.
+  material TEXTURE section (the Materials tab and icon tabs now match).
+- Selection info (2026-11-29, both builds; source: Tutorial for Beginners 09:32 and 13:00): moved
+  from the foot of the left sidebar to the SELECTION section at the foot of the right panel, as
+  Plasticity's. It lists what is selected, a curve's LENGTH and a circle's CIRCLE ⌀, the selected
+  solids' VOLUME and AREA (the scene's volume with nothing selected), FACES, MASS and XYZ (the middle
+  of the box round the selection; what Plasticity's XYZ measures is inferred). Area is summed over
+  the shown triangles, a close estimate on curved faces. shots/selection-info.png. Four-point
+  check: position match, behaviour match (XYZ inferred), look match, UX match.
