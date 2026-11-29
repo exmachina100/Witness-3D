@@ -727,6 +727,9 @@ dialog.xdialog[aria-busy="true"] > * { pointer-events: none; }
 /* The Show switches: two rows of full-size icon buttons, Edges first, as easy to find as Plasticity's. */
 .inspector-section[data-id="inspector-show"] .view-icons { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .inspector-section[data-id="inspector-show"] .view-icons button { padding: 8px 0; }
+/* Render mode's environments: one icon each, then your HDR and Load HDR, all with tooltips. */
+.inspector-section .env-icons { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.inspector-section .env-icons button { padding: 8px 0; }
 .inspector-section .view-icons button { padding: 6px 0; border: 1px solid var(--rule); color: var(--muted); }
 .inspector-section .view-icons button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: none; }
 
