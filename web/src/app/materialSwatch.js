@@ -25,17 +25,14 @@ function setup() {
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.02).texture;
-    // A dark backdrop behind the sphere so glass and transmission have something to bend.
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ color: 0x1a1a1c }));
-    back.position.z = -2;
-    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(6, 0.35), new THREE.MeshBasicMaterial({ color: 0x55534e }));
-    stripe.position.set(0, 0.2, -1.9);
-    scene.add(back, stripe);
+    // Nothing behind the sphere: the picture is the sphere alone on a clear background, so it sits
+    // on the panel like an object (the environment still lights and reflects in it).
+    renderer.setClearColor(0x000000, 0);
     const mat = new THREE.MeshPhysicalMaterial();
     const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), mat);
     scene.add(ball);
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
-    camera.position.set(0, 0.35, 4.2);
+    camera.position.set(0, 0.35, 4.0);
     camera.lookAt(0, 0, 0);
     const loader = new THREE.TextureLoader();
     return { canvas, renderer, scene, camera, mat, loader };
@@ -61,11 +58,17 @@ export async function swatchOf(m) {
         mat.color.set(m.color ?? '#9a968c');
         Object.assign(mat, {
             roughness: m.roughness ?? 0.5, metalness: m.metalness ?? 0, ior: m.ior ?? 1.5,
-            clearcoat: m.clearcoat ?? 0, clearcoatRoughness: m.clearcoatRoughness ?? 0,
+            clearcoat: (m.transmission ?? 0) > 0 ? Math.max(m.clearcoat ?? 0, 1 - (m.roughness ?? 0)) : m.clearcoat ?? 0, clearcoatRoughness: m.clearcoatRoughness ?? 0,
             sheen: m.sheen ?? 0, sheenRoughness: m.sheenRoughness ?? 1, iridescence: m.iridescence ?? 0,
-            transmission: m.transmission ?? 0, thickness: (m.thickness ?? 0) > 0 ? 0.6 : 0,
-            transparent: (m.opacity ?? 1) < 1, opacity: m.opacity ?? 1, map, roughnessMap, bumpMap, alphaTest: map ? 0.5 : 0, side: map ? THREE.DoubleSide : THREE.FrontSide, bumpScale: (m.bumpStrength ?? 1) * 2,
+            // With nothing behind the sphere there is nothing to refract, so glass is drawn see-through
+            // instead: mostly clear, keeping its reflections and tint.
+            transmission: 0, thickness: 0,
+            transparent: (m.opacity ?? 1) < 1 || (m.transmission ?? 0) > 0,
+            opacity: (m.opacity ?? 1) * (1 - 0.35 * (m.transmission ?? 0)),
+            envMapIntensity: (m.transmission ?? 0) > 0 ? 1.8 : 1, map, roughnessMap, bumpMap, alphaTest: map ? 0.5 : 0, side: map ? THREE.DoubleSide : THREE.FrontSide, bumpScale: (m.bumpStrength ?? 1) * 2,
         });
+        // Glass shows little colour of its own: mostly reflections, with a hint of its tint.
+        mat.color.multiplyScalar(1 - 0.8 * (m.transmission ?? 0));
         mat.sheenColor.set(m.sheenColor ?? '#ffffff');
         mat.needsUpdate = true;
         renderer.render(scene, camera);
@@ -83,6 +86,6 @@ export function paintSwatch(el, m) {
     el.dataset.swatch = swatchKey(m);
     swatchOf(m).then(url => {
         if (el.dataset.swatch !== swatchKey(m)) return;
-        el.style.background = `#1a1a1c url(${url}) center / contain no-repeat`;
+        el.style.background = `transparent url(${url}) center / contain no-repeat`;
     }).catch(() => { /* no WebGL here: the flat colour stays */ });
 }
