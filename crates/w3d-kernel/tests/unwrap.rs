@@ -50,7 +50,7 @@ fn a_round_unrolls_to_its_true_width() {
     let b = k.box_from_corners(DVec3::ZERO, DVec3::new(40.0, 30.0, 20.0));
     let t = k.tessellate(&b, 0.01).unwrap();
     let e = t.edges.iter().position(|p| p.iter().all(|q| q[0].abs() < 1e-6 && q[2].abs() < 1e-6)).unwrap() as u32;
-    let p = BlendParams { edges: vec![e], size: 5.0, kind: Blend::Fillet, angle: EQUAL, variable: vec![], shape: FilletShape::Round, tension: 0.5, limits: vec![] };
+    let p = BlendParams { edges: vec![e], size: 5.0, kind: Blend::Fillet, angle: EQUAL, variable: vec![], shape: FilletShape::Round, tension: 0.5, limits: vec![], yblend: false };
     let r = blend(&k, &b, &p).unwrap();
     let round = r.history.generated_faces[0].1;
     let flat = k.unwrap_face(&r.solid, round).unwrap();
@@ -104,7 +104,7 @@ fn a_round_lies_along_its_edge() {
     let t = k.tessellate(&b, 0.01).unwrap();
     // The top edge at the front, running along x.
     let e = t.edges.iter().position(|p| p.iter().all(|q| (q[1] - 30.0).abs() < 1e-6 && q[2].abs() < 1e-6)).unwrap() as u32;
-    let p = BlendParams { edges: vec![e], size: 5.0, kind: Blend::Fillet, angle: EQUAL, variable: vec![], shape: FilletShape::Round, tension: 0.5, limits: vec![] };
+    let p = BlendParams { edges: vec![e], size: 5.0, kind: Blend::Fillet, angle: EQUAL, variable: vec![], shape: FilletShape::Round, tension: 0.5, limits: vec![], yblend: false };
     let r = blend(&k, &b, &p).unwrap();
     let flat = k.unwrap_face(&r.solid, r.history.generated_faces[0].1).unwrap();
     let (w, h) = flat_extent(&k, &flat);

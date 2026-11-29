@@ -24,7 +24,7 @@ fn block(k: &Occt) -> (Shape, u32, u32) {
 }
 
 fn params(edges: Vec<u32>, size: f64, shape: FilletShape, tension: f64) -> BlendParams {
-    BlendParams { edges, size, kind: Blend::Fillet, angle: EQUAL, variable: vec![], shape, tension, limits: vec![] }
+    BlendParams { edges, size, kind: Blend::Fillet, angle: EQUAL, variable: vec![], shape, tension, limits: vec![], yblend: false }
 }
 
 /// The area a section cuts off a right-angled corner whose spring points are `r` from it.
