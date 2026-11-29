@@ -4,7 +4,7 @@
 // list; `mode` is the number the face shader switches on (App.js), `swatch` a CSS look for the button.
 
 export const SHADERS = [
-    { id: 'ceramic-dark', name: 'Ceramic dark', use: 'Default appearance', mode: 0, swatch: 'radial-gradient(circle at 35% 30%, #77736a, #2a2926 70%)' },
+    { id: 'ceramic-dark', name: 'Ceramic dark', use: 'Default appearance', mode: 0, swatch: 'radial-gradient(circle at 35% 30%, #717379, #26272a 70%)' },
     { id: 'metal-carpaint', name: 'Metal carpaint', use: 'Glossy', mode: 1, swatch: 'radial-gradient(circle at 35% 30%, #fff 0 6%, #6a7f99 14%, #1c2635 72%)' },
     { id: 'dark-shiny', name: 'Dark shiny', use: 'Glossy', mode: 2, swatch: 'radial-gradient(circle at 35% 30%, #fff 0 5%, #3a3a3a 12%, #0b0b0b 70%)' },
     { id: 'gradient', name: 'Gradient', use: 'Ambient gradient', mode: 3, swatch: 'linear-gradient(#d9d4c7, #4a4844)' },

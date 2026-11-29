@@ -231,6 +231,39 @@ export function translate(text, lang) {
 /** How many terms the table has (the same for every language). */
 export const TERM_COUNT = Object.keys(T).length;
 
+// --- sentence case (the Soft theme) -----------------------------------------------------------
+
+// Words that keep their capitals: acronyms and file formats; names keep a capital first letter.
+const ACRONYMS = new Set(['OK', 'AI', 'AO', 'API', 'CPU', 'GPU', 'MCP', 'STEP', 'STL', 'OBJ', 'SVG', 'DXF', 'IGES', 'GLB', 'GLTF', 'HDR', 'EXR', 'PNG', 'PDF', 'OCCT', 'WASM', 'LMB', 'MMB', 'RMB', 'UV', 'XY', 'XZ', 'YZ', 'XYZ', 'UI', 'ID', 'NURBS', 'CV', 'CVS', 'TTF', 'URL', 'RGB', 'HSV', 'FOV', 'BREP']);
+const NAMES = new Map(['PLASTICITY', 'BLENDER', 'CLAUDE', 'CINEMA', 'RHINO', 'MAYA', 'FUSION', 'SOLIDWORKS', 'WITNESS', 'ENGLISH', 'LABS'].map(w => [w, w[0] + w.slice(1).toLowerCase()]).concat([['OPENCASCADE', 'OpenCascade']]));
+
+/**
+ * `text` in sentence case when it is written all in capitals ("FIELD OF VIEW" → "Field of view"),
+ * else as it is. Acronyms, words with digits (G2, B-01, 3MF) and single letters (X, U) keep their
+ * capitals; each part after " · ", " / " or ": " starts with a capital. `key` gives every word a
+ * capital, for the key chips ("CTRL CLICK" → "Ctrl Click").
+ */
+export function sentenceCase(text, key = false) {
+    if (typeof text !== 'string' || !/\p{Lu}{2}/u.test(text) || /\p{Ll}/u.test(text)) return text;
+    let end = 0;
+    return text.replace(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu, (word, at) => {
+        const first = end === 0 || /[·/:]/.test(text.slice(end, at));
+        end = at + word.length;
+        // A file name or a dotted code reads as a word (UNTITLED.W3D → Untitled.w3d, SYS.1 → Sys.1).
+        const dotted = word.includes('.') && /\p{L}{2}/u.test(word);
+        if (!dotted && (ACRONYMS.has(word) || /\p{N}/u.test(word) || word.length === 1 && word !== 'A')) return word;
+        if (NAMES.has(word)) return NAMES.get(word);
+        if (word === 'MS' || word === 'MM' || word === 'CM') return word.toLowerCase();
+        const low = word.toLowerCase();
+        return first || key ? low[0].toUpperCase() + low.slice(1) : low;
+    });
+}
+
+let casing = false;
+/** Whether the page shows its capitals in sentence case (on in the Soft theme); setLanguage redraws. */
+export function setCasing(on) { casing = !!on; }
+const cased = (text, key) => casing ? sentenceCase(text, key) : text;
+
 // --- the page --------------------------------------------------------------------------------
 
 const ATTRS = ['title', 'aria-label', 'placeholder'];
@@ -240,7 +273,7 @@ let current = 'en', observer = null;
 function translateNode(node) {
     if (node.nodeType === 3) {
         if (!original.has(node)) original.set(node, node.data);
-        const en = original.get(node), to = current === 'en' ? en : translate(en, current) ?? en;
+        const en = original.get(node), to = cased(current === 'en' ? en : translate(en, current) ?? en, !!node.parentElement?.closest('kbd'));
         if (node.data !== to) node.data = to;
         return;
     }
@@ -250,7 +283,7 @@ function translateNode(node) {
         if (!node.hasAttribute(a)) continue;
         if (!saved) original.set(node, saved = {});
         if (!(a in saved)) saved[a] = node.getAttribute(a);
-        const en = saved[a], to = current === 'en' ? en : translate(en, current) ?? en;
+        const en = saved[a], to = cased(current === 'en' ? en : translate(en, current) ?? en);
         if (node.getAttribute(a) !== to) node.setAttribute(a, to);
     }
     for (const child of node.childNodes) translateNode(child);

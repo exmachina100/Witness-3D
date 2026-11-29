@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wheelSpeed, defaultPrefs, readPrefs, setPref, changedPrefs, controlSettings, viewColors, PREF_FIELDS } from '../src/app/prefs.js';
+import { wheelSpeed, defaultPrefs, readPrefs, setPref, changedPrefs, controlSettings, viewColors, withTheme, PREF_FIELDS } from '../src/app/prefs.js';
 
 test('defaults cover every field', () => {
     const d = defaultPrefs();
@@ -15,7 +15,7 @@ test('a stored copy is read safely over the defaults', () => {
     assert.equal(p.navigation.zoomSpeed, 5);
     assert.equal(p.navigation.panSpeed, 1);
     assert.equal(p.appearance.accent, '#00ff00');
-    assert.equal(p.appearance.grid, '#19191c');
+    assert.equal(p.appearance.grid, '#25252a');
     assert.equal(p.network.bridgePort, 5000);
     assert.deepEqual(readPrefs(null), defaultPrefs());
     assert.deepEqual(readPrefs('nope'), defaultPrefs());
@@ -36,5 +36,15 @@ test('inverted zoom is a negative zoom speed; colours are numbers', () => {
     // The wheel turns by its own switch, whatever the drag does.
     assert.equal(wheelSpeed({ zoomSpeed: 2, invertZoom: true, invertWheel: false }), 2);
     assert.equal(wheelSpeed({ zoomSpeed: 2, invertZoom: false, invertWheel: true }), -2);
-    assert.deepEqual(viewColors(defaultPrefs().appearance), { accent: 0xff4d00, ground: 0x0f0f11, grid: 0x19191c, gridMajor: 0x232327 });
+    assert.deepEqual(viewColors(defaultPrefs().appearance), { accent: 0xff5c1f, ground: 0x1d1d21, grid: 0x25252a, gridMajor: 0x303036 });
+});
+
+test('picking a theme takes its colours', () => {
+    const c = withTheme(defaultPrefs(), 'classic');
+    assert.equal(c.appearance.theme, 'classic');
+    assert.deepEqual(viewColors(c.appearance), { accent: 0xff4d00, ground: 0x0f0f11, grid: 0x19191c, gridMajor: 0x232327 });
+    assert.equal(c.appearance.edge, '#efebe0');
+    const s = withTheme(c, 'soft');
+    assert.deepEqual(s.appearance, defaultPrefs().appearance);
+    assert.equal(withTheme(c, 'neon').appearance.theme, 'soft');
 });

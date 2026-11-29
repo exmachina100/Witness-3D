@@ -66,7 +66,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { gridLines } from '../gridLines.js';
 import { thickness, updateThickLines } from './fatLines.js';
-import { setLanguage } from './i18n.js';
+import { setCasing, setLanguage } from './i18n.js';
 import { filterFillets } from '../filletFilter.js';
 import { navAction, navHints, orbitMode } from '../navPresets.js';
 import { MagnitudeGizmo, typed } from '../MagnitudeGizmo.js';
@@ -126,7 +126,7 @@ import { planeFrom } from '../cplaneFrom.js';
 import { stepSources } from './sources.js';
 import { parallelCylinders, parallelFlatFaces, relatedFaces, samePlane } from './faceGroups.js';
 import { circleTangents, closestOnScreen, commonTangents, curvePointSnaps, intersections, perpendicularFeet, tangentPoints } from '../curveSnaps.js';
-import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, setPref, viewColors, wheelSpeed } from './prefs.js';
+import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, setPref, viewColors, wheelSpeed, withTheme } from './prefs.js';
 import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { bootHTML } from './boot.js';
 import { checkMeasure, circleOf3, measureAxis, measureShape, radiusMeasure } from './measures.js';
@@ -1271,7 +1271,7 @@ const SHELL = `
   </footer>
 </div>`;
 
-const COLORS = { ground: 0x0f0f11, ink: 0xefebe0, accent: 0xff4d00, face: 0x1c1c20, grid: 0x19191c, gridMajor: 0x232327 };
+const COLORS = { ground: 0x0f0f11, ink: 0xe8e9ec, accent: 0xff4d00, face: 0x1c1c20, grid: 0x19191c, gridMajor: 0x232327 };
 const DANGER = 0xef4444;
 // Millimetres. The grid steps are what Ctrl snaps lengths to.
 const GRID_STEPS = [0.5, 1, 2.5, 5, 10];
@@ -1793,6 +1793,10 @@ export async function mount(root, backend) {
   let prefs = readPrefs((() => { try { return JSON.parse(localStorage.getItem('w3d-prefs')); } catch { return null; } })());
   Object.assign(COLORS, viewColors(prefs.appearance));
   root.style.setProperty('--accent', prefs.appearance.accent);
+  // The theme (theme.css) is on the page itself, with the accent, so dialogs outside the app take both.
+  document.documentElement.dataset.theme = prefs.appearance.theme;
+  document.documentElement.style.setProperty('--accent', prefs.appearance.accent);
+  setCasing(prefs.appearance.theme === 'soft');
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLORS.ground);
   const persp = new THREE.PerspectiveCamera(35, 1, 1, 4000);
@@ -2105,13 +2109,13 @@ export async function mount(root, backend) {
       float spec = pow(clamp(dot(reflect(-normalize(vec3(-0.4, 0.6, 0.7)), n), v), 0.0, 1.0), 40.0);
       float fres = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
       // The colour modes show a body's material, or a light grey where it has none.
-      vec3 base = ownColor ? diffuseColor.rgb : vec3(0.62, 0.60, 0.56);
+      vec3 base = ownColor ? diffuseColor.rgb : vec3(0.60, 0.61, 0.63);
       // Ceramic dark, the default: a dark matcap lit from the view like Plasticity's, so a face
       // turned away from the scene's lights (a twisted sheet's underside, say) still shows its
       // shape instead of going black. A body with a material shows its colour in it without
       // needing an environment (render mode, -1, leaves everything to the physical material).
       if (shadeMode == 0) gl_FragColor.rgb = ownColor ? base * (0.25 + 0.7 * lam) + 0.2 * spec
-        : vec3(0.10, 0.10, 0.11) + vec3(0.34, 0.33, 0.31) * lam + vec3(0.22 * spec) + 0.10 * fres;
+        : vec3(0.10, 0.10, 0.11) + vec3(0.33, 0.335, 0.345) * lam + vec3(0.22 * spec) + 0.10 * fres;
       else if (shadeMode == 1) gl_FragColor.rgb = mix(vec3(0.07, 0.10, 0.16), vec3(0.42, 0.52, 0.64), lam) + vec3(spec) + 0.35 * fres * vec3(0.6, 0.75, 1.0);
       else if (shadeMode == 2) gl_FragColor.rgb = vec3(0.03 + 0.17 * lam) + vec3(spec) * 1.2 + 0.25 * fres;
       else if (shadeMode == 3) gl_FragColor.rgb = mix(vec3(0.24, 0.23, 0.21), vec3(0.86, 0.84, 0.79), 0.5 + 0.5 * n.y);
@@ -5117,7 +5121,7 @@ export async function mount(root, backend) {
       if (cmd !== c) return;
       reportDialogError(error);
     }).finally(() => {
-      if (status.textContent === 'WORKING…') status.textContent = '';
+      if (/^working…$/i.test(status.textContent)) status.textContent = '';
       dialog.removeAttribute('aria-busy');
       c.dialogFinish = null;
     });
@@ -16666,13 +16670,14 @@ export async function mount(root, backend) {
   function setAccent(hex) {
     const next = parseInt(hex.slice(1), 16);
     root.style.setProperty('--accent', hex);
+    document.documentElement.style.setProperty('--accent', hex);
     if (next === COLORS.accent) return;
     const was = COLORS.accent, mats = new Set([phantom.cut.face, phantom.cut.edge, curveMat.selected, regionMat.selected, vertexMat.selected, cpMat.selected, overlayMat.selected, overlayMat.face, hullDots]);
     scene.traverse(o => { for (const m of [o.material].flat()) if (m?.color) mats.add(m); });
     for (const m of mats) if (m?.color?.getHex() === was) m.color.setHex(next);
     COLORS.accent = next;
   }
-  let language = 'en';
+  let language = 'en', theme = null;
   function applyPrefs() {
     if (prefs.units.length !== lengthUnit) {
       lengthUnit = prefs.units.length;
@@ -16699,6 +16704,8 @@ export async function mount(root, backend) {
     // With Arcball off the view stands upright again.
     if (!prefs.navigation.arcball && camera.up.y !== 1) { camera.up.set(0, 1, 0); camera.lookAt(controls.target); }
     const look = prefs.appearance, c = viewColors(look);
+    // Soft shows the words in sentence case (i18n.js), laid over the page like a language.
+    if (theme !== look.theme) { theme = document.documentElement.dataset.theme = look.theme; setCasing(theme === 'soft'); setLanguage(document.body, language); }
     if (look.language !== language) { language = look.language; setLanguage(document.body, language); }
     // Grid and Units: the snap step and the major lines.
     const gs = prefs.units.gridSize;
@@ -16712,6 +16719,9 @@ export async function mount(root, backend) {
     COLORS.ground = c.ground;
     paintGrid(c.gridMajor, c.grid);
     edgeMat.color.set(look.edge);
+    // Lines drawn in the edge colour's family: a new body's outline, and curves a step dimmer.
+    phantom.add.edge.color.set(look.edge);
+    curveMat.normal.color.set(look.theme === 'soft' ? 0xaab0ba : 0x9a968c);
     cpMat.normal.size = look.pointSize;
     cpMat.hover.size = cpMat.selected.size = look.pointSize + 4;
     vertexMat.normal.size = look.vertexSize;
@@ -16782,6 +16792,8 @@ export async function mount(root, backend) {
       const [s, key] = row.dataset.pref.split('.'), input = row.querySelector('input, select');
       input.onchange = input.oninput = () => {
         if (input.type === 'number' && input.value === '') return;
+        // A theme brings its own colours, so the colour rows are drawn again.
+        if (s === 'appearance' && key === 'theme') { prefs = withTheme(prefs, input.value); keepPrefs(s); openPrefs(); return; }
         prefs = setPref(prefs, s, key, input.type === 'checkbox' ? input.checked : input.value);
         keepPrefs(s);
       };
