@@ -210,7 +210,7 @@ const KEYS = {
   trim: [['CLICK', 'PIECE TO CUT AWAY'], ['CTRL Z', 'UNDO ONE'], ['ESC / ⏎', 'DONE']],
   'cut-curve': [['CLICK', 'CUTTER CURVES · FACES'], ['TAB', 'EXTEND'], ['S', 'SCREEN SPACE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   'insert-knot': [['CLICK', 'ADD A CONTROL POINT'], ['ESC / ⏎', 'DONE']],
-  'isoparam': [['HOVER', 'FACE'], ['CLICK', 'SPLIT'], ['TAB', 'U / V'], ['⇧ WHEEL', 'COUNT'], ['S', 'SUBDIVIDE'], ['⏎ / RMB', 'DONE']],
+  'isoparam': [['HOVER', 'FACE'], ['CLICK', 'SPLIT'], ['TAB', 'U / V'], ['↑', 'ADD CUT'], ['↓', 'SUBTRACT CUT'], ['⇧ WHEEL', 'COUNT'], ['S', 'SUBDIVIDE'], ['⏎ / RMB', 'DONE']],
   'offset-edge': [['D', 'DISTANCE'], ['−', 'OTHER FACE'], ['S', 'BOTH SIDES'], ['I', 'INDIVIDUAL'], ['V', 'GAP FILL'], ['⏎ / RMB', 'OK']],
   box: [['CLICK', 'CORNER · CORNER · HEIGHT'], ['C', 'FROM CENTRE'], ['S', 'SQUARE'], ['TAB', 'TYPE'], ['H', 'HEIGHT'], ['Q W ⇧E ⇧Q', 'BOOLEAN'], ['B', 'NEW BODY'], ['⏎ / RMB', 'OK']],
   'center-box': [['CLICK', 'CENTRE · CORNER · HEIGHT'], ['C', 'FROM CORNER'], ['S', 'SQUARE'], ['TAB', 'TYPE'], ['H', 'HEIGHT'], ['Q W ⇧E ⇧Q', 'BOOLEAN'], ['B', 'NEW BODY'], ['⏎ / RMB', 'OK']],
@@ -219,8 +219,8 @@ const KEYS = {
   sphere: [['CLICK', 'CENTRE · SIZE'], ['TAB', 'TYPE'], ['D', 'DIAMETER'], ['Q W ⇧E ⇧Q', 'BOOLEAN'], ['B', 'NEW BODY'], ['⏎ / RMB', 'OK']],
   shell: [['D', 'THICKNESS'], ['⇧ CLICK', 'FACES'], ['⏎ / RMB', 'OK']],
   mirror: [['X Y Z', 'PLANE'], ['⇧ X Y Z', 'NEGATIVE'], ['CLICK', 'ARROW OR FACE PLANE'], ['DRAG DOT', 'MOVE PLANE'], ['F', 'FREESTYLE'], ['Q', 'UNION'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
-  'rect-array': [['CLICK', 'DIRECTION'], ['CHIP', 'ENDPOINT 2'], ['TYPE', 'COUNTS · SPACING'], ['TAB', 'SPACING / EXTENT'], ['⇧ WHEEL', 'COPIES'], ['X Y Z', 'WHEEL AXIS'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
-  'radial-array': [['CLICK', 'CENTRE POINT'], ['X Y Z', 'AXIS'], ['TAB', 'TOTAL / SPACING'], ['⇧ WHEEL', 'COPIES'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
+  'rect-array': [['CLICK', 'DIRECTION'], ['CHIP', 'ENDPOINT 2'], ['TYPE', 'COUNTS · SPACING'], ['TAB', 'SPACING / EXTENT'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['X Y Z', 'WHEEL AXIS'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
+  'radial-array': [['CLICK', 'CENTRE POINT'], ['X Y Z', 'AXIS'], ['TAB', 'TOTAL / SPACING'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   'curve-array': [['CLICK', 'CURVE'], ['A', 'ALIGN'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   pushpull: [['CLICK', 'PLACE'], ['DRAG DOT', 'DISTANCE'], ['Q', 'JOIN'], ['W', 'CUT'], ['B', 'NEW'], ['R C', 'SHAPE'], ['⏎ / RMB', 'OK']],
 };
@@ -453,8 +453,8 @@ const SHELL = `
       <div class="field"><button class="pick" data-id="bool-pick-tools" aria-pressed="false" title="Pick the tool bodies again: click solids, then Enter or right-click">TOOLS</button><output data-id="bool-tools">—</output></div>
       <span class="label">OPERATION</span>
       <div class="seg wrap2" role="group" aria-label="Boolean operation">
-        <button data-bop="union" aria-pressed="true"><kbd>Q</kbd>UNION</button>
-        <button data-bop="difference" aria-pressed="false"><kbd>W</kbd>DIFF</button>
+        <button data-bop="union" aria-pressed="false"><kbd>Q</kbd>UNION</button>
+        <button data-bop="difference" aria-pressed="true"><kbd>W</kbd>DIFF</button>
         <button data-bop="intersect" aria-pressed="false"><kbd>⇧E</kbd>INTER</button>
         <button data-bop="slice" aria-pressed="false"><kbd>⇧Q</kbd>SLICE</button>
         <button data-bop="region" aria-pressed="false" title="Region: a solid for each part of space the bodies (solids and sheets) close off">REGION</button>
@@ -530,7 +530,7 @@ const SHELL = `
       <span class="hint" data-id="oe-hint">—</span>
       <div class="field"><label for="w3d-oe-d">DISTANCE</label><input id="w3d-oe-d" data-id="oe-d" type="number" step="0.5" value="2"></div>
       <span class="label">GAP FILL</span>
-      <div class="chips"><button data-oecorner="linear" aria-pressed="true" title="Offsets meet in a sharp corner">LINEAR</button><button data-oecorner="round" aria-pressed="false" title="An arc round the corner">ROUND</button><button data-oecorner="natural" aria-pressed="false" title="The offsets run on into each other smoothly">NATURAL</button></div>
+      <div class="chips"><button data-oecorner="round" aria-pressed="false" title="An arc round the corner">ROUND</button><button data-oecorner="linear" aria-pressed="true" title="Offsets meet in a sharp corner">LINEAR</button><button data-oecorner="natural" aria-pressed="false" title="The offsets run on into each other smoothly">NATURAL</button></div>
       <div class="chips"><button data-id="oe-both" aria-pressed="false" title="Offset onto both faces of the edge at once"><kbd>S</kbd>BOTH SIDES</button><button data-id="oe-individual" aria-pressed="false" title="Individual: each picked face's own outline, rather than the outline of the faces together" hidden><kbd>I</kbd>INDIVIDUAL</button></div>
     </div>
     <div class="sec" data-panel="isoparam" hidden>
@@ -7562,7 +7562,7 @@ export async function mount(root, backend) {
   function startBoolean(resume = null) {
     if (!backend.previewBoolean) return toast('BOOLEAN IS NOT IN THIS BUILD YET');
     const ids = sel.solids.filter(id => org.shows(id));
-    const c = cmd = { id: 'boolean', targets: ids.slice(0, 1), tools: ids.slice(1), stage: ids.length > 1 ? null : ids.length ? 'tools' : 'targets', op: 'union', keep: false, targetMaterial: 'default', toolMaterial: 'default', sent: 0, shown: 0 };
+    const c = cmd = { id: 'boolean', targets: ids.slice(0, 1), tools: ids.slice(1), stage: ids.length > 1 ? null : ids.length ? 'tools' : 'targets', op: 'difference', keep: false, targetMaterial: 'default', toolMaterial: 'default', sent: 0, shown: 0 };
     // Back from moving the tool: the same sets and options (the moved tools keep their ids).
     if (resume) Object.assign(c, resume, { stage: null });
     lastTool = 'boolean';
@@ -8881,7 +8881,8 @@ export async function mount(root, backend) {
     // The flat faces the picked edges all lie on: those an edge offset can run across.
     const sides = loop ? [...picked] : body.facePlanes.map((_, f) => f).filter(f => flat(f) !== null && picked.every(n => faceEdges(body, f).includes(n)));
     if (!sides.length && !backend.previewOffsetEdges) return toast('PICK EDGES THAT ALL BORDER ONE FLAT FACE');
-    const c = cmd = { id: 'offset-edge', body: id, corner: 'linear', both: false, individual: false, shapes: null, faces: [], any: null, sent: 0, shown: 0 };
+    // Plasticity's Offset with faces opens on Gap fill Round (Basics of Plasticity video, 01:45).
+    const c = cmd = { id: 'offset-edge', body: id, corner: loop ? 'round' : 'linear', both: false, individual: false, shapes: null, faces: [], any: null, sent: 0, shown: 0 };
     lastTool = 'offset-edge';
     showTool('offset-edge');
     setState('none');
@@ -8889,6 +8890,7 @@ export async function mount(root, backend) {
     $('oe-both').hidden = loop;
     $('oe-individual').hidden = !loop;
     $('oe-individual').setAttribute('aria-pressed', 'false');
+    for (const b of $$('[data-oecorner]')) b.setAttribute('aria-pressed', String(b.dataset.oecorner === c.corner));
     const setCorner = k => {
       c.corner = k;
       for (const b of $$('[data-oecorner]')) b.setAttribute('aria-pressed', String(b.dataset.oecorner === k));
@@ -9083,6 +9085,8 @@ export async function mount(root, backend) {
       if (action === 'direction') c.setDir(!c.u);
       else if (action === 'u' || action === 'v') c.setDir(action === 'u');
       else if (action === 'subdivide') c.setSubdivide(!c.subdivide);
+      // Plasticity's Isoparam hints: ↑ Add cut, ↓ Subtract cut (as Shift+wheel).
+      else if (action === 'more' || action === 'fewer') c.wheel(action === 'more' ? 1 : -1);
       else return false;
       return true;
     };
@@ -14277,6 +14281,8 @@ export async function mount(root, backend) {
       if (action === 'endpoint2' && !radial) { c.endpoint2 = !c.endpoint2; $('ra-end2').setAttribute('aria-pressed', String(c.endpoint2)); c.preview(); return true; }
       if (modes.includes(action)) { c.mode = action; syncMode(); c.preview(); return true; }
       if (!radial && ['x', 'y', 'z'].includes(action)) { c.axis = action; setHud(`SHIFT+WHEEL ADDS OR TAKES AWAY ${action.toUpperCase()} COPIES`); return true; }
+      // Plasticity's array hints: ↑ Add copy, ↓ Subtract copy (as Shift+wheel).
+      if (action === 'more' || action === 'fewer') { c.wheel(action === 'more' ? 1 : -1); return true; }
       return key(action);
     };
     c.wheel = d => {

@@ -200,3 +200,25 @@ points along it (`Kernel::edge_angles`). Every join must be tangent (within 0.5�
 64 tangent joins, worst 0.0000°; mirror housing cap 2, worst 0.0002°; handle 12, worst 0.0004°.
 Not covered yet: the same G1 check in the browser build.
 
+
+## Video evidence (2026-11-29)
+
+Two tutorial videos were checked frame by frame: the official "The Basics of Plasticity"
+(youtube.com/watch?v=HjQfxlTDwRk, current build) and "Plasticity Tutorial for Beginners" by Start 3D
+Modeling (youtube.com/watch?v=cZZKKyJqprI, an older build). Full list in the project files
+(witness3d/video-parity-2026-11-29.md). Settled by the footage:
+- Boolean opens on Difference; Q again switches to Union (Basics 04:58 and 09:52; Beginners 17:19).
+  Changed to match in both builds.
+- Rectangular and Radial Array: ↑ adds a copy, ↓ removes one (Basics 03:29). Isoparam: ↑ adds a
+  cut, ↓ removes one (Basics 08:24). Added in both builds.
+- Offset (O) with faces selected: Gap fill chips Round | Linear | Natural, Round selected (Basics
+  01:45). Changed to match; Offset on edges keeps Linear (no footage).
+- Matches confirmed: auto-start on selection (region Extrude, edge Fillet with drag-out chamfer,
+  face Push Face, body Move); Fillet keys A D C, Ctrl, V, L, T and copy radius by clicking a round;
+  Boolean keys inside Sphere/Box/Cylinder/Extrude; Move keys; Mirror keys and options; Isoparam
+  options; Object Snaps list; units list.
+- Still differing: Fillet Shape list (Plasticity Conic | G2 | Chordal | Full with Conic selected,
+  no separate Round); Move dialog layout (one XYZ row, icon Orientation/Pivot); Move on faces Step
+  option (Prefer Grow | Prefer Step); Rectangular Array dialog (two directions, Extent | Spacing);
+  materials sidebar (used materials, drag-and-drop swatches, texture section); selection info sits
+  in the right panel in Plasticity.
