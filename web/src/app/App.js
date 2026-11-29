@@ -146,7 +146,7 @@ const KEYS = {
   'loft-sheet': [['CLICK', 'ADD / REMOVE A CURVE OR EDGE'], ['⇧ CLICK', 'ADD / REMOVE A GUIDE'], ['O', 'LOOP'], ['L', 'LIMIT POINT'], ['TAB', 'CONTINUITY (EVERY EDGE)'], ['D', 'TENSION'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   sweep: [['CLICK', 'PATH · THEN A GUIDE'], ['M', 'GUIDE METHOD'], ['N', 'ALIGNMENT'], ['D', 'TWIST (MOUSE · CTRL 5°)'], ['Q', 'UNION'], ['W', 'DIFFERENCE'], ['⇧E', 'INTERSECT'], ['B', 'NEW BODY'], ['⏎ / RMB', 'OK']],
   rect: [['CLICK', 'CORNERS'], ['S', 'SQUARE'], ['C', 'FROM CENTRE'], ['TAB', 'TYPE SIZE'], ['ALT', 'NO SNAP'], ['ESC', 'CANCEL']],
-  circle: [['CLICK', 'CENTRE · RADIUS'], ['V', 'VERTICAL'], ['TAB', 'TYPE DIAMETER'], ['ALT', 'NO SNAP'], ['ESC', 'CANCEL']],
+  circle: [['CLICK', 'CENTRE · RADIUS'], ['V', 'VERTICAL/HORIZONTAL'], ['TAB', 'TYPE DIAMETER'], ['ALT', 'NO SNAP'], ['ESC', 'CANCEL']],
   line: [['CLICK', 'POINTS'], ['CLICK START', 'CLOSE'], ['X Y Z', 'AXIS'], ['CTRL Z', 'BACK'], ['TAB', 'TYPE LENGTH'], ['⏎ / RMB', 'DONE']],
   'center-rect': [['CLICK', 'CENTRE · CORNER'], ['S', 'SQUARE'], ['C', 'CORNER RECTANGLE'], ['TAB', 'TYPE SIZE'], ['ALT', 'NO SNAP'], ['ESC', 'CANCEL']],
   rect3: [['CLICK', 'SIDE · WIDTH'], ['TAB', 'TYPE SIZE'], ['ALT', 'NO SNAP'], ['ESC', 'CANCEL']],
@@ -225,6 +225,13 @@ const KEYS = {
   'curve-array': [['CLICK', 'CURVE'], ['A', 'ALIGN'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   pushpull: [['CLICK', 'PLACE'], ['DRAG DOT', 'DISTANCE'], ['Q', 'JOIN'], ['W', 'CUT'], ['B', 'NEW'], ['R C', 'SHAPE'], ['⏎ / RMB', 'OK']],
 };
+// Plasticity lists K Knife among a drawing tool's hints [Basics of Plasticity 00:08]: before Esc (or last).
+for (const id of ['rect', 'circle', 'line', 'center-rect', 'rect3', 'circle2', 'circle3', 'arc3', 'arc', 'polygon', 'spline', 'cv', 'tangent-arc', 'ellipse', 'ellipse3']) {
+  const list = KEYS[id];
+  if (!list || list.some(([k]) => k === 'K')) continue;
+  const esc = list.findIndex(([k]) => k === 'ESC');
+  list.splice(esc < 0 ? list.length : esc, 0, ['K', 'KNIFE']);
+}
 // Drawing commands: Plasticity's curve tools, which end in curves and the regions inside them.
 const DRAW = {
   rect: 'RECTANGLE', circle: 'CIRCLE', line: 'LINE', 'center-rect': 'CENTER RECTANGLE', rect3: 'THREE POINT RECTANGLE',
@@ -355,7 +362,7 @@ const SHELL = `
     <div class="pickmenu" data-id="pickmenu" role="menu" aria-label="Pick from what is under the pointer" hidden></div>
     <div class="palette" data-id="palette" hidden>
       <div class="palette-title" data-id="palette-title">SEARCH COMMANDS</div>
-      <input data-id="palette-input" placeholder="TYPE A COMMAND" autocomplete="off" spellcheck="false">
+      <div class="palette-search"><input data-id="palette-input" placeholder="SEARCH" autocomplete="off" spellcheck="false"><kbd class="palette-use" data-id="palette-use" hidden title="Enter runs the highlighted command">USE ↵</kbd></div>
       <div class="palette-favs" data-id="palette-favs"></div>
       <ul data-id="palette-list" role="listbox"></ul>
       <div class="palette-foot">RIGHT-CLICK A COMMAND TO SET ITS KEY</div>
@@ -464,17 +471,19 @@ const SHELL = `
       <div class="field"><button class="pick" data-id="bool-pick-targets" aria-pressed="false" title="Pick the target bodies again: click solids, then Enter or right-click">TARGETS</button><output data-id="bool-targets">—</output></div>
       <div class="field"><button class="pick" data-id="bool-pick-tools" aria-pressed="false" title="Pick the tool bodies again: click solids, then Enter or right-click">TOOLS</button><output data-id="bool-tools">—</output></div>
       <span class="label">OPERATION</span>
-      <div class="seg wrap2" role="group" aria-label="Boolean operation">
-        <button data-bop="union" aria-pressed="false"><kbd>Q</kbd>UNION</button>
-        <button data-bop="difference" aria-pressed="true"><kbd>W</kbd>DIFF</button>
-        <button data-bop="intersect" aria-pressed="false"><kbd>⇧E</kbd>INTER</button>
-        <button data-bop="slice" aria-pressed="false"><kbd>⇧Q</kbd>SLICE</button>
-        <button data-bop="region" aria-pressed="false" title="Region: a solid for each part of space the bodies (solids and sheets) close off">REGION</button>
+      <div class="seg icons" role="group" aria-label="Boolean operation">
+        <button data-bop="union" aria-pressed="false" title="Union (Q): join the tools into the targets"><kbd class="sr-only">Q</kbd><span class="sr-only">UNION</span></button>
+        <button data-bop="difference" aria-pressed="true" title="Difference (W): cut the tools out of the targets"><kbd class="sr-only">W</kbd><span class="sr-only">DIFF</span></button>
+        <button data-bop="intersect" aria-pressed="false" title="Intersect (Shift+E): keep only where targets and tools overlap"><kbd class="sr-only">⇧E</kbd><span class="sr-only">INTER</span></button>
+        <button data-bop="slice" aria-pressed="false" title="Slice (Shift+Q): split the targets where the tools cross them, keeping every piece"><kbd class="sr-only">⇧Q</kbd><span class="sr-only">SLICE</span></button>
+        <button data-bop="region" aria-pressed="false" title="Region: a solid for each part of space the bodies (solids and sheets) close off"><span class="sr-only">REGION</span></button>
       </div>
+      <details class="advanced"><summary>ADVANCED</summary>
       <span class="label">TARGET MATERIAL</span>
       <div class="seg wrap2" role="group" aria-label="Target material"><button data-btmat="default" aria-pressed="true" title="The target as it is">DEFAULT</button><button data-btmat="empty" aria-pressed="false" title="Only the target's skin: a solid's faces taken as a sheet">EMPTY</button><button data-btmat="inside" aria-pressed="false" title="A sheet target as solid behind its faces (against their normals); a closed sheet as the solid it bounds">INSIDE</button><button data-btmat="outside" aria-pressed="false" title="The space in front of a sheet target's faces, or all the space outside a solid">OUTSIDE</button></div>
       <span class="label">TOOL MATERIAL</span>
       <div class="seg wrap2" role="group" aria-label="Tool material"><button data-bumat="default" aria-pressed="true" title="The tool as it is">DEFAULT</button><button data-bumat="empty" aria-pressed="false" title="Only the tool's skin: a solid's faces taken as a sheet">EMPTY</button><button data-bumat="inside" aria-pressed="false" title="A sheet tool as solid behind its faces (against their normals); a closed sheet as the solid it bounds">INSIDE</button><button data-bumat="outside" aria-pressed="false" title="The space in front of a sheet tool's faces, or all the space outside a solid">OUTSIDE</button></div>
+      </details>
       <div class="chips"><button data-id="bool-keep" aria-pressed="false"><kbd>T</kbd>KEEP TOOLS</button></div>
     </div>
     <div class="sec" data-panel="offset" hidden>
@@ -16937,6 +16946,7 @@ export async function mount(root, backend) {
     $('palette').hidden = false;
     $('palette-title').textContent = suggest ? 'SUGGESTED FOR THE SELECTION' : 'SEARCH COMMANDS';
     $('palette-input').value = query;
+    $('palette-use').hidden = !query;
     renderPalette();
     $('palette-input').focus();
   }
@@ -17003,7 +17013,7 @@ export async function mount(root, backend) {
     closePalette();
     if (e) doAction(e.action);
   }
-  $('palette-input').addEventListener('input', () => { palette.index = 0; renderPalette(); });
+  $('palette-input').addEventListener('input', () => { palette.index = 0; renderPalette(); $('palette-use').hidden = !$('palette-input').value; });
   $('palette-input').addEventListener('keydown', e => {
     if (palette.binding) {
       e.preventDefault();
