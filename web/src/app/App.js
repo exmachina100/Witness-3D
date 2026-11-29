@@ -1304,6 +1304,16 @@ const STEPS = {
   'dc-target-step': ['Select target face', 'to deform with'],
 };
 
+/** The ••• list Plasticity shows above the Command Bar, in its order [T 08:39]; each row runs the
+ *  first of its actions that fits the selection. */
+const MORE_LIST = [
+  ['Curve Array', ['tool:curve-array']], ['Mirror', ['tool:mirror']], ['Cut', ['tool:cut']],
+  ['Unjoin', ['unjoin:faces', 'unjoin:curves', 'unjoin:pieces']], ['Hollow', ['tool:shell']], ['Thicken', ['tool:thicken']],
+  ['Pipe', ['tool:pipe']], ['Loft', ['tool:loft']], ['Sweep', ['tool:sweep']], ['Revolve', ['tool:revolve']],
+  ['Extrude', ['tool:extrude']], ['Patch', ['tool:patch']], ['Offset Curve', ['tool:offset-curve']],
+  ['Raise Degree', ['raise-degree']], ['Rebuild', ['rebuild']], ['Project', ['tool:project']], ['Imprint', ['tool:imprint']],
+];
+
 /** What a step's output holds, said Plasticity's way ("4 faces"); '' while it holds nothing. */
 export function stepCount(text, one, many) {
   const t = (text ?? '').trim();
@@ -16885,18 +16895,25 @@ export async function mount(root, backend) {
   function renderMore() {
     const el = $('bar-more');
     if (el.hidden) return;
-    const groups = new Map();
-    for (const e of suggestions()) {
+    const groups = new Map(), fits = suggestions(), fitting = new Set(fits.map(e => e.action));
+    // Plasticity's ••• list [Tutorial for Beginners 08:39]: the same commands every time, those
+    // that don't fit the selection greyed out.
+    const rows = MORE_LIST.map(([name, actions]) => {
+      const action = actions.find(a => fitting.has(a)) ?? actions[0], k = keyLabel(action), on = fitting.has(action);
+      return `<button class="bm-item" data-more="${action}"${on ? '' : ' disabled aria-disabled="true"'} title="${name}${k ? ` (${k})` : ''}${on ? '' : ': not for this selection'}">${iconFor(action)}<span>${name.toUpperCase()}</span><kbd>${k ?? ''}</kbd></button>`;
+    }).join('');
+    const listed = new Set(MORE_LIST.flatMap(([, a]) => a));
+    for (const e of fits.filter(e => !listed.has(e.action))) {
       const g = CTX_GROUPS.find(([, re]) => re.test(e.action))?.[0] ?? 'MORE';
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(e);
     }
     const order = [...CTX_GROUPS.map(([g]) => g), 'MORE'];
     const what = sel.size ? `${sel.size} ${[...new Set(sel.list().map(it => it.kind === 'pole' ? 'surface point' : it.kind))].join('+').toUpperCase()}` : 'NOTHING SELECTED';
-    el.innerHTML = `<div class="bm-head">SUGGESTED COMMANDS · ${what}</div>` + order.filter(g => groups.has(g)).map(g => `<div class="bm-group" role="group" aria-label="${g}"><span class="bm-label">${g}</span><div class="bm-row">`
+    el.innerHTML = `<div class="bm-head">SUGGESTED COMMANDS · ${what}</div><div class="bm-list">${rows}</div>` + (groups.size ? '<div class="bm-head bm-sub">MORE FOR THE SELECTION</div>' : '') + order.filter(g => groups.has(g)).map(g => `<div class="bm-group" role="group" aria-label="${g}"><span class="bm-label">${g}</span><div class="bm-row">`
       + groups.get(g).map(e => { const k = keyLabel(e.action); return `<button data-more="${e.action}" aria-label="${e.label}" title="${e.label}${k ? ` (${k})` : ''}">${iconFor(e.action)}</button>`; }).join('')
       + '</div></div>').join('');
-    for (const b of el.querySelectorAll('[data-more]')) b.onclick = () => { toggleMore(false); doAction(b.dataset.more); };
+    for (const b of el.querySelectorAll('[data-more]:not([disabled])')) b.onclick = () => { toggleMore(false); doAction(b.dataset.more); };
   }
   function toggleMore(on = $('bar-more').hidden) {
     $('bar-more').hidden = !on;

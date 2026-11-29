@@ -310,6 +310,14 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .bar-more button { width: 32px; height: 32px; display: grid; place-items: center; color: var(--muted); border: 1px solid transparent; }
 .bar-more button:hover, .bar-more button:focus-visible { color: var(--ink); border-color: var(--accent); }
 .bar-more .ico, .bar-more svg { width: 18px; height: 18px; }
+/* Plasticity's fixed ••• rows: icon, name, key; rows that don't fit the selection greyed [T 08:39]. */
+.bar-more .bm-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; padding: 2px 0 6px; }
+.bar-more button.bm-item { width: auto; height: 26px; display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; place-items: center start; padding: 0 6px; font-size: 9.5px; letter-spacing: 1px; color: var(--ink); text-align: left; }
+.bar-more button.bm-item kbd { font-size: 8.5px; color: var(--muted); border: 0; background: none; }
+.bar-more button.bm-item[disabled] { color: var(--muted); opacity: 0.4; cursor: default; }
+.bar-more button.bm-item[disabled]:hover { border-color: transparent; }
+.bar-more button.bm-item .ico, .bar-more button.bm-item svg { width: 16px; height: 16px; }
+.bar-more .bm-sub { margin-top: 4px; border-top: 1px solid var(--rule-soft); padding-top: 6px; }
 .cmdbar [aria-expanded="true"] { color: var(--accent); }
 
 /* box select: green touches (right to left), purple holds (left to right), as in Plasticity */
