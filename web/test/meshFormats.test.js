@@ -57,3 +57,46 @@ test('a 3mf is a zip with the model in millimetres, z up', () => {
     assert.match(text, /<vertex x="0" y="0" z="10"\/>/);
     assert.ok(zipStored({ a: 'b' }).length === 22 + 30 + 1 + 1 + 46 + 1);
 });
+
+const glbJson = glb => { const dv = new DataView(glb.buffer), n = dv.getUint32(12, true); return JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + n))); };
+
+test('a glb carries the whole material: extensions, box UVs and our textures as PNGs', async () => {
+    const { newMaterial } = await import('../src/app/shading.js');
+    const mat = newMaterial(1, { name: 'CARBON', color: '#9a9aa0', roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.04, texture: 'proc:carbon', roughnessTexture: 'proc:carbon', bumpTexture: 'proc:carbon', textureScale: 5 });
+    const glb = toGlb([{ ...cube(), color: mat.color, roughness: mat.roughness, metalness: 0, mat }]), json = glbJson(glb);
+    const m = json.materials[0];
+    assert.equal(m.name, 'CARBON');
+    assert.deepEqual(m.extensions.KHR_materials_clearcoat, { clearcoatFactor: 1, clearcoatRoughnessFactor: 0.04 });
+    assert.deepEqual(json.extensionsUsed, ['KHR_materials_clearcoat']);
+    assert.equal(json.images.length, 3);
+    for (const k of [m.pbrMetallicRoughness.baseColorTexture, m.pbrMetallicRoughness.metallicRoughnessTexture, m.normalTexture]) assert.ok(json.textures[k.index]);
+    // Every view starts 4-byte aligned, and each image is a PNG.
+    for (const v of json.bufferViews) assert.equal(v.byteOffset % 4, 0);
+    const bin = 20 + new DataView(glb.buffer).getUint32(12, true) + 8;
+    for (const img of json.images) assert.deepEqual([...glb.subarray(bin + json.bufferViews[img.bufferView].byteOffset, bin + json.bufferViews[img.bufferView].byteOffset + 4)], [137, 80, 78, 71]);
+    // UVs: a 10 mm face at 5 mm per repeat spans two repeats.
+    const uv = json.accessors[json.meshes[0].primitives[0].attributes.TEXCOORD_0];
+    assert.equal(uv.count, 36);
+    const view = json.bufferViews[uv.bufferView], f = new Float32Array(glb.buffer.slice(bin + view.byteOffset, bin + view.byteOffset + view.byteLength));
+    const us = [...f].filter((_, i) => i % 2 === 0);
+    assert.ok(Math.abs(Math.max(...us) - Math.min(...us) - 2) < 1e-5);
+});
+
+test('a glb material without maps has no UVs or images; glass carries transmission, volume and IOR', async () => {
+    const { newMaterial } = await import('../src/app/shading.js');
+    const mat = newMaterial(1, { name: 'GLASS', roughness: 0, ior: 1.52, transmission: 1, thickness: 2 });
+    const json = glbJson(toGlb([{ ...cube(), mat }]));
+    assert.equal(json.images, undefined);
+    assert.equal(json.meshes[0].primitives[0].attributes.TEXCOORD_0, undefined);
+    const e = json.materials[0].extensions;
+    assert.deepEqual(e.KHR_materials_transmission, { transmissionFactor: 1 });
+    assert.deepEqual(e.KHR_materials_volume, { thicknessFactor: 0.002 });
+    assert.deepEqual(e.KHR_materials_ior, { ior: 1.52 });
+});
+
+test('a 3mf names metal and roughness in the materials extension, and opacity as alpha', () => {
+    const text = new TextDecoder().decode(to3mf([{ ...cube(), metalness: 1, roughness: 0.05, opacity: 0.5 }]));
+    assert.match(text, /<m:pbmetallic name="SOLID 1" metallicness="1" roughness="0.05"\/>/);
+    assert.match(text, /displaycolor="#FF4D0080"/);
+    assert.match(text, /<basematerials id="1" displaypropertiesid="3">/);
+});

@@ -238,20 +238,90 @@ export function toStl(meshes) {
     return new Uint8Array(buf);
 }
 
+import { procKind, procPixels } from './app/materialTextures.js';
+
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+
+/** A PNG of RGBA pixels (rows top to bottom), deflate-stored so it needs no compressor. */
+export function pngOf(px, w, h) {
+    const raw = new Uint8Array(h * (1 + 4 * w));
+    for (let y = 0; y < h; y++) raw.set(px.subarray(y * 4 * w, (y + 1) * 4 * w), y * (1 + 4 * w) + 1);
+    const blocks = Math.max(1, Math.ceil(raw.length / 65535)), z = new Uint8Array(2 + raw.length + 5 * blocks + 4);
+    z[0] = 0x78; z[1] = 0x01;
+    let o = 2;
+    for (let i = 0; i < blocks; i++) {
+        const part = raw.subarray(i * 65535, Math.min(raw.length, (i + 1) * 65535));
+        z[o] = i === blocks - 1 ? 1 : 0; z[o + 1] = part.length & 255; z[o + 2] = part.length >> 8;
+        z[o + 3] = ~part.length & 255; z[o + 4] = (~part.length >> 8) & 255;
+        z.set(part, o + 5); o += 5 + part.length;
+    }
+    let a = 1, b = 0;
+    for (const v of raw) { a = (a + v) % 65521; b = (b + a) % 65521; }
+    new DataView(z.buffer).setUint32(o, ((b << 16) | a) >>> 0);
+    const chunk = (type, data) => {
+        const out = new Uint8Array(12 + data.length), dv = new DataView(out.buffer);
+        dv.setUint32(0, data.length);
+        for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+        out.set(data, 8);
+        dv.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+        return out;
+    };
+    const ihdr = new Uint8Array(13), hd = new DataView(ihdr.buffer);
+    hd.setUint32(0, w); hd.setUint32(4, h); ihdr.set([8, 6, 0, 0, 0], 8);
+    const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', z), chunk('IEND', new Uint8Array(0))];
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let k = 0;
+    for (const p of parts) { out.set(p, k); k += p.length; }
+    return out;
+}
+
+/** A tangent-space normal map (RGBA) from a height in the red channel, wrapping at the edges. */
+export function normalFromHeight(px, size, strength = 1) {
+    const out = new Uint8Array(size * size * 4), h = (x, y) => px[(((y + size) % size) * size + ((x + size) % size)) * 4] / 255;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const dx = (h(x + 1, y) - h(x - 1, y)) * strength * 2, dy = (h(x, y + 1) - h(x, y - 1)) * strength * 2;
+        const l = Math.hypot(dx, dy, 1), o = (y * size + x) * 4;
+        out[o] = (-dx / l * 0.5 + 0.5) * 255; out[o + 1] = (dy / l * 0.5 + 0.5) * 255; out[o + 2] = (1 / l * 0.5 + 0.5) * 255; out[o + 3] = 255;
+    }
+    return out;
+}
+
+/** The rotation the TEXTURE section's Rotate X/Y/Z give (three.js's XYZ Euler order), as rows. */
+function textureTurn(m) {
+    const [a, b, c] = [m.textureRotX ?? 0, m.textureRotY ?? 0, m.textureRotZ ?? 0].map(d => d * Math.PI / 180);
+    const [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)];
+    return [
+        [cb * cc, -cb * sc, sb],
+        [ca * sc + sa * sb * cc, ca * cc - sa * sb * sc, -sa * cb],
+        [sa * sc - ca * sb * cc, sa * cc + ca * sb * sc, ca * cb],
+    ];
+}
+
+/** A data picture with blue at full, so glTF's metallicRoughness reading (metal in blue) keeps the factor. */
+const withBlue = px => { const out = px.slice(); for (let i = 2; i < out.length; i += 4) out[i] = 255; return out; };
+/** The size of a generated texture exported in a file. */
+const EXPORT_MAP = 512;
 const srgbToLinear = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 
 /**
  * Binary glTF 2.0 (.glb): one node and mesh per input mesh, in metres and glTF's own y-up axes (the
  * model's), with flat normals so creases stay sharp. A mesh's `color` (#rrggbb) and `metalness` /
- * `roughness` become its PBR material.
+ * `roughness` become its PBR material. With `mat` (the whole Witness 3D material) it also carries
+ * clearcoat, sheen, transmission, IOR, thickness and iridescence as the KHR_materials extensions,
+ * and its maps: each triangle gets box-mapped UVs (the projection the viewport uses, picked by the
+ * face's normal), the colour map becomes baseColorTexture, the roughness map metallicRoughnessTexture
+ * and a generated bump a normal map. An image the user loaded as a bump map is left out (it would
+ * need decoding to turn into a normal map).
  */
 export function toGlb(meshes) {
     const parts = [], bufferViews = [], accessors = [], gltfMeshes = [], nodes = [], materials = [];
+    const images = [], textures = [], samplers = [{ wrapS: 10497, wrapT: 10497 }], used = new Set(), imageAt = new Map();
     let length = 0;
     const view = (bytes, target) => {
+        const pad = (4 - (length % 4)) % 4;
+        if (pad) { parts.push(new Uint8Array(pad)); length += pad; }
         parts.push(bytes);
-        bufferViews.push({ buffer: 0, byteOffset: length, byteLength: bytes.byteLength, target });
+        bufferViews.push({ buffer: 0, byteOffset: length, byteLength: bytes.byteLength, ...(target ? { target } : {}) });
         length += bytes.byteLength;
         return bufferViews.length - 1;
     };
@@ -274,8 +344,62 @@ export function toGlb(meshes) {
             POSITION: accessors.push({ bufferView: view(new Uint8Array(pos.buffer), 34962), componentType: 5126, count: n, type: 'VEC3', min: lo, max: hi }) - 1,
             NORMAL: accessors.push({ bufferView: view(new Uint8Array(nor.buffer), 34962), componentType: 5126, count: n, type: 'VEC3' }) - 1,
         };
+        const mat = m.mat ?? {};
+        // A texture from a slot: our own generated one, or the image the user loaded.
+        const texture = (url, role) => {
+            const key = `${role}|${url}`;
+            if (!imageAt.has(key)) {
+                let bytes = null, mimeType = 'image/png';
+                const proc = procKind(url);
+                if (proc) {
+                    const px = procPixels(proc.kind, { size: EXPORT_MAP, seed: proc.seed, role: role === 'color' ? 'color' : 'data' });
+                    bytes = pngOf(role === 'normal' ? normalFromHeight(px, EXPORT_MAP, (mat.bumpStrength ?? 1) * 4) : role === 'rough' ? withBlue(px) : px, EXPORT_MAP, EXPORT_MAP);
+                } else if (role !== 'normal') {
+                    const d = /^data:(image\/[a-z+]+);base64,(.*)$/.exec(url ?? '');
+                    if (d) { mimeType = d[1]; bytes = Uint8Array.from(atob(d[2]), ch => ch.charCodeAt(0)); }
+                }
+                if (!bytes) { imageAt.set(key, null); return null; }
+                images.push({ bufferView: view(bytes), mimeType });
+                textures.push({ sampler: 0, source: images.length - 1 });
+                imageAt.set(key, textures.length - 1);
+            }
+            const at = imageAt.get(key);
+            return at == null ? null : { index: at };
+        };
+        const colorTex = mat.texture ? texture(mat.texture, 'color') : null;
+        const roughTex = mat.roughnessTexture ? texture(mat.roughnessTexture, 'rough') : null;
+        const normalTex = mat.bumpTexture ? texture(mat.bumpTexture, 'normal') : null;
+        if (colorTex || roughTex || normalTex) {
+            // Box-mapped UVs: one repeat per Texture scale mm, projected along the turned axis the
+            // face looks along most (the viewport blends near the seams; a file can't).
+            const R = textureTurn(mat), s = 1000 / (mat.textureScale ?? 100), uv = new Float32Array(2 * n);
+            for (let t = 0; t < n; t += 3) {
+                const nt = [0, 1, 2].map(i => Math.abs(R[i][0] * nor[3 * t] + R[i][1] * nor[3 * t + 1] + R[i][2] * nor[3 * t + 2]));
+                const axis = nt[0] >= nt[1] && nt[0] >= nt[2] ? 0 : nt[1] >= nt[2] ? 1 : 2;
+                for (let k = t; k < t + 3; k++) {
+                    const p = [0, 1, 2].map(i => (R[i][0] * pos[3 * k] + R[i][1] * pos[3 * k + 1] + R[i][2] * pos[3 * k + 2]) * s);
+                    const [u, v] = axis === 0 ? [p[2], p[1]] : axis === 1 ? [p[0], p[2]] : [p[0], p[1]];
+                    uv[2 * k] = u; uv[2 * k + 1] = 1 - v;
+                }
+            }
+            attributes.TEXCOORD_0 = accessors.push({ bufferView: view(new Uint8Array(uv.buffer), 34962), componentType: 5126, count: n, type: 'VEC2' }) - 1;
+        }
         const [r, g, b] = hexRgb(m.color ?? '#9a968c').map(srgbToLinear);
-        materials.push({ name: m.name, pbrMetallicRoughness: { baseColorFactor: [r, g, b, m.opacity ?? 1], metallicFactor: m.metalness ?? 0, roughnessFactor: m.roughness ?? 0.5 }, ...(m.opacity < 1 ? { alphaMode: 'BLEND' } : {}), doubleSided: !!m.sheet });
+        const ext = {};
+        if (mat.clearcoat > 0) { ext.KHR_materials_clearcoat = { clearcoatFactor: mat.clearcoat, clearcoatRoughnessFactor: mat.clearcoatRoughness ?? 0 }; }
+        if (mat.sheen > 0) { ext.KHR_materials_sheen = { sheenColorFactor: hexRgb(mat.sheenColor ?? '#ffffff').map(srgbToLinear).map(c => c * mat.sheen), sheenRoughnessFactor: mat.sheenRoughness ?? 1 }; }
+        if (mat.transmission > 0) { ext.KHR_materials_transmission = { transmissionFactor: mat.transmission }; }
+        if (mat.transmission > 0 && mat.thickness > 0) { ext.KHR_materials_volume = { thicknessFactor: mat.thickness / 1000 }; }
+        if (mat.ior != null && mat.ior !== 1.5) { ext.KHR_materials_ior = { ior: mat.ior }; }
+        if (mat.iridescence > 0) { ext.KHR_materials_iridescence = { iridescenceFactor: mat.iridescence }; }
+        for (const k of Object.keys(ext)) used.add(k);
+        materials.push({
+            name: mat.name ?? m.name,
+            pbrMetallicRoughness: { baseColorFactor: [r, g, b, m.opacity ?? 1], metallicFactor: m.metalness ?? 0, roughnessFactor: m.roughness ?? 0.5, ...(colorTex ? { baseColorTexture: colorTex } : {}), ...(roughTex ? { metallicRoughnessTexture: roughTex } : {}) },
+            ...(normalTex ? { normalTexture: normalTex } : {}),
+            ...(m.opacity < 1 ? { alphaMode: 'BLEND' } : {}), doubleSided: !!m.sheet,
+            ...(Object.keys(ext).length ? { extensions: ext } : {}),
+        });
         gltfMeshes.push({ name: m.name, primitives: [{ attributes, material: materials.length - 1 }] });
         nodes.push({ name: m.name, mesh: gltfMeshes.length - 1 });
     }
@@ -283,6 +407,8 @@ export function toGlb(meshes) {
         asset: { version: '2.0', generator: 'Witness 3D' },
         scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }], nodes, meshes: gltfMeshes, materials, accessors, bufferViews,
         buffers: [{ byteLength: length }],
+        ...(images.length ? { images, textures, samplers } : {}),
+        ...(used.size ? { extensionsUsed: [...used] } : {}),
     };
     if (!nodes.length) { delete json.buffers; delete json.bufferViews; delete json.accessors; }
     const pad = (bytes, fill) => { const out = new Uint8Array(Math.ceil(bytes.length / 4) * 4).fill(fill); out.set(bytes); return out; };
@@ -375,10 +501,14 @@ export function to3mf(meshes) {
         for (let k = 0; k < m.indices.length; k += 3) t.push(`<triangle v1="${m.indices[k]}" v2="${m.indices[k + 1]}" v3="${m.indices[k + 2]}"/>`);
         return `<object id="${i + 2}" name="${xml(m.name)}" type="model" pid="1" pindex="${i}"><mesh><vertices>${v.join('')}</vertices><triangles>${t.join('')}</triangles></mesh></object>`;
     });
+    // Metal and roughness go in the Materials extension's display properties, so viewers that read
+    // them show chrome as chrome; colour (with its opacity as alpha) stays on the core base material.
+    const alpha = m => (m.opacity ?? 1) < 1 ? Math.round((m.opacity ?? 1) * 255).toString(16).padStart(2, '0').toUpperCase() : '';
     const model = `<?xml version="1.0" encoding="UTF-8"?>
-<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02">
 <metadata name="Application">Witness 3D</metadata>
-<resources><basematerials id="1">${meshes.map((m, i) => `<base name="${xml(m.name)}" displaycolor="${colors[i]}"/>`).join('')}</basematerials>
+<resources><m:pbmetallicdisplayproperties id="${meshes.length + 2}">${meshes.map(m => `<m:pbmetallic name="${xml(m.mat?.name ?? m.name)}" metallicness="${+(m.metalness ?? 0).toFixed(3)}" roughness="${+(m.roughness ?? 0.5).toFixed(3)}"/>`).join('')}</m:pbmetallicdisplayproperties>
+<basematerials id="1" displaypropertiesid="${meshes.length + 2}">${meshes.map((m, i) => `<base name="${xml(m.name)}" displaycolor="${colors[i]}${alpha(m)}"/>`).join('')}</basematerials>
 ${objects.join('\n')}
 </resources>
 <build>${meshes.map((_, i) => `<item objectid="${i + 2}"/>`).join('')}</build>
