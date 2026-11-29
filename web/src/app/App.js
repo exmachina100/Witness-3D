@@ -2085,7 +2085,12 @@ export async function mount(root, backend) {
         return normalize(abs(det) * n - grad);
       }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-      if (texOn) diffuseColor.rgb *= boxSample(texMap, boxAt(), boxWeights()).rgb;`)
+      if (texOn) {
+        vec4 tc = boxSample(texMap, boxAt(), boxWeights());
+        diffuseColor.rgb *= tc.rgb;
+        // Grilles and meshes: their holes are cut out.
+        if (tc.a < 0.5) discard;
+      }`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       if (roughOn) roughnessFactor *= boxSample(roughMap, boxAt(), boxWeights()).g;`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

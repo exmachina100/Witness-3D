@@ -10,8 +10,15 @@
 export const PROC_TEXTURES = [
     ['brushed', 'BRUSHED METAL'], ['wood', 'WOOD GRAIN'], ['carbon', 'CARBON TWILL'], ['knurl', 'KNURL'],
     ['diamond-plate', 'DIAMOND PLATE'], ['leather', 'LEATHER'], ['concrete', 'CONCRETE'], ['cast', 'CAST METAL'],
-    ['stipple', 'RUBBER STIPPLE'],
+    ['stipple', 'RUBBER STIPPLE'], ['flake', 'METALLIC FLAKE'], ['suede', 'SUEDE'], ['grain', 'INTERIOR GRAIN'],
+    ['hex-mesh', 'HEX GRILLE'], ['perforated', 'PERFORATED'], ['woven', 'WOVEN MESH'],
 ];
+
+/**
+ * Kinds whose colour picture has holes (alpha 0): grilles and meshes. The viewport cuts them out,
+ * and exports mark the material as alpha-masked.
+ */
+export const PROC_HOLES = new Set(['hex-mesh', 'perforated', 'woven']);
 
 /** A small seeded generator (mulberry32). */
 function rng(seed) {
@@ -162,6 +169,88 @@ const KINDS = {
             return { c: [1, 1, 1], h, r: h > 0 ? 0.8 : 1 };
         };
     },
+    flake: seed => {
+        // Metal flakes in a paint: tiny cells, each turned a little, so some catch the light.
+        const n = 180, r = rng(seed), cells = Float32Array.from({ length: n * n }, () => r());
+        return (x, y) => {
+            const f = cells[Math.floor(y * n) % n * n + Math.floor(x * n) % n];
+            const k = 0.93 + 0.14 * f;
+            return { c: [k, k, k], h: f, r: 0.8 + 0.3 * (1 - f) };
+        };
+    },
+    suede: seed => {
+        // A fine brushed nap: very fine noise, a little directional, with soft patches.
+        const nap = tiledNoise(320, seed, 260), patch = fbm(seed + 4, 4, 3);
+        return (x, y) => {
+            const a = nap(x, y), p = patch(x, y);
+            const k = clamp01(0.82 + 0.12 * a + 0.1 * (p - 0.5));
+            return { c: [k, k, k], h: 0.3 * a + 0.2 * p, r: 1 };
+        };
+    },
+    grain: seed => {
+        // Moulded interior grain: small pebbles (a finer leather) with fine pits.
+        const n = 40, r = rng(seed), pts = Array.from({ length: n * n }, () => [r(), r()]), pit = tiledNoise(220, seed + 2);
+        return (x, y) => {
+            const fx = x * n, fy = y * n, i = Math.floor(fx), j = Math.floor(fy);
+            let d1 = 9, d2 = 9;
+            for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+                const ci = i + di, cj = j + dj, p = pts[((cj % n + n) % n) * n + ((ci % n + n) % n)];
+                const d = Math.hypot(ci + p[0] - fx, cj + p[1] - fy);
+                if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+            }
+            const top = clamp01((d2 - d1) * 4);
+            return { c: [1, 1, 1], h: 0.8 * top + 0.2 * pit(x, y), r: 0.9 + 0.1 * (1 - top) };
+        };
+    },
+    'hex-mesh': () => {
+        // Hexagonal holes in staggered rows, thin walls between; 10 across, 12 rows (even, so rows tile).
+        const n = 10, m = 12;
+        return (x, y) => {
+            const fy = y * m, j = Math.floor(fy);
+            let best = 9;
+            for (const jj of [j - 1, j, j + 1]) {
+                const off = ((jj % 2) + 2) % 2 ? 0.5 : 0, fx = x * n - off, cx = Math.round(fx);
+                for (const ii of [cx - 1, cx, cx + 1]) {
+                    const dx = (fx - ii) * 1.0, dy = (fy - (jj + 0.5)) * 0.9;
+                    const d = Math.max(Math.abs(dx), Math.abs(dx) * 0.5 + Math.abs(dy) * 0.866) / 0.5;
+                    best = Math.min(best, d);
+                }
+            }
+            const hole = best < 0.78;
+            const wall = clamp01((best - 0.78) / 0.2);
+            return { c: [1, 1, 1], h: hole ? 0 : 0.6 + 0.4 * wall, r: 0.8, a: hole ? 0 : 1 };
+        };
+    },
+    perforated: () => {
+        // Round holes in a staggered (60 degree) pattern, 12 across.
+        const n = 12;
+        return (x, y) => {
+            let best = 9;
+            for (const [ox, oy] of [[0, 0], [0.5, 0.5]]) {
+                const u = frac(x * n + ox) - 0.5, v = frac(y * n + oy) - 0.5;
+                best = Math.min(best, Math.hypot(u, v));
+            }
+            const hole = best < 0.22;
+            return { c: [1, 1, 1], h: hole ? 0 : clamp01((best - 0.22) * 6), r: 0.85, a: hole ? 0 : 1 };
+        };
+    },
+    woven: () => {
+        // Plain-woven wire: 24 wires each way, over one and under one, open squares between.
+        const n = 24, w = 0.32;
+        return (x, y) => {
+            const u = frac(x * n), v = frac(y * n), i = Math.floor(x * n), j = Math.floor(y * n);
+            const onX = Math.abs(v - 0.5) < w / 2, onY = Math.abs(u - 0.5) < w / 2;
+            if (!onX && !onY) return { c: [1, 1, 1], h: 0, r: 1, a: 0 };
+            // Where they cross, the one on top alternates; along a wire, it rises over and dips under.
+            const xTop = (i + j) % 2 === 0;
+            const alongX = Math.cos((u - 0.5) * Math.PI) * (xTop ? 1 : -1), alongY = Math.cos((v - 0.5) * Math.PI) * (xTop ? -1 : 1);
+            const onTopX = onX && (!onY || xTop);
+            const round = onTopX ? Math.cos((v - 0.5) / w * Math.PI) : Math.cos((u - 0.5) / w * Math.PI);
+            const h = clamp01(0.5 + 0.3 * (onTopX ? alongX : alongY) + 0.2 * round);
+            const k = 0.75 + 0.25 * round;
+            return { c: [k, k, k], h, r: 0.7, a: 1 };
+        };
+    },
 };
 
 /** Parses `proc:<kind>` (with an optional `:seed`), or null. */
@@ -186,7 +275,7 @@ export function procPixels(kind, { size = 512, seed = 1, role = 'color' } = {}) 
         const s = f(i / size, j / size), o = (j * size + i) * 4;
         if (role === 'color') { px[o] = s.c[0] * 255; px[o + 1] = s.c[1] * 255; px[o + 2] = s.c[2] * 255; }
         else { px[o] = clamp01(s.h) * 255; px[o + 1] = clamp01(s.r) * 255; px[o + 2] = 0; }
-        px[o + 3] = 255;
+        px[o + 3] = role === 'color' ? clamp01(s.a ?? 1) * 255 : 255;
     }
     made.set(key, px);
     return px;
