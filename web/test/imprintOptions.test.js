@@ -65,3 +65,18 @@ test('Completion Boundary carries curves on only until they meet each other', as
     assert.equal(count(s, 'TopAbs_FACE'), seed.facePlanes.length + 1);
     assert.equal(count(s, 'TopAbs_EDGE'), edges + 2 * 8, 'eight more edges, each met once per face beside it');
 });
+
+test('Complete target Edge carries a sheet tool on through the target', async () => {
+    // A sheet standing in x = 0, y 10..40, z −10..10: it pokes out of the top, meeting it only in a
+    // short line in its middle.
+    const be = new LocalBackend({ seed: 'enclosure' });
+    const seed = be.scene()[0];
+    const { ids } = await be.addCurves([{ origin: [0, 0, 0], x: [0, 0, 1], normal: [1, 0, 0], kind: 'polyline', points: [[-10, -10], [10, -10], [10, -40], [-10, -40]], closed: true }]);
+    const { id: sheet } = await be.commitPatch({ curves: ids, edges: [] });
+    assert.throws(() => be.imprintResult({ body: seed.id, tools: { bodies: [sheet] } }), /divide/);
+    // Edge: the sheet runs on down and out both sides through the block (its top edge points
+    // away), splitting the top, bottom, front and back; the sheet itself stays as it was.
+    await be.commitImprint({ body: seed.id, tools: { bodies: [sheet], complete: true } });
+    assert.equal(be.scene()[0].facePlanes.length, seed.facePlanes.length + 4);
+    assert.equal(count(be.shapes.get(sheet), 'TopAbs_FACE'), 1);
+});

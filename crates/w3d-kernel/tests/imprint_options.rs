@@ -84,3 +84,23 @@ fn completion_boundary_carries_curves_on_only_until_they_meet() {
     // left and back edges split where they end: 20. The first run right across alone would make 17.
     assert_eq!(doc.kernel.edge_count(doc.get(block).unwrap()), 20);
 }
+
+#[test]
+fn complete_edge_carries_a_sheet_tool_on_through_the_target() {
+    // A sheet standing in x = 0, y 10..40 and z −10..10: it pokes out of the block's top, where it
+    // meets only a short line in the middle of it.
+    let mut doc = Document::new(Occt);
+    let block = doc.add(doc.kernel.box_from_corners(DVec3::new(-40.0, 0.0, -25.0), DVec3::new(40.0, 30.0, 25.0)));
+    let c = [DVec3::new(0.0, 10.0, -10.0), DVec3::new(0.0, 10.0, 10.0), DVec3::new(0.0, 40.0, 10.0), DVec3::new(0.0, 40.0, -10.0)];
+    let sheet = doc.add(doc.kernel.patch(&[Path::Polyline { points: c.to_vec(), closed: true }], &[]).unwrap());
+    doc.clear_history();
+    let plain = Tools { bodies: vec![sheet], ..Tools::default() };
+    let none = doc.preview_imprint_with(block, &[], &[], &plain, None).map(|t| doc.kernel.face_count(&t.solid));
+    assert!(none.as_ref().map_or(true, |&n| n == 6), "None leaves the line inside the top: {none:?}");
+    // Edge: the sheet runs on down and out to both sides through the block (its top edge points
+    // away and stays), so the top, bottom, front and back are all split.
+    let complete = Tools { complete: true, ..plain };
+    doc.commit_imprint_with(block, &[], &[], &complete, false, None).unwrap();
+    assert_eq!(faces(&doc, block), 10);
+    assert_eq!(doc.kernel.face_count(doc.get(sheet).unwrap()), 1, "the sheet itself is left as it was");
+}

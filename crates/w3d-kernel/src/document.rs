@@ -1192,11 +1192,40 @@ impl<K: Kernel> Document<K> {
 
     /// The sheets and the tool bodies other than `target`, as the kernel takes them.
     fn extra<'a>(&'a self, sheets: &'a [K::Solid], tools: &Tools, target: BodyId) -> Result<Vec<&'a K::Solid>, KernelError> {
+        self.extra_but(sheets, tools, target, &[])
+    }
+
+    /// [`Self::extra`] leaving out the bodies in `grown` (sheets carried on, among `sheets` already).
+    fn extra_but<'a>(&'a self, sheets: &'a [K::Solid], tools: &Tools, target: BodyId, grown: &[BodyId]) -> Result<Vec<&'a K::Solid>, KernelError> {
         let mut out: Vec<&K::Solid> = sheets.iter().collect();
-        for &b in tools.bodies.iter().filter(|&&b| b != target) {
+        for &b in tools.bodies.iter().filter(|&&b| b != target && !grown.contains(&b)) {
             out.push(self.get(b).ok_or(KernelError::Invalid("that body no longer exists"))?);
         }
         Ok(out)
+    }
+
+    /// Imprint Body Body's Complete Edge (Complete target, or Complete tool for the Imprint Tool
+    /// pass): each sheet among the tool bodies carried straight on (Linear) past every open edge
+    /// that points at the target, through it to its far side, so where it meets the target runs
+    /// on to the target's own edges instead of stopping inside its faces. Edges that never meet
+    /// the target stay as they are. Empty unless `tools.complete`. Returns the bodies grown and
+    /// what they grew into.
+    fn completed(&self, tools: &Tools, target: BodyId) -> Result<(Vec<BodyId>, Vec<K::Solid>), KernelError> {
+        let (mut ids, mut out) = (Vec::new(), Vec::new());
+        if !tools.complete { return Ok((ids, out)) }
+        for &b in tools.bodies.iter().filter(|&&b| b != target) {
+            let s = self.get(b).ok_or(KernelError::Invalid("that body no longer exists"))?;
+            if !self.kernel.is_sheet(s) { continue }
+            let reach: Vec<u32> = self.kernel.boundary_edges(s).into_iter()
+                .filter(|&e| self.preview_extend_sheet_edges(b, &[e], 0.0, SheetExtension::Linear, Some(target), SheetLimit::Outside).is_ok())
+                .collect();
+            if reach.is_empty() { continue }
+            if let Ok(g) = self.preview_extend_sheet_edges(b, &reach, 0.0, SheetExtension::Linear, Some(target), SheetLimit::Outside) {
+                ids.push(b);
+                out.push(g);
+            }
+        }
+        Ok((ids, out))
     }
 
     /// The curves as cutting paths with their plane normals, for Cut and Imprint.
@@ -1233,8 +1262,10 @@ impl<K: Kernel> Document<K> {
                 Some(self.kernel.imprint_projected(s, faces, &cutters, SHEET, p.both, p.hide, p.completion())?)
             };
             // Other bodies imprint where they meet the faces, after the curves.
-            let sheets = self.sheets(tools)?;
-            let extra = self.extra(&sheets, tools, body)?;
+            let mut sheets = self.sheets(tools)?;
+            let (grown, more) = self.completed(tools, body)?;
+            sheets.extend(more);
+            let extra = self.extra_but(&sheets, tools, body, &grown)?;
             if !extra.is_empty() {
                 let base = traced.as_ref().map(|t| &t.solid).unwrap_or(s);
                 let faces = if traced.is_some() { &[][..] } else { faces };
@@ -1249,8 +1280,10 @@ impl<K: Kernel> Document<K> {
             cutters.push((c.path(), c.frame().normal));
         }
         let s = self.get(body).ok_or(KernelError::Invalid("that body no longer exists"))?;
-        let sheets = self.sheets(tools)?;
-        let extra = self.extra(&sheets, tools, body)?;
+        let mut sheets = self.sheets(tools)?;
+        let (grown, more) = self.completed(tools, body)?;
+        sheets.extend(more);
+        let extra = self.extra_but(&sheets, tools, body, &grown)?;
         if cutters.is_empty() && extra.is_empty() { return Err(KernelError::Invalid("select curves or another body to imprint")) }
         self.kernel.imprint(s, faces, &cutters, &extra, SHEET)
     }
@@ -2496,6 +2529,10 @@ pub struct Tools {
     /// Cut's Screen Space: the curves swept along this direction (the view's) instead of their normals.
     #[serde(default)]
     pub dir: Option<[f64; 3]>,
+    /// Imprint Body Body's Complete Edge: sheet `bodies` carried on through the target first
+    /// (see `completed`).
+    #[serde(default)]
+    pub complete: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
