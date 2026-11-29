@@ -72,11 +72,7 @@ import { navAction, navHints, orbitMode } from '../navPresets.js';
 import { MagnitudeGizmo, typed } from '../MagnitudeGizmo.js';
 import { CurveHandle, pointAlong } from '../CurveHandle.js';
 import { TOOLS, check, schema, tool as toolInfo, withDefaults } from './tools.js';
-<<<<<<< HEAD
 import { MCP_GROUPS, clientConfigs, connectMcp, mcpError, mcpResult } from './mcpLink.js';
-=======
-import { connectMcp, mcpError, mcpResult } from './mcpLink.js';
->>>>>>> 7a6524500202ee4a8e922de47497358e0bd044c0
 import { LABS_TOOLS, labsSession } from '../labsTools.js';
 import { ACTIONS, COMMAND, VIEWPORT, keyFor, keyOf, useKeys } from './keymap.js';
 import { adjacent, edgeLoop, edgeRing, topology } from './edgeLoops.js';
