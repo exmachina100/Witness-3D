@@ -220,7 +220,7 @@ const KEYS = {
   sphere: [['CLICK', 'CENTRE · SIZE'], ['TAB', 'TYPE'], ['D', 'DIAMETER'], ['Q W ⇧E ⇧Q', 'BOOLEAN'], ['B', 'NEW BODY'], ['⏎ / RMB', 'OK']],
   shell: [['D', 'THICKNESS'], ['⇧ CLICK', 'FACES'], ['⏎ / RMB', 'OK']],
   mirror: [['X Y Z', 'PLANE'], ['⇧ X Y Z', 'NEGATIVE'], ['CLICK', 'ARROW OR FACE PLANE'], ['DRAG DOT', 'MOVE PLANE'], ['F', 'FREESTYLE'], ['Q', 'UNION'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
-  'rect-array': [['CLICK', 'ENDPOINT'], ['TYPE', 'DISTANCE · NUMBER'], ['TAB', 'EXTENT / SPACING'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['X Y', 'WHICH DIRECTION'], ['I', 'TOGGLE MAKE INSTANCES'], ['J', 'JOIN'], ['⏎ / RMB', 'OK']],
+  'rect-array': [['CLICK', 'ENDPOINT'], ['⇧', 'REFERENCE LINES'], ['TYPE', 'DISTANCE · NUMBER'], ['TAB', 'EXTENT / SPACING'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['X Y', 'WHICH DIRECTION'], ['I', 'TOGGLE MAKE INSTANCES'], ['J', 'JOIN'], ['⏎ / RMB', 'OK']],
   'radial-array': [['CLICK', 'CENTRE POINT'], ['X Y Z', 'AXIS'], ['TAB', 'TOTAL / SPACING'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   'curve-array': [['CLICK', 'CURVE'], ['A', 'ALIGN'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   pushpull: [['CLICK', 'PLACE'], ['DRAG DOT', 'DISTANCE'], ['Q', 'JOIN'], ['W', 'CUT'], ['B', 'NEW'], ['R C', 'SHAPE'], ['⏎ / RMB', 'OK']],
@@ -14513,6 +14513,9 @@ export async function mount(root, backend) {
     const box = new THREE.Box3();
     for (const b of c.ids) { const m = bodyMesh(b); if (m) box.expandByObject(m); }
     const from = box.isEmpty() ? cplane.origin.clone() : box.getCenter(new THREE.Vector3());
+    // Snaps show under the pointer, so Shift on a snapped point lays reference lines through it
+    // to pick the endpoints along [Basics of Plasticity 03:29].
+    c.move = e => { const h = placeAt(e); showSnap(h ? (h.curved ? h.touching?.snap : h.snap) ?? null : null, e); };
     c.click = e => {
       const p = axisPointAt(e);
       if (!p) return true;
