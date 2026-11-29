@@ -129,6 +129,7 @@ import { circleTangents, closestOnScreen, commonTangents, curvePointSnaps, inter
 import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, setPref, viewColors, wheelSpeed, withTheme } from './prefs.js';
 import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { bootHTML } from './boot.js';
+import { scrubFields } from './scrub.js';
 import { checkMeasure, circleOf3, measureAxis, measureShape, radiusMeasure } from './measures.js';
 import { arcPoints, circleThrough, curveFromNurbs, cvPoints, ellipsePoints, endTangent, helixPoints, loops, nurbsLoop, nurbsPoints, polygonCorners, spiralAngle, tangentArc, tangentArcEnds } from '../curves.js';
 
@@ -17884,6 +17885,8 @@ export async function mount(root, backend) {
   };
   // A pressed dialog button gives the keys back to the command (Enter finishes, D, F, A...), as
   // Plasticity's dialog never holds the focus; fields keep it while typing.
+  // Drag a command's number field left or right to scrub its value, as in Plasticity.
+  scrubFields(root, '.cmd-dialog, dialog.xdialog.live');
   $('cmd-dialog').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b !== $('cd-cancel') && b !== $('cd-ok')) b.blur(); });
   // Right-click on the dialog finishes the command, as it does in the viewport (not in a field).
   $('cmd-dialog').addEventListener('contextmenu', e => {

@@ -795,3 +795,8 @@ dialog.xdialog[aria-busy="true"] > * { pointer-events: none; }
 .field.mat-map button { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; background: none; border: 1px solid var(--rule-soft); color: var(--ink); }
 .field.mat-map button:disabled { opacity: 0.35; }
 .field.mat-map button .ico { width: 14px; height: 14px; }
+
+/* Number fields in a command's dialog scrub when dragged (scrub.js): the cursor says so until the
+   field is clicked for typing. */
+.cmd-dialog :is(input[type="number"], input[data-unit]):not(:focus):not(:disabled), dialog.xdialog.live :is(input[type="number"], input[data-unit]):not(:focus):not(:disabled) { cursor: ew-resize; }
+input.scrubbing { border-color: var(--accent); }
