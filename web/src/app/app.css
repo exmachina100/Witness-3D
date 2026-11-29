@@ -204,6 +204,11 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .cmd-dialog .seg.icons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .cmd-dialog .seg.icons button { display: flex; align-items: center; justify-content: center; padding: 6px 0; }
 .cmd-dialog .field.three > label { grid-column: 1 / -1; }
+/* Plasticity's XYZ fields carry a red, green and blue tick for their axis [B 00:16]. */
+.cmd-dialog .field.three > input { border-left: 2px solid var(--rule); }
+.cmd-dialog .field.three > input:nth-of-type(1) { border-left-color: var(--axis-x); }
+.cmd-dialog .field.three > input:nth-of-type(2) { border-left-color: var(--axis-y); }
+.cmd-dialog .field.three > input:nth-of-type(3) { border-left-color: var(--axis-z); }
 .cmd-dialog .duo > .field { flex: 1; min-width: 0; }
 .cmd-dialog .advanced { margin-top: 6px; border-top: 1px solid var(--rule-soft); padding-top: 6px; }
 .cmd-dialog .advanced summary { list-style: none; display: flex; align-items: center; justify-content: space-between; }

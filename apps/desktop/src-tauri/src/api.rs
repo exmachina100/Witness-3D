@@ -2127,6 +2127,10 @@ pub struct MoveFacesRequest {
     pub axis: [f64; 3],
     #[serde(default)]
     pub angle: f64,
+    /// Plasticity's Step: Prefer Step walls each moved face to where it was instead of growing
+    /// its neighbours (Prefer Grow, the default).
+    #[serde(default)]
+    pub step: bool,
 }
 
 impl MoveFacesRequest {
@@ -2139,6 +2143,8 @@ pub fn preview_move_faces(m: &Model, req: MoveFacesRequest) -> Option<Result<Bod
     m.preview(move |doc| {
         let t = if req.faces.is_empty() && !req.edges.is_empty() {
             doc.preview_move_edges(req.body, &req.edges, &req.motion()?)?
+        } else if req.step {
+            doc.preview_move_faces_step(req.body, &req.faces, &req.motion()?)?
         } else {
             doc.preview_move_faces(req.body, &req.faces, &req.motion()?)?
         };
@@ -2150,6 +2156,8 @@ pub fn commit_move_faces(m: &Model, req: MoveFacesRequest) -> Result<Committed, 
     m.call(move |doc| {
         if req.faces.is_empty() && !req.edges.is_empty() {
             doc.commit_move_edges(req.body, &req.edges, &req.motion()?)?;
+        } else if req.step {
+            doc.commit_move_faces_step(req.body, &req.faces, &req.motion()?)?;
         } else {
             doc.commit_move_faces(req.body, &req.faces, &req.motion()?)?;
         }

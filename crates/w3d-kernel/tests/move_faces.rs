@@ -166,3 +166,24 @@ fn a_chamfer_turned_about_one_edge_sets_the_other_side_back_further() {
     assert!((volume(&doc.kernel, s) - (8000.0 - 0.5 * 18.0 * 20.0)).abs() < 1e-3, "{}", volume(&doc.kernel, s));
     assert_eq!(doc.kernel.face_count(s), 7);
 }
+
+#[test]
+fn prefer_step_keeps_the_sides_and_walls_the_moved_top() {
+    let mut doc = Document::new(Occt);
+    let b = doc.add(doc.kernel.box_from_corners(DVec3::ZERO, DVec3::splat(20.0)));
+    let top = facing(&doc.kernel, doc.get(b).unwrap(), DVec3::Y);
+    // Up 10 and along 5: Prefer Grow would ignore the 5; a step leans out over the side.
+    doc.commit_move_faces_step(b, &[top], &Motion::translation(DVec3::new(5.0, 10.0, 0.0))).unwrap();
+    let s = doc.get(b).unwrap();
+    assert!((volume(&doc.kernel, s) - 20.0 * 20.0 * 30.0).abs() < 1e-6, "{}", volume(&doc.kernel, s));
+    assert!((reach(&doc.kernel, s, DVec3::X) - 25.0).abs() < 1e-9, "the step overhangs by the 5");
+    assert!(doc.kernel.face_count(s) > 6, "new walls, not the old sides grown");
+    // Down: the sweep is cut away instead.
+    let b2 = doc.add(doc.kernel.box_from_corners(DVec3::ZERO, DVec3::splat(20.0)));
+    let top2 = facing(&doc.kernel, doc.get(b2).unwrap(), DVec3::Y);
+    doc.commit_move_faces_step(b2, &[top2], &Motion::translation(DVec3::new(0.0, -5.0, 0.0))).unwrap();
+    assert!((volume(&doc.kernel, doc.get(b2).unwrap()) - 20.0 * 20.0 * 15.0).abs() < 1e-6);
+    // Along its own plane there's no step to make.
+    let top = facing(&doc.kernel, doc.get(b2).unwrap(), DVec3::Y);
+    assert!(doc.preview_move_faces_step(b2, &[top], &Motion::translation(DVec3::new(5.0, 0.0, 0.0))).is_err());
+}

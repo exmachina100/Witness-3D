@@ -61,3 +61,15 @@ test('a tread turned up against its riser stops at the riser', async () => {
     // The tread's wedge, 40 long, beside the riser.
     assert.ok(Math.abs(b.volume - (v0 + 0.5 * 40 * 40 * Math.tan(a) * 50)) < 1e-3, `${b.volume}`);
 });
+
+test('Prefer Step keeps the sides and walls the moved top', async () => {
+    const { be, seed, top } = setup();
+    // Up 10 and along 5: Prefer Grow ignores the 5, a step leans out over the side.
+    const up = await be.previewMoveFaces({ body: seed.id, faces: [top], offset: [5, 10, 0], step: true });
+    assert.ok(Math.abs(up.volume - 80 * 40 * 50) < 1e-3, `${up.volume}`);
+    assert.ok(up.facePlanes.length > seed.facePlanes.length, 'new walls, not the old sides grown');
+    await be.commitMoveFaces({ body: seed.id, faces: [top], offset: [0, -10, 0], step: true });
+    assert.ok(Math.abs(be.scene()[0].volume - 80 * 20 * 50) < 1e-3);
+    const t = be.scene()[0].facePlanes.findIndex(p => p && p.normal[1] > 0.999);
+    await assert.rejects(async () => be.commitMoveFaces({ body: seed.id, faces: [t], offset: [5, 0, 0], step: true }), /no step/);
+});

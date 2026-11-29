@@ -18,7 +18,7 @@ use crate::blend::{blend, BlendParams};
 use crate::extrude::{extrude, ExtrudeMany, ExtrudeParams, ExtrudeResult, Operation};
 use crate::form::{form, match_faces_grow, offset_faces_grow, FormKind, FormParams, Grow};
 use crate::solids::{ArraySpec, Primitive};
-use crate::{BooleanOp, Material, Materials, FaceRebuild, Frame, History, Kernel, KernelError, Motion, Path, Profile, RebuiltFace, Segment, SheetExtension, SheetLimit, SubdCage, SubdivOptions, Traced};
+use crate::{BooleanOp, Material, Materials, Extent, FaceRebuild, Frame, History, Kernel, KernelError, Motion, Path, Profile, RebuiltFace, Segment, SheetExtension, SheetLimit, SubdCage, SubdivOptions, Traced};
 
 /// Length unit of every coordinate in a document. Fixed for now; stored in files so a later
 /// version can convert.
@@ -993,6 +993,47 @@ impl<K: Kernel> Document<K> {
             return Err(KernelError::Invalid("moving the faces that far breaks the body; try a smaller move"));
         }
         Ok(t)
+    }
+
+    /// Move Face with Plasticity's Step set to Prefer Step (inferred: [T 24:39] shows only the
+    /// choice): the faces' neighbours stay where they are and new walls join each face's old
+    /// outline to where it went, so each face is swept along the move and the sweep added where
+    /// the face goes out, cut away where it goes in. A move along the face's own plane gives no
+    /// step; turns go the Prefer Grow way.
+    pub fn preview_move_faces_step(&self, body: BodyId, faces: &[u32], motion: &Motion) -> Result<Traced<K::Solid>, KernelError> {
+        let solid = self.get(body).ok_or(KernelError::Invalid("that body no longer exists"))?;
+        if faces.is_empty() { return Err(KernelError::Invalid("select the faces to move")) }
+        if motion.angle.abs() > 1e-12 || (motion.scale - 1.0).abs() > 1e-12 { return self.preview_move_faces(body, faces, motion) }
+        let len = motion.offset.length();
+        if len < 1e-9 { return Err(KernelError::NoOp) }
+        let dir = motion.offset / len;
+        let mut sweeps = Vec::new();
+        for &f in faces {
+            let n = self.kernel.face_normal(solid, f).ok_or(KernelError::Invalid("that face no longer exists"))?;
+            let across = n.dot(dir);
+            if across.abs() < 1e-6 { continue }
+            let sweep = self.kernel.extrude_face_along(solid, f, dir, &Extent { distance: len, back: 0.0, angle: 0.0, thickness: 0.0 })?;
+            sweeps.push((sweep, if across > 0.0 { BooleanOp::Union } else { BooleanOp::Difference }));
+        }
+        if sweeps.is_empty() { return Err(KernelError::Invalid("a face moved along itself makes no step; move it off its plane")) }
+        let mut out: Option<Traced<K::Solid>> = None;
+        for (sweep, op) in &sweeps {
+            let t = self.kernel.boolean(out.as_ref().map_or(solid, |t| &t.solid), sweep, *op)?;
+            out = Some(match out { None => t, Some(was) => Traced { history: chain(&was.history, &t.history), solid: t.solid } });
+        }
+        let t = out.unwrap();
+        if !self.kernel.is_valid(&t.solid) || self.kernel.solid_count(&t.solid) != self.kernel.solid_count(solid) {
+            return Err(KernelError::Invalid("that step breaks the body; try a smaller move"));
+        }
+        Ok(t)
+    }
+
+    /// Move Face with Prefer Step as one undoable step.
+    pub fn commit_move_faces_step(&mut self, body: BodyId, faces: &[u32], motion: &Motion) -> Result<BodyId, KernelError> {
+        let t = self.preview_move_faces_step(body, faces, motion)?;
+        self.checkpoint();
+        self.replace_traced(body, t);
+        Ok(body)
     }
 
     /// Move Face as one undoable step; faces and edges keep their refs.
