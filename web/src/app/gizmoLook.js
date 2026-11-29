@@ -67,6 +67,25 @@ export function plasticityGizmo(tc, { size = 0.75 } = {}) {
             }
         }
     }
+    // Rotate (from the open-source Plasticity's rotate gizmo): a ring per axis whose back half the
+    // pivot hides (three.js already draws the front half, turned to the eye), and a white ring a
+    // little larger (0.8 against the axis rings' 0.7) that turns about the view; no trackball.
+    const ROTATE_SCREEN = 0.5 * 0.8 / 0.7;
+    for (const m of gizmo.rotate?.children ?? []) {
+        if (!m.isMesh) continue;
+        if (m.name === 'XYZE') m.visible = false, m.geometry = none;
+        else if (m.name === 'E') {
+            m.geometry = m.geometry.clone().scale(ROTATE_SCREEN / 0.75, ROTATE_SCREEN / 0.75, ROTATE_SCREEN / 0.75);
+            m.material = m.material.clone();
+            m.material.color.set(0xffffff);
+            m.material.opacity = m.material._opacity = 1;
+            m.material._color = m.material.color.clone();
+        }
+    }
+    for (const m of tc._gizmo.picker?.rotate?.children ?? []) {
+        if (m.name === 'XYZE') m.geometry = none;
+        if (m.name === 'E') m.geometry = m.geometry.clone().scale(ROTATE_SCREEN / 0.75, ROTATE_SCREEN / 0.75, ROTATE_SCREEN / 0.75);
+    }
     // The invisible pick targets follow the plane squares to their new places.
     for (const mode of ['translate', 'scale']) for (const m of tc._gizmo.picker?.[mode]?.children ?? []) {
         if (m.isMesh && (m.name === 'XY' || m.name === 'YZ' || m.name === 'XZ')) m.geometry = planeSquare(m.name, PLANE_SIDE * 1.5, 0.01);
