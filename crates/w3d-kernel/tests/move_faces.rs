@@ -153,7 +153,7 @@ fn a_chamfer_turned_about_one_edge_sets_the_other_side_back_further() {
     let b = doc.add(doc.kernel.box_from_corners(DVec3::ZERO, DVec3::splat(20.0)));
     let t = doc.kernel.tessellate(doc.get(b).unwrap(), 0.1).unwrap();
     let edge = t.edges.iter().position(|e| e.iter().all(|p| (p[0] - 20.0).abs() < 1e-9 && (p[1] - 20.0).abs() < 1e-9)).unwrap() as u32;
-    let p = BlendParams { edges: vec![edge], size: 3.0, kind: Blend::Chamfer, angle: std::f64::consts::FRAC_PI_4, variable: vec![], shape: Default::default(), tension: 0.5, limits: vec![] };
+    let p = BlendParams { edges: vec![edge], size: 3.0, kind: Blend::Chamfer, angle: std::f64::consts::FRAC_PI_4, variable: vec![], shape: Default::default(), tension: 0.5, limits: vec![], yblend: false };
     doc.commit_blend(b, &p).unwrap();
     assert!((volume(&doc.kernel, doc.get(b).unwrap()) - (8000.0 - 0.5 * 9.0 * 20.0)).abs() < 1e-3);
     let face = facing(&doc.kernel, doc.get(b).unwrap(), DVec3::new(1.0, 1.0, 0.0).normalize());

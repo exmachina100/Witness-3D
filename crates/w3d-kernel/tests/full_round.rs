@@ -12,7 +12,7 @@ use w3d_kernel::occt::Occt;
 use w3d_kernel::*;
 
 fn params(edges: Vec<u32>) -> BlendParams {
-    BlendParams { edges, size: 1.0, kind: Blend::Fillet, angle: EQUAL, variable: vec![], shape: FilletShape::Full, tension: 0.5, limits: vec![] }
+    BlendParams { edges, size: 1.0, kind: Blend::Fillet, angle: EQUAL, variable: vec![], shape: FilletShape::Full, tension: 0.5, limits: vec![], yblend: false }
 }
 
 /// The edge along y at (x, z).

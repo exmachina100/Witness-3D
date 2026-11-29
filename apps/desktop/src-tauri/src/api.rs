@@ -933,6 +933,10 @@ pub struct BlendRequest {
     /// Limit points (L): none, or two points on the edges between which the round runs.
     #[serde(default)]
     pub limits: Vec<[f64; 3]>,
+    /// Y-blend Attempt: where three or more rounds meet at a corner the kernel can't close, try
+    /// corner patches instead of failing.
+    #[serde(default)]
+    pub yblend: bool,
 }
 
 fn half() -> f64 { 0.5 }
@@ -964,6 +968,7 @@ impl BlendRequest {
             },
             tension: self.tension,
             limits: self.limits.iter().map(|&p| p.into()).collect(),
+            yblend: self.yblend,
         }
     }
 }

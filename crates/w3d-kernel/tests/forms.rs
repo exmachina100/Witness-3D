@@ -103,6 +103,7 @@ fn offset_face_stretches_slanted_neighbours() {
             shape: w3d_kernel::blend::FilletShape::Round,
             tension: 0.5,
             limits: vec![],
+            yblend: false,
         },
     )
     .unwrap()
@@ -518,7 +519,7 @@ fn offset_face_on_a_chamfer_sets_its_distance() {
         let t = k.tessellate(&body, 0.01).unwrap();
         t.edges.iter().position(|e| e.iter().all(|p| (p[1] - 30.0).abs() < 1e-6 && (p[2] - 25.0).abs() < 1e-6)).unwrap() as u32
     };
-    let p = BlendParams { edges: vec![edge], size: 10.0, kind: Blend::Chamfer, angle: blend::EQUAL, variable: vec![], shape: w3d_kernel::blend::FilletShape::Round, tension: 0.5, limits: vec![] };
+    let p = BlendParams { edges: vec![edge], size: 10.0, kind: Blend::Chamfer, angle: blend::EQUAL, variable: vec![], shape: w3d_kernel::blend::FilletShape::Round, tension: 0.5, limits: vec![], yblend: false };
     let bevel = blend(&k, &body, &p).unwrap().solid;
     let n = DVec3::new(0.0, 1.0, 1.0).normalize();
     let face = faces_facing(&k, &bevel, DVec3::new(0.0, 30.0, 15.0), n);

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ExtrudeFactory } from '../ExtrudeFactory.js';
 import { NoOpError } from '../GeometryFactory.js';
-import { hasSurfaceInflection, THROAT, arrayMotions, importSTEP, import3DM, importIGES, blendEdges, boolean, booleanWithHistory, extrudeFace, bounds, box, count, draftFaces, faceSheet, imprintEdgesWithHistory, imprintWithHistory, planeSheet, regions, unifyWithHistory, dissolveEdgesWithHistory, boundaryEdges, splitWithHistory, draftWithHistory, exportSTEP, export3DM, exportIGES, facePlane, mirror, mirror as mirrorShape, numbered, numberedEdges, oc, primitive, shellFaces, tessellate, transform, volume, filletShell } from '../Kernel.js';
+import { hasSurfaceInflection, THROAT, arrayMotions, importSTEP, import3DM, importIGES, blendEdges, blendEdgesWithYBlend, boolean, booleanWithHistory, extrudeFace, bounds, box, count, draftFaces, faceSheet, imprintEdgesWithHistory, imprintWithHistory, planeSheet, regions, unifyWithHistory, dissolveEdgesWithHistory, boundaryEdges, splitWithHistory, draftWithHistory, exportSTEP, export3DM, exportIGES, facePlane, mirror, mirror as mirrorShape, numbered, numberedEdges, oc, primitive, shellFaces, tessellate, transform, volume, filletShell } from '../Kernel.js';
 import { curveIsOpen, curveRegions, cutSheets, extrudeCurve, loft, loftFaces, loftGuided, loftSheet, loftSheetGuided, offsetFlatFaces, pipe, regionFace, revolve, revolveCurve, simplifyFlat, splineSamples, sweep, sweepCurve, sweepGuided } from '../Forms.js';
 import { curveFromNurbs, ends, join, loops, MEET, nurbsLoop } from '../curves.js';
 import { isoparam, meetCurves, projectCurveCurve, projectCurves, projectedEdges, sectionCurves } from '../Project.js';
@@ -1766,7 +1766,7 @@ export class LocalBackend {
         return withHistory ? r : r.shape;
     }
 
-    blendWhole({ body, edges, size, kind, angle = Math.PI / 4, variable = [], shape: section = 'round', tension = 0.5 }, withHistory = false) {
+    blendWhole({ body, edges, size, kind, angle = Math.PI / 4, variable = [], shape: section = 'round', tension = 0.5, yblend = false }, withHistory = false) {
         const shape = this.shapes.get(body);
         if (!shape) throw new Error('that body no longer exists');
         if (!edges.length) throw new Error('select at least one edge');
@@ -1800,6 +1800,8 @@ export class LocalBackend {
             const out = reshapeRounds(r.shape, rounds, 'chamfer', 0.5);
             return withHistory ? { shape: out, history: undefined } : out;
         }
+        // Y-blend Attempt: corner patches where the kernel can't close a corner of three or more rounds.
+        if (yblend && kind !== 'chamfer' && section === 'round') return blendEdgesWithYBlend(shape, unique, size, false, withHistory, angle, variable);
         // Apex chamfer: the distance is the throat (see Kernel.js blendEdges, THROAT).
         return blendEdges(shape, unique, size, kind === 'chamfer', withHistory, kind === 'chamfer' && section === 'apex' ? THROAT : angle, variable);
     }

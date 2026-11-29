@@ -32,6 +32,9 @@ pub struct BlendParams {
     /// Plasticity's limit points (L): none, or two points on the edges; the round runs only
     /// between the planes square to the edge through them, ending flat.
     pub limits: Vec<DVec3>,
+    /// Plasticity's Y-blend Attempt: where three or more rounds meet at a corner the kernel can't
+    /// close, corner patches are tried instead of failing (rounds only).
+    pub yblend: bool,
 }
 
 /// Plasticity's fillet Shape: the section across a round.
@@ -197,7 +200,7 @@ pub fn blend<K: Kernel>(k: &K, body: &K::Solid, p: &BlendParams) -> Result<Trace
         return Ok(traced);
     }
     let angle = if p.kind == Blend::Chamfer && p.shape == FilletShape::Apex { THROAT } else { p.angle };
-    let mut traced = k.blend(body, &edges, size, p.kind, angle, variable)?;
+    let mut traced = if p.yblend && p.kind == Blend::Fillet { k.blend_with_yblend(body, &edges, size, p.kind, angle, variable)? } else { k.blend(body, &edges, size, p.kind, angle, variable)? };
     if matches!(shape, FilletShape::Conic | FilletShape::G2) {
         let mut rounds: Vec<u32> = traced.history.generated_faces.iter().map(|&(_, f)| f).collect();
         rounds.sort_unstable();
