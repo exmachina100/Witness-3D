@@ -328,7 +328,7 @@ const SHELL = `
     </div>
     <div class="vpop" data-id="view-pop" role="dialog" aria-label="Shader and view settings" hidden>
 
-      <div class="field"><label for="w3d-comb-scale">COMB SCALE</label><input id="w3d-comb-scale" data-id="comb-scale" type="range" min="0.1" max="4" step="0.1" value="1" title="Length of the curvature combs on curves and edges"><button class="pick" data-id="comb-auto" title="Autosize: combs sized again to fit the curves shown (the longest tooth a quarter of their size)">AUTO</button></div>
+      <div class="field"><label for="w3d-comb-scale">COMB SCALE</label><input id="w3d-comb-scale" data-id="comb-scale" type="range" min="0.1" max="4" step="0.1" value="1" title="Length of the curvature combs on curves and edges"><button class="pick" data-id="comb-auto" aria-label="Autosize combs" title="Autosize: combs sized again to fit the curves shown (the longest tooth a quarter of their size)">${icon('comb-auto')}</button></div>
       <span class="label">SHADER <output data-id="shader-name">CERAMIC DARK</output></span>
       <div class="swatches" data-id="shader-swatches" role="group" aria-label="Shader mode">${SHADERS.map(s => `<button data-shader="${s.id}" aria-pressed="${s.id === 'ceramic-dark'}" aria-label="${s.name}" title="${s.name}: ${s.use}" style="background: ${s.swatch}"></button>`).join('')}</div>
       <div class="swatches matcaps" data-id="matcap-swatches" role="group" aria-label="All matcaps"></div>
@@ -1405,7 +1405,9 @@ export function plasticityInspector(root) {
   // as their own section, so they are seen without opening or scrolling past the matcaps.
   const matcaps = inspectorSection('ALL MATCAPS', q('[data-id="matcap-swatches"]'));
   matcaps.open = false;
-  const show = inspectorSection('SHOW', icons, q('[data-id="comb-scale"]')?.parentElement);
+  const show = inspectorSection('SHOW', icons);
+  // Plasticity's CURVATURE section, under Planes: the comb scale with its autosize (target) button.
+  const curvature = inspectorSection('CURVATURE', q('[data-id="comb-scale"]')?.parentElement);
   show.dataset.id = 'inspector-show';
   const camReset = document.createElement('button');
   camReset.dataset.id = 'camera-reset';
@@ -1482,6 +1484,7 @@ export function plasticityInspector(root) {
   if (snapping) units.after(snapping);
   if (planes) (snapping ?? units).after(planes);
   if (selection) (planes ?? snapping ?? units).after(selection);
+  (planes ?? snapping ?? units).after(curvature);
   // Plasticity's view mode toolbar sits at the top of its right panel: Orthographic, Overlays,
   // X-ray and Render mode (its manual's View Mode list, in that order; its reference shots show
   // the four buttons above Shader mode). The panel's own toolbar, staying put as the panel scrolls.

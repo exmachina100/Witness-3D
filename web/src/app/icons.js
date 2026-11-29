@@ -255,6 +255,8 @@ const ICONS = {
     'env-three-point': `<circle cx="12" cy="15" r="3"/><path ${A} d="M4 5l3 3M20 5l-3 3M12 3v4"/><circle ${A} cx="4" cy="5" r="1.2"/><circle ${A} cx="20" cy="5" r="1.2"/><circle ${A} cx="12" cy="3" r="1.2"/>`,
     'env-stripes': `<rect x="3" y="4" width="18" height="16" rx="1"/><path ${A} d="M8 4v16M13 4v16M18 4v16"/>`,
     'env-sky': `<path d="M3 18h18"/><circle ${A} cx="12" cy="18" r="4"/><path d="M4 10c3-2 13-2 16 0M6 6c3-1.5 9-1.5 12 0"/>`,
+    // Autosize the curvature combs: a target.
+    'comb-auto': `<circle cx="12" cy="12" r="7"/><circle ${A} cx="12" cy="12" r="2.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>`,
     hdr: `<path d="M3 15h18M3 19h18"/><circle cx="12" cy="10" r="3"/><path ${A} d="M12 3v2M6 6l1.5 1.5M18 6l-1.5 1.5"/>`,
     'hdr-load': `<path d="M3 17h13M3 21h13"/><circle cx="9" cy="12" r="3"/><path ${A} d="M19 3v7M16 7l3 3 3-3"/>`,
     // Project and Imprint methods: along each curve's own normal, or one direction for all.
