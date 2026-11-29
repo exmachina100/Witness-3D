@@ -175,6 +175,11 @@ Reverse-engineered binaries from Plasticity 26.2.7 installation to identify comp
 
 ---
 
+## Next: real materials
+
+Library materials become real materials (rendered swatches, texture maps, our own procedural textures,
+a categorised library of about 40 presets, materials in GLB/3MF). Plan: `docs/materials-plan.md`.
+
 ## Later (after parity)
 
 - **MCP server for AI modelling** (asked 2026-11-29): let any MCP-capable model (Claude, GPT and
