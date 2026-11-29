@@ -61,8 +61,20 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .rail .family .tool { justify-content: center; padding: 0; height: 34px; width: 34px; border-right: 0; }
 .rail .family .tool:hover { color: var(--ink); }
 .rail .family .tool[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-.tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--rule); }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--rule); }
+/* Plasticity's Materials tab: used materials as rows, the library as a two-column swatch grid. */
+.mats-tab { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.mats-tab[hidden] { display: none; }
+.mats-tab .label { font-size: 10px; color: var(--muted); letter-spacing: 0.12em; margin-top: 6px; }
+.mats-tab .mat-row { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; cursor: grab; }
+.mats-tab .sw { display: block; width: 14px; height: 14px; border: 1px solid var(--rule-soft); }
+.mats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mat-tile { display: flex; flex-direction: column; gap: 4px; cursor: grab; font-size: 9px; letter-spacing: 0.08em; color: var(--muted); }
+.mat-tile .sw { width: 100%; height: 44px; }
+.mat-tile:hover .sw { outline: 1px solid var(--accent); }
 .tabs button { height: 37px; color: var(--muted); font-size: 10px; }
+.tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.tabs button svg { width: 18px; height: 18px; }
 .tabs button[aria-selected="true"] { background: var(--ink); color: var(--on-accent); }
 .list { flex: 1; overflow: auto; padding-bottom: 8px; position: relative; }
 .list .obox { position: absolute; border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; z-index: 2; }

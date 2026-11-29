@@ -264,12 +264,19 @@ const SHELL = `
   <aside class="left" aria-label="Document">
     <div class="doc">
     <div class="tabs" role="tablist">
-      <button role="tab" data-id="tab-outliner" aria-selected="true">OUTLINER</button>
-      <button role="tab" data-id="tab-history" aria-selected="false">HISTORY <span data-id="history-count">00</span></button>
+      <button role="tab" data-id="tab-outliner" aria-selected="true" title="Outliner">${icon('tab-outliner')}<span class="sr-only">OUTLINER</span></button>
+      <button role="tab" data-id="tab-history" aria-selected="false" title="History">${icon('tab-history')}<span class="sr-only">HISTORY</span><span data-id="history-count">00</span></button>
+      <button role="tab" data-id="tab-materials" aria-selected="false" title="Materials: the ones in use, and the library to drag onto a body">${icon('tab-materials')}<span class="sr-only">MATERIALS</span></button>
     </div>
     <input class="outliner-search" data-id="outliner-search" type="search" placeholder="SEARCH" aria-label="Search the outliner" title="Show only the rows whose name has this (Ctrl+F over the outliner; Escape clears)" hidden>
     <div class="list" data-id="outliner"></div>
     <div class="list" data-id="history" hidden></div>
+    <div class="list mats-tab" data-id="materials-tab" hidden>
+      <span class="label">USED MATERIALS</span>
+      <div data-id="mats-used"></div>
+      <span class="label">ALL MATERIALS</span>
+      <div class="mats-grid" data-id="mats-all">${MATERIAL_LIBRARY.map((m, i) => `<div class="mat-tile" draggable="true" data-libdrag="${i}" title="Drag onto a body to give it ${m.name} · ${m.density} G/CM³"><span class="sw" style="background: ${m.color}"></span><span class="nm">${m.name}</span></div>`).join('')}</div>
+    </div>
     <dl class="stats">
       <dt>SELECTED</dt><dd data-id="sel-count">—</dd>
       <dt>VOLUME</dt><dd data-id="volume">—</dd>
@@ -3545,11 +3552,15 @@ export async function mount(root, backend) {
   function tab(name) {
     $('tab-outliner').setAttribute('aria-selected', name === 'outliner');
     $('tab-history').setAttribute('aria-selected', name === 'history');
+    $('tab-materials').setAttribute('aria-selected', name === 'materials');
     $('outliner').hidden = name !== 'outliner';
     $('history').hidden = name !== 'history';
+    $('materials-tab').hidden = name !== 'materials';
+    if (name === 'materials') renderMaterialsTab();
   }
   $('tab-outliner').onclick = () => tab('outliner');
   $('tab-history').onclick = () => tab('history');
+  $('tab-materials').onclick = () => tab('materials');
 
   // --- construction plane ---------------------------------------------------
   // Where sketches go when they land on no face; the grid is drawn on it. Plasticity: Space takes
@@ -11837,6 +11848,73 @@ export async function mount(root, backend) {
     drawInstances();
     applyView();
     renderMass();
+    renderMaterialsTab();
+  }
+
+  /**
+   * Plasticity's Materials tab [Basics of Plasticity 10:53-12:37]: Used materials (hovering one lights
+   * the bodies using it, double-clicking opens it in Set Material) and All materials, a grid of
+   * swatches to drag onto a body in the viewport. A used material can be dragged onto a body too.
+   */
+  function renderMaterialsTab() {
+    const out = $('mats-used');
+    if (!out || $('materials-tab').hidden) return;
+    out.innerHTML = '';
+    const used = [...materials.values()].map(m => ({ m, users: [...materialOf].filter(([, v]) => v === m.id).map(([k]) => k) })).filter(u => u.users.length);
+    if (!used.length) { out.innerHTML = '<div class="empty">NONE YET · DRAG ONE BELOW ONTO A BODY</div>'; return; }
+    for (const { m, users } of used) {
+      const row = document.createElement('div');
+      row.className = 'row-item mat-row';
+      row.draggable = true;
+      row.title = 'Hover to light the bodies using it, double-click to edit it, drag onto a body to give it this material';
+      row.innerHTML = `<span class="sw"></span><span class="name"></span><span class="tag">${users.length}</span>`;
+      row.firstChild.style.background = m.color;
+      row.children[1].textContent = m.name;
+      const bodiesOf = () => users.filter(k => typeof k === 'number' && bodyOf(k));
+      row.onpointerenter = () => { boxHover = bodiesOf().map(body => ({ kind: 'solid', body })); drawOverlays(); };
+      row.onpointerleave = () => { boxHover = []; drawOverlays(); };
+      row.ondblclick = () => {
+        if (cmd) return toast('FINISH THE COMMAND FIRST');
+        boxHover = [];
+        sel.clear();
+        for (const k of users) {
+          if (typeof k === 'number') { if (bodyOf(k)) sel.add({ kind: 'solid', body: k }); }
+          else { const c = curveKeyId(k); if (curveById(c)) sel.add({ kind: 'curve', id: c }); }
+        }
+        selectionChanged();
+        startMaterial();
+      };
+      row.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-material', JSON.stringify({ used: m.id })); e.dataTransfer.effectAllowed = 'copy'; };
+      out.append(row);
+    }
+  }
+  for (const t of $$('[data-libdrag]')) t.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-material', JSON.stringify({ library: Number(t.dataset.libdrag) })); e.dataTransfer.effectAllowed = 'copy'; };
+  /** A material dragged from the Materials tab and dropped on the viewport: the body under it takes it. */
+  function dropMaterial(e, what) {
+    ray(e);
+    const hit = raycaster.intersectObjects(shownMeshes().filter(m => !org.locked.has(m.userData.id)), false)[0];
+    if (!hit) return toast('DROP THE MATERIAL ON A BODY');
+    if (cmd) return toast('FINISH THE COMMAND FIRST');
+    const id = hit.object.userData.id;
+    let mat = what.used !== undefined ? materials.get(what.used) : null;
+    if (!mat && what.library !== undefined) {
+      const preset = MATERIAL_LIBRARY[what.library];
+      if (!preset) return;
+      // One material per library entry: dropped on a second body, the same material is shared (inferred).
+      mat = [...materials.values()].find(m => m.library === what.library && [...materialOf.values()].includes(m.id));
+      if (!mat) {
+        mat = newMaterial(nextMaterial++, { ...preset });
+        mat.id ??= nextMaterial - 1;
+        mat.name ??= preset.name;
+        mat.library = what.library;
+        materials.set(mat.id, mat);
+      }
+    }
+    if (!mat) return;
+    materialOf.set(id, mat.id);
+    for (const k of [...materials.keys()]) if (![...materialOf.values()].includes(k)) materials.delete(k);
+    materialsChanged();
+    toast(`${mat.name} ON ${label(id)}`);
   }
 
   /**
@@ -16675,8 +16753,10 @@ export async function mount(root, backend) {
     if (radial?.key && e.code === radial.key) { radial.key = null; if (radial.hot >= 0) runRadial(radial.hot); }
   });
   // A radial menu file (Plasticity's shape, this app's command names) dropped on the viewport.
-  canvas.addEventListener('dragover', e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file')) e.preventDefault(); });
+  canvas.addEventListener('dragover', e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file') || e.dataTransfer.types.includes('application/x-w3d-material')) e.preventDefault(); });
   canvas.addEventListener('drop', async e => {
+    const mat = e.dataTransfer.getData('application/x-w3d-material');
+    if (mat) { e.preventDefault(); return dropMaterial(e, JSON.parse(mat)); }
     const f = [...e.dataTransfer.files].find(f => /\.json$/i.test(f.name));
     if (!f) return;
     e.preventDefault();
