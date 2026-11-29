@@ -12,7 +12,7 @@ const cache = new Map();
 
 /** The values a swatch depends on, as a cache key. */
 export function swatchKey(m) {
-    const keys = ['color', 'roughness', 'metalness', 'ior', 'opacity', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'sheenColor', 'iridescence', 'transmission', 'thickness', 'texture', 'roughnessTexture', 'bumpTexture', 'bumpStrength'];
+    const keys = ['color', 'roughness', 'metalness', 'ior', 'opacity', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'sheenColor', 'iridescence', 'transmission', 'thickness', 'texture', 'roughnessTexture', 'bumpTexture', 'bumpStrength', 'textureScale'];
     return keys.map(k => m[k] ?? '').join('|');
 }
 
@@ -54,7 +54,7 @@ export async function swatchOf(m) {
             const t = proc ? new THREE.DataTexture(procPixels(proc.kind, { size: 256, seed: proc.seed, role: color ? 'color' : 'data' }), 256, 256)
                 : await loader.loadAsync(url).catch(() => null);
             if (proc) { t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; }
-            if (t) { if (color) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1.5); }
+            if (t) { if (color) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; const r = Math.min(40, Math.max(0.5, 60 / (m.textureScale ?? 100))); t.repeat.set(2 * r, r); }
             return t;
         };
         const [map, roughnessMap, bumpMap] = await Promise.all([load(m.texture, true), load(m.roughnessTexture, false), load(m.bumpTexture, false)]);
@@ -64,7 +64,7 @@ export async function swatchOf(m) {
             clearcoat: m.clearcoat ?? 0, clearcoatRoughness: m.clearcoatRoughness ?? 0,
             sheen: m.sheen ?? 0, sheenRoughness: m.sheenRoughness ?? 1, iridescence: m.iridescence ?? 0,
             transmission: m.transmission ?? 0, thickness: (m.thickness ?? 0) > 0 ? 0.6 : 0,
-            transparent: (m.opacity ?? 1) < 1, opacity: m.opacity ?? 1, map, roughnessMap, bumpMap, bumpScale: (m.bumpStrength ?? 1) * 2,
+            transparent: (m.opacity ?? 1) < 1, opacity: m.opacity ?? 1, map, roughnessMap, bumpMap, alphaTest: map ? 0.5 : 0, side: map ? THREE.DoubleSide : THREE.FrontSide, bumpScale: (m.bumpStrength ?? 1) * 2,
         });
         mat.sheenColor.set(m.sheenColor ?? '#ffffff');
         mat.needsUpdate = true;

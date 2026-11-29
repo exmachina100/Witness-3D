@@ -238,7 +238,7 @@ export function toStl(meshes) {
     return new Uint8Array(buf);
 }
 
-import { procKind, procPixels } from './app/materialTextures.js';
+import { PROC_HOLES, procKind, procPixels } from './app/materialTextures.js';
 
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 
@@ -397,7 +397,8 @@ export function toGlb(meshes) {
             name: mat.name ?? m.name,
             pbrMetallicRoughness: { baseColorFactor: [r, g, b, m.opacity ?? 1], metallicFactor: m.metalness ?? 0, roughnessFactor: m.roughness ?? 0.5, ...(colorTex ? { baseColorTexture: colorTex } : {}), ...(roughTex ? { metallicRoughnessTexture: roughTex } : {}) },
             ...(normalTex ? { normalTexture: normalTex } : {}),
-            ...(m.opacity < 1 ? { alphaMode: 'BLEND' } : {}), doubleSided: !!m.sheet,
+            ...(colorTex && PROC_HOLES.has(procKind(mat.texture)?.kind) ? { alphaMode: 'MASK', alphaCutoff: 0.5 } : m.opacity < 1 ? { alphaMode: 'BLEND' } : {}),
+            doubleSided: !!m.sheet || (!!colorTex && PROC_HOLES.has(procKind(mat.texture)?.kind)),
             ...(Object.keys(ext).length ? { extensions: ext } : {}),
         });
         gltfMeshes.push({ name: m.name, primitives: [{ attributes, material: materials.length - 1 }] });

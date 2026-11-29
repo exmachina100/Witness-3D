@@ -101,3 +101,19 @@ is taken from Plasticity's library files.
 
 Steps 1 to 4 in order make the visible difference (step 2 is the plumbing the textures need), then 5
 and 6. One PR per step, starting now alongside the 2026 video-parity round.
+
+## Follow-up (2026-11-29): automotive, product design, glass and meshes
+
+Asked by the user after step 6. The library grows to 77 presets in ten categories, with AUTOMOTIVE first
+and MESH last:
+- AUTOMOTIVE: metallic, pearl and candy paints, solid paint, matte wrap, satin and black chrome, tyre
+  rubber, headlight, tinted and tail-light glass, interior plastic, Alcantara-like suede, nappa leather
+  and forged carbon.
+- Product design: soft-touch plastics, piano black, polypropylene, anodised silver/red/gold/space grey,
+  bead-blasted steel, frosted and tinted acrylic, sapphire, translucent silicone.
+- MESH: hex grille, perforated aluminium, speaker mesh, stainless wire mesh. Their colour pictures have
+  holes (alpha 0, `PROC_HOLES`) that the viewport cuts out and GLB writes as alphaMode MASK.
+
+New textures of our own: flake, suede, grain, hex-mesh, perforated, woven. Swatches now repeat a
+texture by its Texture scale, so fine grains read fine.
+

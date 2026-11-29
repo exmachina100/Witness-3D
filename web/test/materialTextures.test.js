@@ -34,3 +34,14 @@ test('a texture is made once and shared; names parse with an optional seed', () 
     assert.equal(procKind('proc:nothing'), null);
     assert.equal(procKind('data:image/png;base64,AA'), null);
 });
+
+test('grille and mesh textures have holes in their colour picture; the rest are opaque', async () => {
+    const { PROC_HOLES } = await import('../src/app/materialTextures.js');
+    for (const [kind] of PROC_TEXTURES) {
+        const px = procPixels(kind, { size: 64 });
+        let open = 0;
+        for (let i = 3; i < px.length; i += 4) if (px[i] < 128) open++;
+        if (PROC_HOLES.has(kind)) assert.ok(open > 64 * 64 * 0.1 && open < 64 * 64 * 0.9, `${kind} ${open}`);
+        else assert.equal(open, 0, kind);
+    }
+});
