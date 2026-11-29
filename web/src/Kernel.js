@@ -72,6 +72,30 @@ export function extrudeFace(shape, faceIndex, distance) {
     throw new Error('that face no longer exists');
 }
 
+/**
+ * Move Face with Prefer Step (inferred, as document.rs preview_move_faces_step): each numbered flat
+ * face swept along `offset` and the sweep added where the face goes out, cut where it goes in, so
+ * the neighbours stay put and new walls make the step. Faces moved along their own plane are left.
+ */
+export function stepFaces(shape, faces, offset) {
+    const o = oc();
+    const v = { x: offset[0], y: offset[1], z: offset[2] };
+    if (Math.hypot(v.x, v.y, v.z) < 1e-9) return null;
+    const sweeps = [];
+    let i = 0;
+    for (const ex = new o.TopExp_Explorer(shape, o.TopAbs_ShapeEnum.TopAbs_FACE, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next(), i++) {
+        if (!faces.includes(i)) continue;
+        const plane = facePlane(shape, i);
+        if (!plane) throw new Error('the browser demo steps flat faces only; the desktop app steps any face');
+        const across = plane.normal.x * v.x + plane.normal.y * v.y + plane.normal.z * v.z;
+        if (Math.abs(across) < 1e-6 * Math.hypot(v.x, v.y, v.z)) continue;
+        sweeps.push([prism(o.TopoDS.Face(ex.Current()), v), across > 0 ? 'union' : 'difference']);
+    }
+    if (!sweeps.length) throw new Error('a face moved along itself makes no step; move it off its plane');
+    if (sweeps.length === 1) return booleanWithHistory(shape, ...sweeps[0]);
+    return { shape: sweeps.reduce((s, [p, op]) => boolean(s, p, op), shape) };
+}
+
 export function box(min, max) {
     return new (oc().BRepPrimAPI_MakeBox)(pnt(min), pnt(max)).Shape();
 }

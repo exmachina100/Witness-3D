@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ExtrudeFactory } from '../ExtrudeFactory.js';
 import { NoOpError } from '../GeometryFactory.js';
-import { hasSurfaceInflection, THROAT, arrayMotions, importSTEP, import3DM, importIGES, blendEdges, blendEdgesWithYBlend, boolean, booleanWithHistory, extrudeFace, bounds, box, count, draftFaces, faceSheet, imprintEdgesWithHistory, imprintWithHistory, planeSheet, regions, unifyWithHistory, dissolveEdgesWithHistory, boundaryEdges, splitWithHistory, draftWithHistory, exportSTEP, export3DM, exportIGES, facePlane, mirror, mirror as mirrorShape, numbered, numberedEdges, oc, primitive, shellFaces, tessellate, transform, volume, filletShell } from '../Kernel.js';
+import { hasSurfaceInflection, THROAT, arrayMotions, importSTEP, import3DM, importIGES, blendEdges, blendEdgesWithYBlend, boolean, booleanWithHistory, extrudeFace, bounds, box, count, draftFaces, faceSheet, imprintEdgesWithHistory, imprintWithHistory, planeSheet, regions, unifyWithHistory, dissolveEdgesWithHistory, boundaryEdges, splitWithHistory, draftWithHistory, exportSTEP, export3DM, exportIGES, facePlane, mirror, mirror as mirrorShape, numbered, numberedEdges, oc, primitive, shellFaces, stepFaces, tessellate, transform, volume, filletShell } from '../Kernel.js';
 import { curveIsOpen, curveRegions, cutSheets, extrudeCurve, loft, loftFaces, loftGuided, loftSheet, loftSheetGuided, offsetFlatFaces, pipe, regionFace, revolve, revolveCurve, simplifyFlat, splineSamples, sweep, sweepCurve, sweepGuided } from '../Forms.js';
 import { curveFromNurbs, ends, join, loops, MEET, nurbsLoop } from '../curves.js';
 import { isoparam, meetCurves, projectCurveCurve, projectCurves, projectedEdges, sectionCurves } from '../Project.js';
@@ -510,6 +510,7 @@ export class LocalBackend {
             return { shape: moveEdges(shape, edges, { offset, pivot: req.pivot, axis: req.axis, angle }) };
         }
         if (!faces?.length) throw new Error('select the faces to move');
+        if (req.step && Math.abs(angle) <= 1e-12) return stepFaces(shape, faces, offset);
         if (Math.abs(angle) > 1e-12) {
             // Several faces turn together on bodies with flat faces and straight edges.
             if (faces.length !== 1) { const r = moveFlatFaces(shape, faces, { offset, pivot: req.pivot, axis: req.axis, angle }); return r && { shape: r }; }

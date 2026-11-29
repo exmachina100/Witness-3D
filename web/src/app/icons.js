@@ -340,6 +340,9 @@ const ICONS = {
     'taper-normal': `<path d="M3 20h18"/><path d="M7 20l1-14" stroke-dasharray="2 2"/><path ${A} d="M7 20l4-14"/><path d="M17 20l-1-14"/><path d="M8 10a4 4 0 0 1 2 0"/>`,
     'taper-curve': `<path d="M3 20h18"/><path ${A} d="M7 20l3-14h4l3 14"/><path d="M4 13h16" stroke-width="2"/><circle cx="12" cy="13" r="1.5"/>`,
     'grow-moving': `<path d="M3 20V5h6v10h9v5z"/><path ${A} d="M9 5h12v15h-3M14 9l2 1.5-2 1.5"/>`,
+    // Move on faces, Step: the side wall grows up to the raised top, or stays and a new wall steps up.
+    'step-grow': `<path d="M3 20V12h18v8z"/><path ${A} d="M3 12V5h18v7M12 3v3"/>`,
+    'step-step': `<path d="M3 20V12h18v8z"/><path ${A} d="M7 12V6h14v6M12 3v2"/>`,
     'grow-fixed': `<path d="M3 20V5h6v10h9v5z"/><path ${A} d="M9 5h9v10M20 4v16"/>`,
     'grow-none': `<path d="M3 20V5h6v10h9v5z"/><path ${A} d="M9 5h12v10h-3M14 9l2 1.5-2 1.5"/>`,
     // Disable: a power symbol, the body switched off.
