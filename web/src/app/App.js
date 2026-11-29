@@ -3348,7 +3348,8 @@ export async function mount(root, backend) {
     out.innerHTML = '<div class="group-title">▾ SOLIDS</div>';
     const ids = current.map(b => b.id), keys = [...ids, ...curveList.map(c => curveKey(c.id))];
     const solids = current.filter(b => !b.sheet), sheets = current.filter(b => b.sheet);
-    const toggles = (shown, locked, off) => `<button class="dis" aria-pressed="${off}" aria-label="Disable or enable" title="${off ? 'Enable' : 'Disable: off the viewport and out of every command, for heavy scenes'}">${icon('disable')}</button><button class="lk" aria-pressed="${locked}" aria-label="Lock or unlock" title="${locked ? 'Unlock' : 'Lock'}">${icon(locked ? 'padlock' : 'unlock')}</button><button class="eye" aria-pressed="${shown}" aria-label="Show or hide">◉</button>`;
+    // Plasticity's row icons, left to right: show, disable, lock [Tutorial for Beginners 17:36].
+    const toggles = (shown, locked, off) => `<button class="eye" aria-pressed="${shown}" aria-label="Show or hide" title="${shown ? 'Hide' : 'Show'}">${icon('eye')}</button><button class="dis" aria-pressed="${off}" aria-label="Disable or enable" title="${off ? 'Enable' : 'Disable: off the viewport and out of every command, for heavy scenes'}">${icon('disable')}</button><button class="lk" aria-pressed="${locked}" aria-label="Lock or unlock" title="${locked ? 'Unlock' : 'Lock'}">${icon(locked ? 'padlock' : 'unlock')}</button>`;
     const setDisabled = (list, off) => { orgOp(off ? 'DISABLE' : 'ENABLE', () => org.setDisabled(list, off)); organised(); renderOutliner(); renderTotals(); };
     const indent = depth => `padding-left: ${14 + 14 * depth}px`;
     const bodyRow = (b, depth) => {
@@ -3466,7 +3467,7 @@ export async function mount(root, backend) {
       const gone = !masterOf(n);
       row.className = 'row-item curve' + (n.hidden || gone ? ' off' : '');
       row.setAttribute('aria-current', cmd?.id === 'instance' && cmd.instance === n.id);
-      row.innerHTML = `${icon('instance')}<span class="name" title="${gone ? 'Its master is gone' : `An instance of ${masterLabel(n)}`}">${n.curve ? 'CURVE INSTANCE' : 'INSTANCE'}</span><span class="tag">${instanceLabel(n.id)}</span><button class="eye" aria-pressed="${!n.hidden}" aria-label="Show or hide">◉</button>`;
+      row.innerHTML = `${icon('instance')}<span class="name" title="${gone ? 'Its master is gone' : `An instance of ${masterLabel(n)}`}">${n.curve ? 'CURVE INSTANCE' : 'INSTANCE'}</span><span class="tag">${instanceLabel(n.id)}</span><button class="eye" aria-pressed="${!n.hidden}" aria-label="Show or hide">${icon('eye')}</button>`;
       row.onclick = async e => {
         if (e.target.closest('.eye')) { n.hidden = !n.hidden; drawInstances(); return renderOutliner(); }
         if (gone) return toast('ITS MASTER IS GONE');
@@ -3518,7 +3519,7 @@ export async function mount(root, backend) {
       row.className = 'row-item curve measurement' + (m.hidden ? ' off' : '');
       row.setAttribute('aria-current', pickedMeasure === m.id);
       const name = m.kind === 'radius' ? 'RADIUS' : m.axis ? 'DISTANCE' : 'STRAIGHT';
-      row.innerHTML = `${icon('measure')}<span class="name" title="${m.kind === 'radius' ? 'Measure Radius' : m.axis ? 'Measure Distance along an axis' : 'Measure Distance, straight'}">${measureText(m)}</span><span class="tag" title="${name}">M-${String(m.id).padStart(2, '0')}</span><button class="eye" aria-pressed="${!m.hidden}" aria-label="Show or hide">◉</button><button class="drop" aria-label="Remove" title="Remove this measurement">${icon('delete')}</button>`;
+      row.innerHTML = `${icon('measure')}<span class="name" title="${m.kind === 'radius' ? 'Measure Radius' : m.axis ? 'Measure Distance along an axis' : 'Measure Distance, straight'}">${measureText(m)}</span><span class="tag" title="${name}">M-${String(m.id).padStart(2, '0')}</span><button class="eye" aria-pressed="${!m.hidden}" aria-label="Show or hide">${icon('eye')}</button><button class="drop" aria-label="Remove" title="Remove this measurement">${icon('delete')}</button>`;
       row.onclick = e => {
         if (e.target.closest('.eye')) { m.hidden = !m.hidden; return measuresChanged(); }
         if (e.target.closest('.drop')) { measures = measures.filter(x => x !== m); return measuresChanged(); }
@@ -3532,7 +3533,7 @@ export async function mount(root, backend) {
     if (view.curvature) {
       const row = document.createElement('div');
       row.className = 'row-item curve measurement';
-      row.innerHTML = `${icon('view-curvature')}<span class="name" title="Curvature combs on every curve (Toggle Curvature)">CURVATURE</span><span class="tag">CURVES</span><button class="eye" aria-pressed="true" aria-label="Hide">◉</button>`;
+      row.innerHTML = `${icon('view-curvature')}<span class="name" title="Curvature combs on every curve (Toggle Curvature)">CURVATURE</span><span class="tag">CURVES</span><button class="eye" aria-pressed="true" aria-label="Hide">${icon('eye')}</button>`;
       row.onclick = () => { view.curvature = false; applyView(); renderOutliner(); };
       out.append(row);
     }
@@ -3541,7 +3542,7 @@ export async function mount(root, backend) {
       const item = c.face === undefined ? { kind: 'edge', body: c.body, n: c.n } : { kind: 'face', body: c.body, n: c.face };
       row.className = 'row-item curve measurement' + (c.hidden ? ' off' : '');
       row.setAttribute('aria-current', sel.has(item));
-      row.innerHTML = `${icon('view-curvature')}<span class="name" title="Curvature of ${item.kind === 'edge' ? 'an edge' : 'a face'} of ${label(c.body)}">${item.kind.toUpperCase()} ${item.n}</span><span class="tag">${label(c.body)}</span><button class="eye" aria-pressed="${!c.hidden}" aria-label="Show or hide">◉</button><button class="drop" aria-label="Remove" title="Remove this measurement">${icon('delete')}</button>`;
+      row.innerHTML = `${icon('view-curvature')}<span class="name" title="Curvature of ${item.kind === 'edge' ? 'an edge' : 'a face'} of ${label(c.body)}">${item.kind.toUpperCase()} ${item.n}</span><span class="tag">${label(c.body)}</span><button class="eye" aria-pressed="${!c.hidden}" aria-label="Show or hide">${icon('eye')}</button><button class="drop" aria-label="Remove" title="Remove this measurement">${icon('delete')}</button>`;
       row.onclick = e => {
         if (e.target.closest('.eye')) { c.hidden = !c.hidden; drawSurfaceCombs(); return renderOutliner(); }
         if (e.target.closest('.drop')) { surfaceCombs = surfaceCombs.filter(x => x !== c); drawSurfaceCombs(); return renderOutliner(); }
@@ -3560,7 +3561,7 @@ export async function mount(root, backend) {
       const row = document.createElement('div'), it = { kind: 'image', id: im.id };
       row.className = 'row-item curve' + (im.hidden ? ' off' : '') + (im.locked ? ' locked' : '');
       row.setAttribute('aria-current', (cmd?.id === 'image' && cmd.image === im.id) || sel.has(it));
-      row.innerHTML = `${icon('image')}<span class="name"></span><span class="tag">${imageLabel(im.id)}</span><button class="lk" aria-pressed="${!!im.locked}" aria-label="Lock or unlock" title="${im.locked ? 'Unlock' : 'Lock'}">${icon(im.locked ? 'padlock' : 'unlock')}</button><button class="eye" aria-pressed="${!im.hidden}" aria-label="Show or hide">◉</button>`;
+      row.innerHTML = `${icon('image')}<span class="name"></span><span class="tag">${imageLabel(im.id)}</span><button class="lk" aria-pressed="${!!im.locked}" aria-label="Lock or unlock" title="${im.locked ? 'Unlock' : 'Lock'}">${icon(im.locked ? 'padlock' : 'unlock')}</button><button class="eye" aria-pressed="${!im.hidden}" aria-label="Show or hide">${icon('eye')}</button>`;
       row.dataset.okey = `i:${im.id}`;
       const iname = row.querySelector('.name');
       iname.textContent = im.name;
