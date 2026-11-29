@@ -181,3 +181,6 @@ html[data-theme="soft"] .prefs .pf-row { padding: 6px 16px; border-radius: var(-
 html[data-theme="soft"] .prefs select, html[data-theme="soft"] .prefs input[type=number] { background: var(--sf-2); color: var(--tx); border: 1px solid var(--bd-2); border-radius: var(--r-sm); padding: 4px 8px; font: inherit; }
 html[data-theme="soft"] .prefs input[type=color] { border-radius: var(--r-sm); border-color: var(--bd-2); }
 html[data-theme="soft"] button:focus-visible, html[data-theme="soft"] input:focus-visible { outline: 2px solid var(--acc-ring); outline-offset: 1px; }
+/* Preferences › MCP in Soft Graphite: the small print at the theme's size, snippets on a softer well. */
+html[data-theme="soft"] .prefs .pf-mcp-note, html[data-theme="soft"] .prefs .pf-mcp-head small, html[data-theme="soft"] .prefs .pf-mcp-group, html[data-theme="soft"] .prefs .pf-mcp-status [data-id=mcp-server] { font-size: 11px; }
+html[data-theme="soft"] .prefs .pf-mcp pre { border-radius: var(--r-sm); font-size: 11px; }

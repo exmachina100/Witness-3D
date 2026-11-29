@@ -195,6 +195,9 @@ a categorised library of about 40 presets, materials in GLB/3MF). Plan: `docs/ma
   attached to a running app so changes show live and land as undo steps. Model-agnostic: the client
   brings the model, no key in the app. Background plan:
   `/mnt/project-files/witness3d/ai-mcp-surfacing-plan.md`.
+  **Built 2026-11-29** (#502, and the Preferences › MCP page after it): see `docs/mcp.md`. Still open:
+  sketching curves by coordinates over MCP, a real-client test from Claude Desktop, and bundling the
+  server with the desktop installer so no Node install or path is needed.
 
 ---
 

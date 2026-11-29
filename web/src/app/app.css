@@ -499,6 +499,24 @@ input[type="range"] { accent-color: var(--accent); }
 .prefs input[type=number] { width: 72px; background: transparent; color: var(--ink); border: 0; border-bottom: 1px solid var(--rule); font: inherit; text-align: right; }
 .prefs input[type=color] { width: 36px; height: 18px; padding: 0; border: 1px solid var(--rule); background: none; cursor: pointer; }
 .prefs input[type=checkbox] { accent-color: var(--accent); }
+.prefs input[type=text] { width: 260px; max-width: 55%; background: transparent; color: var(--ink); border: 0; border-bottom: 1px solid var(--rule); font: inherit; font-size: 10px; }
+/* Preferences › MCP: server status, client config with copy buttons, the tools offered. */
+.prefs .pf-mcp { padding: 4px 14px 8px; display: flex; flex-direction: column; gap: 8px; }
+.prefs .pf-mcp-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--rule-soft); }
+.prefs .pf-mcp-status [data-id=mcp-state] { flex: 1; color: var(--accent); }
+.prefs .pf-mcp-status [data-id=mcp-server] { order: 3; flex-basis: 100%; padding-left: 22px; color: var(--muted); font-size: 9px; }
+.prefs .pf-mcp .ico { width: 14px; height: 14px; }
+.prefs .pf-mcp button { color: var(--muted); display: flex; padding: 3px; }
+.prefs .pf-mcp button:hover { color: var(--ink); background: var(--hover); }
+.prefs .pf-mcp-note { color: var(--muted); font-size: 9px; line-height: 1.5; }
+.prefs .pf-mcp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.prefs .pf-mcp-head small { display: block; color: var(--muted); font-size: 9px; }
+.prefs .pf-mcp pre { margin: 4px 0 0; padding: 8px; background: var(--hover); border: 1px solid var(--rule-soft); font-size: 10px; white-space: pre-wrap; word-break: break-all; user-select: text; max-height: 140px; overflow: auto; }
+.prefs .pf-mcp-tools { display: flex; flex-direction: column; gap: 6px; }
+.prefs .pf-mcp-group { display: grid; grid-template-columns: 120px 1fr; gap: 8px; font-size: 9px; color: var(--muted); }
+.prefs .pf-mcp-group b { color: var(--ink); font-weight: normal; }
+.prefs .pf-mcp-group.off span { color: var(--dim); }
+@media (max-width: 560px) { .prefs .pf-mcp-group { grid-template-columns: 1fr; } .prefs input[type=text] { width: 100%; max-width: none; } }
 .palette-foot { padding: 6px 12px; color: var(--dim); font-size: 9px; border-top: 1px solid var(--rule-soft); }
 /* Radial menus: items on a ring about the cursor, the one pointed at in orange, its name in the hub. */
 .radial { position: absolute; width: 0; height: 0; z-index: 6; }
@@ -800,3 +818,4 @@ dialog.xdialog[aria-busy="true"] > * { pointer-events: none; }
    field is clicked for typing. */
 .cmd-dialog :is(input[type="number"], input[data-unit]):not(:focus):not(:disabled), dialog.xdialog.live :is(input[type="number"], input[data-unit]):not(:focus):not(:disabled) { cursor: ew-resize; }
 input.scrubbing { border-color: var(--accent); }
+.prefs .pf-mcp .pf-title { padding: 8px 0 0; }

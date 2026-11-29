@@ -19,6 +19,12 @@ const ICONS = {
     // LABS Surfacing Agent: a speech bubble with a surface curve inside it, the measured point marked.
     'labs-agent': `<path d="M4 5h16v11H10l-4 3v-3H4z"/><path ${A} d="M7 13c3-5 7-5 10 0"/><path ${A} d="M12 9.3h0" stroke-width="3"/>`,
     close: `<path d="M6 6l12 12M18 6L6 18"/>`,
+    // Copy text to the clipboard: a sheet behind, the copy in front.
+    copy: `<rect x="8" y="8" width="12" height="13"/><path d="M5 16V4h11"/><path ${A} d="M11 12h6M11 16h4"/>`,
+    // Check again: a turning arrow.
+    refresh: `<path d="M19 12a7 7 0 1 1-2-5"/><path ${A} d="M19 4v4h-4"/>`,
+    // The MCP link to AI clients: a plug's prongs reaching a socket.
+    plug: `<path d="M8 3v5M14 3v5"/><path d="M5 8h12v3a6 6 0 0 1-12 0z"/><path ${A} d="M11 17v4"/>`,
     fold: `<path d="M6 14l6-6 6 6"/>`,
     // Two values locked together (Plasticity's link button beside a pair of fields).
     link: `<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path ${A} d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>`,
