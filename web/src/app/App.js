@@ -12314,7 +12314,7 @@ export async function mount(root, backend) {
         const made = await backend.meshBodies([...new Set([...ids, ...masters])], { tolerance, angle, edgeTolerance: num('mx-etol') || tolerance, edgeAngle: (num('mx-eangle') || num('mx-angle')) * DEG,
           inflect: !!backend.supportsInflectionRefinement && $('mx-inflect').getAttribute('aria-pressed') === 'true', radial: $('mx-radial').getAttribute('aria-pressed') === 'true' });
         // Each body's material, for the formats that carry one (glTF and 3MF).
-        const look = id => { const m = materials.get(materialOf.get(id)); return m ? { color: m.color, roughness: m.roughness, metalness: m.metalness, opacity: m.opacity } : {}; };
+        const look = id => { const m = materials.get(materialOf.get(id)); return m ? { color: m.color, roughness: m.roughness, metalness: m.metalness, opacity: m.opacity, mat: m } : {}; };
         const sheet = id => !!current.find(b => b.id === id)?.sheet;
         const meshes = made.filter(m => ids.includes(m.id)).map(m => ({ name: label(m.id), ...look(m.id), sheet: sheet(m.id), ...sized(m.positions, m.indices) }));
         for (const n of placed) {

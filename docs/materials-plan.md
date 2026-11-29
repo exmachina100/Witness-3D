@@ -78,6 +78,15 @@ is taken from Plasticity's library files.
    the maps, baked through per-face box UVs made at export. The C4D and Blender bridges send the
    values so a render there starts close.
 
+   *Done (exports):* GLB carries each material whole: colour, metal, roughness, opacity, and
+   clearcoat, sheen, transmission (with volume thickness), IOR and iridescence as the
+   KHR_materials extensions. Maps go in as PNGs on box-mapped UVs made per triangle at export:
+   colour as baseColorTexture, roughness as metallicRoughnessTexture, and a generated bump baked to a
+   normalTexture (a user's bump image is left out, as it would need decoding). 3MF names metal and
+   roughness in the Materials extension's pbmetallic display properties and writes opacity as the
+   colour's alpha. *Still open:* the C4D and Blender bridges send meshes only by design (materials set
+   there stay put); sending values is a separate change.
+
 ## How we check it
 
 - A web test per step: preset values are in range, every map is generated at the asked size and tiles
