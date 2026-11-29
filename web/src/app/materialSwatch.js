@@ -1,0 +1,82 @@
+// Material swatches: a lit sphere of a material, as Plasticity's library tiles show, so chrome,
+// brushed steel, glass and rubber read as themselves rather than as flat colours. One small
+// offscreen renderer draws them all with the same physical material and studio light as Render
+// mode; each picture is cached by the material's values.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const SIZE = 96;
+let kit = null;
+const cache = new Map();
+
+/** The values a swatch depends on, as a cache key. */
+export function swatchKey(m) {
+    const keys = ['color', 'roughness', 'metalness', 'ior', 'opacity', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'sheenColor', 'iridescence', 'transmission', 'thickness', 'texture'];
+    return keys.map(k => m[k] ?? '').join('|');
+}
+
+function setup() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = SIZE;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setSize(SIZE, SIZE, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.02).texture;
+    // A dark backdrop behind the sphere so glass and transmission have something to bend.
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ color: 0x1a1a1c }));
+    back.position.z = -2;
+    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(6, 0.35), new THREE.MeshBasicMaterial({ color: 0x55534e }));
+    stripe.position.set(0, 0.2, -1.9);
+    scene.add(back, stripe);
+    const mat = new THREE.MeshPhysicalMaterial();
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), mat);
+    scene.add(ball);
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
+    camera.position.set(0, 0.35, 4.2);
+    camera.lookAt(0, 0, 0);
+    const loader = new THREE.TextureLoader();
+    return { canvas, renderer, scene, camera, mat, loader };
+}
+
+/** A data URL of the material on a sphere; resolves once any texture it has is loaded. */
+export async function swatchOf(m) {
+    const key = swatchKey(m);
+    if (cache.has(key)) return cache.get(key);
+    const job = (async () => {
+        kit ??= setup();
+        const { renderer, scene, camera, mat, loader, canvas } = kit;
+        let map = null;
+        if (m.texture) {
+            map = await loader.loadAsync(m.texture).catch(() => null);
+            if (map) { map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(3, 1.5); }
+        }
+        mat.color.set(m.color ?? '#9a968c');
+        Object.assign(mat, {
+            roughness: m.roughness ?? 0.5, metalness: m.metalness ?? 0, ior: m.ior ?? 1.5,
+            clearcoat: m.clearcoat ?? 0, clearcoatRoughness: m.clearcoatRoughness ?? 0,
+            sheen: m.sheen ?? 0, sheenRoughness: m.sheenRoughness ?? 1, iridescence: m.iridescence ?? 0,
+            transmission: m.transmission ?? 0, thickness: (m.thickness ?? 0) > 0 ? 0.6 : 0,
+            transparent: (m.opacity ?? 1) < 1, opacity: m.opacity ?? 1, map,
+        });
+        mat.sheenColor.set(m.sheenColor ?? '#ffffff');
+        mat.needsUpdate = true;
+        renderer.render(scene, camera);
+        const url = canvas.toDataURL('image/png');
+        map?.dispose();
+        return url;
+    })();
+    cache.set(key, job);
+    try { return await job; } catch (e) { cache.delete(key); throw e; }
+}
+
+/** Shows `m`'s swatch as the background of `el` once it is drawn (a flat colour until then). */
+export function paintSwatch(el, m) {
+    el.style.background = m.color;
+    el.dataset.swatch = swatchKey(m);
+    swatchOf(m).then(url => {
+        if (el.dataset.swatch !== swatchKey(m)) return;
+        el.style.background = `#1a1a1c url(${url}) center / contain no-repeat`;
+    }).catch(() => { /* no WebGL here: the flat colour stays */ });
+}
