@@ -112,6 +112,7 @@ import { flatten, toDxf, toSvg } from '../drawingExport.js';
 import { readDxf } from '../dxf.js';
 import { distanceToFace } from '../dependentOffset.js';
 import { pipePath, untrimmed } from '../pipePath.js';
+import { conicTension } from '../conicTension.js';
 import { ALIGN_CURVE_CONTINUITY, curvePart, mirrorCurve, alignCurveEnd, BRIDGE_CONTINUITY, bridgeContinuous, bridgeEnd, continuity, curvatureComb, curveVertices, deleteVertices, explode, EXTEND_SHAPES, extendCurve, extendStart, filletCurve, nearestEnd, OFFSET_CORNERS, offsetCurve, offsetSlot, offsetThrough, unionLoops, moveVertices, alignedInPlane, offsetVertex, rebuildCurve, rebuildCurveExplicit, refitCurve, subdivideCurve, completeCurve, convertVertices, insertKnotAt, raiseDegree, reverseCurve, transformCurve, moveVerticesTo, slideCurveCVs, splitCurve, tangentCircle, tangentCircle3, trim, cutCurve, cuttersFor, samples as curveSamples } from '../curveEdit.js';
 import { ViewGizmo } from './ViewGizmo.js';
 import { createLabs, LABS_KEYS, LABS_NAMES, LABS_PANELS } from './labs.js';
@@ -387,9 +388,9 @@ const SHELL = `
       <div class="chips"><button data-id="blend-link" aria-pressed="true">EQUAL DISTANCES</button></div>
       <div class="field"><label for="w3d-blend-angle">ANGLE °</label><input id="w3d-blend-angle" data-id="blend-angle" type="number" step="5" min="1" max="89" value="45" title="The chamfer's angle"></div>
       <div class="field"><label>SHAPE</label><output data-id="blend-kind">ROUND</output></div>
-      <div class="seg" role="group" aria-label="Fillet shape"><button data-flshape="round" aria-pressed="true" title="A circular round of the radius">ROUND</button><button data-flshape="chordal" aria-pressed="false" title="The distance is the width across the round">CHORDAL</button><button data-flshape="conic" aria-pressed="false" title="A conic between the same lines; Tension is its rho">CONIC</button><button data-flshape="g2" aria-pressed="false" title="Curvature continuous with the faces it joins">G2</button><button data-flshape="full" aria-pressed="false" title="Full: two edges of one face; the round touches that face and both beside it, so the size is not used">FULL</button></div>
+      <div class="seg" role="group" aria-label="Fillet shape"><button data-flshape="conic" aria-pressed="true" title="Conic: a circular round at Tension 0.5; lower flattens it, higher pulls it into the corner">CONIC</button><button data-flshape="g2" aria-pressed="false" title="Curvature continuous with the faces it joins">G2</button><button data-flshape="chordal" aria-pressed="false" title="The distance is the width across the round">CHORDAL</button><button data-flshape="full" aria-pressed="false" title="Full: two edges of one face; the round touches that face and both beside it, so the size is not used">FULL</button></div>
       <div class="seg" role="group" aria-label="Chamfer shape" data-id="blend-chamfer-row" hidden><button data-chshape="offset" aria-pressed="true" title="Offset: the distance is set back along each face (the default chamfer)">OFFSET</button><button data-chshape="apex" aria-pressed="false" title="Apex: the distance is measured from the sharp corner square to the chamfer face, so its borders move less">APEX</button></div>
-      <div class="field" data-id="blend-tension-row" hidden><label for="w3d-blend-tension">TENSION</label><input id="w3d-blend-tension" data-id="blend-tension" type="number" step="0.05" min="0.05" max="0.95" value="0.5" title="Conic: its rho (0.5 a parabola, higher pulls into the corner). G2: how far toward the corner it reaches"></div>
+      <div class="field" data-id="blend-tension-row" hidden><label for="w3d-blend-tension">TENSION</label><input id="w3d-blend-tension" data-id="blend-tension" type="number" step="0.05" min="0.05" max="0.95" value="0.5" title="Conic: 0.5 a circular round, lower flatter, higher pulled into the corner. G2: how far toward the corner it reaches"></div>
       <div class="field"><label>EDGES</label><output data-id="blend-count">0</output></div>
       <div class="field"><label>VARIABLE POINTS</label><output data-id="blend-vars" title="V adds one on a rounded edge; drag its dot for the radius there">0</output></div>
       <div class="field"><label>LIMIT POINTS</label><output data-id="blend-limits" title="L adds one on a rounded edge; with two the round runs only between them">0</output></div>
@@ -5083,7 +5084,7 @@ export async function mount(root, backend) {
       if (!sel.allows('edge')) sel.toggleMode('edge'), renderModes();
     }
     const c = cmd = {
-      id: 'fillet', auto, value: 0, angle: 45, shape: 'round', tension: 0.5, sent: 0, shown: 0, good: null, bad: null, body: null, edges: [], others: [],
+      id: 'fillet', auto, value: 0, angle: 45, shape: 'conic', tension: 0.5, sent: 0, shown: 0, good: null, bad: null, body: null, edges: [], others: [],
       gizmo: null, entry: null, entryDone: () => previewFillet(),
       // Plasticity's variable points (V): { edge, point, scale, gizmo }, the radius there being value × scale.
       vars: [], limits: [], placing: null, tangent: true, extraGizmos() { return this.vars.map(v => v.gizmo) },
@@ -5093,12 +5094,12 @@ export async function mount(root, backend) {
     };
     lastTool = 'fillet';
     showTool('fillet');
-    for (const b of $$('[data-flshape]')) b.setAttribute('aria-pressed', String(b.dataset.flshape === 'round'));
+    for (const b of $$('[data-flshape]')) b.setAttribute('aria-pressed', String(b.dataset.flshape === 'conic'));
     c.chamferShape = 'offset';
     for (const b of $$('[data-chshape]')) b.setAttribute('aria-pressed', String(b.dataset.chshape === 'offset'));
     $('blend-chamfer-row').hidden = true;
     $('blend-angle').disabled = false;
-    $('blend-tension-row').hidden = true;
+    $('blend-tension-row').hidden = false;
     $('blend-tension').value = 0.5;
     $('blend-kind').textContent = 'ROUND';
     $('blend-limits').textContent = 0;
@@ -5189,7 +5190,7 @@ export async function mount(root, backend) {
         const f = known?.[n];
         if (f?.kind === 'cylinder' || f?.kind === 'sphere' || f?.kind === 'round') {
           c.auto = false;
-          if (c.shape === 'full') setFilletShape('round');
+          if (c.shape === 'full') setFilletShape('conic');
           setFillet(c.value < 0 ? -f.radius : f.radius, false);
           toast(`RADIUS ${+f.radius.toFixed(3)} COPIED`);
           return true;
@@ -5382,10 +5383,22 @@ export async function mount(root, backend) {
   const filletRequest = (c, v = c.value) => ({
     body: c.body, edges: c.edges, size: Math.abs(v), kind: v < 0 ? 'chamfer' : 'fillet', angle: c.angle * DEG,
     variable: v > 0 || (v < 0 && c.chamferShape !== 'apex') ? c.vars.map(p => ({ edge: p.edge, point: p.point.toArray(), scale: p.scale })) : [],
-    shape: v < 0 ? (c.chamferShape === 'apex' ? 'apex' : 'offset') : c.shape, tension: c.tension,
+    ...roundShape(c, v),
     limits: v > 0 && c.limits.length === 2 ? c.limits.map(l => l.point.toArray()) : v > 0 && !c.tangent ? runEnds(c) : [],
     yblend: !!c.yblend,
   });
+
+  /**
+   * Plasticity's fillet Shape is Conic, G2, Chordal or Full, Conic first at Tension 0.5, with no
+   * Round of its own (Basics of Plasticity 01:02). Our reading (inferred): Conic at 0.5 is the
+   * plain circular round, sent as such; below it the section flattens toward rho 0.05 and above it
+   * pulls into the corner toward rho 0.95, through the circle's rho on a square edge (√2 − 1).
+   */
+  function roundShape(c, v = c.value) {
+    if (v < 0) return { shape: c.chamferShape === 'apex' ? 'apex' : 'offset', tension: c.tension };
+    if (c.shape !== 'conic') return { shape: c.shape, tension: c.tension };
+    return conicTension(c.tension);
+  }
 
   /**
    * With tangent edges off (T), the round stops at the ends of the picked edges instead of running
@@ -5407,7 +5420,7 @@ export async function mount(root, backend) {
     return open.length === 2 ? open : [];
   }
 
-  /** Plasticity's fillet Shape: Round, Chordal (the distance spans the round), Conic or G2 (with Tension), or Full. */
+  /** Plasticity's fillet Shape: Conic (with Tension; 0.5 the circular round), G2 (with Tension), Chordal (the distance spans the round), or Full. */
   function setFilletShape(shape) {
     const c = cmd;
     if (c?.id !== 'fillet') return;
