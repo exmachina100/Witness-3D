@@ -11,7 +11,7 @@ const cache = new Map();
 
 /** The values a swatch depends on, as a cache key. */
 export function swatchKey(m) {
-    const keys = ['color', 'roughness', 'metalness', 'ior', 'opacity', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'sheenColor', 'iridescence', 'transmission', 'thickness', 'texture'];
+    const keys = ['color', 'roughness', 'metalness', 'ior', 'opacity', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'sheenColor', 'iridescence', 'transmission', 'thickness', 'texture', 'roughnessTexture', 'bumpTexture', 'bumpStrength'];
     return keys.map(k => m[k] ?? '').join('|');
 }
 
@@ -47,24 +47,26 @@ export async function swatchOf(m) {
     const job = (async () => {
         kit ??= setup();
         const { renderer, scene, camera, mat, loader, canvas } = kit;
-        let map = null;
-        if (m.texture) {
-            map = await loader.loadAsync(m.texture).catch(() => null);
-            if (map) { map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(3, 1.5); }
-        }
+        const load = async (url, color) => {
+            if (!url || url.startsWith('proc:')) return null;
+            const t = await loader.loadAsync(url).catch(() => null);
+            if (t) { if (color) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1.5); }
+            return t;
+        };
+        const [map, roughnessMap, bumpMap] = await Promise.all([load(m.texture, true), load(m.roughnessTexture, false), load(m.bumpTexture, false)]);
         mat.color.set(m.color ?? '#9a968c');
         Object.assign(mat, {
             roughness: m.roughness ?? 0.5, metalness: m.metalness ?? 0, ior: m.ior ?? 1.5,
             clearcoat: m.clearcoat ?? 0, clearcoatRoughness: m.clearcoatRoughness ?? 0,
             sheen: m.sheen ?? 0, sheenRoughness: m.sheenRoughness ?? 1, iridescence: m.iridescence ?? 0,
             transmission: m.transmission ?? 0, thickness: (m.thickness ?? 0) > 0 ? 0.6 : 0,
-            transparent: (m.opacity ?? 1) < 1, opacity: m.opacity ?? 1, map,
+            transparent: (m.opacity ?? 1) < 1, opacity: m.opacity ?? 1, map, roughnessMap, bumpMap, bumpScale: (m.bumpStrength ?? 1) * 2,
         });
         mat.sheenColor.set(m.sheenColor ?? '#ffffff');
         mat.needsUpdate = true;
         renderer.render(scene, camera);
         const url = canvas.toDataURL('image/png');
-        map?.dispose();
+        for (const t of [map, roughnessMap, bumpMap]) t?.dispose();
         return url;
     })();
     cache.set(key, job);

@@ -99,8 +99,15 @@ export const ADVANCED_MATERIAL = [
  * three sides merge where they meet (0 sharp, 1 soft), and Rotate X/Y/Z turning the mapping. The
  * mapping is inferred; Plasticity's manual doesn't describe it.
  */
-export const TEXTURE_DEFAULTS = { texture: null, textureScale: 100, textureBlend: 0.5, textureRotX: 0, textureRotY: 0, textureRotZ: 0 };
-export const TEXTURE_FIELDS = [['textureScale', 'TEXTURE SCALE MM', 0.01, 100000, 1], ['textureBlend', 'BLENDING', 0, 1, 0.05]];
+export const TEXTURE_DEFAULTS = { texture: null, roughnessTexture: null, bumpTexture: null, bumpStrength: 1, textureScale: 100, textureBlend: 0.5, textureRotX: 0, textureRotY: 0, textureRotZ: 0 };
+/**
+ * The texture maps a material can carry, laid on with the same box mapping: colour (multiplies the
+ * material colour), roughness (its green channel scales roughness) and bump (its red channel is a
+ * height; Bump strength scales it). Each holds an image as a data URL, or `proc:<kind>` for one of
+ * our own generated textures (materialTextures.js).
+ */
+export const MAP_SLOTS = [['texture', 'COLOR'], ['roughnessTexture', 'ROUGHNESS'], ['bumpTexture', 'BUMP']];
+export const TEXTURE_FIELDS = [['textureScale', 'TEXTURE SCALE MM', 0.01, 100000, 1], ['textureBlend', 'BLENDING', 0, 1, 0.05], ['bumpStrength', 'BUMP STRENGTH', 0, 20, 0.1]];
 /** Material keys holding a colour. */
 export const isColorKey = k => k === 'color' || k === 'sheenColor';
 
@@ -112,7 +119,7 @@ export function checkMaterial(m) {
         ...TEXTURE_FIELDS.map(([k, , lo, hi]) => [k, lo, hi]), ['textureRotX', -360, 360], ['textureRotY', -360, 360], ['textureRotZ', -360, 360]];
     for (const [k, lo, hi] of ranges) if (!(m[k] >= lo && m[k] <= hi)) out.push(`${k} must be ${lo} to ${hi}`);
     if (!(m.density > 0)) out.push('density must be above 0');
-    if (m.texture != null && !/^data:image\//.test(m.texture)) out.push('texture must be an image');
+    for (const [k] of MAP_SLOTS) if (m[k] != null && !/^(data:image\/|proc:[a-z-]+)/.test(m[k])) out.push(`${k} must be an image`);
     return out;
 }
 
