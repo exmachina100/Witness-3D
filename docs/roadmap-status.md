@@ -182,6 +182,10 @@ a categorised library of about 40 presets, materials in GLB/3MF). Plan: `docs/ma
 
 ## Later (after parity)
 
+- **Anti-aliasing and surface display quality** (asked 2026-11-29): study how Plasticity keeps
+  edges and shaded surfaces smooth (its anti-aliasing, tessellation density and how it refines
+  facets with zoom, silhouette and edge-line quality), compare with ours (renderer antialias, the
+  Performance prefs' render and facet quality, MESH_QUALITY), and plan how to match it.
 - **MCP server for AI modelling** (asked 2026-11-29): let any MCP-capable model (Claude, GPT and
   others) build and edit models in Witness 3D, not only the LABS surfacing tools. Start from what
   exists: the LABS MCP server (`web/mcp/server.mjs`, `docs/labs-mcp.md`; headless on the browser

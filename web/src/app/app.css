@@ -778,7 +778,7 @@ dialog.xdialog[aria-busy="true"] > * { pointer-events: none; }
 .sc-list li[data-level="G0"], .sc-list li[data-level="none"], .sc-list li[data-level="error"] { color: #e5484d; }
 /* A texture map slot: name, then load and remove, on one row. */
 .cmd-dialog .field.mat-map, .field.mat-map { display: grid; grid-template-columns: 86px 1fr 26px 26px; align-items: center; gap: 6px; }
-.field.mat-map output { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.field.mat-map select { padding: 5px 6px; text-overflow: ellipsis; }
 .field.mat-map button { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; background: none; border: 1px solid var(--rule-soft); color: var(--ink); }
 .field.mat-map button:disabled { opacity: 0.35; }
 .field.mat-map button .ico { width: 14px; height: 14px; }

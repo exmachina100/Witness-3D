@@ -41,6 +41,11 @@ is taken from Plasticity's library files.
    - rubber stipple: normal.
 
    Each takes a seed and a size, and each is tiled seamlessly.
+
+   *Done:* `web/src/app/materialTextures.js` makes all nine as colour and data pictures (data: height
+   in red for BUMP, roughness in green for ROUGHNESS). Every map slot in the TEXTURE section has a
+   picker listing them beside its load and remove buttons; a slot holds `proc:<kind>[:seed]`, so files
+   store a name, not pixels. Normal maps and anisotropy are still to come; bump covers the relief.
 4. **A real library.** About 40 presets in categories, each with full physical values and its
    texture set:
    - Metals: polished, brushed, anodised, cast, chrome, gold, copper, titanium.
