@@ -768,6 +768,8 @@ const SHELL = `
         <button data-imp="hide" aria-pressed="false" title="Hide occlusion: not onto faces hidden behind others">HIDE OCCLUSION</button>
         <button data-imp="screen" aria-pressed="false" title="Screen space: along the view (S)"><kbd>S</kbd>SCREEN SPACE</button>
         <button data-imp="tool" aria-pressed="false" title="Imprint tool: the other solids are imprinted where they meet the target too (T)"><kbd>T</kbd>IMPRINT TOOL</button>
+        <button data-imp="ctarget" aria-pressed="false" title="Complete target Edge: a sheet tool is carried on through the target, so its imprint runs on to the target's edges">COMPLETE TARGET</button>
+        <button data-imp="ctool" aria-pressed="false" title="Complete tool Edge: with Imprint Tool, a sheet target is carried on through each tool the same way">COMPLETE TOOL</button>
       </div>
       <div class="chips" data-id="imp-complete">
         <button data-impcomp="none" aria-pressed="true" title="Completion None: edges stay where the curves end (C)">NONE</button>
@@ -10361,7 +10363,7 @@ export async function mount(root, backend) {
    */
   function startImprint() {
     if (!backend.previewImprint) return toast('IMPRINT IS NOT IN THIS BUILD YET');
-    const c = cmd = { id: 'imprint', body: null, faces: [], curves: [], tools: [], tool: false, method: 'normal', axis: null, flip: false, screen: false, both: true, hide: false, complete: 'none', sent: 0, shown: 0 };
+    const c = cmd = { id: 'imprint', body: null, faces: [], curves: [], tools: [], tool: false, method: 'normal', axis: null, flip: false, screen: false, both: true, hide: false, complete: 'none', ctarget: false, ctool: false, sent: 0, shown: 0 };
     lastTool = 'imprint';
     showTool('imprint');
     setState('none');
@@ -10371,7 +10373,7 @@ export async function mount(root, backend) {
       : c.axis ? new THREE.Vector3(...AXES[c.axis]).multiplyScalar(c.flip ? -1 : 1) : cplane.normal.clone().negate();
     const dirName = () => c.screen ? 'SCREEN' : c.method === 'normal' ? 'EACH CURVE\'S NORMAL' : c.axis ? `${c.flip ? '−' : '+'}${c.axis.toUpperCase()}` : `−${cplane.name} NORMAL`;
     c.request = () => ({
-      body: c.body, faces: c.faces, curves: c.curves, tools: { bodies: c.tools },
+      body: c.body, faces: c.faces, curves: c.curves, tools: { bodies: c.tools, complete: c.ctarget },
       projection: { dir: c.method === 'vector' || c.screen ? vector().toArray() : null, both: c.both, hide: c.hide, complete: c.complete === 'edge', connect: c.complete === 'boundary' },
     });
     const showOptions = () => {
@@ -10396,7 +10398,7 @@ export async function mount(root, backend) {
         if (action === 'vector' && c.method !== 'vector') c.both = c.hide = true;
         c.method = action;
         c.screen = false;
-      } else if (action === 'both' || action === 'hide' || action === 'tool') c[action] = !c[action];
+      } else if (action === 'both' || action === 'hide' || action === 'tool' || action === 'ctarget' || action === 'ctool') c[action] = !c[action];
       else if (action === 'complete') c.complete = { none: 'edge', edge: 'boundary', boundary: 'none' }[c.complete];
       else if (action === 'complete-none' || action === 'complete-edge' || action === 'complete-boundary') c.complete = action.slice(9);
       else return false;
@@ -10404,7 +10406,7 @@ export async function mount(root, backend) {
       return true;
     };
     // Imprint Tool (Body Body): each other solid is imprinted by the target as well, in the same step.
-    const toolRequests = () => c.tool ? c.tools.map(t => ({ body: t, faces: [], curves: [], tools: { bodies: [c.body] }, projection: { dir: null, both: true, hide: false, complete: false } })) : [];
+    const toolRequests = () => c.tool ? c.tools.map(t => ({ body: t, faces: [], curves: [], tools: { bodies: [c.body], complete: c.ctool }, projection: { dir: null, both: true, hide: false, complete: false } })) : [];
     c.preview = () => livePreview(c, async () => {
       // One after another: the backend keeps only the newest of overlapping previews.
       const all = [];

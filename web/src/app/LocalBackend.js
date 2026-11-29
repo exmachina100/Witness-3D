@@ -920,9 +920,27 @@ export class LocalBackend {
         return out;
     }
 
-    /** The tool bodies other than `target`. */
-    toolBodies({ bodies = [] } = {}, target) {
-        return bodies.filter(b => b !== target).map(b => { const s = this.shapes.get(b); if (!s) throw new Error('that body no longer exists'); return s; });
+    /**
+     * The tool bodies other than `target`. With `complete` (Imprint Body Body's Complete Edge, as
+     * Document::completed does it on the desktop), each sheet among them is carried straight on
+     * past every open edge that points at the target, through it to its far side, so where it
+     * meets the target runs on to the target's own edges; edges that never meet it stay.
+     */
+    toolBodies({ bodies = [], complete = false } = {}, target) {
+        const t = complete ? this.shapes.get(target) : null;
+        return bodies.filter(b => b !== target).map(b => {
+            const s = this.shapes.get(b);
+            if (!s) throw new Error('that body no longer exists');
+            if (!t || !isSheet(s)) return s;
+            const reach = boundaryEdges(s).filter(e => { try { extendSheetTo(s, e, t, 'linear', 'outside'); return true } catch { return false } });
+            if (!reach.length) return s;
+            try {
+                const mids = reach.slice(1).map(e => edgeMiddle(s, e));
+                let out = extendSheetTo(s, reach[0], t, 'linear', 'outside');
+                for (const m of mids) out = extendSheetTo(out, edgeThrough(out, m), t, 'linear', 'outside');
+                return out;
+            } catch { return s }
+        });
     }
 
     previewCut(req) {
