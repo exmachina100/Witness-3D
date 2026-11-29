@@ -98,6 +98,17 @@ export const PREF_FIELDS = {
         { key: 'bridge', label: 'BRIDGE ENABLE', type: 'bool', value: true, restart: true, desktop: true },
         { key: 'bridgePort', label: 'BRIDGE PORT', type: 'number', value: 8981, min: 1024, max: 65535, step: 1, restart: true, desktop: true },
     ],
+    // MCP: AI clients (Claude, GPT and others) work in the open document through the Witness 3D MCP
+    // server on this computer (web/mcp/server.mjs, docs/mcp.md). Ours: Plasticity has no MCP.
+    mcp: [
+        { key: 'enabled', label: 'CONNECT TO THE MCP SERVER', type: 'bool', value: false },
+        { key: 'port', label: 'PORT', type: 'number', value: 8982, min: 1024, max: 65535, step: 1 },
+        { key: 'confirm', label: 'CHANGES FROM AI', type: 'choice', value: 'keep', options: ['keep', 'ask'] },
+        { key: 'model', label: 'MODELLING TOOLS', type: 'bool', value: true },
+        { key: 'labs', label: 'LABS SURFACING TOOLS', type: 'bool', value: true },
+        { key: 'view', label: 'VIEW, SELECTION AND SCREENSHOTS', type: 'bool', value: true },
+        { key: 'commands', label: 'COMMAND PALETTE', type: 'bool', value: true },
+    ],
 };
 
 /** Each theme's own colours, taken when the theme is picked (Preferences › Appearance › Theme). */

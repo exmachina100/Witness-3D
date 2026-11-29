@@ -1,0 +1,68 @@
+# Witness 3D MCP server
+
+Any AI model that speaks the Model Context Protocol (Claude Desktop, Claude Code, Cursor, VS Code,
+ChatGPT connectors, other agents) can build and edit models in Witness 3D. The client brings the
+model, so Witness needs no API key for this; keys never go in the repository or a document.
+
+    node <repo>/web/mcp/server.mjs              stdio (the usual way: the client starts it)
+    node <repo>/web/mcp/server.mjs --http       a URL instead: http://127.0.0.1:8982/mcp
+
+Run `npm install` in `web/` once first. Node 22 or later.
+
+## Attached or headless
+
+The server listens on `127.0.0.1:8982` (`--port` to change) for the app. Turn on
+**Preferences › MCP › Connect to the MCP server** in the browser build or the desktop app and the
+app connects; from then on the tools act on the open document and every change is a step in its
+history, named `MCP · …`. Close the app (or turn the switch off) and the server goes back to
+headless, working on a model of its own that it opens from and saves to STEP files. The client is
+told each time (`notifications/tools/list_changed`); `witness_status` says which it is.
+
+| Group (`--tools`, Preferences) | Attached (the app) | Headless |
+| --- | --- | --- |
+| `model` | `describe_model`, every registry tool (Extrude, Fillet, Boolean, Offset Face, Revolve, Loft, Sweep, primitives, Hollow, Mirror, arrays, Hole, Cut, Imprint, Project, Bridge, Extend Sheet, Thicken, Pipe, Patch, Draft, curve tools, Move, Rotate, Scale…), `undo`, `redo` | `describe_model`, `box`, `cylinder`, `sphere`, `boolean`, `fillet`, `offset`, `shell`, `move`, `rotate`, `scale`, `mirror`, `rect-array`, `radial-array`, `delete`, `undo_last`, `redo` |
+| `labs` | Seam Check, Seam Solver, G3 Blend, Class-A Fit, Patch Layout | the same |
+| `view` | `select`, `set_view`, `screenshot` (PNG) | none |
+| `commands` | `list_commands`, `run_command` (all ~200 palette commands), `keep`, `discard` | none |
+| `files` | none (use `run_command file:save`) | `open_step`, `save_step`, `new_model` |
+
+Coordinates are millimetres with x right, y back and z up, as the app shows them. Attached, faces
+and edges are named by ref (stable through edits) or number; headless tools take either.
+
+**Changes from AI** (Preferences): *keep* finishes each registry tool straight away; *ask* leaves its
+live preview in the app and the call waits until the user presses Enter (keep) or Escape (discard).
+
+## Clients
+
+Preferences › MCP shows these with your own path and port, with a copy button each.
+
+Claude Code:
+
+    claude mcp add witness-3d -- node /path/to/Witness-3D/web/mcp/server.mjs
+
+Claude Desktop (`claude_desktop_config.json`), Cursor (`.cursor/mcp.json`) and most others:
+
+    { "mcpServers": { "witness-3d": { "command": "node", "args": ["/path/to/Witness-3D/web/mcp/server.mjs"] } } }
+
+Over HTTP (one long-running server several clients share):
+
+    node web/mcp/server.mjs --http --token <secret>
+    claude mcp add --transport http witness-3d http://127.0.0.1:8982/mcp --header "Authorization: Bearer <secret>"
+
+Without `--token` the server makes one up and prints it.
+
+## Safety
+
+- Everything listens on 127.0.0.1 only and checks the Host header (no DNS rebinding).
+- `/mcp` needs the bearer token and refuses any request with an `Origin` header, so a web page in
+  a browser cannot drive the model or write files through it.
+- `/status` says only whether an app is connected and the document's name; Preferences reads it.
+- Only registered tools and palette commands run; arguments are checked as typed values are.
+- If two clients each start the stdio server, the second finds the port taken and works headless.
+
+## Files
+
+`web/mcp/server.mjs` (entry), `witnessMcp.js` (JSON-RPC and routing), `appLink.js` (the app link and
+HTTP), `ws.js` (WebSocket framing), `headlessTools.js` (headless modelling), `labsMcp.js` (the LABS
+file tools). App side: `web/src/app/mcpLink.js` and the MCP block in `App.js`. Tests:
+`web/test/witnessMcp.test.js`, `web/test/labsMcp.test.js`.
