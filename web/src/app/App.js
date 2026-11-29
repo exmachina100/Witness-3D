@@ -56,6 +56,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { paintSwatch } from './materialSwatch.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -992,6 +993,7 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="material" hidden>
       <span class="hint" data-id="mat-hint">—</span>
+      <div class="mat-preview" data-id="mat-preview" title="The material on a sphere, lit as in Render mode"></div>
       <span class="label">LIBRARY</span>
       <div class="swatches" role="group" aria-label="Material library" data-id="mat-library">${MATERIAL_LIBRARY.map((m, i) => `<button data-matlib="${i}" aria-label="${m.name}" title="${m.name} · ${m.density} G/CM³" style="background: ${m.color}"></button>`).join('')}</div>
       <div class="field"><label for="w3d-mat-color">COLOR</label><input id="w3d-mat-color" data-mat="color" type="color" value="#9a968c"></div>
@@ -12000,7 +12002,7 @@ export async function mount(root, backend) {
       row.draggable = true;
       row.title = 'Hover to light the bodies using it, double-click to edit it, drag onto a body to give it this material';
       row.innerHTML = `<span class="sw"></span><span class="name"></span><span class="tag">${users.length}</span>`;
-      row.firstChild.style.background = m.color;
+      paintSwatch(row.firstChild, m);
       row.children[1].textContent = m.name;
       const bodiesOf = () => users.filter(k => typeof k === 'number' && bodyOf(k));
       row.onpointerenter = () => { boxHover = bodiesOf().map(body => ({ kind: 'solid', body })); drawOverlays(); };
@@ -12020,6 +12022,9 @@ export async function mount(root, backend) {
       out.append(row);
     }
   }
+  // Library tiles show each material on a lit sphere, not a flat colour (docs/materials-plan.md, step 1).
+  for (const t of $$('[data-libdrag]')) paintSwatch(t.querySelector('.sw'), newMaterial(0, MATERIAL_LIBRARY[Number(t.dataset.libdrag)]));
+  for (const b of $$('[data-matlib]')) paintSwatch(b, newMaterial(0, MATERIAL_LIBRARY[Number(b.dataset.matlib)]));
   for (const t of $$('[data-libdrag]')) t.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-material', JSON.stringify({ library: Number(t.dataset.libdrag) })); e.dataTransfer.effectAllowed = 'copy'; };
   /** A material dragged from the Materials tab and dropped on the viewport: the body under it takes it. */
   function dropMaterial(e, what) {
@@ -12080,6 +12085,7 @@ export async function mount(root, backend) {
     const sync = () => {
       const users = [...materialOf.values()].filter(m => m === c.mat.id).length;
       $('mat-hint').textContent = `${c.mat.name} · USED BY ${users}`;
+      paintSwatch($('mat-preview'), c.mat);
       $('mat-tex-name').textContent = c.mat.texture ? (c.mat.textureName ?? 'IMAGE') : 'NONE';
       $('mat-tex-clear').disabled = !c.mat.texture;
       for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat];

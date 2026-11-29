@@ -68,9 +68,12 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .mats-tab .label { font-size: 10px; color: var(--muted); letter-spacing: 0.12em; margin-top: 6px; }
 .mats-tab .mat-row { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; cursor: grab; }
 .mats-tab .sw { display: block; width: 14px; height: 14px; border: 1px solid var(--rule-soft); }
+.mats-tab .mat-row .sw { width: 22px; height: 22px; }
+.mats-tab .mat-row { grid-template-columns: 22px 1fr auto; }
+.mat-preview { height: 96px; border: 1px solid var(--rule-soft); background: #1a1a1c; }
 .mats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mat-tile { display: flex; flex-direction: column; gap: 4px; cursor: grab; font-size: 9px; letter-spacing: 0.08em; color: var(--muted); }
-.mat-tile .sw { width: 100%; height: 44px; }
+.mat-tile .sw { width: 100%; height: 64px; background-color: #1a1a1c; }
 .mat-tile:hover .sw { outline: 1px solid var(--accent); }
 .tabs button { height: 37px; color: var(--muted); font-size: 10px; }
 .tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; }
