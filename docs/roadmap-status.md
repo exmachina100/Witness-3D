@@ -175,6 +175,20 @@ Reverse-engineered binaries from Plasticity 26.2.7 installation to identify comp
 
 ---
 
+## Later (after parity)
+
+- **MCP server for AI modelling** (asked 2026-11-29): let any MCP-capable model (Claude, GPT and
+  others) build and edit models in Witness 3D, not only the LABS surfacing tools. Start from what
+  exists: the LABS MCP server (`web/mcp/server.mjs`, `docs/labs-mcp.md`; headless on the browser
+  kernel over STEP), the Ctrl+K tool registry (`web/src/app/tools.js`: JSON-schema tools, preview then
+  confirm) and the localhost bridge pattern (`bridge.rs`). Likely shape: expose the whole tool
+  registry (sketch, extrude, boolean, fillet, move, query and measure) as MCP tools, both headless and
+  attached to a running app so changes show live and land as undo steps. Model-agnostic: the client
+  brings the model, no key in the app. Background plan:
+  `/mnt/project-files/witness3d/ai-mcp-surfacing-plan.md`.
+
+---
+
 ## What's Explicitly Not Planned
 
 | Feature | Reason |
