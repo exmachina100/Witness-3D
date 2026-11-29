@@ -53,6 +53,7 @@ export function newMaterial(n, base = {}) {
     return {
         id: n, name: `MATERIAL ${n}`, color: '#9a968c', roughness: 0.5, metalness: 0, ior: 1.5, opacity: 1, density: 1,
         clearcoat: 0, clearcoatRoughness: 0, sheen: 0, sheenRoughness: 1, sheenColor: '#ffffff', iridescence: 0, transmission: 0, thickness: 0,
+        ...TEXTURE_DEFAULTS,
         ...base,
     };
 }
@@ -92,6 +93,14 @@ export const ADVANCED_MATERIAL = [
     ['sheen', 'SHEEN', 0, 1, 0.05], ['sheenRoughness', 'SHEEN ROUGHNESS', 0, 1, 0.05], ['sheenColor', 'SHEEN COLOR', null],
     ['iridescence', 'IRIDESCENCE', 0, 1, 0.05], ['transmission', 'TRANSMISSION', 0, 1, 0.05], ['thickness', 'THICKNESS MM', 0, 1000, 0.5],
 ];
+/**
+ * Plasticity's TEXTURE section [Basics of Plasticity 10:53-12:37]: an image laid on the body from
+ * three sides (box mapping), Texture scale as the mm one repeat covers, Blending how softly the
+ * three sides merge where they meet (0 sharp, 1 soft), and Rotate X/Y/Z turning the mapping. The
+ * mapping is inferred; Plasticity's manual doesn't describe it.
+ */
+export const TEXTURE_DEFAULTS = { texture: null, textureScale: 100, textureBlend: 0.5, textureRotX: 0, textureRotY: 0, textureRotZ: 0 };
+export const TEXTURE_FIELDS = [['textureScale', 'TEXTURE SCALE MM', 0.01, 100000, 1], ['textureBlend', 'BLENDING', 0, 1, 0.05]];
 /** Material keys holding a colour. */
 export const isColorKey = k => k === 'color' || k === 'sheenColor';
 
@@ -99,9 +108,11 @@ export const isColorKey = k => k === 'color' || k === 'sheenColor';
 export function checkMaterial(m) {
     const out = [];
     for (const k of ['color', 'sheenColor']) if (!/^#[0-9a-f]{6}$/i.test(m[k])) out.push(`${k} must be #rrggbb`);
-    const ranges = [['roughness', 0, 1], ['metalness', 0, 1], ['opacity', 0, 1], ['ior', 1, 2.333], ...ADVANCED_MATERIAL.filter(r => r[2] !== null).map(([k, , lo, hi]) => [k, lo, hi])];
+    const ranges = [['roughness', 0, 1], ['metalness', 0, 1], ['opacity', 0, 1], ['ior', 1, 2.333], ...ADVANCED_MATERIAL.filter(r => r[2] !== null).map(([k, , lo, hi]) => [k, lo, hi]),
+        ...TEXTURE_FIELDS.map(([k, , lo, hi]) => [k, lo, hi]), ['textureRotX', -360, 360], ['textureRotY', -360, 360], ['textureRotZ', -360, 360]];
     for (const [k, lo, hi] of ranges) if (!(m[k] >= lo && m[k] <= hi)) out.push(`${k} must be ${lo} to ${hi}`);
     if (!(m.density > 0)) out.push('density must be above 0');
+    if (m.texture != null && !/^data:image\//.test(m.texture)) out.push('texture must be an image');
     return out;
 }
 
