@@ -230,6 +230,7 @@ Modeling (youtube.com/watch?v=cZZKKyJqprI, an older build). Full list in the pro
   its second field, the walls then running from Thickness inside the outline to Thickness 2 outside
   it (which side each field takes is inferred; 2 and 3 on a 20 square give (26² − 16²) × height,
   shots/extrude-thickness2.png). Kernel: Extent.outer, ExtrudeRequest.thickness2.
+- Deform dialog (2026-11-29, both builds; source: Basics 04:03): position match (right panel), look match: two step rows "Select reference face / as a neutral plane" and "Select target face / to deform with", Scale and Offset as three-field rows (U, V, N; the third Offset sets the depth), then Mirror, Flip UV, Flip Normal, Reblend, Keep Tools switches with their keys. UX: picking a step row again takes the next click for that step (inferred). The header spinner while computing is our existing state dot (differs).
 - Selection info (2026-11-29, both builds; source: Tutorial for Beginners 09:32 and 13:00): moved
   from the foot of the left sidebar to the SELECTION section at the foot of the right panel, as
   Plasticity's. It lists what is selected, a curve's LENGTH and a circle's CIRCLE ⌀, the selected

@@ -665,19 +665,13 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="deform-curve" hidden>
       <span class="hint" data-id="dc-hint">—</span>
-      <div class="field"><label>REFERENCE</label><output data-id="dc-ref" title="The face or curve the curves follow now">—</output></div>
-      <div class="field"><label>TARGET</label><output data-id="dc-target" title="The face or curve to wrap the curves onto">—</output></div>
-      <span class="label">SCALE</span>
-      <div class="field"><label for="w3d-dc-su">U</label><input id="w3d-dc-su" data-id="dc-su" type="number" step="0.1" value="1" title="Scale along U"></div>
-      <div class="field"><label for="w3d-dc-sv">V</label><input id="w3d-dc-sv" data-id="dc-sv" type="number" step="0.1" value="1" title="Scale along V"></div>
-      <div class="field"><label for="w3d-dc-sn">N</label><input id="w3d-dc-sn" data-id="dc-sn" type="number" step="0.1" value="1" title="Scale heights off the face"></div>
-      <span class="label">OFFSET</span>
-      <div class="field"><label for="w3d-dc-ou">U</label><input id="w3d-dc-ou" data-id="dc-ou" type="number" step="1" value="0" title="Move along U, in mm"></div>
-      <div class="field"><label for="w3d-dc-ov">V</label><input id="w3d-dc-ov" data-id="dc-ov" type="number" step="1" value="0" title="Move along V, in mm"></div>
-      <div class="field"><label for="w3d-dc-on">N</label><input id="w3d-dc-on" data-id="dc-on" type="number" step="0.5" value="0" title="Move off the face, in mm"></div>
-      <span class="label">FLIP</span>
-      <div class="chips"><button data-dcflip="mirror" aria-pressed="false" title="Mirror the curves on the face (M)"><kbd>M</kbd></button><button data-dcflip="swap" aria-pressed="false" title="Swap U and V (U)"><kbd>U</kbd></button><button data-dcflip="normal" aria-pressed="false" title="Turn heights over to the other side (N)"><kbd>N</kbd></button><button data-id="dc-keep" aria-pressed="false" title="Keep the original curves (K)"><kbd>K</kbd></button></div>
+      <div class="field"><button class="pick" data-id="dc-ref-step" aria-pressed="true">REFERENCE</button><output data-id="dc-ref" title="The face or curve the curves follow now">—</output></div>
+      <div class="field"><button class="pick" data-id="dc-target-step" aria-pressed="false">TARGET</button><output data-id="dc-target" title="The face or curve to wrap the curves onto">—</output></div>
+      <div class="field three" title="Plasticity's Scale: along U, along V, and heights off the face"><label>SCALE</label><input data-id="dc-su" aria-label="Scale U" type="number" step="0.1" value="1" title="Scale along U"><input data-id="dc-sv" aria-label="Scale V" type="number" step="0.1" value="1" title="Scale along V"><input data-id="dc-sn" aria-label="Scale N" type="number" step="0.1" value="1" title="Scale heights off the face"></div>
+      <div class="field three" title="Plasticity's Offset: along U and V in mm; the third sets the depth off the face"><label>OFFSET</label><input data-id="dc-ou" aria-label="Offset U" type="number" step="1" value="0" title="Move along U, in mm"><input data-id="dc-ov" aria-label="Offset V" type="number" step="1" value="0" title="Move along V, in mm"><input data-id="dc-on" aria-label="Offset N" type="number" step="0.5" value="0" title="Depth: move off the face, in mm"></div>
+      <div class="chips"><button data-dcflip="mirror" aria-pressed="false" title="Mirror (M): mirror the shape on the target"><kbd>M</kbd>MIRROR</button><button data-dcflip="swap" aria-pressed="false" title="Flip UV (U): swap U and V"><kbd>U</kbd>FLIP UV</button><button data-dcflip="normal" aria-pressed="false" title="Flip Normal (N): turn heights over to the other side"><kbd>N</kbd>FLIP NORMAL</button></div>
       <div class="chips" data-id="dc-reblend-row" hidden><button data-id="dc-reblend" aria-pressed="false" title="Take the fillets off before the warp and make them again after it at their radius, so they stay round (R)"><kbd>R</kbd>REBLEND</button></div>
+      <div class="chips"><button data-id="dc-keep" aria-pressed="false" title="Keep Tools (K): keep the originals"><kbd>K</kbd>KEEP TOOLS</button></div>
     </div>
     <div class="sec" data-panel="untrim" hidden>
       <span class="hint" data-id="ut-hint">—</span>
@@ -1305,6 +1299,9 @@ const STEPS = {
   'ra-items-step': ['Select items', 'to duplicate', 'item', 'items'],
   'ra-end1': ['Select endpoint 1', 'of 1st direction', 'point', 'points'],
   'ra-end2': ['Select endpoint 2', 'of 2nd direction', 'point', 'points'],
+  // Deform [Basics of Plasticity 04:03].
+  'dc-ref-step': ['Select reference face', 'as a neutral plane'],
+  'dc-target-step': ['Select target face', 'to deform with'],
 };
 
 /** What a step's output holds, said Plasticity's way ("4 faces"); '' while it holds nothing. */
@@ -9312,10 +9309,13 @@ export async function mount(root, backend) {
     setTarget(what);
     // The reference is a face or (for curves) a curve; a curve reference takes a curve target.
     const where = f => !f ? '—' : f.curve != null ? curveLabel(f.curve) : `${label(f.body)} · FACE ${f.n + 1}`;
+    c.picking = 'ref';
     const ask = () => {
       $('dc-ref').textContent = where(c.ref);
       $('dc-target').textContent = where(c.target);
-      const say = !c.ref ? (ids.length ? 'CLICK THE REFERENCE FACE OR CURVE' : 'CLICK THE REFERENCE FACE') : !c.target ? (c.ref.curve != null ? 'CLICK THE TARGET CURVE' : 'CLICK THE TARGET FACE') : null;
+      $('dc-ref-step').setAttribute('aria-pressed', String(c.picking === 'ref'));
+      $('dc-target-step').setAttribute('aria-pressed', String(c.picking === 'target'));
+      const say = !c.ref || c.picking === 'ref' ? (ids.length ? 'CLICK THE REFERENCE FACE OR CURVE' : 'CLICK THE REFERENCE FACE') : !c.target ? (c.ref.curve != null ? 'CLICK THE TARGET CURVE' : 'CLICK THE TARGET FACE') : null;
       if (say) { $('dc-hint').textContent = say; setHud(say); }
     };
     // Each curve's points, along it in model space.
@@ -9408,15 +9408,16 @@ export async function mount(root, backend) {
       const curveHit = ['curve', 'region', 'vertex'].includes(hit?.kind) && hit.id != null && c.ids.length && !c.ids.includes(hit.id) && curveById(hit.id);
       if (curveHit) {
         if (c.ref && c.ref.curve == null) { toast('A FACE REFERENCE TAKES A TARGET FACE'); return true; }
-        if (!c.ref) c.ref = { curve: hit.id }; else if (hit.id !== c.ref.curve) c.target = { curve: hit.id };
+        if (!c.ref || c.picking === 'ref') { c.ref = { curve: hit.id }; if (c.target?.curve == null) c.target = null; c.picking = 'target'; } else if (hit.id !== c.ref.curve) c.target = { curve: hit.id };
         c.preview();
         return true;
       }
       if (hit?.kind !== 'face') return true;
       if (c.ref && c.ref.curve != null) { toast('A CURVE REFERENCE TAKES A TARGET CURVE'); return true; }
       const f = { body: hit.body, n: hit.n };
-      // The first face clicked is the reference; after that, clicks pick the target.
-      if (!c.ref) c.ref = f; else c.target = f;
+      // The first face clicked is the reference; after that, clicks pick the target (a step
+      // row picked again takes the next click).
+      if (!c.ref || c.picking === 'ref') { c.ref = f; if (c.target?.curve != null) c.target = null; c.picking = 'target'; } else c.target = f;
       c.preview();
       return true;
     };
@@ -17724,6 +17725,7 @@ export async function mount(root, backend) {
   $('in-delete').onclick = () => cmd?.id === 'instance' && cmd.remove();
   for (const b of $$('[data-dcflip]')) b.onclick = () => cmd?.id === 'deform-curve' && cmd.setFlip(b.dataset.dcflip, !cmd.flips[b.dataset.dcflip]);
   $('dc-keep').onclick = () => cmd?.id === 'deform-curve' && cmd.setKeep(!cmd.keep);
+  for (const [id, step] of [['dc-ref-step', 'ref'], ['dc-target-step', 'target']]) $(id).onclick = () => { if (cmd?.id !== 'deform-curve') return; cmd.picking = step; cmd.preview(); };
   $('dc-reblend').onclick = () => cmd?.id === 'deform-curve' && cmd.setReblend(!cmd.reblend);
   for (const id of ['rf-tol', 'rf-du', 'rf-dv', 'rf-su', 'rf-sv', 'rf-eu', 'rf-ev']) $(id).addEventListener('input', () => cmd?.id === 'rebuild-face' && cmd.preview());
   for (const b of $$('[data-rbmethod]')) b.onclick = () => cmd?.id === 'rebuild-face' && cmd.setMethod(b.dataset.rbmethod);
