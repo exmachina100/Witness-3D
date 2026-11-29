@@ -220,6 +220,11 @@ Modeling (youtube.com/watch?v=cZZKKyJqprI, an older build). Full list in the pro
 - Since matched (2026-11-29): Fillet Shape list (#471), Move XYZ row ticks and Step on faces (#472),
   Rectangular Array dialog. Still differing: Move on faces Grow mode; Array Shift reference line;
   material TEXTURE section (the Materials tab and icon tabs now match).
+- Hints and palette (2026-11-29, both builds): every drawing tool's hints list K Knife (it already
+  worked; Basics 00:08), the circle's V reads Vertical/horizontal, and the command palette's box says
+  SEARCH with a USE ↵ chip at its right once something is typed (Basics 02:06).
+  Boolean's Operation is a row of five icon buttons (Union, Difference, Intersect, Slice, Region,
+  keys in the tooltips) and Target/Tool Material fold under ADVANCED (Basics 05:04).
 - Selection info (2026-11-29, both builds; source: Tutorial for Beginners 09:32 and 13:00): moved
   from the foot of the left sidebar to the SELECTION section at the foot of the right panel, as
   Plasticity's. It lists what is selected, a curve's LENGTH and a circle's CIRCLE ⌀, the selected
