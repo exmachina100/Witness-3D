@@ -351,6 +351,10 @@ const ICONS = {
     unlock: `<rect x="5" y="11" width="14" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0"/><path ${A} d="M12 15v2"/>`,
     // Materials: a shaded ball, split in two for Fork, struck through for Remove.
     material: `<circle cx="12" cy="12" r="8"/><path ${A} d="M8 9a5 5 0 0 1 4-2"/>`,
+    // Left sidebar tabs, as Plasticity's icon tabs: a folder (Outliner), a clock (History), a pie (Materials).
+    'tab-outliner': `<path d="M3 6h7l2 2h9v11H3z"/><path ${A} d="M7 12h10M7 15h6"/>`,
+    'tab-history': `<circle cx="12" cy="12" r="8"/><path ${A} d="M12 7v5l3 3"/>`,
+    'tab-materials': `<circle cx="12" cy="12" r="8"/><path ${A} d="M12 4v8h8"/>`,
     'fork-material': `<circle cx="8" cy="12" r="5"/><circle ${A} cx="16" cy="12" r="5"/>`,
     'remove-material': `<circle cx="12" cy="12" r="8"/><path ${A} d="M5 19L19 5"/>`,
     // Text: a letter T standing on its baseline; the fonts as an A drawn plain, with serifs, and monospaced.
