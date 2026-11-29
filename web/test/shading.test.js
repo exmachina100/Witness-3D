@@ -46,3 +46,13 @@ test('the material library presets are valid materials with their own names', ()
     assert.equal(new Set(MATERIAL_LIBRARY.map(m => m.name)).size, MATERIAL_LIBRARY.length);
     for (const preset of MATERIAL_LIBRARY) assert.deepEqual(checkMaterial(newMaterial(1, { ...preset })), [], preset.name);
 });
+
+test('a material texture: an image, a positive scale, blending 0 to 1, turns within a full turn', () => {
+    const m = newMaterial(1);
+    assert.equal(m.texture, null);
+    assert.deepEqual(checkMaterial({ ...m, texture: 'data:image/png;base64,AA', textureScale: 20, textureBlend: 1, textureRotZ: 90 }), []);
+    assert.equal(checkMaterial({ ...m, texture: 'https://example.com/a.png' }).length, 1);
+    assert.equal(checkMaterial({ ...m, textureScale: 0 }).length, 1);
+    assert.equal(checkMaterial({ ...m, textureBlend: 2 }).length, 1);
+    assert.equal(checkMaterial({ ...m, textureRotX: 400 }).length, 1);
+});
