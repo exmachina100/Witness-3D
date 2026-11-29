@@ -66,3 +66,14 @@ test('roughness and bump maps sit beside the colour map, each an image or one of
     assert.equal(checkMaterial({ ...m, bumpTexture: 'file:///a.png' }).length, 1);
     assert.equal(checkMaterial({ ...m, bumpStrength: -1 }).length, 1);
 });
+
+test('the library has about forty presets in every category, textured ones on our own textures', async () => {
+    const { MATERIAL_CATEGORIES } = await import('../src/app/shading.js');
+    const { procKind } = await import('../src/app/materialTextures.js');
+    assert.ok(MATERIAL_LIBRARY.length >= 40);
+    for (const c of MATERIAL_CATEGORIES) assert.ok(MATERIAL_LIBRARY.some(m => m.category === c), c);
+    for (const m of MATERIAL_LIBRARY) {
+        assert.ok(MATERIAL_CATEGORIES.includes(m.category), m.name);
+        for (const k of ['texture', 'roughnessTexture', 'bumpTexture']) if (m[k]) assert.ok(procKind(m[k]), `${m.name} ${k}`);
+    }
+});

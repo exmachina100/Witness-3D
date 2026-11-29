@@ -59,6 +59,12 @@ is taken from Plasticity's library files.
 
    The Materials tab gets an "All materials" category dropdown and search, as Plasticity's does.
    Densities stay, for Mass.
+
+   *Done:* 43 presets in `MATERIAL_LIBRARY` with a `category` each (`MATERIAL_CATEGORIES`), the grained
+   ones on our own textures (brushed aluminium/steel, cast iron, knurled steel, diamond plate,
+   textured ABS, carbon fibre, stippled rubber, powder coat, oak, walnut, plywood, leathers,
+   concrete, polished stone). The Materials tab has the category list (ALL MATERIALS first) and a
+   search box above the tiles.
 5. **Shader modes show the material.** In the colour matcap modes, a body with a material shows its
    colour and texture lit by the matcap, with metal tinting the highlight and roughness softening it.
    Render mode stays fully physical. The default grey matcap stays for bodies without a material.

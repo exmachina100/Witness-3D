@@ -63,28 +63,68 @@ export function newMaterial(n, base = {}) {
  * textures, nothing taken from Plasticity's library), with densities in g/cm³ for Mass. Picking one
  * sets every parameter, so the advanced ones not named go back to their defaults.
  */
+/** All three map slots on one of our own textures (materialTextures.js), one repeat over `scale` mm. */
+const maps = (kind, scale, bump = 1, only = ['texture', 'roughnessTexture', 'bumpTexture']) => ({
+    ...Object.fromEntries(only.map(k => [k, `proc:${kind}`])), textureScale: scale, bumpStrength: bump,
+});
+/** Library categories, in the order the Materials tab lists them. */
+export const MATERIAL_CATEGORIES = ['METAL', 'PLASTIC', 'RUBBER', 'GLASS', 'PAINT', 'WOOD', 'FABRIC', 'STONE'];
+/**
+ * Our own presets: physical values (densities in g/cm³ for Mass) and, where the surface has a
+ * grain, one of our own generated textures. Nothing here comes from another app's library.
+ */
 export const MATERIAL_LIBRARY = [
-    { name: 'ALUMINIUM', color: '#c9ccd0', metalness: 1, roughness: 0.35, density: 2.70 },
-    { name: 'BRUSHED STEEL', color: '#a7aaad', metalness: 1, roughness: 0.45, density: 7.85 },
-    { name: 'CHROME', color: '#e8e8e8', metalness: 1, roughness: 0.05, density: 7.19 },
-    { name: 'TITANIUM', color: '#8c8780', metalness: 1, roughness: 0.4, density: 4.51 },
-    { name: 'GOLD', color: '#e6b84a', metalness: 1, roughness: 0.2, density: 19.32 },
-    { name: 'COPPER', color: '#c8775a', metalness: 1, roughness: 0.3, density: 8.96 },
-    { name: 'BRASS', color: '#cfa64a', metalness: 1, roughness: 0.3, density: 8.50 },
-    { name: 'ABS WHITE', color: '#ecebe6', roughness: 0.45, density: 1.05 },
-    { name: 'ABS BLACK', color: '#1d1d1f', roughness: 0.5, density: 1.05 },
-    { name: 'PLA ORANGE', color: '#ff4d00', roughness: 0.55, density: 1.24 },
-    { name: 'NYLON', color: '#d9d4c7', roughness: 0.75, density: 1.14 },
-    { name: 'RUBBER', color: '#2a2a2a', roughness: 0.9, density: 1.15, sheen: 0.2, sheenRoughness: 0.8 },
-    { name: 'CERAMIC', color: '#f2f0ea', roughness: 0.15, density: 2.40, clearcoat: 0.6, clearcoatRoughness: 0.05 },
-    { name: 'CAR PAINT', color: '#9c1b1b', roughness: 0.35, metalness: 0.3, density: 1.50, clearcoat: 1, clearcoatRoughness: 0.03 },
-    { name: 'GLASS', color: '#ffffff', roughness: 0, ior: 1.52, density: 2.50, transmission: 1, thickness: 2 },
-    { name: 'CLEAR POLYCARBONATE', color: '#f4f8ff', roughness: 0.05, ior: 1.585, density: 1.20, transmission: 0.95, thickness: 3 },
-    { name: 'SMOKED ACRYLIC', color: '#5b5e66', roughness: 0.05, ior: 1.49, density: 1.18, transmission: 0.7, thickness: 3 },
-    { name: 'FABRIC', color: '#4a5a73', roughness: 1, density: 0.30, sheen: 1, sheenRoughness: 0.6, sheenColor: '#c9d2e6' },
-    { name: 'OAK', color: '#a77b4f', roughness: 0.7, density: 0.75 },
-    { name: 'CONCRETE', color: '#8f8c86', roughness: 0.95, density: 2.40 },
-    { name: 'ANODISED BLUE', color: '#2b5fa8', metalness: 1, roughness: 0.3, density: 2.70, iridescence: 0.15 },
+    // Metals
+    { category: 'METAL', name: 'ALUMINIUM', color: '#c9ccd0', metalness: 1, roughness: 0.35, density: 2.70 },
+    { category: 'METAL', name: 'POLISHED ALUMINIUM', color: '#d8dbde', metalness: 1, roughness: 0.08, density: 2.70 },
+    { category: 'METAL', name: 'BRUSHED ALUMINIUM', color: '#c4c7cb', metalness: 1, roughness: 0.4, density: 2.70, ...maps('brushed', 40, 0.3, ['roughnessTexture', 'bumpTexture']) },
+    { category: 'METAL', name: 'BRUSHED STEEL', color: '#a7aaad', metalness: 1, roughness: 0.45, density: 7.85, ...maps('brushed', 40, 0.3, ['roughnessTexture', 'bumpTexture']) },
+    { category: 'METAL', name: 'CHROME', color: '#e8e8e8', metalness: 1, roughness: 0.05, density: 7.19 },
+    { category: 'METAL', name: 'TITANIUM', color: '#8c8780', metalness: 1, roughness: 0.4, density: 4.51 },
+    { category: 'METAL', name: 'GOLD', color: '#e6b84a', metalness: 1, roughness: 0.2, density: 19.32 },
+    { category: 'METAL', name: 'COPPER', color: '#c8775a', metalness: 1, roughness: 0.3, density: 8.96 },
+    { category: 'METAL', name: 'BRASS', color: '#cfa64a', metalness: 1, roughness: 0.3, density: 8.50 },
+    { category: 'METAL', name: 'ANODISED BLUE', color: '#2b5fa8', metalness: 1, roughness: 0.3, density: 2.70, iridescence: 0.15 },
+    { category: 'METAL', name: 'ANODISED BLACK', color: '#26272a', metalness: 1, roughness: 0.35, density: 2.70 },
+    { category: 'METAL', name: 'CAST IRON', color: '#5b5a57', metalness: 1, roughness: 0.75, density: 7.20, ...maps('cast', 30, 1.5) },
+    { category: 'METAL', name: 'KNURLED STEEL', color: '#9da0a4', metalness: 1, roughness: 0.4, density: 7.85, ...maps('knurl', 12, 2) },
+    { category: 'METAL', name: 'DIAMOND PLATE', color: '#b5b8bc', metalness: 1, roughness: 0.3, density: 2.70, ...maps('diamond-plate', 60, 3, ['roughnessTexture', 'bumpTexture']) },
+    // Plastics
+    { category: 'PLASTIC', name: 'ABS WHITE', color: '#ecebe6', roughness: 0.45, density: 1.05 },
+    { category: 'PLASTIC', name: 'ABS BLACK', color: '#1d1d1f', roughness: 0.5, density: 1.05 },
+    { category: 'PLASTIC', name: 'TEXTURED ABS', color: '#2b2c2e', roughness: 0.7, density: 1.05, ...maps('cast', 20, 0.8, ['roughnessTexture', 'bumpTexture']) },
+    { category: 'PLASTIC', name: 'GLOSS PLASTIC', color: '#d8d4cc', roughness: 0.12, density: 1.05, clearcoat: 0.4, clearcoatRoughness: 0.05 },
+    { category: 'PLASTIC', name: 'MATTE PLASTIC', color: '#9a968c', roughness: 0.85, density: 1.05 },
+    { category: 'PLASTIC', name: 'PLA ORANGE', color: '#ff4d00', roughness: 0.55, density: 1.24 },
+    { category: 'PLASTIC', name: 'NYLON', color: '#d9d4c7', roughness: 0.75, density: 1.14 },
+    { category: 'PLASTIC', name: 'CERAMIC', color: '#f2f0ea', roughness: 0.15, density: 2.40, clearcoat: 0.6, clearcoatRoughness: 0.05 },
+    { category: 'PLASTIC', name: 'CARBON FIBRE', color: '#9a9aa0', roughness: 0.35, density: 1.60, clearcoat: 1, clearcoatRoughness: 0.04, ...maps('carbon', 16, 0.6) },
+    // Rubber and silicone
+    { category: 'RUBBER', name: 'RUBBER', color: '#2a2a2a', roughness: 0.9, density: 1.15, sheen: 0.2, sheenRoughness: 0.8 },
+    { category: 'RUBBER', name: 'STIPPLED RUBBER', color: '#262626', roughness: 0.85, density: 1.15, sheen: 0.2, sheenRoughness: 0.8, ...maps('stipple', 10, 1.5, ['roughnessTexture', 'bumpTexture']) },
+    { category: 'RUBBER', name: 'SILICONE', color: '#c7c3ba', roughness: 0.6, density: 1.10, sheen: 0.3, sheenRoughness: 0.5 },
+    // Glass and acrylic
+    { category: 'GLASS', name: 'GLASS', color: '#ffffff', roughness: 0, ior: 1.52, density: 2.50, transmission: 1, thickness: 2 },
+    { category: 'GLASS', name: 'FROSTED GLASS', color: '#f4f6f8', roughness: 0.45, ior: 1.52, density: 2.50, transmission: 1, thickness: 2 },
+    { category: 'GLASS', name: 'CLEAR POLYCARBONATE', color: '#f4f8ff', roughness: 0.05, ior: 1.585, density: 1.20, transmission: 0.95, thickness: 3 },
+    { category: 'GLASS', name: 'SMOKED ACRYLIC', color: '#5b5e66', roughness: 0.05, ior: 1.49, density: 1.18, transmission: 0.7, thickness: 3 },
+    // Paint
+    { category: 'PAINT', name: 'CAR PAINT', color: '#9c1b1b', roughness: 0.35, metalness: 0.3, density: 1.50, clearcoat: 1, clearcoatRoughness: 0.03 },
+    { category: 'PAINT', name: 'METALLIC FLAKE', color: '#3d4f6b', roughness: 0.4, metalness: 0.6, density: 1.50, clearcoat: 1, clearcoatRoughness: 0.02, iridescence: 0.1 },
+    { category: 'PAINT', name: 'GLOSS PAINT', color: '#e7e3da', roughness: 0.15, density: 1.40, clearcoat: 0.8, clearcoatRoughness: 0.05 },
+    { category: 'PAINT', name: 'MATTE PAINT', color: '#3a3d40', roughness: 0.9, density: 1.40 },
+    { category: 'PAINT', name: 'POWDER COAT', color: '#1f2022', roughness: 0.6, density: 1.40, ...maps('cast', 15, 0.4, ['bumpTexture']) },
+    // Wood
+    { category: 'WOOD', name: 'OAK', color: '#c39566', roughness: 0.65, density: 0.75, ...maps('wood', 120, 0.6) },
+    { category: 'WOOD', name: 'WALNUT', color: '#7a5236', roughness: 0.55, density: 0.64, ...maps('wood', 100, 0.5) },
+    { category: 'WOOD', name: 'PLYWOOD', color: '#d9b98c', roughness: 0.75, density: 0.60, ...maps('wood', 200, 0.3) },
+    // Fabric and leather
+    { category: 'FABRIC', name: 'FABRIC', color: '#4a5a73', roughness: 1, density: 0.30, sheen: 1, sheenRoughness: 0.6, sheenColor: '#c9d2e6' },
+    { category: 'FABRIC', name: 'LEATHER', color: '#5a3a26', roughness: 0.6, density: 0.86, sheen: 0.3, sheenRoughness: 0.5, ...maps('leather', 25, 1.2, ['roughnessTexture', 'bumpTexture']) },
+    { category: 'FABRIC', name: 'BLACK LEATHER', color: '#1e1c1b', roughness: 0.55, density: 0.86, sheen: 0.08, sheenRoughness: 0.5, ...maps('leather', 25, 1.2, ['roughnessTexture', 'bumpTexture']) },
+    // Stone and concrete
+    { category: 'STONE', name: 'CONCRETE', color: '#8f8c86', roughness: 0.95, density: 2.40, ...maps('concrete', 300, 1) },
+    { category: 'STONE', name: 'POLISHED STONE', color: '#6d6a66', roughness: 0.15, density: 2.70, clearcoat: 0.5, clearcoatRoughness: 0.05, ...maps('concrete', 400, 0.2, ['texture']) },
 ];
 
 /** The advanced parameters as [key, label, low, high, step]; a colour where low is null. */
