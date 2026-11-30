@@ -47,3 +47,10 @@ test('a closed polyline sampled at its corners only splits at those corners (Pat
     for (const c of C) assert.ok(ends.includes(c.join(',')), `corner ${c}`);
     assert.ok(square(sides, { degree: 3, continuity: 'G0' }).gap < 1e-6);
 });
+
+test('splitClosedAtCorners: a closed hexagon gives six sides, a closed square none', async () => {
+    const { splitClosedAtCorners } = await import('../src/square.js');
+    const poly = k => { const v = Array.from({ length: k }, (_, i) => [10 * Math.cos(2 * Math.PI * i / k), 10 * Math.sin(2 * Math.PI * i / k), 0]); const out = []; v.forEach((p, i) => { const q = v[(i + 1) % k]; for (let j = 0; j < 10; j++) out.push(p.map((x, m) => x + (q[m] - x) * j / 10)); }); out.push([...v[0]]); return out; };
+    assert.equal(splitClosedAtCorners(poly(6), 0.01).length, 6);
+    assert.equal(splitClosedAtCorners(poly(4), 0.01), null);
+});

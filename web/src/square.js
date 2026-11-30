@@ -386,9 +386,11 @@ export function quadSides(sides, gap) {
     if (pts.length > 1 && dist(pts[0], pts[pts.length - 1]) <= Math.max(gap, 1e-9)) pts.pop();
     // A polyline sampled at its corners only: points added along each segment, so the corner
     // window below has points to measure the turn over.
-    if (pts.length >= 3 && pts.length < 48) {
-        const k = Math.ceil(48 / pts.length), dense = [];
-        pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; for (let j = 0; j < k; j++) dense.push(p.map((x, m) => x + (q[m] - x) * j / k)); });
+    // Long straight runs (a closed polyline's segments) get points along them too, so a side can
+    // be cut in their middle when the loop has fewer than four corners.
+    if (pts.length >= 3) {
+        const perimeter = pts.reduce((t, p, i) => t + dist(p, pts[(i + 1) % pts.length]), 0), step = perimeter / 96, dense = [];
+        pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], k = Math.max(1, Math.ceil(dist(p, q) / step)); for (let j = 0; j < k; j++) dense.push(p.map((x, m) => x + (q[m] - x) * j / k)); });
         pts.splice(0, pts.length, ...dense);
     }
     const n = pts.length;
@@ -405,10 +407,26 @@ export function quadSides(sides, gap) {
     const apart = Math.max(w + 1, Math.floor(n / 8)), corners = [];
     for (const i of order) {
         if (corners.length === 4) break;
+        // Only real corners (a turn of 15° or more): a smooth loop such as a circle has none.
+        if (turn(i) < 15 * Math.PI / 180) break;
         if (corners.every(j => { const d = Math.abs(i - j); return Math.min(d, n - d) >= apart })) corners.push(i);
     }
-    if (corners.length < 4) throw new Error('that loop has no four corners to fill between; turn the quad-sided option off');
+    // Fewer than four corners (a circle, an ellipse, a D shape): the longest stretches between the
+    // corners there are are halved until there are four, so the sides come out even.
+    if (!corners.length) corners.push(0);
     corners.sort((a, b) => a - b);
+    const along = [0];
+    for (let i = 1; i <= n; i++) along.push(along[i - 1] + dist(at(i - 1), at(i)));
+    const len = (a, b) => { const d = along[n]; let l = along[b % n] - along[a % n]; if (b % n <= a % n) l += d; return l; };
+    while (corners.length < 4) {
+        let k = 0, best = -1;
+        corners.forEach((c, j) => { const l = len(c, corners[(j + 1) % corners.length]); if (l > best) { best = l; k = j; } });
+        const start = corners[k], half = best / 2;
+        let i = start;
+        while (len(start, i + 1) < half && (i + 1) % n !== corners[(k + 1) % corners.length]) i++;
+        corners.splice(k + 1, 0, (i + 1) % n);
+        corners.sort((a, b) => a - b);
+    }
     return corners.map((start, k) => {
         const end = corners[(k + 1) % 4];
         const out = [];
@@ -739,4 +757,26 @@ function sideTurn(surface, outs, n = 48) {
         }
     });
     return most;
+}
+
+/**
+ * A closed loop given as one side (a closed polyline or spline) cut at its corners (a turn of
+ * `angle` or more between neighbouring points), or null when it has four corners or fewer:
+ * xNURBS' Quad sided cuts those itself (quadSides), more go round a centre as patches.
+ */
+export function splitClosedAtCorners(side, gap, angle = 25 * Math.PI / 180) {
+    if (side.length < 4 || dist(side[0], side[side.length - 1]) > Math.max(gap, 1e-9)) return null;
+    const pts = side.slice(0, -1), n = pts.length, at = i => pts[((i % n) + n) % n];
+    const corners = [];
+    for (let i = 0; i < n; i++) {
+        const a = sub(at(i), at(i - 1)), b = sub(at(i + 1), at(i));
+        const la = Math.hypot(...a), lb = Math.hypot(...b);
+        if (la > 1e-12 && lb > 1e-12 && Math.acos(Math.min(1, Math.max(-1, dot(a, b) / (la * lb)))) >= angle) corners.push(i);
+    }
+    if (corners.length <= 4) return null;
+    return corners.map((start, k) => {
+        const end = corners[(k + 1) % corners.length], out = [];
+        for (let i = start; ; i++) { out.push(at(i)); if (((i % n) + n) % n === end) break; }
+        return out;
+    });
 }
