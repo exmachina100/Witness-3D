@@ -87,7 +87,7 @@ import { nearestEdgePair } from '../nearEdges.js';
 import { ALIGN_CONTINUITY, alignAnalysis, alignRequest, readEdgeFaces, sidePoint, skewFrames, targetFace } from '../alignSurface.js';
 import { PROJECT_CONTINUITY, projectAlignRequest } from '../projectAlign.js';
 import { constrainedSurface, splineSheetData } from '../constrainedSurface.js';
-import { square, squareAnalysis, quadSides, loopCorners } from '../square.js';
+import { square, squareAnalysis, quadSides, loopCorners, splitClosedAtCorners } from '../square.js';
 import { nSidedFill } from '../nSided.js';
 import { combTeeth, isoLines, onFace } from '../isoCombs.js';
 import { liftPiece, meshSilhouette, nearestOver } from '../createOutline.js';
@@ -8687,17 +8687,21 @@ export async function mount(root, backend) {
    * keeps what has been read in its `edges` and `faces` maps. Shared by Square and Loft's Two Edges.
    */
   /** A curve as one side of a Square: points in model space along it (`id` names it in the error a closed one gives). */
-  function curveSidePoints(src, id) {
+  function curveSidePoints(src, id, closedOk = false) {
     const f = curveFrame(src), { points, closed } = curveSamples(src, 200);
-    if (closed) throw new Error(`${curveLabel(id)} is closed: a side runs between two corners`);
-    return points.map(p => lift(f, { x: p[0], y: p[1], z: p[2] ?? 0 }).toArray());
+    // A closed curve (a circle, a closed polyline or spline) is a whole loop on its own: xNURBS with
+    // Quad sided cuts it at four corners (square.js quadSides), as Plasticity's xNURBS fills one.
+    if (closed && !closedOk) throw new Error(`${curveLabel(id)} is closed: a side runs between two corners${cmd?.xnurbs ? '; turn Quad sided on (Q) to fill a closed curve' : ''}`);
+    const out = points.map(p => lift(f, { x: p[0], y: p[1], z: p[2] ?? 0 }).toArray());
+    if (closed && out.length > 1 && Math.hypot(...out[0].map((x, k) => x - out[out.length - 1][k])) > 1e-9) out.push([...out[0]]);
+    return out;
   }
   function edgeSideReader(c) {
     c.edges ??= new Map();
     c.faces ??= new Map();
     // Each side as a polyline in model space.
     const sideOf = async it => {
-      if (it.kind === 'curve') return curveSidePoints(curveById(it.id), it.id);
+      if (it.kind === 'curve') return curveSidePoints(curveById(it.id), it.id, !!c.quad);
       const key = `${it.body}:${it.n}`;
       if (!c.edges.has(key)) c.edges.set(key, (await backend.edgeCurvature({ body: it.body, edge: it.n, n: 200 })).map(t => t.at));
       return c.edges.get(key);
@@ -8822,7 +8826,13 @@ export async function mount(root, backend) {
         // Quad sided is for a four-edged boundary (manual): a loop with more corners than four is
         // filled as patches round a centre, each light, rather than forced into four sides.
         c.quadFell = false;
-        if (c.xnurbs && c.quad && items.length > 4) {
+        // One closed curve with more than four corners (a hexagon): its pieces are the sides.
+        if (c.xnurbs && c.quad && sides.length === 1) {
+          const size = Math.max(...sides[0].map(p => Math.hypot(...p.map((x, k) => x - sides[0][0][k])))) || 1;
+          const split = splitClosedAtCorners(sides[0], Math.max(0.01, 1e-3 * size));
+          if (split) { sides = split; faced = null; }
+        }
+        if (c.xnurbs && c.quad && sides.length > 4) {
           const size = Math.max(...sides.flat().map(p => Math.hypot(...p.map((x, k) => x - sides[0][0][k])))) || 1;
           if (loopCorners(sides, Math.max(0.01, 1e-3 * size)) > 4) many = c.quadFell = true;
         }
@@ -8850,8 +8860,8 @@ export async function mount(root, backend) {
           c.more = r.patches.slice(1).map(splineSheetData);
           c.fit = null;
           c.analyse();
-          $('sq-hint').textContent = `XNURBS · ${items.length} SIDES${c.quadFell ? ' (QUAD SIDED NEEDS FOUR CORNERS)' : ''} · ${r.patches.length} PATCHES ROUND A CENTRE · ${r.patches[0].spans.join(' × ')} SPANS EACH · SIDES WITHIN ${r.gap < 1e-4 ? '< 0.0001' : r.gap.toFixed(4)} MM${r.turn ? ` · TANGENT WITHIN ${r.turn.toFixed(2)}° (AWAY FROM CORNERS)` : ''} · PATCHES MEET WITHIN ${r.seam.toFixed(2)}°`;
-          setHud(`XNURBS · ${items.length} SIDES`);
+          $('sq-hint').textContent = `XNURBS · ${sides.length} SIDES${c.quadFell ? ' (QUAD SIDED NEEDS FOUR CORNERS)' : ''} · ${r.patches.length} PATCHES ROUND A CENTRE · ${r.patches[0].spans.join(' × ')} SPANS EACH · SIDES WITHIN ${r.gap < 1e-4 ? '< 0.0001' : r.gap.toFixed(4)} MM${r.turn ? ` · TANGENT WITHIN ${r.turn.toFixed(2)}° (AWAY FROM CORNERS)` : ''} · PATCHES MEET WITHIN ${r.seam.toFixed(2)}°`;
+          setHud(`XNURBS · ${sides.length} SIDES`);
           livePreview(c, () => backend.previewSplineSheet({ data: c.data, more: c.more }), b => showPreviewBody(b), 'sq-hint');
           return;
         }

@@ -269,3 +269,21 @@ test('three sides that close still fill, and a loft of two touching sides stays 
     const l = square([arc(x => [10 * x, 0, 0]), arc(x => [0, 10 * x, 5 * x])], { tolerance: 0.01, loft: true });
     assert.equal(l.kind, 'loft');
 });
+
+test('quadSides cuts a circle (no corners) into four even sides', async () => {
+    const { quadSides } = await import('../src/square.js');
+    const circle = Array.from({ length: 201 }, (_, i) => { const a = 2 * Math.PI * i / 200; return [10 * Math.cos(a), 10 * Math.sin(a), 0]; });
+    const sides = quadSides([circle], 0.01);
+    assert.equal(sides.length, 4);
+    const lens = sides.map(s => s.slice(1).reduce((t, p, i) => t + Math.hypot(p[0] - s[i][0], p[1] - s[i][1], p[2] - s[i][2]), 0));
+    for (const l of lens) assert.ok(Math.abs(l - 2 * Math.PI * 10 / 4) < 0.6, `side ${l}`);
+});
+
+test('quadSides keeps a D shape\'s two real corners and halves the arc', async () => {
+    const { quadSides } = await import('../src/square.js');
+    const arc = Array.from({ length: 101 }, (_, i) => { const a = -Math.PI / 2 + Math.PI * i / 100; return [10 * Math.cos(a), 10 * Math.sin(a), 0]; });
+    const sides = quadSides([[...arc, [0, -10, 0]]], 0.01);
+    assert.equal(sides.length, 4);
+    const ends = sides.flatMap(s => [s[0], s[s.length - 1]]);
+    for (const c of [[0, 10, 0], [0, -10, 0]]) assert.ok(ends.some(p => Math.hypot(p[0] - c[0], p[1] - c[1]) < 0.5), `corner ${c}`);
+});
