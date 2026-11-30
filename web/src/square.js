@@ -780,3 +780,47 @@ export function splitClosedAtCorners(side, gap, angle = 25 * Math.PI / 180) {
         return out;
     });
 }
+
+/**
+ * xNURBS bridges small gaps between the sides it is given (its manual: it "can bridge gaps even
+ * with bad inputs"). Each side end with another side's end within `limit` but further than
+ * `gap` meets it at their middle: the move fades out along the side, so the rest stays where it
+ * was. Returns the sides and the widest gap bridged (0 when none). How Plasticity bridges is not
+ * documented; this is our own reading (inferred).
+ */
+export function bridgeGaps(sides, gap, limit) {
+    const out = sides.map(copy);
+    const ends = [];
+    out.forEach((s, i) => { ends.push({ i, at: 0 }, { i, at: s.length - 1 }); });
+    const point = e => out[e.i][e.at];
+    const taken = new Set();
+    let widest = 0;
+    const pairs = [];
+    for (let a = 0; a < ends.length; a++) for (let b = a + 1; b < ends.length; b++) {
+        if (ends[a].i === ends[b].i) continue;
+        pairs.push({ a, b, d: dist(point(ends[a]), point(ends[b])) });
+    }
+    pairs.sort((x, y) => x.d - y.d);
+    const moves = [];
+    for (const { a, b, d } of pairs) {
+        if (taken.has(a) || taken.has(b) || d > limit) continue;
+        taken.add(a); taken.add(b);
+        if (d <= gap) continue;
+        const mid = point(ends[a]).map((x, k) => (x + point(ends[b])[k]) / 2);
+        moves.push([ends[a], mid], [ends[b], mid]);
+        widest = Math.max(widest, d);
+    }
+    for (const [e, mid] of moves) {
+        const s = out[e.i], n = s.length, delta = sub(mid, s[e.at]);
+        // Faded linearly along the whole side by arc length, so a straight side stays straight
+        // and a curved one is only sheared a little.
+        const along = [0];
+        for (let k = 1; k < n; k++) along.push(along[k - 1] + dist(s[k - 1], s[k]));
+        const total = along[n - 1] || 1;
+        for (let k = 0; k < n; k++) {
+            const w = e.at === 0 ? 1 - along[k] / total : along[k] / total;
+            s[k] = s[k].map((x, m) => x + delta[m] * w);
+        }
+    }
+    return { sides: out, widest };
+}
