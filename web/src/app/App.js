@@ -8701,7 +8701,7 @@ export async function mount(root, backend) {
     c.faces ??= new Map();
     // Each side as a polyline in model space.
     const sideOf = async it => {
-      if (it.kind === 'curve') return curveSidePoints(curveById(it.id), it.id, !!c.quad);
+      if (it.kind === 'curve') return curveSidePoints(curveById(it.id), it.id, !!c.quad || !!c.xnurbs);
       const key = `${it.body}:${it.n}`;
       if (!c.edges.has(key)) c.edges.set(key, (await backend.edgeCurvature({ body: it.body, edge: it.n, n: 200 })).map(t => t.at));
       return c.edges.get(key);
@@ -8762,7 +8762,7 @@ export async function mount(root, backend) {
   async function startSquare({ xnurbs = false } = {}) {
     if (cmd) await finish();
     if (!backend.previewSplineSheet || !backend.edgeCurvature) return toast(`${xnurbs ? 'XNURBS' : 'SQUARE'} IS NOT IN THIS BUILD YET`);
-    const c = cmd = { id: 'square', xnurbs, quad: xnurbs, guides: [], satisfy: true, quality: 'auto', data: null, sent: 0, shown: 0, edges: new Map(), faces: new Map(), continuity: 'G0' };
+    const c = cmd = { id: 'square', xnurbs, quad: false, guides: [], satisfy: true, quality: 'auto', data: null, sent: 0, shown: 0, edges: new Map(), faces: new Map(), continuity: 'G0' };
     $('sq-xrow').hidden = $('sq-qrow').hidden = $('sq-guide-row').hidden = !xnurbs;
     // XNURBS shows the manual's XNurbs fields only (Continuity G0-G2, Quad sided, Flatness, Tension,
     // Boundary, Quality, Satisfy tolerances): Free, Degree, Spans, Weight, Analysis and Constrain
@@ -8772,7 +8772,7 @@ export async function mount(root, backend) {
     for (const el of [$$('[data-sqcont="FREE"]')[0], $('sq-analysis'), $('sq-constrain')]) el.hidden = xnurbs;
     $('sq-t').value = xnurbs ? 0.5 : 1;
     $('sq-t').max = xnurbs ? '1' : '';
-    $('sq-flat').value = xnurbs ? 0.95 : 0;
+    $('sq-flat').value = 0;
     $('sq-satisfy').setAttribute('aria-pressed', 'true');
     lastTool = 'square';
     showTool('square');
@@ -8805,7 +8805,8 @@ export async function mount(root, backend) {
       setTarget(c.refit ? `REFIT ${items.length} SIDES${c.replace ? ' · REPLACES THE SHEET' : ''}` : `${items.length} SIDE${items.length === 1 ? '' : 'S'}`);
       // xNURBS fills five sides or more as one sheet of patches round a centre (nSided.js).
       let many = c.xnurbs && !c.quad && items.length > 4;
-      const loose = c.quad ? items.length < 1 : items.length < 2 || (items.length > 4 && !many);
+      // xNURBS takes one closed curve on its own as a whole loop, Quad sided or not.
+      const loose = c.quad || c.xnurbs ? items.length < 1 : items.length < 2 || (items.length > 4 && !many);
       if (loose) {
         c.data = null;
         clearPreview();
@@ -8827,7 +8828,7 @@ export async function mount(root, backend) {
         // filled as patches round a centre, each light, rather than forced into four sides.
         c.quadFell = false;
         // One closed curve with more than four corners (a hexagon): its pieces are the sides.
-        if (c.xnurbs && c.quad && sides.length === 1) {
+        if (c.xnurbs && sides.length === 1) {
           const size = Math.max(...sides[0].map(p => Math.hypot(...p.map((x, k) => x - sides[0][0][k])))) || 1;
           const split = splitClosedAtCorners(sides[0], Math.max(0.01, 1e-3 * size));
           if (split) { sides = split; faced = null; }
@@ -8851,8 +8852,11 @@ export async function mount(root, backend) {
           const size = Math.max(...sides.flat().map(p => Math.hypot(...p.map((x, k) => x - sides[0][0][k])))) || 1;
           if (loopCorners(sides, Math.max(0.01, 1e-3 * size)) > 4) many = c.quadFell = true;
         }
-        // Quad sided: the whole loop is chained and cut at its four corners (xNURBS' option).
-        if (c.quad && !many) {
+        // Quad sided off (Plasticity's default): five sides or more go round a centre as patches.
+        if (c.xnurbs && !c.quad && sides.length > 4) many = true;
+        // Quad sided: the whole loop is chained and cut at its four corners (xNURBS' option). A
+        // closed curve with four corners or fewer is cut so too with it off: one loop, no sides yet.
+        if ((c.quad || (c.xnurbs && sides.length === 1)) && !many) {
           const size = Math.max(...sides.flat().map(p => Math.hypot(...p.map((x, k) => x - sides[0][0][k])))) || 1;
           sides = quadSides(sides, Math.max(0.01, 1e-3 * size));
           faced = null;
