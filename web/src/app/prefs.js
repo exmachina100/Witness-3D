@@ -62,7 +62,9 @@ export const PREF_FIELDS = {
         { key: 'autoOffset', label: 'PUSH FACE', type: 'bool', value: true },
         { key: 'autoExtendSheet', label: 'EXTEND SHEET', type: 'bool', value: true },
         { key: 'autoFillet', label: 'FILLET', type: 'bool', value: true },
-        { key: 'autoMove', label: 'MOVE', type: 'bool', value: true },
+        // Off by default: in Plasticity as our user runs it, selecting a solid or curve shows no Move
+        // handles until G is pressed (the manual lists Move as on; the user's Plasticity says off).
+        { key: 'autoMove', label: 'MOVE', type: 'bool', value: false },
     ],
     // Plasticity's SpaceMouse section (its fields inferred: the manual names the section only).
     spaceMouse: [
