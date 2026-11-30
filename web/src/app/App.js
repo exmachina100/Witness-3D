@@ -87,7 +87,7 @@ import { nearestEdgePair } from '../nearEdges.js';
 import { ALIGN_CONTINUITY, alignAnalysis, alignRequest, readEdgeFaces, sidePoint, skewFrames, targetFace } from '../alignSurface.js';
 import { PROJECT_CONTINUITY, projectAlignRequest } from '../projectAlign.js';
 import { constrainedSurface, splineSheetData } from '../constrainedSurface.js';
-import { square, squareAnalysis, quadSides, loopCorners, splitClosedAtCorners } from '../square.js';
+import { square, squareAnalysis, quadSides, loopCorners, splitClosedAtCorners, bridgeGaps } from '../square.js';
 import { nSidedFill } from '../nSided.js';
 import { combTeeth, isoLines, onFace } from '../isoCombs.js';
 import { liftPiece, meshSilhouette, nearestOver } from '../createOutline.js';
@@ -8832,6 +8832,21 @@ export async function mount(root, backend) {
           const split = splitClosedAtCorners(sides[0], Math.max(0.01, 1e-3 * size));
           if (split) { sides = split; faced = null; }
         }
+        // xNURBS bridges small gaps between its sides (its manual: "can bridge gaps even with bad
+        // inputs"): ends within 5% of the loop's size meet at their middle (10% with Satisfy
+        // tolerances off). Our reading of how far it reaches (inferred).
+        c.bridged = 0;
+        c.suggest = '';
+        c.bridgeLimit = 0;
+        if (c.xnurbs && sides.length > 1) {
+          const all = sides.flat(), size = Math.max(...all.map(p => Math.hypot(...p.map((x, k) => x - all[0][k])))) || 1;
+          c.bridgeLimit = (c.satisfy ? 0.05 : 0.1) * size;
+          const b = bridgeGaps(sides, Math.max(0.01, 1e-3 * size), c.bridgeLimit);
+          if (b.widest > 0) { sides = b.sides; c.bridged = b.widest; }
+          // A suggestion beyond Plasticity's (its Quad sided is the user's call): a loop with
+          // exactly four corners names Quad sided, the untrimmed four-sided fill.
+          if (!c.quad) { try { if (loopCorners(sides, Math.max(0.01, 1e-3 * size)) === 4 && sides.length !== 4) c.suggest = ' · 4 CORNERS: Q FOR QUAD SIDED'; } catch { /* not a loop yet */ } }
+        }
         if (c.xnurbs && c.quad && sides.length > 4) {
           const size = Math.max(...sides.flat().map(p => Math.hypot(...p.map((x, k) => x - sides[0][0][k])))) || 1;
           if (loopCorners(sides, Math.max(0.01, 1e-3 * size)) > 4) many = c.quadFell = true;
@@ -8860,7 +8875,7 @@ export async function mount(root, backend) {
           c.more = r.patches.slice(1).map(splineSheetData);
           c.fit = null;
           c.analyse();
-          $('sq-hint').textContent = `XNURBS · ${sides.length} SIDES${c.quadFell ? ' (QUAD SIDED NEEDS FOUR CORNERS)' : ''} · ${r.patches.length} PATCHES ROUND A CENTRE · ${r.patches[0].spans.join(' × ')} SPANS EACH · SIDES WITHIN ${r.gap < 1e-4 ? '< 0.0001' : r.gap.toFixed(4)} MM${r.turn ? ` · TANGENT WITHIN ${r.turn.toFixed(2)}° (AWAY FROM CORNERS)` : ''} · PATCHES MEET WITHIN ${r.seam.toFixed(2)}°`;
+          $('sq-hint').textContent = `XNURBS · ${sides.length} SIDES${c.quadFell ? ' (QUAD SIDED NEEDS FOUR CORNERS)' : ''}${c.bridged ? ` · GAPS UP TO ${c.bridged.toFixed(3)} MM BRIDGED` : ''}${c.suggest ?? ''} · ${r.patches.length} PATCHES ROUND A CENTRE · ${r.patches[0].spans.join(' × ')} SPANS EACH · SIDES WITHIN ${r.gap < 1e-4 ? '< 0.0001' : r.gap.toFixed(4)} MM${r.turn ? ` · TANGENT WITHIN ${r.turn.toFixed(2)}° (AWAY FROM CORNERS)` : ''} · PATCHES MEET WITHIN ${r.seam.toFixed(2)}°`;
           setHud(`XNURBS · ${sides.length} SIDES`);
           livePreview(c, () => backend.previewSplineSheet({ data: c.data, more: c.more }), b => showPreviewBody(b), 'sq-hint');
           return;
@@ -8878,11 +8893,16 @@ export async function mount(root, backend) {
           fit = fitThroughGuides(s => square(sides, { ...c.opts, spans: s }), paths, { spans: c.opts.spans, tolerance: c.opts.tolerance, held });
         } else fit = square(sides, c.opts);
         for (const b of $$('[data-sqbound]')) b.setAttribute('aria-pressed', String(b.dataset.sqbound === c.opts.boundary));
-      } catch (e) { c.data = null; clearPreview(); $('sq-hint').textContent = say(e); return setState('failed'); }
+      } catch (e) {
+        c.data = null; clearPreview();
+        // Too wide to bridge: say how far xNURBS reaches, and that Satisfy tolerances off reaches further.
+        $('sq-hint').textContent = say(e) + (c.bridgeLimit && /gap of/.test(e.message) ? ` · XNURBS BRIDGES GAPS UP TO ${c.bridgeLimit.toFixed(2)} MM${c.satisfy ? ' (MORE WITH SATISFY TOLERANCES OFF)' : ''}` : '');
+        return setState('failed');
+      }
       c.data = splineSheetData(fit);
       c.fit = fit;
       c.analyse();
-      $('sq-hint').textContent = `${c.xnurbs ? 'XNURBS · ' : ''}${c.continuity === 'FREE' ? 'FREE · ' : ''}${c.quad ? 'QUAD SIDED' : fit.kind === 'sweep' ? `SWEEP ON ${items.length} SIDES` : items.length === 2 ? 'LOFT' : items.length === 3 ? 'THREE SIDES' : 'FOUR SIDES'} · DEGREE ${fit.degree[0]} · ${fit.spans.join(' × ')} SPANS · SIDES WITHIN ${fit.gap < 1e-4 ? '< 0.0001' : fit.gap.toFixed(4)} MM${c.continuity === 'G1' || c.continuity === 'G2' ? ` · TANGENT WITHIN ${fit.turn.toFixed(2)}°` : ''}${c.continuity === 'G2' ? ` · CURVATURE WITHIN ${fit.bend.toFixed(5)} /MM` : ''}${num('sq-flat') > 0 ? ` · FLATNESS ${Math.min(1, num('sq-flat'))}` : ''}${num('sq-w') < 1 ? ` · WEIGHT ${Math.max(0.05, num('sq-w'))}` : ''}${c.opts.boundary !== 'natural' ? ` · ${c.opts.boundary.toUpperCase()} BOUNDARY` : ''}${c.xnurbs && !c.satisfy ? ' · TOLERANCES LOOSENED' : ''}${fit.guideMiss != null ? ` · ${c.guides.length} GUIDE${c.guides.length > 1 ? 'S' : ''} WITHIN ${fit.guideMiss < 1e-4 ? '< 0.0001' : fit.guideMiss.toFixed(4)} MM` : ''}`;
+      $('sq-hint').textContent = `${c.xnurbs ? 'XNURBS · ' : ''}${c.continuity === 'FREE' ? 'FREE · ' : ''}${c.quad ? 'QUAD SIDED' : fit.kind === 'sweep' ? `SWEEP ON ${items.length} SIDES` : items.length === 2 ? 'LOFT' : items.length === 3 ? 'THREE SIDES' : 'FOUR SIDES'} · DEGREE ${fit.degree[0]} · ${fit.spans.join(' × ')} SPANS · SIDES WITHIN ${fit.gap < 1e-4 ? '< 0.0001' : fit.gap.toFixed(4)} MM${c.continuity === 'G1' || c.continuity === 'G2' ? ` · TANGENT WITHIN ${fit.turn.toFixed(2)}°` : ''}${c.continuity === 'G2' ? ` · CURVATURE WITHIN ${fit.bend.toFixed(5)} /MM` : ''}${num('sq-flat') > 0 ? ` · FLATNESS ${Math.min(1, num('sq-flat'))}` : ''}${num('sq-w') < 1 ? ` · WEIGHT ${Math.max(0.05, num('sq-w'))}` : ''}${c.opts.boundary !== 'natural' ? ` · ${c.opts.boundary.toUpperCase()} BOUNDARY` : ''}${c.xnurbs && !c.satisfy ? ' · TOLERANCES LOOSENED' : ''}${c.bridged ? ` · GAPS UP TO ${c.bridged.toFixed(3)} MM BRIDGED` : ''}${c.suggest ?? ''}${fit.guideMiss != null ? ` · ${c.guides.length} GUIDE${c.guides.length > 1 ? 'S' : ''} WITHIN ${fit.guideMiss < 1e-4 ? '< 0.0001' : fit.guideMiss.toFixed(4)} MM` : ''}`;
       setHud(`${c.xnurbs ? 'XNURBS' : 'SQUARE'} · ${fit.spans.join(' × ')} SPANS`);
       livePreview(c, () => backend.previewSplineSheet({ data: c.data }), b => showPreviewBody(b), 'sq-hint');
     };

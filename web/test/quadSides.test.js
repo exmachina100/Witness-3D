@@ -54,3 +54,17 @@ test('splitClosedAtCorners: a closed hexagon gives six sides, a closed square no
     assert.equal(splitClosedAtCorners(poly(6), 0.01).length, 6);
     assert.equal(splitClosedAtCorners(poly(4), 0.01), null);
 });
+
+test('bridgeGaps: ends a little apart meet at their middle, far ones are left', async () => {
+    const { bridgeGaps, orderLoop } = await import('../src/square.js');
+    const g = 0.5, seg = (a, b) => Array.from({ length: 11 }, (_, i) => a.map((x, k) => x + (b[k] - x) * i / 10));
+    const sides = [seg([g, 0, 0], [40 - g, 0, 0]), seg([40, g, 0], [40, 40 - g, 0]), seg([40 - g, 40, 0], [g, 40, 0]), seg([0, 40 - g, 0], [0, g, 0])];
+    assert.throws(() => orderLoop(sides, 0.01));
+    const { sides: fixed, widest } = bridgeGaps(sides, 0.01, 2);
+    assert.ok(Math.abs(widest - Math.SQRT2 * g) < 1e-9);
+    assert.equal(orderLoop(fixed, 1e-6).length, 4);
+    // A straight side stays straight.
+    const [a, b] = [fixed[0][0], fixed[0].at(-1)];
+    for (const p of fixed[0]) { const t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2); assert.ok(Math.hypot(p[0] - a[0] - t * (b[0] - a[0]), p[1] - a[1] - t * (b[1] - a[1])) < 1e-9); }
+    assert.equal(bridgeGaps(sides, 0.01, 0.5).widest, 0);
+});
