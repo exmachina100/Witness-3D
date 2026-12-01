@@ -5980,11 +5980,12 @@ export async function mount(root, backend) {
       } else if (action === 'uniform') beginFollow({ type: 'scale', name: 'UNIFORM' }, p);
       else if (['x', 'y', 'z'].includes(action)) {
         if (!stretchable(c)) { toast('SCALE ALONG ONE AXIS WORKS ON SOLIDS AND SHEETS; CURVES AND POINTS SCALE UNIFORMLY (S)'); return true; }
-        beginFollow({ type: 'scale', axis: 'xyz'.indexOf(action), name: action.toUpperCase() }, p);
+        // The stretch is held in model axes (y-up): the user's Y is the model's Z.
+        beginFollow({ type: 'scale', axis: USER_TO_MODEL['xyz'.indexOf(action)], name: action.toUpperCase() }, p);
       } else if (['yz', 'xz', 'xy'].includes(action)) {
         // Shift+X/Y/Z (manual: Scale): scale in the plane square to that axis, the axis itself kept.
         if (!stretchable(c)) { toast('SCALE IN A PLANE WORKS ON SOLIDS AND SHEETS; CURVES AND POINTS SCALE UNIFORMLY (S)'); return true; }
-        beginFollow({ type: 'scale', axes: [...action].map(a => 'xyz'.indexOf(a)), name: action.toUpperCase() }, p);
+        beginFollow({ type: 'scale', axes: [...action].map(a => USER_TO_MODEL['xyz'.indexOf(a)]), name: action.toUpperCase() }, p);
       } else return false;
       return true;
     };
@@ -6091,6 +6092,7 @@ export async function mount(root, backend) {
     if (then) c.then = then;
     c.cleanup = () => {
       if (c.turnArc) { for (const o of [c.turnArc, c.turnArc.children[0]]) { o.geometry.dispose(); o.material.dispose(); } c.turnArc.removeFromParent(); c.turnArc = null; }
+      if (c.guide) { c.guide.geometry.dispose(); c.guide.material.dispose(); c.guide.removeFromParent(); c.guide = null; c.tc.lockedAxis = null; }
       if (c.free) { c.free.line.removeFromParent(); c.free = null; }
       for (const id of ids) { const m = bodyMesh(id); if (m) { m.matrixAutoUpdate = true; m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); m.updateMatrix(); } }
       clearPreview();
@@ -6236,9 +6238,50 @@ export async function mount(root, backend) {
     edge.geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), ...rim, new THREE.Vector3()]);
     arc.position.copy(centre);
   }
+  /**
+   * While an axis is locked (X, Y or Z, or dragging an axis handle) a long line in that axis's
+   * colour runs through the gizmo along it (the red X guide line of Plasticity Tutorial for
+   * Beginners 24:39), and the locked handle lights as if hovered (tc.lockedAxis, gizmoLook.js).
+   * Checked every frame (the render loop calls step), so it follows the lock however the lock ends.
+   */
+  const USER_TO_HANDLE = { x: 'X', y: 'Z', z: 'Y' };
+  const AXIS_COLORS = { x: 0xff3b3b, y: 0x2fd35a, z: 0x3d7bff };
+  function axisGuide(c) {
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, 1)]),
+      new THREE.LineBasicMaterial({ transparent: true, opacity: 0, depthTest: false }));
+    line.renderOrder = 18;
+    line.frustumCulled = false;
+    line.userData.step = () => {
+      const f = c.follow, tc = c.tc;
+      let user = null;
+      tc.lockedAxis = null;
+      if (f?.type === 'axis' || (f?.type === 'scale' && f.axis !== undefined)) user = f.type === 'axis' ? f.name.toLowerCase() : 'xyz'[USER_TO_MODEL[f.axis]];
+      else if (f?.type === 'plane' && f.normal) tc.lockedAxis = [...f.name.toLowerCase()].map(a => USER_TO_HANDLE[a]).sort().join('');
+      else if (f?.type === 'scale' && f.axes) tc.lockedAxis = f.axes.map(i => 'XYZ'[i]).sort().join('');
+      else if (f?.type === 'scale') tc.lockedAxis = 'XYZ';
+      else if (tc.dragging && /^[XYZ]$/.test(tc.axis ?? '')) user = { X: 'x', Y: 'z', Z: 'y' }[tc.axis];
+      if (user && f) tc.lockedAxis = USER_TO_HANDLE[user];
+      const on = !!user && c.id !== 'rotate';
+      line.material.opacity = on ? 0.85 : 0;
+      if (!on) return;
+      line.material.color.setHex(AXIS_COLORS[user]);
+      const dir = frameAxis(c, user), at = c.pivot.clone().add(c.offset);
+      // Long enough to cross the view, but (in perspective) never reaching behind the camera,
+      // where the logarithmic depth buffer would throw the whole line away.
+      const depth = at.clone().sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3()));
+      const far = camera.isOrthographicCamera ? unitsPerPixel(at) * 4000 : Math.max(depth * 0.9, 1e-6);
+      line.position.copy(at);
+      line.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+      line.scale.setScalar(far);
+      line.updateMatrixWorld(true);
+    };
+    scene.add(line);
+    return line;
+  }
   function apply() {
     const c = cmd;
     const { pivot, offset, quat, scale } = c;
+    c.guide ??= axisGuide(c);
     if (c.id === 'rotate') drawTurnIndicator(c);
     c.handle.position.copy(pivot).add(offset);
     c.handle.quaternion.copy(quat).multiply(c.frame ?? new THREE.Quaternion());
@@ -18514,6 +18557,7 @@ export async function mount(root, backend) {
     stepSpaceMouse(performance.now());
     if (!turning) controls.update();
     nav.update(camera, camera.isOrthographicCamera);
+    cmd?.guide?.userData.step();
     if (cmd?.gizmo) cmd.gizmo.render(cmd.gizmo.value);
     for (const g of [...Object.values(cmd?.dots ?? {}), ...(cmd?.extraGizmos?.() ?? [])]) if (g?.visible !== false) g.render(g.value);
     thickLines();
