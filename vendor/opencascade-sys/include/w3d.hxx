@@ -6005,7 +6005,7 @@ inline std::unique_ptr<TopoDS_Shape> w3d_reshape_fillets(const TopoDS_Shape &sha
   if (kind != 1 && kind != 2 && kind != 3) throw std::runtime_error("a fillet shape is conic or G2");
   if (kind != 1 && !(tension >= 0.05 && tension <= 0.95)) throw std::runtime_error("the tension must be between 0.05 and 0.95");
   if (faces.empty()) throw std::runtime_error("no rounds to shape");
-  const char *corner = "conic and G2 rounds don't go round corners yet; round those edges with the round shape";
+  const char *corner = "conic and G2 rounds go round a corner only where all the edges meeting there are rounded; round those edges with the round shape";
   try {
     TopoDS_Shape work = BRepBuilderAPI_Copy(shape).Shape();
     TopTools_IndexedMapOfShape fmap;
@@ -6016,6 +6016,24 @@ inline std::unique_ptr<TopoDS_Shape> w3d_reshape_fillets(const TopoDS_Shape &sha
     for (int32_t f : faces) {
       if (f < 0 || f >= fmap.Extent()) throw std::out_of_range("that face no longer exists");
       mine.insert(f + 1);
+    }
+    // A corner patch is made from the vertex, so the fillet's history doesn't list it with the
+    // rounds: it is a face every edge of which borders one of them. It is filled again once the
+    // rounds round it have their new shape.
+    std::set<int> corners;
+    for (int fi = 1; fi <= fmap.Extent(); fi++) {
+      if (mine.count(fi)) continue;
+      int near = 0;
+      bool all = true;
+      for (TopExp_Explorer ex(fmap(fi), TopAbs_EDGE); ex.More() && all; ex.Next()) {
+        const TopoDS_Edge e = TopoDS::Edge(ex.Current());
+        if (BRep_Tool::Degenerated(e)) continue;
+        int other = 0;
+        for (TopTools_ListIteratorOfListOfShape it(edgeFaces.FindFromKey(e)); it.More(); it.Next())
+          if (!it.Value().IsSame(fmap(fi))) other = fmap.FindIndex(it.Value());
+        if (mine.count(other)) near++; else all = false;
+      }
+      if (all && near >= 2) corners.insert(fi);
     }
     BRep_Builder B;
     Handle(BRepTools_ReShape) rs = new BRepTools_ReShape();
@@ -6138,6 +6156,8 @@ inline std::unique_ptr<TopoDS_Shape> w3d_reshape_fillets(const TopoDS_Shape &sha
         }
         const TopoDS_Face g = otherFace(e);
         const bool shared = !g.IsNull() && mine.count(fmap.FindIndex(g));
+        // An end at a corner patch only takes the new section: the patch is filled to it after.
+        const bool atCorner = !g.IsNull() && corners.count(fmap.FindIndex(g));
         if (shared) {
           // Two rounds meeting at a corner: their new sections must still meet along the edge.
           const int gi = fmap.FindIndex(g);
@@ -6153,7 +6173,7 @@ inline std::unique_ptr<TopoDS_Shape> w3d_reshape_fillets(const TopoDS_Shape &sha
             if (here.Distance(there) > 1e-4) throw std::runtime_error(corner);
           }
         }
-        if (!g.IsNull() && !shared) {
+        if (!g.IsNull() && !shared && !atCorner) {
           Handle(Geom_Surface) gs = BRep_Tool::Surface(g);
           for (int i = 1; i <= n + 1; i++) {
             GeomAPI_ProjectPointOnSurf pr(pts(i).Transformed(loc.Transformation()), gs);
@@ -6167,7 +6187,7 @@ inline std::unique_ptr<TopoDS_Shape> w3d_reshape_fillets(const TopoDS_Shape &sha
         TopoDS_Edge ed = e;
         B.UpdateEdge(ed, fit.Curve(), loc, 1e-6);
         B.Range(ed, a, b, true);
-        if (!g.IsNull() && !shared) {
+        if (!g.IsNull() && !shared && !atCorner) {
           TopLoc_Location gl;
           Handle(Geom_Surface) gs = BRep_Tool::Surface(g, gl);
           B.UpdateEdge(ed, Handle(Geom2d_Curve)(), gs, gl, 1e-6);
@@ -6176,7 +6196,39 @@ inline std::unique_ptr<TopoDS_Shape> w3d_reshape_fillets(const TopoDS_Shape &sha
       }
       rs->Replace(f, w3d_face_on(f, made, loc, dev));
     }
+    // Each corner patch filled again inside the rounds' new ends, tangent to them.
+    for (int ci : corners) {
+      const TopoDS_Face cf = TopoDS::Face(fmap(ci));
+      BRepOffsetAPI_MakeFilling fill(3, 15, 2, Standard_False, 1e-5, 1e-4, 0.01, 0.1, 8, 9);
+      for (TopExp_Explorer ex(cf, TopAbs_EDGE); ex.More(); ex.Next()) {
+        const TopoDS_Edge e = TopoDS::Edge(ex.Current());
+        if (BRep_Tool::Degenerated(e)) continue;
+        TopoDS_Face h;
+        for (TopTools_ListIteratorOfListOfShape it(edgeFaces.FindFromKey(e)); it.More(); it.Next())
+          if (!it.Value().IsSame(cf)) h = TopoDS::Face(it.Value());
+        if (h.IsNull()) throw std::runtime_error(corner);
+        fill.Add(e, TopoDS::Face(rs->Value(h)), GeomAbs_G1, Standard_True);
+      }
+      fill.Build();
+      if (!fill.IsDone() || fill.G0Error() > 1e-3) throw std::runtime_error(corner);
+      if (fill.G1Error() * 180 / M_PI > 1.0) throw std::runtime_error("the corner of the shaped rounds meets them off tangent; try the round shape");
+      TopExp_Explorer fx(fill.Shape(), TopAbs_FACE);
+      if (!fx.More()) throw std::runtime_error(corner);
+      rs->Replace(cf, fx.Current());
+    }
     TopoDS_Shape result = rs->Apply(work);
+    if (!corners.empty()) {
+      // The filled patches have edges of their own: sewn to the rounds' ends.
+      BRepBuilderAPI_Sewing sew(1e-4);
+      for (TopExp_Explorer ex(result, TopAbs_FACE); ex.More(); ex.Next()) sew.Add(ex.Current());
+      sew.Perform();
+      TopExp_Explorer sh(sew.SewedShape(), TopAbs_SHELL);
+      if (!sh.More() || !BRep_Tool::IsClosed(sh.Current())) throw std::runtime_error(corner);
+      BRepBuilderAPI_MakeSolid mk(TopoDS::Shell(sh.Current()));
+      if (!mk.IsDone()) throw std::runtime_error(corner);
+      result = mk.Solid();
+      BRepLib::OrientClosedSolid(TopoDS::Solid(result));
+    }
     if (!w3d_is_valid(result)) throw std::runtime_error("the shaped round is not valid; try the round shape");
     return std::unique_ptr<TopoDS_Shape>(new TopoDS_Shape(result));
   } catch (const Standard_Failure &f) {

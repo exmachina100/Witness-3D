@@ -193,7 +193,32 @@ export function roundSection(p0, c, p1, kind, tension, s) {
     return q[0];
 }
 
-const CORNER = "conic and G2 rounds don't go round corners yet; round those edges with the round shape";
+const CORNER = "conic and G2 rounds go round a corner only where all the edges meeting there are rounded; round those edges with the round shape";
+
+/**
+ * The patch where shaped rounds meet at a corner, filled again inside their new ends: tangent to
+ * each round (and to any other face it borders), as Plasticity's corner of a conic or G2 fillet.
+ * `swaps` gives, for the patch's edges shared with reshaped rounds, the new edge and round.
+ */
+function cornerPatch(all, m, edges, swaps, otherFace, replaced) {
+    const o = oc();
+    if (!swaps.length) throw new Error(CORNER);
+    const fill = new o.BRepOffsetAPI_MakeFilling(3, 15, 2, false, 1e-5, 1e-4, 0.01, 0.1, 8, 9);
+    try {
+        for (const e of edges) {
+            if (o.BRep_Tool.Degenerated(e)) continue;
+            const swap = swaps.find(x => x.old.IsSame(e));
+            if (swap) { fill.Add(swap.edge, swap.face, o.GeomAbs_Shape.GeomAbs_G1, true); continue; }
+            const k = otherFace(m, e);
+            if (k >= 0) fill.Add(e, replaced.get(k) ?? all[k], o.GeomAbs_Shape.GeomAbs_G1, true);
+            else fill.Add(e, o.GeomAbs_Shape.GeomAbs_C0, true);
+        }
+        fill.Build(new o.Message_ProgressRange());
+    } catch { throw new Error(CORNER); }
+    if (!fill.IsDone() || fill.G0Error() > 1e-3) throw new Error(CORNER);
+    if (fill.G1Error() * 180 / Math.PI > 1) throw new Error(`the corner of the shaped rounds meets them ${(fill.G1Error() * 180 / Math.PI).toFixed(1)} degrees off tangent; try the round shape`);
+    return o.TopoDS.Face(numbered(fill.Shape(), 'TopAbs_FACE')[0]);
+}
 
 /**
  * Plasticity's Conic and G2 fillet shapes, as w3d_reshape_fillets: each of `rounds` (face numbers of
@@ -217,7 +242,16 @@ export function reshapeRounds(shape, rounds, kind, tension) {
         if (f.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED) n.Reverse();
         return n;
     };
-    const replaced = new Map(), caps = new Map();
+    const replaced = new Map(), caps = new Map(), cornerSet = new Set(), cornerEdges = new Map();
+    // Corner patches first, so the rounds know which of their ends meet one.
+    // A corner patch is made from the vertex, so the fillet's history doesn't list it with the
+    // rounds: it is a face every edge of which borders one of them.
+    all.forEach((f, n) => {
+        if (mine.has(n)) return;
+        const near = faceEdges[n].filter(e => !o.BRep_Tool.Degenerated(e)).map(e => otherFace(n, e));
+        if (near.length >= 2 && near.every(k => mine.has(k))) cornerSet.add(n);
+    });
+    for (const n of cornerSet) mine.add(n);
     for (const n of rounds) {
         const f = all[n];
         if (!f) throw new Error('that face no longer exists');
@@ -247,7 +281,9 @@ export function reshapeRounds(shape, rounds, kind, tension) {
             if (!isSpring) ends.push({ e, m, pc, a, b });
         }
         const across = spring[0][0] && spring[0][1] ? 0 : spring[1][0] && spring[1][1] ? 1 : -1;
-        if (across < 0) throw new Error(CORNER);
+        // A patch where rounds meet at a corner has no pair of spring lines: it is filled again
+        // once the rounds round it have their new shape.
+        if (across < 0) { cornerSet.add(n); continue; }
         const a0 = across ? v0 : u0, a1 = across ? v1 : u1;
         const P = new o.gp_Pnt(), DU = new o.gp_Vec(), DV = new o.gp_Vec();
         const side = (u, v) => { ad.D1(u, v, P, DU, DV); const t = across ? DV : DU; return { p: [P.X(), P.Y(), P.Z()], t: [t.X(), t.Y(), t.Z()] }; };
@@ -301,10 +337,7 @@ export function reshapeRounds(shape, rounds, kind, tension) {
         // The round's ends: the flat faces they run into are made again with the new end edge.
         const newEdges = numberedEdges(nf);
         for (const { e, m, pc, a, b } of ends) {
-            // Two rounds running on into each other (a tangent chain) meet where their sections do.
-            if (m < 0 || mine.has(m)) continue;
-            const g = all[m];
-            if (new o.BRepAdaptor_Surface(g, true).GetType() !== o.GeomAbs_SurfaceType.GeomAbs_Plane) throw new Error('a conic or G2 round needs its ends on flat faces here; use the round shape, or the desktop app');
+            if (m < 0) continue;
             const mid = pc.Value((a + b) / 2), want = at(mid.X(), mid.Y());
             let best = null, bestD = Infinity;
             for (const ne of newEdges) {
@@ -312,12 +345,24 @@ export function reshapeRounds(shape, rounds, kind, tension) {
                 const d = Math.hypot(q.X() - want[0], q.Y() - want[1], q.Z() - want[2]);
                 if (d < bestD) { bestD = d; best = ne; }
             }
+            // Two rounds running on into each other (a tangent chain) meet where their sections do;
+            // a round ending at a corner patch hands the patch its new end.
+            if (mine.has(m)) {
+                if (!best || bestD > 1e-3) continue;
+                const list = cornerEdges.get(m) ?? [];
+                list.push({ old: e, edge: best, face: nf });
+                cornerEdges.set(m, list);
+                continue;
+            }
+            const g = all[m];
+            if (new o.BRepAdaptor_Surface(g, true).GetType() !== o.GeomAbs_SurfaceType.GeomAbs_Plane) throw new Error('a conic or G2 round needs its ends on flat faces here; use the round shape, or the desktop app');
             if (!best || bestD > 1e-3) throw new Error('the end of a shaped round could not be made');
             const list = caps.get(m) ?? [];
             list.push([e, best]);
             caps.set(m, list);
         }
     }
+    for (const m of cornerSet) replaced.set(m, cornerPatch(all, m, faceEdges[m], cornerEdges.get(m) ?? [], otherFace, replaced));
     for (const [m, swaps] of caps) {
         const g = all[m], fwd = o.TopoDS.Face(g.Oriented(o.TopAbs_Orientation.TopAbs_FORWARD));
         const plane = o.BRep_Tool.Surface(fwd);
