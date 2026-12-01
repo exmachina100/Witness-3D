@@ -4765,21 +4765,30 @@ export async function mount(root, backend) {
     if (cmd?.auto) quietUntilUsed(cmd);
   }
   /**
-   * An auto-invoked command shows only its handles (the gizmo, the fillet's or extrude's dot), as
-   * Plasticity's do on selection: its dialog comes up once it is used (a drag, a key, a typed
-   * value), which is when the command clears its `auto`.
+   * Commands worked by dragging a dot (or typing its value) show only that handle and their keys
+   * until the operation is made, as Plasticity's do: the dialog comes up once it has been used,
+   * after the drag is let go, a key or a typed value, to refine what was made. Auto-invoked ones
+   * too (the fillet's dot on selected edges). Started with nothing selected, a command keeps its
+   * dialog from the start, since its selection steps are there.
    */
+  const QUIET_FIRST = new Set(['fillet', 'extrude', 'offset', 'pushpull', 'extend-sheet', 'thicken', 'shell', 'draft', 'fillet-vertex', 'offset-vertex', 'extend']);
   function quietUntilUsed(c) {
-    let auto = true;
+    if (c.quiet !== undefined) return;
+    let auto = c.auto;
+    c.quiet = true;
     $('cmd-dialog').hidden = true;
     Object.defineProperty(c, 'auto', {
       configurable: true,
       get: () => auto,
-      set: v => {
-        auto = v;
-        if (!v && cmd === c) $('cmd-dialog').hidden = false;
-      },
+      set: v => { auto = v; if (!v) commandUsed(c); },
     });
+  }
+  /** Command `c` has been used: its dialog shows, once any drag under way is let go. */
+  function commandUsed(c) {
+    if (!c?.quiet) return;
+    if (pointerHeld) { c.usedInDrag = true; return; }
+    c.quiet = false;
+    if (cmd === c) $('cmd-dialog').hidden = false;
   }
   /** The one selected edge, when it is an edge of a sheet and nothing else is selected. */
   function sheetEdge() {
@@ -5031,7 +5040,7 @@ export async function mount(root, backend) {
   // --- commands -------------------------------------------------------------
   // One command runs at a time: `cmd` is { id, finish(), abort(), key?(action, e), click?(e), ... }.
   // Starting a command finishes the one running, as in Plasticity.
-  let cmd = null, lastTool = null;
+  let cmd = null, lastTool = null, pointerHeld = false;
   /** An action Shift+R runs instead of lastTool (Duplicate, whose Move is not what repeats). */
   let lastRepeat = null;
   function setState(s) { for (const li of $('states').children) li.setAttribute('aria-current', li.dataset.s === s); }
@@ -5092,12 +5101,13 @@ export async function mount(root, backend) {
     // only when it has options. Bridge Curve's first stage, the two clicks, has none yet. Drawing
     // a curve or a primitive is done in the viewport alone, its options on keys (shown at the
     // viewport's bottom right), as Plasticity's drawing tools are: no dialog for those.
-    dialog.hidden = !id || id in DRAW || id in PRIMS || cmd?.auto === true;
+    if (cmd && cmd.id === id && QUIET_FIRST.has(id) && cmd.quiet === undefined && sel.size) quietUntilUsed(cmd);
+    dialog.hidden = !id || id in DRAW || id in PRIMS || cmd?.auto === true || cmd?.quiet === true;
     // An app-level modal (Export) is the command's whole window: the command dialog it sits in shows
     // no frame, title or buttons of its own behind it.
     dialog.classList.toggle('shell', !!id && !!document.querySelector(`dialog.xdialog:not(.live)[data-panel="${id}"]`));
     body.hidden = !body.querySelector('[data-panel]:not([hidden])') || (id === 'bridge' && !cmd?.continuity);
-    if (!dialog.hidden || cmd?.auto === true) {
+    if (!dialog.hidden || cmd?.auto === true || cmd?.quiet === true) {
       $('cd-name').textContent = !id ? '' : EDITS[id] ?? DRAW[id] ?? toolInfo(id).label;
       $('cd-help-text').hidden = true;
       $('cd-help').setAttribute('aria-expanded', 'false');
@@ -17688,6 +17698,12 @@ export async function mount(root, backend) {
   let down = null; // { x, y, button, consumed, box }
   /** The dot being dragged or under the pointer, among the command's dots; else its main one. */
   const liveGizmo = () => [cmd?.gizmo, ...(cmd?.extraGizmos?.() ?? [])].find(g => g && (g.busy || g.state === 'hover')) ?? cmd?.gizmo;
+  // Whether a press is held: a command used while dragging shows its dialog when it is let go.
+  canvas.addEventListener('pointerdown', () => { pointerHeld = true; }, true);
+  addEventListener('pointerup', () => {
+    pointerHeld = false;
+    if (cmd?.quiet && cmd.usedInDrag) { cmd.usedInDrag = false; commandUsed(cmd); }
+  });
   canvas.addEventListener('pointerdown', e => {
     if (down && down.pointerId !== e.pointerId) return;
     lastPointer = e;
@@ -18373,7 +18389,7 @@ export async function mount(root, backend) {
         const v = (entry.parse ?? typed)(entry.text);
         if (entry.parse && entry.text && v === undefined) return toast('ENTER A VALID ANGLE');
         cmd.entry = null;
-        if (v !== undefined) entry.apply(v);
+        if (v !== undefined) { entry.apply(v); commandUsed(cmd); }
         return e.key === 'Tab' ? entry.next() : cmd?.entryDone?.();
       }
       // Tab takes the value and moves to the next one, where a command has several (Dimension).
@@ -18404,7 +18420,7 @@ export async function mount(root, backend) {
         return;
       }
       const action = COMMAND[cmd.id]?.[k];
-      if (action && !(cmd.auto && !['distance', 'chamfer', 'angle', 'grow'].includes(action)) && cmd.key?.(action, e)) { e.preventDefault(); return; }
+      if (action && !(cmd.auto && !['distance', 'chamfer', 'angle', 'grow'].includes(action)) && cmd.key?.(action, e)) { e.preventDefault(); commandUsed(cmd); return; }
       if (e.key === 'Enter') { e.preventDefault(); return finish(); }
       if (e.key === 'Escape') {
         e.preventDefault();
