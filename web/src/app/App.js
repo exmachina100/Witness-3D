@@ -4618,7 +4618,9 @@ export async function mount(root, backend) {
         if (touch ? all.some(t => polyHit(t, true)) : all.every(t => polyHit(t, true))) found.push({ kind: 'solid', body: id });
       } else if (sel.allows('face')) {
         for (const [f, ts] of tris()) if (touch ? ts.some(t => polyHit(t, true)) : ts.every(t => polyHit(t, true))) found.push({ kind: 'face', body: id, n: f });
-      } else if (sel.allows('edge')) {
+      }
+      // Plasticity's box takes faces and edges alike when both modes are on (Click.ts box()).
+      if (drill && sel.allows('edge')) {
         body.edges.forEach((e, n) => {
           const pts = [];
           for (let i = 0; i < e.length; i += 3) pts.push(proj(e, i));
@@ -4653,6 +4655,14 @@ export async function mount(root, backend) {
       }
       // Drilled into a curve's points: the curve itself is not taken again.
       for (let i = found.length - 1; i >= 0; i--) if ((found[i].kind === 'curve' || found[i].kind === 'region') && curvesOfItem(found[i]).some(c => chosen.has(c))) found.splice(i, 1);
+    }
+    // Face control points shown with Toggle Points (point mode): every shown point inside the box,
+    // either way; a body whose points are taken is not taken as a solid, face or edge as well.
+    if (sel.allows('point')) {
+      const pts = poleList().filter(v => !org.locked.has(v.body) && inside(screenOf(v.at)));
+      const bodies = new Set(pts.map(v => v.body));
+      for (let i = found.length - 1; i >= 0; i--) if (bodies.has(found[i].body) && found[i].kind !== 'pole') found.splice(i, 1);
+      for (const v of pts) found.push({ kind: 'pole', body: v.body, face: v.face, n: v.n });
     }
     return found;
   }
