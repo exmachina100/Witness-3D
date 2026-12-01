@@ -71,3 +71,23 @@ test('a round rim takes the shapes', () => {
         assert.ok(Math.abs(volume(out) - round) < 20, `${shape}: ${volume(out)} against ${round}`);
     }
 });
+
+test('conic and G2 rounds go round a corner of three rounded edges', () => {
+    const o = oc(), be = new LocalBackend({ seed: 'enclosure' }), b = box({ x: 0, y: 0, z: 0 }, { x: 40, y: 30, z: 20 });
+    be.put(1, b);
+    // The three edges meeting at the origin.
+    const corner = numberedEdges(b).map((e, i) => {
+        const c = new o.BRepAdaptor_Curve(e), ends = [c.FirstParameter(), c.LastParameter()].map(t => c.Value(t));
+        return ends.some(p => Math.hypot(p.X(), p.Y(), p.Z()) < 1e-6) ? i : -1;
+    }).filter(i => i >= 0);
+    assert.equal(corner.length, 3);
+    const round = volume(be.blend({ body: 1, edges: corner, size: 5, kind: 'fillet' }));
+    for (const [shape, rho] of [['conic', 0.5], ['conic', 0.7], ['g2', 0.5]]) {
+        const out = be.blend({ body: 1, edges: corner, size: 5, kind: 'fillet', shape, tension: rho });
+        assert.ok(new o.BRepCheck_Analyzer(out, true, false, false).IsValid(), `${shape} ${rho} is valid`);
+        // Each straight run follows its section, as on a single edge; the corner patch adds its
+        // own share, a few tenths of r³ at most.
+        const runs = (40 + 30 + 20 - 3 * 5) * ((25 - 25 * Math.PI / 4) - cornerArea(5, shape, rho));
+        assert.ok(Math.abs(volume(out) - round - runs) < 0.4 * 125, `${shape} ${rho}: ${volume(out) - round} against ${runs}`);
+    }
+});

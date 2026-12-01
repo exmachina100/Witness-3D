@@ -97,15 +97,28 @@ fn g2_leaves_the_faces_with_no_curvature() {
 }
 
 #[test]
-fn rounds_meeting_at_a_corner_are_refused_for_now() {
+fn conic_and_g2_go_round_a_corner_of_three_rounds() {
     let k = Occt;
     let b = k.box_from_corners(DVec3::ZERO, DVec3::new(40.0, 30.0, 20.0));
     let t = k.tessellate(&b, 0.01).unwrap();
-    let top: Vec<u32> = t.edges.iter().enumerate().filter(|(_, p)| p.iter().all(|q| (q[2] - 20.0).abs() < 1e-6)).map(|(i, _)| i as u32).collect();
-    assert_eq!(top.len(), 4);
-    match blend(&k, &b, &params(top, 3.0, FilletShape::Conic, 0.5)) {
-        Err(e) => assert!(e.to_string().contains("corner"), "{e}"),
-        Ok(t) => assert!(k.is_valid(&t.solid), "if it goes round, it must be valid"),
+    // The three edges meeting at the origin.
+    let corner: Vec<u32> = t.edges.iter().enumerate()
+        .filter(|(_, p)| p.iter().any(|q| q[0].abs() < 1e-6 && q[1].abs() < 1e-6 && q[2].abs() < 1e-6))
+        .map(|(i, _)| i as u32).collect();
+    assert_eq!(corner.len(), 3);
+    let round = volume(&k, &blend(&k, &b, &params(corner.clone(), 5.0, FilletShape::Round, 0.5)).unwrap().solid);
+    let circle = 25.0 - 25.0 * PI / 4.0;
+    for (shape, rho) in [(FilletShape::Conic, 0.5), (FilletShape::Conic, 0.7), (FilletShape::G2, 0.5)] {
+        let out = blend(&k, &b, &params(corner.clone(), 5.0, shape, rho)).unwrap().solid;
+        assert!(k.is_valid(&out), "{shape:?} {rho} is valid");
+        let area = match shape {
+            FilletShape::G2 => corner_area(5.0, |a, c, b, s| g2(a, c, b, rho, s)),
+            _ => corner_area(5.0, |a, c, b, s| conic(a, c, b, rho, s)),
+        };
+        // Each straight run follows its section; the corner patch adds a few tenths of r³ at most.
+        let runs = (40.0 + 30.0 + 20.0 - 15.0) * (circle - area);
+        let got = volume(&k, &out) - round;
+        assert!((got - runs).abs() < 0.4 * 125.0, "{shape:?} {rho}: {got} against {runs}");
     }
     assert!(blend(&k, &b, &params(vec![0], 3.0, FilletShape::Conic, 0.99)).is_err(), "tension out of range");
 }
