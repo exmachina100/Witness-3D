@@ -6041,6 +6041,10 @@ inline std::unique_ptr<TopoDS_Shape> w3d_reshape_fillets(const TopoDS_Shape &sha
     // Each round's new section evaluator, in its own face's frame, by face number.
     std::map<int, std::function<gp_XYZ(double, double)>> shaped;
     std::map<int, TopLoc_Location> frames;
+    // Rounds meeting each other at an angle (a mitre, as round a box's top edges): each new round
+    // is fitted a little past its ends, and the two are cut where they cross after.
+    std::map<int, Handle(Geom_Surface)> madeOf;
+    std::vector<std::pair<TopoDS_Edge, std::pair<int, int>>> mitreEdges;
     for (int pass = 0; pass < 2; pass++)
     for (int fi : mine) {
       const TopoDS_Face f = TopoDS::Face(fmap(fi));
@@ -6089,6 +6093,24 @@ inline std::unique_ptr<TopoDS_Shape> w3d_reshape_fillets(const TopoDS_Shape &sha
       }
       const int across = spring[0][0] && spring[0][1] ? 0 : spring[1][0] && spring[1][1] ? 1 : -1;
       if (across < 0) throw std::runtime_error(corner);
+      // Its ends where it meets another round at an angle.
+      std::vector<TopoDS_Edge> mitres;
+      for (const TopoDS_Edge &e : ends) {
+        const TopoDS_Face g = otherFace(e);
+        if (g.IsNull() || !mine.count(fmap.FindIndex(g))) continue;
+        double a, b, ga, gb;
+        Handle(Geom2d_Curve) c2 = BRep_Tool::CurveOnSurface(e, f, a, b), g2 = BRep_Tool::CurveOnSurface(e, g, ga, gb);
+        if (c2.IsNull() || g2.IsNull()) continue;
+        TopLoc_Location gl;
+        Handle(Geom_Surface) gs = BRep_Tool::Surface(g, gl);
+        const gp_Pnt2d M = c2->Value((a + b) / 2), gm = g2->Value((ga + gb) / 2);
+        gp_Vec nf = w3d_face_normal_at(f, s, M.X(), M.Y()).Transformed(loc.Transformation());
+        gp_Vec ng = w3d_face_normal_at(g, gs, gm.X(), gm.Y()).Transformed(gl.Transformation());
+        if (!(nf.Magnitude() > 1e-12 && ng.Magnitude() > 1e-12 && nf.Angle(ng) < 1e-3)) mitres.push_back(e);
+      }
+      const double over = mitres.empty() ? 0.0 : 0.25, past = mitres.empty() ? 0.0 : 0.05;
+      const double fu = across ? over : past, fv = across ? past : over;
+      const double U0 = u0 - fu * (u1 - u0), U1 = u1 + fu * (u1 - u0), V0 = v0 - fv * (v1 - v0), V1 = v1 + fv * (v1 - v0);
       const double a0 = across ? v0 : u0, a1 = across ? v1 : u1;
       // The new round at (u, v): the section across through the old round's spring points there.
       std::function<gp_XYZ(double, double)> at = [s, across, a0, a1, kind, tension](double u, double v) {
@@ -6123,7 +6145,7 @@ inline std::unique_ptr<TopoDS_Shape> w3d_reshape_fillets(const TopoDS_Shape &sha
       // Spans across and along grow in turn until the fit holds the new round within 1e-6 mm.
       int ka = 2, kb = 2;
       for (int round = 0; round < 12; round++) {
-        made = w3d_refit_fn(at, u0, u1, v0, v1, 3, 3, across ? kb : ka, across ? ka : kb);
+        made = w3d_refit_fn(at, U0, U1, V0, V1, 3, 3, across ? kb : ka, across ? ka : kb);
         dev = deviation(made);
         if (dev <= 1e-6) break;
         // Which way the fit is worse: along the middle isoline across the round, or along it.
@@ -6138,11 +6160,23 @@ inline std::unique_ptr<TopoDS_Shape> w3d_reshape_fillets(const TopoDS_Shape &sha
           return w;
         };
         if (worst(true) >= worst(false)) ka = std::min(64, ka * 2); else kb = std::min(64, kb * 2);
-        if (ka == 64 && kb == 64) { made = w3d_refit_fn(at, u0, u1, v0, v1, 3, 3, 64, 64); dev = deviation(made); break; }
+        if (ka == 64 && kb == 64) { made = w3d_refit_fn(at, U0, U1, V0, V1, 3, 3, 64, 64); dev = deviation(made); break; }
       }
       if (dev > 1e-3) throw std::runtime_error("the shaped round could not be fitted closely enough; try the round shape");
       // The round's ends take the new section, on the faces they run into.
+      madeOf[fi] = made;
       for (const TopoDS_Edge &e : ends) {
+        bool isMitre = false;
+        for (const TopoDS_Edge &m : mitres) isMitre = isMitre || m.IsSame(e);
+        if (isMitre) {
+          // Cut once both rounds are made; the face below takes its new curve then.
+          const int gi = fmap.FindIndex(otherFace(e));
+          bool seen = false;
+          for (auto &me : mitreEdges) seen = seen || me.first.IsSame(e);
+          if (!seen) mitreEdges.push_back({e, {fi, gi}});
+          remade.Add(e);
+          continue;
+        }
         double a, b;
         Handle(Geom2d_Curve) c2 = BRep_Tool::CurveOnSurface(e, f, a, b);
         const int n = 32;
@@ -6195,6 +6229,55 @@ inline std::unique_ptr<TopoDS_Shape> w3d_reshape_fillets(const TopoDS_Shape &sha
         }
       }
       rs->Replace(f, w3d_face_on(f, made, loc, dev));
+    }
+    // Each mitre: where the two new rounds cross, between the old edge's end points (on the spring
+    // lines, so unmoved), each point brought onto both surfaces; laid on both new faces.
+    for (auto &me : mitreEdges) {
+      TopoDS_Edge e = me.first;
+      const int fa = me.second.first, fb = me.second.second;
+      if (!madeOf.count(fa) || !madeOf.count(fb)) throw std::runtime_error(corner);
+      const gp_Trsf ta = frames[fa].Transformation(), tb = frames[fb].Transformation();
+      Handle(Geom_Surface) sa = Handle(Geom_Surface)::DownCast(madeOf[fa]->Transformed(ta));
+      Handle(Geom_Surface) sb = Handle(Geom_Surface)::DownCast(madeOf[fb]->Transformed(tb));
+      // The curve's own first and last points (not the edge's oriented ones), so the new curve runs as the old.
+      const gp_Pnt p0 = BRep_Tool::Pnt(TopExp::FirstVertex(e, false)), p1 = BRep_Tool::Pnt(TopExp::LastVertex(e, false));
+      BRepAdaptor_Curve old(e);
+      // Start from the old mitre (the round's crossing) and bring each point onto both new
+      // surfaces by alternating projections; the ends stay on the spring lines.
+      const double o0 = old.FirstParameter(), o1 = old.LastParameter();
+      const bool flip = old.Value(o0).Distance(p0) > old.Value(o1).Distance(p0);
+      const int n = 24;
+      TColgp_Array1OfPnt pts(1, n + 1);
+      GeomAPI_ProjectPointOnSurf pa, pb;
+      for (int k = 0; k <= n; k++) {
+        if (k == 0 || k == n) { pts.SetValue(k + 1, k == 0 ? p0 : p1); continue; }
+        gp_Pnt p = old.Value(flip ? o1 + (o0 - o1) * k / n : o0 + (o1 - o0) * k / n);
+        for (int it = 0; it < 50; it++) {
+          pa.Init(p, sa);
+          const gp_Pnt qa = pa.NbPoints() ? pa.NearestPoint() : p;
+          pb.Init(qa, sb);
+          const gp_Pnt qb = pb.NbPoints() ? pb.NearestPoint() : qa;
+          const double moved = qb.Distance(p);
+          p = qb;
+          if (moved < 1e-9) break;
+        }
+        pts.SetValue(k + 1, p);
+      }
+      GeomAPI_PointsToBSpline fit(pts, 3, 8, GeomAbs_C2, 1e-7);
+      if (!fit.IsDone()) throw std::runtime_error("the mitre of two shaped rounds could not be made");
+      Handle(Geom_BSplineCurve) c = fit.Curve();
+      // The edge in the shape's frame (its location taken off), running first to last as before.
+      Handle(Geom_Curve) local = Handle(Geom_Curve)::DownCast(c->Transformed(e.Location().Transformation().Inverted()));
+      B.UpdateEdge(e, local, 1e-6);
+      B.Range(e, c->FirstParameter(), c->LastParameter(), true);
+      for (int side : {fa, fb}) {
+        const TopoDS_Face nf = TopoDS::Face(rs->Value(fmap(side)));
+        TopLoc_Location nl;
+        Handle(Geom_Surface) ns = BRep_Tool::Surface(nf, nl);
+        B.UpdateEdge(e, Handle(Geom2d_Curve)(), ns, nl, 1e-6);
+        if (!ShapeFix_Edge().FixAddPCurve(e, nf, false, 1e-6)) throw std::runtime_error("the mitre of two shaped rounds could not be laid on them");
+      }
+      ShapeFix_Edge().FixSameParameter(e);
     }
     // Each corner patch filled again inside the rounds' new ends, tangent to them.
     for (int ci : corners) {
