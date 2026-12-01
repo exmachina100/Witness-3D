@@ -8,6 +8,18 @@
 import * as THREE from 'three';
 
 const cube = new THREE.BoxGeometry(0.05, 0.05, 0.05);
+/** Move's arrow tip, pointing along +Y: a cone a fifth of its length wide (Plasticity's tip is
+ *  a cone 0.1 across and 0.2 long on a unit axis; ours a little slimmer for the shorter axis). */
+const ARROW = { radius: 0.03, length: 0.1 };
+function cone(axis, sign, at) {
+    const g = new THREE.CylinderGeometry(0, ARROW.radius, ARROW.length, 16);
+    if (axis === 'X') g.rotateZ(-Math.PI / 2 * sign);
+    else if (axis === 'Z') g.rotateX(Math.PI / 2 * sign);
+    else if (sign < 0) g.rotateX(Math.PI);
+    return g.translate(at.x, at.y, at.z);
+}
+/** A handle's colour lit: its own colour, lighter, fully opaque (Plasticity: [400] over [600]). */
+const lit = color => color.clone().lerp(new THREE.Color(0xffffff), 0.4);
 const ring = new THREE.TorusGeometry(0.19, 0.009, 6, 64);
 /** Plane handle side and how far along each of its two axes it sits (the axes are 0.5 long). */
 const PLANE_SIDE = 0.085, PLANE_AT = 0.3;
@@ -48,7 +60,9 @@ export function plasticityGizmo(tc, { size = 0.75 } = {}) {
                 if (axis === 'Z') { m.geometry = m.geometry.clone().scale(1, 1, -1); m.geometry.computeBoundingBox(); }
                 // The axis line stays; arrow heads and scale boxes become a cube on the plus side.
                 const long = m.geometry.boundingBox.getSize(new THREE.Vector3())[k] > 0.3;
-                if (!long && Math.abs(c[k]) > 0.2) m.geometry = c[k] * plus > 0 ? cube.clone().translate(c.x, c.y, c.z) : none;
+                // Move's tip is an arrow, Scale's a cube (Plasticity: the "gizmo Y arrow" of Move).
+                if (!long && Math.abs(c[k]) > 0.2) m.geometry = c[k] * plus > 0 ? (mode === 'translate' ? cone(axis, Math.sign(c[k]), c) : cube.clone().translate(c.x, c.y, c.z)) : none;
+                if (long) m.userData.line = k;
             } else if (axis === 'XY' || axis === 'YZ' || axis === 'XZ') {
                 m.geometry = planeSquare(axis, PLANE_SIDE);
                 m.material = m.material.clone();
@@ -89,6 +103,26 @@ export function plasticityGizmo(tc, { size = 0.75 } = {}) {
     // The invisible pick targets follow the plane squares to their new places.
     for (const mode of ['translate', 'scale']) for (const m of tc._gizmo.picker?.[mode]?.children ?? []) {
         if (m.isMesh && (m.name === 'XY' || m.name === 'YZ' || m.name === 'XZ')) m.geometry = planeSquare(m.name, PLANE_SIDE * 1.5, 0.01);
+    }
+    // The active handle (hovered, dragged, or locked from the keyboard: tc.lockedAxis, in three's
+    // names) lights in its own colour, lighter and opaque, and its line draws thicker, as
+    // Plasticity's do (line width 2 to 3), in place of three.js's one yellow.
+    const THICK = 1.6;
+    for (const group of [gizmo.translate, gizmo.scale]) for (const m of group?.children ?? []) {
+        if (!m.isMesh || !m.name) continue;
+        const before = m.onBeforeRender;
+        m.onBeforeRender = (...args) => {
+            before.apply(m, args);
+            const active = tc.dragging ? tc.axis : (tc.lockedAxis ?? tc.axis), mat = m.material;
+            if (!mat._color) return;
+            const on = !!active && (m.name === active || active.split('').includes(m.name));
+            mat.color.copy(on ? lit(mat._color) : mat._color);
+            mat.opacity = on ? 1 : mat._opacity;
+            if (on && m.userData.line) {
+                m.scale.multiply(new THREE.Vector3(THICK, THICK, THICK).setComponent('xyz'.indexOf(m.userData.line), 1));
+                m.updateMatrixWorld(true);
+            }
+        };
     }
     // The centre ring faces the camera, as Plasticity's does.
     for (const group of [gizmo.translate, gizmo.scale]) for (const m of group?.children ?? []) {
