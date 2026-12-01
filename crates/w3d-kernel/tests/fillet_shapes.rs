@@ -176,3 +176,47 @@ fn limit_points_keep_the_round_between_them() {
     p.limits = vec![DVec3::new(5.0, 5.0, 5.0), DVec3::new(0.0, 10.0, 0.0)];
     assert!(blend(&k, &b, &p).is_err(), "off the edge");
 }
+
+/// The area a section cuts off a right-angled corner and how far its centre lies from the side x = 0.
+fn section_moments(r: f64, section: impl Fn(DVec2, DVec2, DVec2, f64) -> DVec2) -> (f64, f64) {
+    let (p0, c, p1) = (DVec2::new(r, 0.0), DVec2::ZERO, DVec2::new(0.0, r));
+    let n = 4000;
+    let mut ring = vec![c];
+    ring.extend((0..=n).map(|i| section(p0, c, p1, i as f64 / n as f64)));
+    let (mut a, mut cx) = (0.0, 0.0);
+    for i in 0..ring.len() {
+        let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
+        let k = p.perp_dot(q);
+        a += k;
+        cx += (p.x + q.x) * k;
+    }
+    (a.abs() / 2.0, (cx / (3.0 * a)).abs())
+}
+
+#[test]
+fn conic_and_g2_on_the_top_edges_meet_at_their_mitres() {
+    let k = Occt;
+    let b = k.box_from_corners(DVec3::ZERO, DVec3::new(40.0, 30.0, 20.0));
+    let t = k.tessellate(&b, 0.01).unwrap();
+    // The four edges round the top, which meet two by two at the corners (the uprights not rounded).
+    let top: Vec<u32> = t.edges.iter().enumerate()
+        .filter(|(_, p)| p.iter().all(|q| (q[2] - 20.0).abs() < 1e-6))
+        .map(|(i, _)| i as u32).collect();
+    assert_eq!(top.len(), 4);
+    let round = volume(&k, &blend(&k, &b, &params(top.clone(), 5.0, FilletShape::Round, 0.5)).unwrap().solid);
+    let circle = |a: DVec2, c: DVec2, _: DVec2, s: f64| { let t = s * PI / 2.0; c + DVec2::new(a.x - a.x * t.sin(), a.x - a.x * t.cos()) };
+    // Each side's straight run takes its section's area; at a mitred corner the two rounds
+    // together take 2·A·(r − a) where a is how far the section's centre lies from the side.
+    let take = |(area, cx): (f64, f64)| 2.0 * ((40.0 - 10.0) + (30.0 - 10.0)) * area + 4.0 * 2.0 * area * (5.0 - cx);
+    for (shape, rho) in [(FilletShape::Conic, 0.5), (FilletShape::Conic, 0.7), (FilletShape::G2, 0.5)] {
+        let out = blend(&k, &b, &params(top.clone(), 5.0, shape, rho)).unwrap().solid;
+        assert!(k.is_valid(&out), "{shape:?} {rho} is valid");
+        let m = match shape {
+            FilletShape::G2 => section_moments(5.0, |a, c, b, s| g2(a, c, b, rho, s)),
+            _ => section_moments(5.0, |a, c, b, s| conic(a, c, b, rho, s)),
+        };
+        let want = take(section_moments(5.0, circle)) - take(m);
+        let got = volume(&k, &out) - round;
+        assert!((got - want).abs() < 1.0, "{shape:?} {rho}: {got} against {want}");
+    }
+}
