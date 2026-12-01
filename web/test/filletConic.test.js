@@ -30,6 +30,25 @@ function cornerArea(r, kind, tension) {
     return Math.abs(a) / 2;
 }
 
+/**
+ * The area a section cuts off a right-angled corner whose spring points are `r` from it, and how
+ * far its centre lies from the first side (the circle's for 'round').
+ */
+function sectionMoments(r, kind, tension) {
+    const n = 4000, ring = [[0, 0]];
+    for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        if (kind === 'round') { const a = t * Math.PI / 2; ring.push([r - r * Math.sin(a), r - r * Math.cos(a)]); }
+        else { const p = roundSection([r, 0, 0], [0, 0, 0], [0, r, 0], kind, tension, t); ring.push([p[0], p[1]]); }
+    }
+    let a = 0, cx = 0;
+    for (let i = 0; i < ring.length; i++) {
+        const p = ring[i], q = ring[(i + 1) % ring.length], c = p[0] * q[1] - q[0] * p[1];
+        a += c; cx += (p[0] + q[0]) * c;
+    }
+    return { area: Math.abs(a) / 2, cx: Math.abs(cx / (3 * a)) };
+}
+
 const fillet = (be, edges, shape, tension) => be.blend({ body: 1, edges, size: 5, kind: 'fillet', shape, tension });
 
 test('conic keeps the spring lines and follows rho', () => {
@@ -89,5 +108,26 @@ test('conic and G2 rounds go round a corner of three rounded edges', () => {
         // own share, a few tenths of r³ at most.
         const runs = (40 + 30 + 20 - 3 * 5) * ((25 - 25 * Math.PI / 4) - cornerArea(5, shape, rho));
         assert.ok(Math.abs(volume(out) - round - runs) < 0.4 * 125, `${shape} ${rho}: ${volume(out) - round} against ${runs}`);
+    }
+});
+
+test('conic and G2 rounds on the top edges of a block meet at their mitres', () => {
+    const o = oc(), be = new LocalBackend({ seed: 'enclosure' }), b = box({ x: 0, y: 0, z: 0 }, { x: 40, y: 30, z: 20 });
+    be.put(1, b);
+    // The four edges round the top, which meet two by two at the corners (the uprights not rounded).
+    const top = numberedEdges(b).map((e, i) => {
+        const c = new o.BRepAdaptor_Curve(e);
+        return [c.FirstParameter(), c.LastParameter()].every(t => Math.abs(c.Value(t).Z() - 20) < 1e-6) ? i : -1;
+    }).filter(i => i >= 0);
+    assert.equal(top.length, 4);
+    const round = volume(be.blend({ body: 1, edges: top, size: 5, kind: 'fillet' }));
+    for (const [shape, rho] of [['conic', 0.5], ['conic', 0.7], ['g2', 0.5]]) {
+        const out = be.blend({ body: 1, edges: top, size: 5, kind: 'fillet', shape, tension: rho });
+        assert.ok(new o.BRepCheck_Analyzer(out, true, false, false).IsValid(), `${shape} ${rho} is valid`);
+        // Each side's straight run takes its section's area; at a mitred corner the two rounds
+        // together take 2·A·(r − a) where a is how far the section's centre lies from the side.
+        const take = m => 2 * ((40 - 10) + (30 - 10)) * m.area + 4 * 2 * m.area * (5 - m.cx);
+        const want = take(sectionMoments(5, 'round')) - take(sectionMoments(5, shape, rho));
+        assert.ok(Math.abs(volume(out) - round - want) < 1, `${shape} ${rho}: ${volume(out) - round} against ${want}`);
     }
 });

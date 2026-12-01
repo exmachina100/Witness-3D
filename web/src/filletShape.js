@@ -195,6 +195,127 @@ export function roundSection(p0, c, p1, kind, tension, s) {
 
 const CORNER = "conic and G2 rounds go round a corner only where all the edges meeting there are rounded; round those edges with the round shape";
 
+/** An edge's first and last vertices, as it runs forward along its curve. */
+function edgeEnds(e) {
+    const o = oc();
+    let w1 = null, w2 = null;
+    for (const ex = new o.TopExp_Explorer(e.Oriented(o.TopAbs_Orientation.TopAbs_FORWARD), o.TopAbs_ShapeEnum.TopAbs_VERTEX, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) {
+        const v = o.TopoDS.Vertex(ex.Current());
+        if (v.Orientation() === o.TopAbs_Orientation.TopAbs_FORWARD) w1 = v; else if (v.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED) w2 = v;
+    }
+    return [w1, w2];
+}
+
+/**
+ * The new edge where two shaped rounds meet at a mitre: where their surfaces `a` and `b` (each
+ * { surface, bounds }) cross,
+ * between the old edge `e`'s end points (on the spring lines, so unmoved).
+ */
+function mitreEdge(e, a, b) {
+    const o = oc();
+    const [w1, w2] = edgeEnds(e);
+    if (!w1 || !w2) throw new Error('two shaped rounds meeting at an angle could not be cut where they cross; try the round shape');
+    const v1 = o.BRep_Tool.Pnt(w1), v2 = o.BRep_Tool.Pnt(w2);
+    const ce = new o.BRepAdaptor_Curve(e), mid = ce.Value((ce.FirstParameter() + ce.LastParameter()) / 2);
+    // Each surface as a face over its whole (overshot) range, cut against the other.
+    const face = (s, ext) => new o.BRepBuilderAPI_MakeFace(s, ext[0], ext[1], ext[2], ext[3], 1e-7).Face();
+    const sec = new o.BRepAlgoAPI_Section(face(a.surface, a.bounds), face(b.surface, b.bounds), false);
+    sec.Approximation(true);
+    sec.Build(new o.Message_ProgressRange());
+    // The parameter on curve `c` (an adaptor) nearest `p`, and how far: sampled, then narrowed.
+    const nearest = (c, p) => {
+        const d = t => { const q = c.Value(t); return Math.hypot(q.X() - p.X(), q.Y() - p.Y(), q.Z() - p.Z()); };
+        const t0 = c.FirstParameter(), t1 = c.LastParameter(), n = 200;
+        let bi = 0;
+        for (let i = 1; i <= n; i++) if (d(t0 + (t1 - t0) * i / n) < d(t0 + (t1 - t0) * bi / n)) bi = i;
+        let lo = t0 + (t1 - t0) * Math.max(0, bi - 1) / n, hi = t0 + (t1 - t0) * Math.min(n, bi + 1) / n;
+        for (let k = 0; k < 60; k++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (d(m1) < d(m2)) hi = m2; else lo = m1; }
+        const t = (lo + hi) / 2;
+        return { t, d: d(t) };
+    };
+    let best = null, bestD = Infinity;
+    if (sec.IsDone()) for (const se of numberedEdges(sec.Shape())) {
+        const c = new o.BRepAdaptor_Curve(se), r = nearest(c, mid);
+        if (r.d < bestD) { bestD = r.d; best = se; }
+    }
+    const bc = new o.BRepAdaptor_Curve(best), r1 = nearest(bc, v1), r2 = nearest(bc, v2);
+    if (r1.d > 1e-2 || r2.d > 1e-2 || Math.abs(r1.t - r2.t) < 1e-9) throw new Error('two shaped rounds meeting at an angle could not be cut where they cross; try the round shape');
+    // Points along the crossing, each brought onto both surfaces (projected on one, then the
+    // other, until it stays put), the ends exactly the old edge's: one curve through them.
+    const pa = new o.GeomAPI_ProjectPointOnSurf(mid, a.surface, o.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad);
+    const pb = new o.GeomAPI_ProjectPointOnSurf(mid, b.surface, o.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad);
+    const onto = (pr, p) => { pr.Perform(p); return pr.NbPoints() ? pr.NearestPoint() : p; };
+    const n = 24, pts = [];
+    for (let i = 0; i <= n; i++) {
+        if (i === 0 || i === n) { pts.push(i === 0 ? v1 : v2); continue; }
+        let p = bc.Value(r1.t + (r2.t - r1.t) * i / n);
+        for (let k = 0; k < 50; k++) {
+            const q = onto(pb, onto(pa, p));
+            const moved = q.Distance(p);
+            p = q;
+            if (moved < 1e-9) break;
+        }
+        if (onto(pa, p).Distance(p) > 1e-5) throw new Error('two shaped rounds meeting at an angle could not be cut where they cross; try the round shape');
+        pts.push(p);
+    }
+    const arr = new o.NCollection_Array1_gp_Pnt(1, pts.length);
+    pts.forEach((p, i) => arr.SetValue(i + 1, p));
+    const fit = new o.GeomAPI_PointsToBSpline(arr, 3, 8, o.GeomAbs_Shape.GeomAbs_C2, 1e-7);
+    if (!fit.IsDone()) throw new Error('the mitre of two shaped rounds could not be made');
+    const mk = new o.BRepBuilderAPI_MakeEdge(fit.Curve(), w1, w2);
+    if (!mk.IsDone()) throw new Error('the mitre of two shaped rounds could not be made');
+    return mk.Edge();
+}
+
+/** Face `f` remade on `made`, its mitre edges swapped for the new ones in `cut`. */
+function mitredFace(f, made, cut) {
+    const o = oc();
+    const fwd = o.TopoDS.Face(f.Oriented(o.TopAbs_Orientation.TopAbs_FORWARD));
+    const tb = new o.TopoDS_Builder();
+    let face = null;
+    for (const w of numbered(fwd, 'TopAbs_WIRE')) {
+        const wire = new o.TopoDS_Wire();
+        tb.MakeWire(wire);
+        for (const ex = new o.TopExp_Explorer(w, o.TopAbs_ShapeEnum.TopAbs_EDGE, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) {
+            const e = o.TopoDS.Edge(ex.Current()), swap = cut.find(x => x.old.IsSame(e));
+            let ne;
+            if (swap) ne = swap.edge;
+            else {
+                const pc = new o.BRepAdaptor_Curve2d(e, fwd);
+                const me = new o.BRepBuilderAPI_MakeEdge(pc.Curve(), made, pc.FirstParameter(), pc.LastParameter());
+                if (!me.IsDone()) throw new Error('an edge of a shaped round could not be laid on it');
+                ne = me.Edge();
+                o.BRepLib.BuildCurves3d(ne);
+            }
+            // Both run forward along their curves; the wire wants them as `e` runs.
+            if (e.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED) ne = o.TopoDS.Edge(ne.Reversed());
+            tb.Add(wire, ne);
+        }
+        // The laid edges end within the fit of the mitres' ends: joined there, and the mitres
+        // given their curves on the new surface.
+        const bare = face ?? new o.BRepBuilderAPI_MakeFace(made, 1e-7).Face();
+        const sfw = new o.ShapeFix_Wire(wire, bare, 1e-7);
+        sfw.FixReorder(false);
+        sfw.FixConnected(1e-4);
+        sfw.FixEdgeCurves();
+        if (!face) {
+            const mk = new o.BRepBuilderAPI_MakeFace(made, sfw.Wire(), false);
+            if (!mk.IsDone()) throw new Error('a shaped round could not be made into a face');
+            face = mk.Face();
+        } else {
+            const mk = new o.BRepBuilderAPI_MakeFace(face);
+            mk.Add(sfw.Wire());
+            face = mk.Face();
+        }
+    }
+    if (!face) throw new Error('a shaped round could not be made into a face');
+    // The mitres' curves on the face are projections: the tolerances cover how far apart they lie.
+    o.BRepLib.SameParameter(face, 1e-5, true);
+    o.BRepLib.UpdateTolerances(face, true);
+    if (f.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED) face.Reverse();
+    return face;
+}
+
 /**
  * The patch where shaped rounds meet at a corner, filled again inside their new ends: tangent to
  * each round (and to any other face it borders), as Plasticity's corner of a conic or G2 fillet.
@@ -242,12 +363,13 @@ export function reshapeRounds(shape, rounds, kind, tension) {
         if (f.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED) n.Reverse();
         return n;
     };
-    const replaced = new Map(), caps = new Map(), cornerSet = new Set(), cornerEdges = new Map();
+    const replaced = new Map(), caps = new Map(), cornerSet = new Set(), cornerEdges = new Map(), mitred = new Map();
     // Corner patches first, so the rounds know which of their ends meet one.
     // A corner patch is made from the vertex, so the fillet's history doesn't list it with the
-    // rounds: it is a face every edge of which borders one of them.
+    // rounds: it is a curved face every edge of which borders one of them.
     all.forEach((f, n) => {
-        if (mine.has(n)) return;
+        // A flat face ringed by rounds (a box's top with all its edges rounded) is not one.
+        if (mine.has(n) || new o.BRepAdaptor_Surface(f, true).GetType() === o.GeomAbs_SurfaceType.GeomAbs_Plane) return;
         const near = faceEdges[n].filter(e => !o.BRep_Tool.Degenerated(e)).map(e => otherFace(n, e));
         if (near.length >= 2 && near.every(k => mine.has(k))) cornerSet.add(n);
     });
@@ -303,6 +425,21 @@ export function reshapeRounds(shape, rounds, kind, tension) {
             return roundSection(p0, c, p1, kind, tension, (a - a0) / (a1 - a0));
         };
         const bounds = [u0, u1, v0, v1];
+        // Ends where this round meets another at an angle (a mitre, as round a box's top edges):
+        // the new rounds no longer meet where the old ones did, so each is fitted a little past
+        // its ends and they are cut where they cross.
+        const mitres = ends.filter(({ e, m, pc, a, b }) => {
+            if (m < 0 || !mine.has(m) || cornerSet.has(m)) return false;
+            const M = pc.Value((a + b) / 2), gm = new o.BRepAdaptor_Curve2d(e, all[m]).Value((a + b) / 2);
+            const nf = normalAt(f, M.X(), M.Y()), ng = normalAt(all[m], gm.X(), gm.Y());
+            return !(nf.Magnitude() > 1e-12 && ng.Magnitude() > 1e-12 && nf.Angle(ng) < 1e-3);
+        });
+        const over = mitres.length ? 0.25 : 0;
+        // A little past the spring lines too, so the two cross right up to them.
+        const past = mitres.length ? 0.05 : 0;
+        const fitBounds = across
+            ? [u0 - over * (u1 - u0), u1 + over * (u1 - u0), v0 - past * (v1 - v0), v1 + past * (v1 - v0)]
+            : [u0 - past * (u1 - u0), u1 + past * (u1 - u0), v0 - over * (v1 - v0), v1 + over * (v1 - v0)];
         // Spans across and along grow in turn until the fit holds the new round within 1e-6 mm.
         let ka = 2, kb = 2, made = null, dev = Infinity;
         const deviation = (sf, nn = 24) => {
@@ -313,8 +450,10 @@ export function reshapeRounds(shape, rounds, kind, tension) {
             }
             return worst;
         };
+        // A G2 section is a quintic: degree 5 across holds it exactly.
+        const degrees = kind === 'g2' ? (across ? [3, 5] : [5, 3]) : [3, 3];
         for (let round = 0; round < 10; round++) {
-            made = refit(at, bounds, [3, 3], across ? [kb, ka] : [ka, kb]);
+            made = refit(at, fitBounds, degrees, across ? [kb, ka] : [ka, kb]);
             dev = deviation(made);
             if (dev <= 1e-6) break;
             // Which way the fit is worse: across the round, or along it.
@@ -332,7 +471,21 @@ export function reshapeRounds(shape, rounds, kind, tension) {
             if (ka === 32 && kb === 32) break;
         }
         if (dev > 1e-3) throw new Error('the shaped round could not be fitted closely enough; try the round shape');
-        const nf = remade(f, made, bounds);
+        if (mitres.length) { mitred.set(n, { f, made, ends, at, mitres, fitBounds }); continue; }
+        finish(n, remade(f, made, bounds), ends, at);
+    }
+    // Mitred rounds: each pair cut where their new surfaces cross, between the same end points.
+    const cut = [];
+    for (const [n, r] of mitred) {
+        for (const { e, m } of r.mitres) {
+            if (cut.some(x => x.old.IsSame(e))) continue;
+            const other = mitred.get(m);
+            if (!other) throw new Error(CORNER);
+            cut.push({ old: e, edge: mitreEdge(e, { surface: r.made, bounds: r.fitBounds }, { surface: other.made, bounds: other.fitBounds }) });
+        }
+    }
+    for (const [n, r] of mitred) finish(n, mitredFace(r.f, r.made, cut), r.ends, r.at);
+    function finish(n, nf, ends, at) {
         replaced.set(n, nf);
         // The round's ends: the flat faces they run into are made again with the new end edge.
         const newEdges = numberedEdges(nf);
