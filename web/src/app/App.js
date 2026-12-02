@@ -15309,11 +15309,23 @@ export async function mount(root, backend) {
     const curveOnly = id !== 'loft' && !regions.length && sel.curves.length > 0;
     if (curveOnly) regions = sel.list('curve').map(it => it.id).filter(cid => curveList.some(c => c.id === cid));
     if (!backend.previewForm) return toast(`${toolInfo(id).label} IS NOT IN THIS BUILD YET`);
-    if (!regions.length || (id === 'loft' && regions.length < 2)) return toast(id === 'loft' ? 'SELECT TWO REGIONS OR MORE, IN ORDER, TO LOFT' : `SELECT A REGION OR A CURVE TO ${toolInfo(id).label}`);
-    const first = curveList.find(c => c.id === regions[0]);
-    const target = curveOnly && !isClosed(first) ? null : bodyAt(regionCentre(first), curveFrame(first).n);
+    // Revolve and Sweep take a flat face too (Plasticity sweeps faces): its outline is the profile,
+    // and the face's body the target the Q, W and Shift+E booleans act on.
+    let profile = null;
+    if (!regions.length && id !== 'loft' && sel.list('face').length === 1) {
+      const f = sel.list('face')[0], b = bodyOf(f.body), plane = b?.facePlanes?.[f.n];
+      if (!plane) return toast(`${toolInfo(id).label} TAKES A FLAT FACE; THIS ONE IS CURVED`);
+      try {
+        const { curve, holes } = faceProfile(faceBoundEdges(b, f.n).map(n => b.edges[n]), plane);
+        profile = { curve, label: `${label(f.body)} FACE`, body: f.body };
+        if (holes) toast(`THE FACE'S ${holes === 1 ? 'HOLE IS' : `${holes} HOLES ARE`} LEFT OUT; ITS OUTLINE IS THE PROFILE`);
+      } catch (e) { return toast(say(e)); }
+    }
+    if (!profile && (!regions.length || (id === 'loft' && regions.length < 2))) return toast(id === 'loft' ? 'SELECT TWO REGIONS OR MORE, IN ORDER, TO LOFT' : `SELECT A REGION, A FACE OR A CURVE TO ${toolInfo(id).label}`);
+    const first = profile?.curve ?? curveList.find(c => c.id === regions[0]);
+    const target = profile ? profile.body : curveOnly && !isClosed(first) ? null : bodyAt(regionCentre(first), curveFrame(first).n);
     // Revolve and Sweep take every selected region (each its own shape); an open curve, one at a time.
-    const c = cmd = { id, regions: curveOnly && !isClosed(first) ? regions.slice(0, 1) : regions, target, op: 'new', angle: 360, thickness: 0, twist: 0, scale: 1, distance: 1, p1: null, p2: null, path: null, guides: [], method: 'point', align: 'normal', corner: 'mitre', simplify: false, outcome: null, sent: 0, shown: 0, line: null };
+    const c = cmd = { id, regions: profile ? [] : curveOnly && !isClosed(first) ? regions.slice(0, 1) : regions, profile, target, op: 'new', angle: 360, thickness: 0, twist: 0, scale: 1, distance: 1, p1: null, p2: null, path: null, guides: [], method: 'point', align: 'normal', corner: 'mitre', simplify: false, outcome: null, sent: 0, shown: 0, line: null };
     lastTool = id;
     showTool(id);
     setState('none');
@@ -15371,7 +15383,7 @@ export async function mount(root, backend) {
       }
       // D in Sweep, as in Plasticity: the pointer turns the twist round the profile's centre (Ctrl
       // in 5° steps), a click keeps it; numbers typed meanwhile set it outright.
-      if (action === 'twist' && id === 'sweep' && lastPointer && curveById(c.regions[0])) {
+      if (action === 'twist' && id === 'sweep' && lastPointer && formProfile(c)) {
         const at = formPlanePoint(c, lastPointer, 'twist');
         if (at) {
           c.drag = { what: 'twist', from: at, start: c.twist, turned: 0 };
@@ -15459,7 +15471,7 @@ export async function mount(root, backend) {
    */
   function placeRevolveHandles(c) {
     if (c.id !== 'revolve' || !c.p2) return;
-    const first = curveById(c.regions[0]);
+    const first = formProfile(c);
     if (!first) return;
     const axis = c.p2.clone().sub(c.p1).normalize(), centre = regionCentre(first);
     const foot = c.p1.clone().addScaledVector(axis, centre.clone().sub(c.p1).dot(axis));
@@ -15505,7 +15517,7 @@ export async function mount(root, backend) {
    * square to the axis through its start; for the thickness, the profile's own plane.
    */
   function formPlanePoint(c, e, what) {
-    const first = curveById(c.regions[0]);
+    const first = formProfile(c);
     if (what === 'twist') return ray(e).intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(curveFrame(first).n.clone(), regionCentre(first)), new THREE.Vector3());
     const axis = c.p2.clone().sub(c.p1).normalize();
     const plane = what === 'angle' || !first ? new THREE.Plane().setFromNormalAndCoplanarPoint(axis, c.p1)
@@ -15517,7 +15529,7 @@ export async function mount(root, backend) {
     if (!at) return;
     if (c.drag.what === 'twist') {
       // Turned round the profile's centre since D, unwrapped so it can go past a full turn.
-      const first = curveById(c.regions[0]), o = regionCentre(first), n = curveFrame(first).n;
+      const first = formProfile(c), o = regionCentre(first), n = curveFrame(first).n;
       const a = c.drag.from.clone().sub(o), b = at.clone().sub(o);
       if (a.lengthSq() < 1e-12 || b.lengthSq() < 1e-12) return;
       const now = Math.atan2(a.clone().cross(b).dot(n), a.dot(b)) / DEG;
@@ -15537,7 +15549,7 @@ export async function mount(root, backend) {
     // The angle from the profile's side of the axis round to the pointer, 0 to 360.
     const axis = c.p2.clone().sub(c.p1).normalize();
     const flat = v => v.sub(c.p1).projectOnPlane(axis);
-    const first = curveById(c.regions[0]);
+    const first = formProfile(c);
     const ref = flat(first ? regionCentre(first).clone() : c.drag.from.clone()), to = flat(at.clone());
     if (ref.lengthSq() < 1e-12 || to.lengthSq() < 1e-12) return;
     let a = Math.atan2(ref.clone().cross(to).dot(axis), ref.dot(to)) / DEG;
@@ -15574,8 +15586,10 @@ export async function mount(root, backend) {
     const h = raycaster.intersectObjects(curveGroup.children.filter(o => o.userData.curve !== undefined), false)[0];
     return h ? h.object.userData.curve : null;
   }
+  /** The first profile of a Revolve, Loft or Sweep: a face's outline given whole, or the first region's curve. */
+  const formProfile = c => c.profile?.curve ?? curveById(c.regions[0]);
   function formRequest(c) {
-    const req = { target: c.target, regions: c.regions, kind: c.id, op: c.op, keep: !!c.keep };
+    const req = { target: c.target, regions: c.regions, ...(c.profile && { profile: c.profile.curve }), kind: c.id, op: c.op, keep: !!c.keep };
     if (c.id === 'revolve') {
       const p2 = c.p2 ?? c.moving;
       if (!c.p1 || !p2) return null;
