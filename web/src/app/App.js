@@ -313,7 +313,7 @@ const SHELL = `
     </div>
     <div class="vtitle" data-id="vtitle" hidden><button data-id="vtitle-x" aria-label="Leave this view" title="Leave: back to the perspective view, or to the world plane from a temp plane">×</button><span class="vt-ico" data-id="vtitle-ico"></span><span data-id="vtitle-text"></span></div>
     <div class="vhead" role="toolbar" aria-label="View">
-      <button data-id="vh-ortho" aria-pressed="false" aria-label="Orthographic" title="Orthographic (Numpad 5)">${icon('nav-ortho')}</button>
+      <button data-id="vh-ortho" aria-pressed="false" aria-label="Orthographic" title="Orthographic (Numpad 5) · right-click for the field of view">${icon('nav-ortho')}</button>
       <button data-id="vh-overlays" aria-pressed="true" aria-label="Overlays" title="Overlays: grid, navigation and key hints (Alt+Shift+Z)">${icon('overlays')}</button>
 
         <button data-toggle="edges" aria-pressed="true" aria-label="Show edges" title="Show edges: the lines drawn along the edges of solids and sheets (Viewport: toggle edges)"></button>
@@ -14024,7 +14024,11 @@ export async function mount(root, backend) {
     if (!backend.previewPrimitive) return toast(`${toolInfo(id).label} IS NOT IN THIS BUILD YET`);
     const box = id === 'box' || id === 'center-box' || id === 'box3';
     const c = cmd = { id, box, plane: null, pts: [], cursor: null, axis: null, centre: id === 'center-box', square: false, vertical: false,
-      stage: 'base', size: null, height: null, drive: 'height', op: 'new', keep: false, target: null, sent: 0, shown: 0, entry: null };
+      stage: 'base', size: null, height: null, drive: 'height', op: 'new', keep: false, target: null, sent: 0, shown: 0, entry: null,
+      // As in Plasticity, a solid selected when the command starts is the target Q, W, Shift+E and
+      // Shift+Q act on; else the solid whose face the base was drawn on.
+      chosen: sel.solids.find(sid => org.shows(sid) && bodyOf(sid) && !bodyOf(sid).sheet) ?? null };
+    const targetOf = () => c.chosen ?? c.plane?.target ?? null;
     lastTool = id;
     showTool(id);
     setState('none');
@@ -14066,7 +14070,7 @@ export async function mount(root, backend) {
       const b = base(), pl = c.plane;
       if (!b || !pl) return null;
       const at2 = q => pl.o.clone().addScaledVector(pl.x, q.x).addScaledVector(pl.y, q.y);
-      const extra = { target: pl.target ?? null, op: c.op, keep: c.keep && c.op !== 'new' };
+      const extra = { target: targetOf(), op: c.op, keep: c.keep && c.op !== 'new' };
       if (id === 'sphere') return { kind: 'sphere', center: at2(b.centre).toArray(), radius: b.radius, ...extra };
       if (id === 'cylinder') {
         // V stands the base circle up: its axis runs along the plane instead of off it.
@@ -14165,7 +14169,7 @@ export async function mount(root, backend) {
       const x = frameFor(p.normal);
       c.plane = { o: p.origin.clone(), n: p.normal.clone(), x, y: new THREE.Vector3().crossVectors(p.normal, x), target: p.target ?? null };
       c.pts = [new THREE.Vector2()];
-      setTarget(p.target ? label(p.target) : cplane.name);
+      setTarget(c.chosen ?? p.target ? label(c.chosen ?? p.target) : cplane.name);
     };
     c.move = e => {
       if (c.stage === 'base') {
@@ -14189,7 +14193,7 @@ export async function mount(root, backend) {
         const p = drawPoint(e);
         if (p?.curved) { toast('START ON A FLAT FACE OR THE CONSTRUCTION PLANE'); return true; }
         if (!p) return true;
-        if (!c.plane) { c.plane = p.plane; setTarget(p.plane.target ? label(p.plane.target) : cplane.name); }
+        if (!c.plane) { c.plane = p.plane; setTarget(c.chosen ?? p.plane.target ? label(c.chosen ?? p.plane.target) : cplane.name); }
         c.pts.push(p.uv.clone());
         c.cursor = null;
         if (c.pts.length === 1) hint(id === 'box3' ? 'CLICK ALONG THE FIRST SIDE' : id === 'cylinder' ? 'CLICK FOR THE RADIUS' : id === 'sphere' ? 'CLICK FOR THE SIZE' : 'CLICK THE OPPOSITE CORNER');
@@ -14204,7 +14208,7 @@ export async function mount(root, backend) {
       if (action === 'centre' || action === 'square') { if (!(id === 'box' || id === 'center-box')) return false; c[action] = !c[action]; syncOpts(); outline(); syncFields(); solidPreview(); return true; }
       if (action === 'vertical') { if (id !== 'cylinder') return false; c.vertical = !c.vertical; syncOpts(); solidPreview(); return true; }
       if (['union', 'difference', 'intersect', 'slice', 'new'].includes(action)) {
-        if (action !== 'new' && !c.plane?.target) { toast('START ON A FACE OF A SOLID TO COMBINE WITH IT'); return true; }
+        if (action !== 'new' && targetOf() === null) { toast('SELECT A SOLID BEFORE STARTING, OR START ON ONE OF ITS FACES, TO COMBINE WITH IT'); return true; }
         c.op = action; syncOpts(); solidPreview(); return true;
       }
       // T, keep tools: after a union, difference, intersect or slice the primitive stays as well.
@@ -18006,6 +18010,17 @@ export async function mount(root, backend) {
   // The viewport header: Ortho, Overlays and X-ray. The shader, view switches and field of view
   // are in the Inspector, as in Plasticity's right panel.
   $('vh-ortho').onclick = () => doAction('view:ortho');
+  // Plasticity: right-click the orthographic button for the field of view. Ours sits in the right
+  // panel's Camera section, so it opens there with the slider focused.
+  $('vh-ortho').oncontextmenu = e => {
+    e.preventDefault();
+    if (root.querySelector('.w3d')?.classList.contains('no-right')) doAction('sidebar:right');
+    const fov = $('fov'), section = fov?.closest('details');
+    if (!fov) return;
+    if (section) section.open = true;
+    fov.scrollIntoView({ block: 'center' });
+    fov.focus();
+  };
   $('vtitle-x').onclick = () => { if ($('vtitle').dataset.kind === 'plane') doAction('plane:world'); else setOrtho(false); };
   controls.addEventListener('change', viewTitle);
   $('fov').value = prefs.navigation.fov; $('fov-value').textContent = `${prefs.navigation.fov}°`;
