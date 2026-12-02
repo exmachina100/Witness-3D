@@ -3587,7 +3587,7 @@ export async function mount(root, backend) {
         use();
         faceThePlane(new THREE.Vector3(...q.origin), new THREE.Vector3(...q.normal));
         editName(row.querySelector('.name'), text => {
-          const name = text.trim().toUpperCase();
+          const name = text.trim();
           if (!name || name === q.name) return;
           const was = q.name;
           q.name = name;
@@ -7225,7 +7225,30 @@ export async function mount(root, backend) {
     } else if (c.id === 'arc') {
       if (c.pts.length === 1) c.entry = { label: 'RADIUS', text: '', apply: r => { c.pts.push(along(Math.abs(r))); c.sweep = 0; c.turn = null; } };
       else c.entry = { label: 'ANGLE °', text: '', parse: parseAngle, apply: v => { c.sweep = Math.max(-359.9, Math.min(359.9, v)) * DEG; commitDrawn([...c.pts, c.pts[1]]); } };
-    } else if (CLICKS[c.id] || c.id === 'spline' || c.id === 'cv') {
+    } else if (c.id === 'circle3' || c.id === 'arc3' || c.id === 'ellipse3') {
+      // Three Point Circle and Arc: the chord to the second point, then the radius, bulging to the cursor's
+      // side. Three Point Ellipse: the axis, then the width, as Three Point Rectangle.
+      const side = () => {
+        const [p, q] = c.pts, u = q.clone().sub(p).normalize(), cur = c.cursor?.uv ?? q;
+        const s = Math.sign((cur.x - p.x) * -u.y + (cur.y - p.y) * u.x) || 1;
+        return { p, q, m: p.clone().add(q).multiplyScalar(0.5), perp: new THREE.Vector2(-u.y * s, u.x * s), half: p.distanceTo(q) / 2 };
+      };
+      const third = () => {
+        if (c.id === 'ellipse3') c.entry = { label: 'WIDTH', text: '', apply: w => {
+          const { p, q, m, perp } = side();
+          commitDrawn([p, q, m.addScaledVector(perp, Math.abs(w) / 2)]);
+        } };
+        else c.entry = { label: 'RADIUS', text: '', apply: r => {
+          const { p, q, m, perp, half } = side();
+          r = Math.abs(r);
+          if (r < half - 1e-9) return toast(`THE RADIUS MUST BE AT LEAST HALF THE CHORD (${half.toFixed(2)})`);
+          const on = m.clone().addScaledVector(perp, r - Math.sqrt(Math.max(0, r * r - half * half)));
+          commitDrawn([p, q, on]);
+        } };
+      };
+      if (c.pts.length === 1) c.entry = { label: c.id === 'ellipse3' ? 'LENGTH' : 'CHORD', text: '', apply: l => { c.pts.push(along(Math.abs(l))); third(); } };
+      else third();
+    } else if (CLICKS[c.id]) {
       return toast('CLICK THE POINTS');
     } else {
       const last = c.pts.at(-1), dir = b.clone().sub(last);

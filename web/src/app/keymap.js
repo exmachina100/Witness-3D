@@ -208,7 +208,7 @@ export const COMMAND = {
     place: { s: 'scale', a: 'angle', d: 'offset', f: 'flip', i: 'instance', x: 'axis-x', y: 'axis-y', z: 'axis-z', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', b: 'new' },
     spiral: { x: 'axis-x', y: 'axis-y', z: 'axis-z', a: 'angle', d: 'length', r: 'radius' },
     ellipse: { tab: 'typed', x: 'axis-x', y: 'axis-y', d: 'size-d', f: 'size-f' },
-    ellipse3: { d: 'size-d', f: 'size-f' },
+    ellipse3: { tab: 'typed', d: 'size-d', f: 'size-f' },
 };
 // Knife (manual: K while drawing): the finished curve imprints the face it was drawn on and is used up.
 for (const id of ['rect', 'circle', 'line', 'center-rect', 'rect3', 'circle2', 'circle3', 'arc3', 'arc', 'polygon', 'spline', 'cv', 'tangent-arc', 'ellipse', 'ellipse3']) COMMAND[id].k ??= 'knife';
