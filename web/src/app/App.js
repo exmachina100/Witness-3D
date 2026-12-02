@@ -6846,7 +6846,24 @@ export async function mount(root, backend) {
 
   // Plasticity picks these tools' points in 3D (OSS CurveCommand: no plane restriction): snaps off
   // the first point's plane, points on faces, and X/Y/Z along that world axis, Z included.
-  const FREE3D = { line: 1, spline: 1, cv: 1 };
+  const FREE3D = { line: 1, spline: 1, cv: 1, circle3: 1, arc3: 1, rect3: 1 };
+  // The three-point shapes lie in the plane through their three points, wherever those are.
+  const PLANE3 = { circle3: 1, arc3: 1, rect3: 1 };
+  /**
+   * The plane through three points given in drawing plane `f`'s coordinates ([x, y, height]), facing
+   * the drawing plane's way: { plane, pts } with the points as Vector2 in it, or null when they lie
+   * on a line.
+   */
+  function planeThrough(f, P) {
+    const W = P.map(([x, y, z]) => lift(f, { x, y, z }, 0));
+    const x = W[1].clone().sub(W[0]), n = x.clone().cross(W[2].clone().sub(W[0]));
+    if (x.length() < 1e-9 || n.length() < 1e-9 * Math.max(1, x.lengthSq())) return null;
+    x.normalize(); n.normalize();
+    if (n.dot(f.n) < 0) n.negate();
+    const y = new THREE.Vector3().crossVectors(n, x), o = W[0];
+    const plane = { o: o.clone(), n, x, y, target: f.target, face: f.face };
+    return { plane, pts: W.map(w => { const d = w.clone().sub(o); return new THREE.Vector2(d.dot(x), d.dot(y)); }) };
+  }
   /** The point under the pointer: on a face or the construction plane for the first, then in the drawing's plane. */
   function drawPoint(e) {
     const c = cmd;
@@ -7022,8 +7039,18 @@ export async function mount(root, backend) {
    * its size for the readout, and the curve once there are enough points (or an error).
    */
   function drawn(c, pts) {
-    const P = pts.map(p => FREE3D[c.id] ? [p.x, p.y, p.z ?? 0] : [p.x, p.y]), [a, b, q] = P, n = P.length;
-    if (FREE3D[c.id] && !flat3d(P)) {
+    let P = pts.map(p => FREE3D[c.id] ? [p.x, p.y, p.z ?? 0] : [p.x, p.y]);
+    if (PLANE3[c.id]) {
+      // Three points off the drawing plane: the shape in their own plane. Two: the line between.
+      if (P.length >= 3 && !flat3d(P)) {
+        const t = planeThrough(c.plane, P.slice(0, 3));
+        if (t) { const r = drawn({ ...c, id: c.id, plane: t.plane }, t.pts); return { ...r, frame: t.plane, size: `${r.size} · 3D` }; }
+      }
+      if (!flat3d(P)) return { show: P, size: '—' };
+      P = P.map(([x, y]) => [x, y]);
+    }
+    const [a, b, q] = P, n = P.length;
+    if (FREE3D[c.id] && !PLANE3[c.id] && !flat3d(P)) {
       // Off the plane: the curve the commit will make (lines as they are).
       const len = (r, t) => Math.hypot(t[0] - r[0], t[1] - r[1], t[2] - r[2]);
       if (c.id === 'line') return { show: P, size: `L ${len(P.at(-2), P.at(-1)).toFixed(2)} · 3D` };
@@ -7185,6 +7212,8 @@ export async function mount(root, backend) {
 
   /** Tab: type the size. Directions come from where the cursor is. */
   function typeSize() {
+    // A direction in the drawing plane, the same kind of vector as `like` (3D tools keep heights).
+    const inPlane = (x, y, like) => like?.isVector3 ? new THREE.Vector3(x, y, 0) : new THREE.Vector2(x, y);
     const c = cmd;
     if (!c.plane) return toast('CLICK TO PLACE THE FIRST POINT, THEN TAB');
     const a = c.pts[0], b = c.cursor?.uv ?? a.clone().add(a.isVector3 ? new THREE.Vector3(1, 1, 0) : new THREE.Vector2(1, 1));
@@ -7208,7 +7237,7 @@ export async function mount(root, backend) {
       const width = () => { c.entry = { label: 'WIDTH', text: '', apply: w => {
         const [p, q] = c.pts, side = q.clone().sub(p).normalize();
         const cur = c.cursor?.uv ?? q, s = Math.sign((cur.x - p.x) * -side.y + (cur.y - p.y) * side.x) || 1;
-        commitDrawn([p, q, q.clone().add(new THREE.Vector2(-side.y, side.x).multiplyScalar(s * Math.abs(w)))]);
+        commitDrawn([p, q, q.clone().add(inPlane(-side.y, side.x, q).multiplyScalar(s * Math.abs(w)))]);
       } }; };
       if (c.pts.length === 1) c.entry = { label: 'LENGTH', text: '', apply: l => { c.pts.push(along(Math.abs(l))); width(); } };
       else width();
@@ -7230,7 +7259,7 @@ export async function mount(root, backend) {
       const side = () => {
         const [p, q] = c.pts, u = q.clone().sub(p).normalize(), cur = c.cursor?.uv ?? q;
         const s = Math.sign((cur.x - p.x) * -u.y + (cur.y - p.y) * u.x) || 1;
-        return { p, q, m: p.clone().add(q).multiplyScalar(0.5), perp: new THREE.Vector2(-u.y * s, u.x * s), half: p.distanceTo(q) / 2 };
+        return { p, q, m: p.clone().add(q).multiplyScalar(0.5), perp: inPlane(-u.y * s, u.x * s, p), half: p.distanceTo(q) / 2 };
       };
       const third = () => {
         if (c.id === 'ellipse3') c.entry = { label: 'WIDTH', text: '', apply: w => {
