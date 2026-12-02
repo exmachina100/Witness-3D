@@ -122,6 +122,10 @@ const rust = {
   previewPlace: req => tauri.core.invoke('preview_place', { req }),
   commitPlace: req => tauri.core.invoke('commit_place', { req }),
   copyBodies: bodies => tauri.core.invoke('copy_bodies', { bodies }),
+  // Copies shared between windows (Paste with Placement in another file).
+  shareClipboard: meta => tauri.core.invoke('share_clipboard', { meta }),
+  sharedClipboard: () => tauri.core.invoke('shared_clipboard'),
+  loadClipboard: () => tauri.core.invoke('load_clipboard'),
   setMeshQuality: quality => tauri.core.invoke('set_mesh_quality', { quality }),
   // The Anthropic key for AI commands lives in the app's config folder (or ANTHROPIC_API_KEY).
   aiKey: () => tauri.core.invoke('ai_key'),
