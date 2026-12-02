@@ -516,7 +516,11 @@ pub struct FormRequest {
     /// The body to join, cut or intersect with; ignored for a new body.
     pub target: Option<BodyId>,
     /// Closed curves whose regions are the profiles; a loft takes them in this order.
+    #[serde(default)]
     pub regions: Vec<CurveId>,
+    /// Revolve or Sweep: a profile given whole (a face's outline) in place of the regions.
+    #[serde(default)]
+    pub profile: Option<Curve>,
     pub kind: FormName,
     /// Revolve: a point on the axis and its direction.
     #[serde(default)]
@@ -608,7 +612,10 @@ impl FormRequest {
             OpChoice::Slice => Operation::Slice,
             OpChoice::New | OpChoice::Auto => Operation::NewBody,
         };
-        let mut p = doc.form_params(&self.regions, kind, operation)?;
+        let mut p = match &self.profile {
+            Some(given) if self.kind != FormName::Loft => doc.form_params_given(given, kind, operation)?,
+            _ => doc.form_params(&self.regions, kind, operation)?,
+        };
         // Sweep Distance: the shortened path in place of the whole one.
         if let Some(c) = &self.path_curve {
             match &mut p.kind {
@@ -625,7 +632,7 @@ impl FormRequest {
     /// Revolve and Sweep take every selected region (closed curves), each its own shape; Loft takes
     /// them all as its sections.
     fn all_params(&self, doc: &Document<Occt>) -> Result<Vec<FormParams>, ApiError> {
-        if self.kind == FormName::Loft || self.regions.len() < 2 { return Ok(vec![self.params(doc)?]) }
+        if self.kind == FormName::Loft || self.profile.is_some() || self.regions.len() < 2 { return Ok(vec![self.params(doc)?]) }
         self.regions.iter().map(|&r| FormRequest { regions: vec![r], ..self.clone() }.params(doc)).collect()
     }
 }

@@ -352,7 +352,9 @@ export class LocalBackend {
      * Q, W or Shift+E asked for one (as the desktop's form.rs). Null when there is nothing to make.
      */
     form(req) {
-        const c = id => { const x = this.curveMap.get(id); if (!x) throw new Error('that curve no longer exists'); return x; };
+        // Revolve and Sweep of a profile given whole (a face's outline) in place of the regions.
+        if (req.profile && req.kind !== 'loft') { const { profile, ...rest } = req; return this.form({ ...rest, regions: [profile] }); }
+        const c = id => { if (typeof id === 'object' && id) return id; const x = this.curveMap.get(id); if (!x) throw new Error('that curve no longer exists'); return x; };
         // A guide is a drawn curve's id, or a curve given whole (a body edge picked as a guide).
         const guide = g => typeof g === 'object' && g ? g : c(g);
         // Sweep Distance: the shortened path, given whole, in place of the drawn one.
