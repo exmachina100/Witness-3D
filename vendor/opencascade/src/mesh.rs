@@ -14,13 +14,18 @@ pub struct Mesh {
     pub indices: Vec<usize>,
 }
 
+/// The largest angle, in radians, between neighbouring facets of a curved face.
+pub const MESH_ANGLE: f64 = 0.25;
+
 pub struct Mesher {
     pub(crate) inner: UniquePtr<ffi::b_rep_mesh::BRepMesh_IncrementalMesh>,
 }
 
 impl Mesher {
     pub fn try_new(shape: &Shape, triangulation_tolerance: f64) -> Result<Self, Error> {
-        let inner = ffi::b_rep_mesh::IncrementalMesh_new(&shape.inner, triangulation_tolerance);
+        // 0.25 rad between facets on curved faces, as the browser build meshes (Kernel.js
+        // tessellate); OpenCascade's own default of 0.5 rad leaves small rounds visibly faceted.
+        let inner = ffi::b_rep_mesh::IncrementalMesh_new_with_angle(&shape.inner, triangulation_tolerance, false, MESH_ANGLE, false);
 
         if inner.IsDone() {
             Ok(Self { inner })

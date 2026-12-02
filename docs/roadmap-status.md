@@ -117,7 +117,9 @@ Reverse-engineered binaries from Plasticity 26.2.7 installation to identify comp
 
 ### **Months-scale (Next Priority)**
 
-#### **6. PolySplines on OpenSubdiv** ✅ **DONE**
+#### **6. PolySplines** ✅ **DONE (2026-12-02, #518/#519)**
+- **Now**: Plasticity's PolySplines, an OBJ mesh to joined bicubic patches with Merge Patches and Interpolate Boundary Exactly (`web/src/meshPatches.js`, both builds). The SubD Cage stub below never committed a body and was removed in #518 (U is free); the Rust OpenSubdiv code stays behind its off `opensubdiv` feature.
+- **Earlier stub (removed)**:
 - **Status**: 
   - ✅ `SubdCage`, `SubdivOptions`, `subdivide_cage`, `cage_to_solid` implemented behind `opensubdiv` feature (Rust kernel)
   - ✅ Web frontend: SubD Cage tool with Box/Sphere/Custom cage types, subdivision level control, crease toggle
