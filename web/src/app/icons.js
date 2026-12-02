@@ -108,6 +108,8 @@ const ICONS = {
     'project-align': `<path d="M2 21l4-6h16l-4 6z"/><path d="M5 4h12l-3 5H2z"/><path ${A} d="M8 9v6M14 9v6M6 13l2 2 2-2M12 13l2 2 2-2"/>`,
     'align-surface': `<path d="M2 20l4-8h7l-4 8z"/><path d="M15 6c2 0 3 3 7 3"/><path d="M13 12c1-3 1-6 2-6"/><path ${A} d="M18 15l-3-3m0 0v3m0-3h3"/>`,
     // A sheet bellied through three clicked points.
+    polysplines: `<path d="M3 18l4-11 7 2 7-4"/><path d="M3 18l8 2 10-5V5"/><path ${A} d="M7 7l4 13M14 9l7 6" stroke-dasharray="2 2"/>`,
+    'boundary-exact': `<path d="M3 17c4-8 14-8 18 0"/><path ${A} d="M3 17h0M12 11h0M21 17h0" stroke-width="3.5" stroke-linecap="round"/>`,
     'constrained-surface': `<path d="M2 17c3-5 6-7 10-7s7 2 10 7"/><path d="M2 17l3 4h14l3-4"/><path ${A} d="M6 13h0M12 10h0M18 13h0" stroke-width="3.5" stroke-linecap="round"/>`,
     // Four sides with the sheet's isoparms across them.
     square: `<path d="M3 6c6-3 12-3 18 0M3 6c-1 5 0 9 1 13M21 6c1 5 0 9-1 13M4 19c5 2 11 2 16 0"/><path ${A} d="M9 5v15M15 5v15M3.5 11h17" stroke-dasharray="2 2"/>`,
