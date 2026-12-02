@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { LocalBackend } from '../src/app/LocalBackend.js';
-import { loadKernel, oc } from '../src/Kernel.js';
+import { loadKernel, numbered, numberedEdges, oc } from '../src/Kernel.js';
 
 before(async () => { await loadKernel() });
 
@@ -43,6 +43,44 @@ function facesFacing(be, id, point, normal) {
         && Math.abs(p.origin.reduce((s, v, k) => s + (v - point[k]) * normal[k], 0)) < 1e-6 ? [n] : []);
 }
 
+/**
+ * The G1 check of workflows.rs (Kernel::edge_angles) in the browser: for each edge shared by two
+ * faces, the largest angle between their normals at 17 points along it, in degrees. Every join must
+ * be tangent (within 0.5°) or a crease (over 5°), and at least `smooth` tangent. Returns the worst.
+ */
+function g1(be, name, id, smooth) {
+    const o = oc(), shape = be.shapes.get(id);
+    const faces = numbered(shape, 'TopAbs_FACE').map(f => o.TopoDS.Face(f));
+    const own = faces.map(f => { const es = []; for (const ex = new o.TopExp_Explorer(f, o.TopAbs_ShapeEnum.TopAbs_EDGE, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) es.push(ex.Current()); return es; });
+    const angles = [];
+    for (const e of numberedEdges(shape)) {
+        if (o.BRep_Tool.Degenerated(e)) continue;
+        const two = faces.filter((_, i) => own[i].some(x => x.IsSame(e)));
+        if (two.length !== 2) continue;
+        const c = new o.BRepAdaptor_Curve(e), a = c.FirstParameter(), b = c.LastParameter();
+        let worst = -1;
+        for (let k = 0; k <= 16; k++) {
+            const p = c.Value(a + (b - a) * k / 16);
+            const n = two.map(f => {
+                const pr = new o.GeomAPI_ProjectPointOnSurf(p, o.BRep_Tool.Surface(f), o.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad);
+                if (!pr.NbPoints()) return null;
+                const { U, V } = pr.LowerDistanceParameters(0, 0), on = new o.gp_Pnt(), v = new o.gp_Vec();
+                new o.BRepGProp_Face(f, false).Normal(U, V, on, v);
+                return v.Magnitude() > 1e-12 ? v : null;
+            });
+            if (n[0] && n[1]) worst = Math.max(worst, n[0].Angle(n[1]) * 180 / PI);
+        }
+        if (worst >= 0) angles.push(worst);
+    }
+    const near = angles.filter(a => a > 0.5 && a < 5);
+    assert.deepEqual(near, [], `${name}: joins that are almost but not quite tangent`);
+    const tangent = angles.filter(a => a <= 0.5);
+    assert.ok(tangent.length >= smooth, `${name}: ${tangent.length} tangent joins, expected at least ${smooth}`);
+    const worst = Math.max(0, ...tangent);
+    console.log(`  G1 after ${name}: ${tangent.length} tangent joins, worst ${worst.toFixed(4)}°`);
+    return worst;
+}
+
 const yCylinder = (at, down, radius, height) => ({ kind: 'cylinder', frame: { origin: at, x: [1, 0, 0], normal: [0, down ? -1 : 1, 0] }, radius, height });
 
 test('enclosure: rounded box, shelled, ported, bossed and drilled', async () => {
@@ -59,12 +97,14 @@ test('enclosure: rounded box, shelled, ported, bossed and drilled', async () => 
     assert.equal(corners.length, 4);
     await be.commitBlend({ body: a, edges: corners, size: 8, kind: 'fillet' });
     close(step(be, 'corners r8', a), 120000 - 4 * (64 - PI * 16) * 30, 1e-3);
+    g1(be, 'corners r8', a, 8);
 
     const top = edgesWhere(be, a, (x, y) => Math.abs(y - 30) < 1e-6);
     assert.equal(top.length, 8);
     refused(be, 'top r40', a, () => be.blend({ body: a, edges: top, size: 40, kind: 'fillet' }, true));
     await be.commitBlend({ body: a, edges: top, size: 3, kind: 'fillet' });
     const rounded = step(be, 'top r3', a);
+    g1(be, 'top r3', a, 32);
 
     const bottom = facesFacing(be, a, [0, 0, 0], [0, -1, 0]);
     assert.equal(bottom.length, 1);
@@ -82,6 +122,7 @@ test('enclosure: rounded box, shelled, ported, bossed and drilled', async () => 
     close(bossed, ported + 4 * PI * 3.5 * 3.5 * 24, 1);
     for (const [x, z] of spots) await be.commitPrimitive({ ...yCylinder([x, 0, z], false, 1.25, 20), target: a, op: 'difference' });
     close(step(be, 'drilled', a), bossed - 4 * PI * 1.25 * 1.25 * 16, 1);
+    g1(be, 'the whole enclosure', a, 64);
 
     for (let i = 0; i < 12; i++) be.undo();
     close(be.bodies().find(b => b.id === a).volume, 120000, 1e-6);
@@ -108,6 +149,7 @@ test('mirror housing: lofted, shelled open at the door, cap rounded, mirrored', 
     assert.ok(cap.length > 0);
     await be.commitBlend({ body: a, edges: cap, size: 1.5, kind: 'fillet' });
     const rounded = step(be, 'cap r1.5', a);
+    g1(be, 'cap r1.5', a, 2);
     assert.ok(rounded < shelled);
 
     const { ids } = await be.commitMirror({ bodies: [a], origin: [-200, 0, 0], normal: [1, 0, 0], join: false });
@@ -141,4 +183,5 @@ test('handle: a bar swept along an arch, joined to a plate, the seams rounded', 
     refused(be, 'seams r30', plate, () => be.blend({ body: plate, edges: seams, size: 30, kind: 'fillet' }, true));
     await be.commitBlend({ body: plate, edges: seams, size: 2, kind: 'fillet' });
     assert.ok(step(be, 'seams r2', plate) > joined);
+    g1(be, 'seams r2', plate, 4);
 });
