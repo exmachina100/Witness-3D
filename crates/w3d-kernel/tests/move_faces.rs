@@ -187,3 +187,26 @@ fn prefer_step_keeps_the_sides_and_walls_the_moved_top() {
     let top = facing(&doc.kernel, doc.get(b2).unwrap(), DVec3::Y);
     assert!(doc.preview_move_faces_step(b2, &[top], &Motion::translation(DVec3::new(5.0, 0.0, 0.0))).is_err());
 }
+
+#[test]
+fn grow_modes_when_a_face_moves_past_the_outer_wall() {
+    // A step: a 10 wide, 20 tall block with a 20 long, 5 tall ledge beyond it (all 20 deep); its
+    // inner wall over the ledge, at x = 10, moved 25 out along +x, past the outer wall at x = 30.
+    let k = Occt;
+    let tall = k.box_from_corners(DVec3::ZERO, DVec3::new(10.0, 20.0, 20.0));
+    let ledge = k.box_from_corners(DVec3::new(10.0, 0.0, 0.0), DVec3::new(30.0, 20.0, 5.0));
+    let body = k.boolean(&tall, &ledge, BooleanOp::Union).unwrap().solid;
+    let t = k.tessellate(&body, 0.1).unwrap();
+    let wall = t.face_planes.iter().position(|p| p.map_or(false, |p| p.normal.dot(DVec3::X) > 1.0 - 1e-9 && (p.origin.dot(DVec3::X) - 10.0).abs() < 1e-6)).unwrap() as u32;
+    let mut doc = Document::new(Occt);
+    let b = doc.add(body);
+    let moved = |g: Grow| volume(&doc.kernel, &doc.preview_move_faces_grow(b, &[wall], &Motion::translation(DVec3::new(25.0, 0.0, 0.0)), g).unwrap().solid);
+    // Fixed stops at the wall: the block fills the ledge to x = 30.
+    assert!((moved(Grow::Fixed) - 30.0 * 20.0 * 20.0).abs() < 0.5, "fixed {}", moved(Grow::Fixed));
+    // Moving takes the wall out to x = 35 too; None leaves it, the block overhanging to x = 35.
+    assert!((moved(Grow::Moving) - 35.0 * 20.0 * 20.0).abs() < 0.5, "moving {}", moved(Grow::Moving));
+    assert!((moved(Grow::None) - (30.0 * 20.0 * 20.0 + 5.0 * 20.0 * 15.0)).abs() < 0.5, "none {}", moved(Grow::None));
+    // Short of the wall the three agree with Move Face as it was.
+    let short = |g: Grow| volume(&doc.kernel, &doc.preview_move_faces_grow(b, &[wall], &Motion::translation(DVec3::new(8.0, 0.0, 0.0)), g).unwrap().solid);
+    for g in [Grow::Moving, Grow::Fixed, Grow::None] { assert!((short(g) - (10.0 * 20.0 * 20.0 + 20.0 * 20.0 * 5.0 + 8.0 * 20.0 * 15.0)).abs() < 0.5) }
+}

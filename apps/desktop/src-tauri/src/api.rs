@@ -2135,6 +2135,10 @@ pub struct MoveFacesRequest {
     /// its neighbours (Prefer Grow, the default).
     #[serde(default)]
     pub step: bool,
+    /// Plasticity's Grow for faces moved out past the outer wall: "moving" (the default), "fixed"
+    /// or "none".
+    #[serde(default)]
+    pub grow: String,
 }
 
 impl MoveFacesRequest {
@@ -2150,7 +2154,7 @@ pub fn preview_move_faces(m: &Model, req: MoveFacesRequest) -> Option<Result<Bod
         } else if req.step {
             doc.preview_move_faces_step(req.body, &req.faces, &req.motion()?)?
         } else {
-            doc.preview_move_faces(req.body, &req.faces, &req.motion()?)?
+            doc.preview_move_faces_grow(req.body, &req.faces, &req.motion()?, grow_of(&req.grow))?
         };
         Ok(body(&doc.kernel, req.body, &t.solid)?)
     })
@@ -2163,7 +2167,7 @@ pub fn commit_move_faces(m: &Model, req: MoveFacesRequest) -> Result<Committed, 
         } else if req.step {
             doc.commit_move_faces_step(req.body, &req.faces, &req.motion()?)?;
         } else {
-            doc.commit_move_faces(req.body, &req.faces, &req.motion()?)?;
+            doc.commit_move_faces_grow(req.body, &req.faces, &req.motion()?, grow_of(&req.grow))?;
         }
         Ok(Committed { id: req.body, scene: bodies(doc)? })
     })

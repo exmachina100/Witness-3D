@@ -23,3 +23,16 @@ test('offset face grow modes past the outer wall, as on the desktop', async () =
     close(grown(25, 'none'), 30 * 20 * 20 + 5 * 20 * 15);
     close(grown(25, 'moving'), 35 * 20 * 20);
 });
+
+test('move face takes the same grow modes when the face moves out past the outer wall', async () => {
+    const step = boolean(box(v(0, 0, 0), v(10, 20, 20)), box(v(10, 0, 0), v(30, 20, 5)), 'union');
+    const be = new LocalBackend({ seed: 'enclosure' });
+    be.put(1, step);
+    const wall = Array.from({ length: count(step, 'TopAbs_FACE') }, (_, j) => j)
+        .find(j => { const p = facePlane(step, j); return p && p.normal.x > 0.999 && Math.abs(p.origin.x - 10) < 1e-6 });
+    const moved = grow => volume(be.moveFacesResult({ body: 1, faces: [wall], offset: [25, 0, 0], grow }).shape);
+    close(moved('fixed'), 30 * 20 * 20);
+    close(moved('moving'), 35 * 20 * 20);
+    close(moved('none'), 30 * 20 * 20 + 5 * 20 * 15);
+    close(volume(be.moveFacesResult({ body: 1, faces: [wall], offset: [25, 0, 0] }).shape), 35 * 20 * 20, 0.5);
+});

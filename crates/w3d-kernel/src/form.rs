@@ -239,7 +239,7 @@ pub fn offset_faces_grow<K: Kernel>(
 /// is joined on, stopping at the wall (Fixed), going on past it (None), or with the wall's own
 /// faces pushed out to the same place (Moving). None when no face gets that far, or when an angle
 /// or a curved face leaves it to the kernel's offset.
-fn grown_past_wall<K: Kernel>(
+pub(crate) fn grown_past_wall<K: Kernel>(
     k: &K,
     body: &K::Solid,
     faces: &[u32],
