@@ -8552,13 +8552,17 @@ export async function mount(root, backend) {
     setTarget(label(body));
     const faces = [...new Set(picked.map(p => p.face))];
     const rowsOf = face => facePoleCache.get(body)?.[face] ?? [];
-    c.compute = d => faces.flatMap(face => slidePoles(rowsOf(face), picked.filter(p => p.face === face).map(p => p.n), d, c.dir).map(([n, by]) => [face, n, by]));
+    // Proportional (None, All, Selected), Falloff U/V and Mirror U/V from the shared control-point
+    // options, as Plasticity's Slide Surface CV has them: each point that follows slides its own way
+    // along the net, by its share of the distance.
+    c.compute = d => poleMoves(facePoleCache.get(body) ?? [], picked.map(p => ({ face: p.face, n: p.n })), (q, face, n) => slidePoles(rowsOf(face), [n], d, c.dir)[0][1], poleOpts);
+    $$('[data-panel="pole-opts"]')[0].hidden = false;
     const buttons = () => { for (const b of $$('[data-sldir]')) b.setAttribute('aria-pressed', String(b.dataset.sldir === c.dir)); };
-    // The dot sits on the first point and points the way it slides.
+    // The dot sits at the middle of the picked points and points the way the first one slides.
     const place = () => {
       c.gizmo?.dispose();
       c.gizmo = null;
-      const first = picked[0], at = poleOf(first);
+      const first = picked[0], at = picked.reduce((m, p) => m.add(poleOf(p)), new THREE.Vector3()).divideScalar(picked.length);
       const [[, by]] = slidePoles(rowsOf(first.face), [first.n], 1, c.dir);
       c.gizmo = dot(at, new THREE.Vector3(...by).normalize(), v => { $('sl-d').value = +v.toFixed(3); c.preview(); });
     };
@@ -8594,7 +8598,7 @@ export async function mount(root, backend) {
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
-    c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); paintShownPoints(); };
+    c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); paintShownPoints(); $$('[data-panel="pole-opts"]')[0].hidden = true; };
     $('sl-d').value = 0;
     buttons();
     try { place(); } catch { /* the preview says why */ }
