@@ -75,7 +75,7 @@ import { TOOLS, check, schema, tool as toolInfo, withDefaults } from './tools.js
 import { MCP_GROUPS, clientConfigs, connectMcp, mcpError, mcpResult } from './mcpLink.js';
 import { LABS_TOOLS, labsSession } from '../labsTools.js';
 import { ACTIONS, COMMAND, VIEWPORT, keyFor, keyOf, useKeys } from './keymap.js';
-import { adjacent, edgeLoop, edgeRing, topology } from './edgeLoops.js';
+import { adjacent, edgeLoop, edgeRing, tangentChain, topology } from './edgeLoops.js';
 import { Selection, faceBoundEdges, faceEdges, faceNeighbours, faceRim } from './Selection.js';
 import { faceProfile } from '../faceProfile.js';
 import { edgeOffsetsBothSides, edgeOffsetsOnFace, facesLoopOffsets } from '../edgeOffset.js';
@@ -139,7 +139,7 @@ import { arcPoints, circleThrough, curveFromNurbs, cvPoints, ellipsePoints, endT
 const KEYS = {
   material: [['FORK', 'OWN COPY'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   idle: [['CLICK', 'SELECT'], ['⇧ CLICK', 'ADD'], ['CTRL CLICK', 'REMOVE'], ['CTRL ⇧ CLICK', 'PICK FROM LIST'], ['DRAG', 'BOX'], ['MMB', 'ORBIT'], ['RMB', 'PAN'], ['F', 'SEARCH']],
-  fillet: [['DRAG DOT', 'RADIUS'], ['IN', 'CHAMFER'], ['D', 'DISTANCE'], ['C', 'CHAMFER'], ['A', 'ANGLE'], ['V', 'VARIABLE POINT'], ['L', 'LIMIT POINTS'], ['CTRL CLICK', 'EDGES'], ['T', 'TANGENT EDGES'], ['CLICK ROUND', 'COPY RADIUS'], ['⏎ / RMB', 'OK']],
+  fillet: [['DRAG DOT', 'RADIUS'], ['IN', 'CHAMFER'], ['D', 'DISTANCE'], ['C', 'CHAMFER'], ['A', 'ANGLE'], ['V', 'VARIABLE POINT'], ['L', 'LIMIT POINTS'], ['CTRL CLICK', 'EDGES'], ['⌥ CLICK', 'LOOP'], ['T', 'TANGENT EDGES'], ['CLICK ROUND', 'COPY RADIUS'], ['⏎ / RMB', 'OK']],
   move: [['X Y Z', 'AXIS'], ['⇧ X Y Z', 'PLANE'], ['G', 'SCREEN'], ['CTRL', 'SNAP'], ['⏎ / RMB', 'OK']],
   rotate: [['X Y Z', 'AXIS'], ['R', 'SCREEN'], ['CTRL', '15°'], ['⏎ / RMB', 'OK']],
   scale: [['S', 'UNIFORM'], ['X Y Z', 'ONE AXIS'], ['CTRL', '0.1'], ['⏎ / RMB', 'OK']],
@@ -5343,7 +5343,7 @@ export async function mount(root, backend) {
       id: 'fillet', auto, value: 0, angle: 45, shape: 'conic', tension: 0.5, sent: 0, shown: 0, good: null, bad: null, body: null, edges: [], others: [],
       gizmo: null, entry: null, entryDone: () => previewFillet(),
       // Plasticity's variable points (V): { edge, point, scale, gizmo }, the radius there being value × scale.
-      vars: [], limits: [], placing: null, tangent: true, extraGizmos() { return this.vars.map(v => v.gizmo) },
+      vars: [], limits: [], placing: null, tangent: true, dropped: new Set(), extraGizmos() { return this.vars.map(v => v.gizmo) },
       // Each body's face surfaces, read once, so a click on a round face can copy its radius.
       surfaces: new Map(),
       get kind() { return this.value < 0 ? 'chamfer' : 'fillet' },
@@ -5364,6 +5364,7 @@ export async function mount(root, backend) {
     for (const o of [...limitMarks.children]) dispose(o);
     setState('none');
     c.onSelection = () => {
+      chainSelection(c);
       drawOverlays();
       const groups = edgeGroups(), body = groups[0]?.body ?? null;
       // An untouched auto fillet gives way to Extend Sheet when one sheet edge is all that's picked.
@@ -5387,6 +5388,7 @@ export async function mount(root, backend) {
       const moved = c.body !== body || String(edges) !== String(c.edges);
       for (const v of c.vars.filter(v => c.body !== body || !edges.includes(v.edge))) dropVariable(v);
       c.body = body; c.edges = edges; c.others = groups.slice(1);
+      if (chainCut(c) && !runEnds(c).length) toast('WITH EDGES TAKEN OUT OF A TANGENT CHAIN, THE ROUND KEEPS TO ONE STRETCH: TAKE THEM OUT AT ONE END');
       c.good = c.bad = null;
       failedEdges = [];
       const all = groups.reduce((k, g) => k + g.edges.length, 0);
@@ -5575,6 +5577,40 @@ export async function mount(root, backend) {
     return out.lengthSq() < 0.5 ? null : out;
   }
 
+  /**
+   * With Add Tangent Edges on, a newly picked edge brings its tangent chain into the selection, so
+   * what the round runs along shows and an edge of it can be Ctrl+clicked out (Plasticity rounds
+   * the chain without selecting it; showing it is ours). An edge taken out stays out while Fillet
+   * runs, and the round then stops at the ends of what is left (one stretch).
+   */
+  function chainSelection(c) {
+    const groups = edgeGroups();
+    const was = new Map((c.chainWas ?? []).map(g => [g.body, new Set(g.edges)]));
+    for (const { body, edges } of groups) {
+      const b = bodyOf(body);
+      if (!b) continue;
+      const before = was.get(body) ?? new Set(), now = new Set(edges);
+      for (const n of before) if (!now.has(n)) c.dropped.add(`${body}:${n}`);
+      for (const n of now) c.dropped.delete(`${body}:${n}`);
+      if (!c.tangent) continue;
+      const fresh = edges.filter(n => !before.has(n));
+      if (!fresh.length) continue;
+      const topo = topologyOf(b);
+      for (const n of fresh) for (const m of tangentChain(b, n, topo)) {
+        if (!now.has(m) && !c.dropped.has(`${body}:${m}`)) { sel.add({ kind: 'edge', body, n: m }); now.add(m); }
+      }
+    }
+    c.chainWas = edgeGroups();
+  }
+  /** Whether an edge of the picked edges' tangent chains was taken out, so the round must stop. */
+  const chainCut = (c, body = c.body, edges = c.edges) => {
+    if (!c.dropped?.size || !c.tangent) return false;
+    const b = bodyOf(body);
+    if (!b) return false;
+    const topo = topologyOf(b);
+    return edges.some(n => tangentChain(b, n, topo).some(m => c.dropped.has(`${body}:${m}`)));
+  };
+
   /** Plasticity's Add Tangent Edges (T): off, the round keeps to the picked edges. */
   function setFilletTangent(on) {
     const c = cmd;
@@ -5634,13 +5670,13 @@ export async function mount(root, backend) {
 
   /** The same round on the other solids' edges (no variable or limit points there). */
   const otherFillets = (c, v = c.value) => (c.others ?? []).map(o => ({
-    ...filletRequest(c, v), body: o.body, edges: o.edges, variable: [], limits: v > 0 && !c.tangent ? runEnds(o) : [],
+    ...filletRequest(c, v), body: o.body, edges: o.edges, variable: [], limits: v > 0 && (!c.tangent || chainCut(c, o.body, o.edges)) ? runEnds(o) : [],
   }));
   const filletRequest = (c, v = c.value) => ({
     body: c.body, edges: c.edges, size: Math.abs(v), kind: v < 0 ? 'chamfer' : 'fillet', angle: c.angle * DEG,
     variable: v > 0 || (v < 0 && c.chamferShape !== 'apex') ? c.vars.map(p => ({ edge: p.edge, point: p.point.toArray(), scale: p.scale })) : [],
     ...roundShape(c, v),
-    limits: v > 0 && c.limits.length === 2 ? c.limits.map(l => l.point.toArray()) : v > 0 && !c.tangent ? runEnds(c) : [],
+    limits: v > 0 && c.limits.length === 2 ? c.limits.map(l => l.point.toArray()) : v > 0 && (!c.tangent || chainCut(c)) ? runEnds(c) : [],
     yblend: !!c.yblend,
   });
 
