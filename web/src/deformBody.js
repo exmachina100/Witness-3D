@@ -7,6 +7,7 @@
 import { blendEdges, numbered, numberedEdges, oc } from './Kernel.js';
 import { filletFaces, removeFaces } from './removeFace.js';
 import { faceMap } from './faceUvn.js';
+import { alongFrames } from './deform.js';
 import { assemble, refit, remade } from './rebuildFace.js';
 
 const SPANS = [2, 4, 8, 12, 16, 24];
@@ -29,7 +30,11 @@ export function deformWarp(bodies, ref, rface, target, tface, opts = {}) {
     const o = oc();
     if (!bodies.length) throw new Error('select the solids or sheets to deform');
     const { scale = [1, 1, 1], offset = [0, 0, 0], mirror = false, swap = false, normal = false } = opts;
-    const from = faceMap(ref, rface), to = faceMap(target, tface);
+    // With `along` (two curve frames, see frameData), from a reference curve onto a target curve:
+    // s along the curve, t across it in its plane in mm, n up off its plane in mm.
+    const curves = opts.along?.length ? alongFrames(opts.along) : null;
+    const from = curves ? { uvn: curves[0].project } : faceMap(ref, rface);
+    const to = curves ? { at: curves[1].place, size: [curves[1].length, 1] } : faceMap(target, tface);
     const flip = c => {
         let [s, t, n] = c;
         if (swap) [s, t] = [t, s];

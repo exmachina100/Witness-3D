@@ -4661,18 +4661,115 @@ inline TopoDS_Shape w3d_unblend(const TopoDS_Shape &shape, std::vector<std::pair
   return sharp;
 }
 
+// Deform along curves: a frame along a polyline, as curveFrameAlong in web/src/deform.js. Read from
+// `d` packed as there (frameData): the point count, 1 if closed, the plane's normal, the points.
+// uvn gives a point's (s, t, n): s how far along the curve its foot is (0 to 1, past the ends along
+// the end tangents), t its distance across the curve in its plane, n its height off the plane.
+struct W3dCurveFrame {
+  std::vector<gp_XYZ> pts, tan;
+  std::vector<double> acc;
+  gp_XYZ B;
+  bool closed = false;
+  double L = 0;
+  int m = 0;
+
+  static gp_XYZ unit(const gp_XYZ &v) { double l = v.Modulus(); return l > 1e-15 ? v / l : gp_XYZ(0, 0, 0); }
+
+  W3dCurveFrame(const double *d, size_t avail, size_t &used) {
+    if (avail < 5) throw std::runtime_error("deform along curves needs both curves");
+    const size_t n = (size_t)d[0];
+    if (avail < 5 + 3 * n) throw std::runtime_error("deform along curves needs both curves");
+    closed = d[1] != 0;
+    B = unit(gp_XYZ(d[2], d[3], d[4]));
+    for (size_t i = 0; i < n; i++) pts.push_back(gp_XYZ(d[5 + 3 * i], d[6 + 3 * i], d[7 + 3 * i]));
+    used = 5 + 3 * n;
+    if (closed && n) pts.push_back(pts[0]);
+    if (pts.size() < 2) throw std::runtime_error("that curve has no length");
+    acc.push_back(0);
+    for (size_t i = 1; i < pts.size(); i++) acc.push_back(acc.back() + (pts[i] - pts[i - 1]).Modulus());
+    L = acc.back();
+    if (!(L > 1e-12)) throw std::runtime_error("that curve has no length");
+    m = (int)pts.size() - 1;
+    auto segT = [&](int i) { return unit(pts[i + 1] - pts[i]); };
+    // Tangents at the points, the mean of the spans either side, so the frame turns smoothly.
+    for (int i = 0; i <= m; i++) {
+      const bool ha = i > 0 || closed, hb = i < m || closed;
+      gp_XYZ a = i > 0 ? segT(i - 1) : closed ? segT(m - 1) : gp_XYZ(), b = i < m ? segT(i) : closed ? segT(0) : gp_XYZ();
+      tan.push_back(unit(ha && hb ? a + b : ha ? a : b));
+    }
+  }
+
+  void frame(int i, double u, gp_XYZ &T, gp_XYZ &N) const {
+    T = unit(tan[i] * (1 - u) + tan[i + 1] * u);
+    N = unit(B.Crossed(T));
+  }
+
+  gp_XYZ at(double s, gp_XYZ &T, gp_XYZ &N) const {
+    const double d = s * L;
+    if (!closed && d <= 0) { frame(0, 0, T, N); return pts[0] + tan[0] * d; }
+    if (!closed && d >= L) { frame(m - 1, 1, T, N); return pts[m] + tan[m] * (d - L); }
+    const double dd = closed ? std::fmod(std::fmod(d, L) + L, L) : d;
+    int i = 0;
+    while (i < m - 1 && acc[i + 1] < dd) i++;
+    const double span = acc[i + 1] - acc[i], u = span > 0 ? (dd - acc[i]) / span : 0;
+    frame(i, u, T, N);
+    return pts[i] + (pts[i + 1] - pts[i]) * u;
+  }
+
+  gp_XYZ uvn(const gp_Pnt &p) const {
+    const gp_XYZ q = p.XYZ();
+    double best = 1e300, bs = 0;
+    for (int i = 0; i < m; i++) {
+      const gp_XYZ ab = pts[i + 1] - pts[i];
+      const double l2 = ab.SquareModulus();
+      double u = l2 > 0 ? (q - pts[i]).Dot(ab) / l2 : 0;
+      // Past an open curve's ends the foot runs on along the end spans.
+      if (closed || !((i == 0 && u < 0) || (i == m - 1 && u > 1))) u = std::max(0.0, std::min(1.0, u));
+      const double d = (q - (pts[i] + ab * u)).Modulus();
+      if (d < best - 1e-12) { best = d; bs = (acc[i] + u * std::sqrt(l2)) / L; }
+    }
+    gp_XYZ T, N;
+    const gp_XYZ r = q - at(bs, T, N);
+    return gp_XYZ(bs, r.Dot(N), r.Dot(B));
+  }
+
+  gp_Pnt place(const gp_XYZ &c) const {
+    gp_XYZ T, N;
+    const gp_XYZ foot = at(c.X(), T, N);
+    return gp_Pnt(foot + N * c.Y() + B * c.Z());
+  }
+};
+
 // Plasticity's Deform Solid and Sheet: each child of `bodies` (a compound) wrapped from face `rface`
 // of `ref` onto face `tface` of `target`, each point keeping its (s, t, n) coordinates (see
 // W3dFaceMap) after `opts` move them: scale u, v, n (about the middle of all the bodies), offset u,
 // v (mm along the target) and n (mm), then mirror, swap u and v, and turn the normal over (1 or 0),
 // and optionally reblend (1 or 0): fillets taken off before the warp and made again after it at
-// their radius, so they stay round rather than stretched. Returns a compound of the results in the same order.
+// their radius, so they stay round rather than stretched. Anything after those ten is a reference
+// curve and a target curve (see W3dCurveFrame) to deform along instead of the two faces (U offsets
+// are then mm along the target curve, V across it). Returns a compound of the results in the same order.
 inline std::unique_ptr<TopoDS_Shape> w3d_deform(const TopoDS_Shape &bodies, const TopoDS_Shape &ref, int32_t rface,
                                                 const TopoDS_Shape &target, int32_t tface, rust::Slice<const double> opts) {
-  if (opts.size() != 9 && opts.size() != 10) throw std::runtime_error("deform takes nine or ten options");
-  const bool reblend = opts.size() == 10 && opts[9] != 0;
+  if (opts.size() < 9) throw std::runtime_error("deform takes nine or ten options");
+  const bool reblend = opts.size() >= 10 && opts[9] != 0;
   try {
-    W3dFaceMap from(ref, rface), to(target, tface);
+    std::unique_ptr<W3dFaceMap> fromFace, toFace;
+    std::unique_ptr<W3dCurveFrame> fromCurve, toCurve;
+    if (opts.size() > 10) {
+      size_t used = 0;
+      fromCurve.reset(new W3dCurveFrame(opts.data() + 10, opts.size() - 10, used));
+      size_t more = 0;
+      toCurve.reset(new W3dCurveFrame(opts.data() + 10 + used, opts.size() - 10 - used, more));
+    } else {
+      fromFace.reset(new W3dFaceMap(ref, rface));
+      toFace.reset(new W3dFaceMap(target, tface));
+    }
+    struct {
+      W3dFaceMap *f; W3dCurveFrame *c;
+      gp_XYZ uvn(const gp_Pnt &p) const { return f ? f->uvn(p) : c->uvn(p); }
+      gp_Pnt at(const gp_XYZ &x) const { return f ? f->at(x) : c->place(x); }
+      double length(bool u) const { return f ? f->length(u) : u ? c->L : 1; }
+    } from{fromFace.get(), fromCurve.get()}, to{toFace.get(), toCurve.get()};
     const bool mirror = opts[6] != 0, swap = opts[7] != 0, normal = opts[8] != 0;
     auto flip = [&](gp_XYZ c) {
       if (swap) c = gp_XYZ(c.Y(), c.X(), c.Z());

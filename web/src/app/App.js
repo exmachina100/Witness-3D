@@ -96,7 +96,7 @@ import { FONTS, parseFont, textShapes } from '../text.js';
 import { closesUp, groupLoops } from '../loopGroups.js';
 import { regionsToExtrude } from '../regions.js';
 import { slidePoles } from '../polesEdit.js';
-import { curveFrameAlong, densify, placeOnFace, smoothThrough } from '../deform.js';
+import { curveFrameAlong, densify, frameData, placeOnFace, smoothThrough } from '../deform.js';
 import { limitCurve } from '../loftLimits.js';
 import { CULLING, DEPTHS, checkImage, imageLook, newImage } from './images.js';
 import { newInstance, checkInstance, matrixOf, motionOf, instanceFromMotion, mirroredInstance } from './instances.js';
@@ -9723,7 +9723,7 @@ export async function mount(root, backend) {
     setState('none');
     const what = ids.length ? `${ids.length} CURVE${ids.length > 1 ? 'S' : ''}` : `${solids.length} BOD${solids.length > 1 ? 'IES' : 'Y'}`;
     setTarget(what);
-    // The reference is a face or (for curves) a curve; a curve reference takes a curve target.
+    // The reference is a face or a curve; a curve reference takes a curve target.
     const where = f => !f ? '—' : f.curve != null ? curveLabel(f.curve) : `${label(f.body)} · FACE ${f.n + 1}`;
     c.picking = 'ref';
     const ask = () => {
@@ -9731,7 +9731,7 @@ export async function mount(root, backend) {
       $('dc-target').textContent = where(c.target);
       $('dc-ref-step').setAttribute('aria-pressed', String(c.picking === 'ref'));
       $('dc-target-step').setAttribute('aria-pressed', String(c.picking === 'target'));
-      const say = !c.ref || c.picking === 'ref' ? (ids.length ? 'CLICK THE REFERENCE FACE OR CURVE' : 'CLICK THE REFERENCE FACE') : !c.target ? (c.ref.curve != null ? 'CLICK THE TARGET CURVE' : 'CLICK THE TARGET FACE') : null;
+      const say = !c.ref || c.picking === 'ref' ? 'CLICK THE REFERENCE FACE OR CURVE' : !c.target ? (c.ref.curve != null ? 'CLICK THE TARGET CURVE' : 'CLICK THE TARGET FACE') : null;
       if (say) { $('dc-hint').textContent = say; setHud(say); }
     };
     // Each curve's points, along it in model space.
@@ -9741,7 +9741,19 @@ export async function mount(root, backend) {
       offset: [num('dc-ou'), num('dc-ov'), num('dc-on')].map(v => Number.isFinite(v) ? v : 0),
       ...c.flips,
     });
-    c.request = () => ({ bodies: c.solids, reference: c.ref.body, rface: c.ref.n, target: c.target.body, tface: c.target.n, ...c.options(), reblend: c.reblend, keep: c.keep });
+    // Along curves, the two curves go in the request as frames (see frameData); the face fields are unused.
+    const alongData = id => {
+      const curve = curveById(id);
+      if (!curve) throw new Error('that curve is gone');
+      // A smooth curve's own samples, so its frame turns smoothly; straight pieces filled in along
+      // them, so the frame stays square to each and turns at the corners.
+      const f = curveFrame(curve), raw = curve2d(curve).map(p => lift(f, p).toArray());
+      const pts = curve.points && !['spline', 'cv'].includes(curve.kind) ? densify(raw, isClosed(curve), 256) : raw;
+      return frameData(pts, isClosed(curve), f.n.toArray());
+    };
+    c.request = () => c.ref.curve != null
+      ? { bodies: c.solids, reference: c.solids[0], rface: 0, target: c.solids[0], tface: 0, along: [...alongData(c.ref.curve), ...alongData(c.target.curve)], ...c.options(), reblend: c.reblend, keep: c.keep }
+      : { bodies: c.solids, reference: c.ref.body, rface: c.ref.n, target: c.target.body, tface: c.target.n, ...c.options(), reblend: c.reblend, keep: c.keep };
     // A curve as a frame: along it, across it in its plane, and up its plane's normal.
     const alongCurve = id => {
       const curve = curveById(id);
@@ -9821,7 +9833,7 @@ export async function mount(root, backend) {
     };
     c.click = e => {
       const hit = pickAt(e);
-      const curveHit = ['curve', 'region', 'vertex'].includes(hit?.kind) && hit.id != null && c.ids.length && !c.ids.includes(hit.id) && curveById(hit.id);
+      const curveHit = ['curve', 'region', 'vertex'].includes(hit?.kind) && hit.id != null && !c.ids.includes(hit.id) && curveById(hit.id);
       if (curveHit) {
         if (c.ref && c.ref.curve == null) { toast('A FACE REFERENCE TAKES A TARGET FACE'); return true; }
         if (!c.ref || c.picking === 'ref') { c.ref = { curve: hit.id }; if (c.target?.curve == null) c.target = null; c.picking = 'target'; } else if (hit.id !== c.ref.curve) c.target = { curve: hit.id };
