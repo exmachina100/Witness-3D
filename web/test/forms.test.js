@@ -86,3 +86,10 @@ test('revolve and sweep take every selected region, in one step', async () => {
     assert.equal(scene.length, 1);
     close(scene[0].volume, 124000, 1);
 });
+
+test('a swept face keeps its hole, as desktop tests/api.rs a_swept_face_keeps_its_hole', async () => {
+    const be = new LocalBackend({ seed: 'enclosure' });
+    const { ids: [path] } = await be.addCurves([up]);
+    const made = await be.previewForm({ regions: [], profile: square(10), holes: [square(4)], kind: 'sweep', path, op: 'new' });
+    close(made.tool.volume, 1680, 0.5);
+});

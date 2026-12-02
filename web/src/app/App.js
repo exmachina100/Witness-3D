@@ -15406,9 +15406,9 @@ export async function mount(root, backend) {
       const f = sel.list('face')[0], b = bodyOf(f.body), plane = b?.facePlanes?.[f.n];
       if (!plane) return toast(`${toolInfo(id).label} TAKES A FLAT FACE; THIS ONE IS CURVED`);
       try {
-        const { curve, holes } = faceProfile(faceBoundEdges(b, f.n).map(n => b.edges[n]), plane);
-        profile = { curve, label: `${label(f.body)} FACE`, body: f.body };
-        if (holes) toast(`THE FACE'S ${holes === 1 ? 'HOLE IS' : `${holes} HOLES ARE`} LEFT OUT; ITS OUTLINE IS THE PROFILE`);
+        // The face's holes go through the shape too, as Plasticity sweeps and revolves the face itself.
+        const { curve, holeCurves } = faceProfile(faceBoundEdges(b, f.n).map(n => b.edges[n]), plane);
+        profile = { curve, holes: holeCurves, label: `${label(f.body)} FACE`, body: f.body };
       } catch (e) { return toast(say(e)); }
     }
     if (!profile && (!regions.length || (id === 'loft' && regions.length < 2))) return toast(id === 'loft' ? 'SELECT TWO REGIONS OR MORE, IN ORDER, TO LOFT' : `SELECT A REGION, A FACE OR A CURVE TO ${toolInfo(id).label}`);
@@ -15679,7 +15679,7 @@ export async function mount(root, backend) {
   /** The first profile of a Revolve, Loft or Sweep: a face's outline given whole, or the first region's curve. */
   const formProfile = c => c.profile?.curve ?? curveById(c.regions[0]);
   function formRequest(c) {
-    const req = { target: c.target, regions: c.regions, ...(c.profile && { profile: c.profile.curve }), kind: c.id, op: c.op, keep: !!c.keep };
+    const req = { target: c.target, regions: c.regions, ...(c.profile && { profile: c.profile.curve }), ...(c.profile?.holes?.length && { holes: c.profile.holes }), kind: c.id, op: c.op, keep: !!c.keep };
     if (c.id === 'revolve') {
       const p2 = c.p2 ?? c.moving;
       if (!c.p1 || !p2) return null;
