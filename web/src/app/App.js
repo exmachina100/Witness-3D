@@ -87,6 +87,7 @@ import { nearestEdgePair } from '../nearEdges.js';
 import { ALIGN_CONTINUITY, alignAnalysis, alignRequest, readEdgeFaces, sidePoint, skewFrames, targetFace } from '../alignSurface.js';
 import { PROJECT_CONTINUITY, projectAlignRequest } from '../projectAlign.js';
 import { constrainedSurface, splineSheetData } from '../constrainedSurface.js';
+import { parseObj, polySplines } from '../meshPatches.js';
 import { square, squareAnalysis, quadSides, loopCorners, splitClosedAtCorners, bridgeGaps } from '../square.js';
 import { nSidedFill } from '../nSided.js';
 import { combTeeth, isoLines, onFace } from '../isoCombs.js';
@@ -212,6 +213,7 @@ const KEYS = {
   'project-align': [['TAB', 'CONTINUITY G0 G1 G2 PERP'], ['N X Y Z S', 'PROJECTION'], ['D', 'TENSION'], ['⏎ / RMB', 'OK']],
   xnurbs: [['CLICK', 'SIDES: CURVES OR EDGES'], ['⇧ CLICK', 'GUIDES: CURVES INSIDE'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['⏎ / RMB', 'OK']],
   square: [['⇧ CLICK', 'SIDES: CURVES OR EDGES'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['D', 'DEGREE'], ['⏎ / RMB', 'OK']],
+  polysplines: [['⏎ / RMB', 'OK']],
   'constrained-surface': [['CLICK', 'ADD A POINT'], ['CTRL Z', 'REMOVE THE LAST'], ['TAB', 'PERFORMANCE / SMOOTHNESS'], ['⏎ / RMB', 'OK']],
   trim: [['CLICK', 'PIECE TO CUT AWAY'], ['CTRL Z', 'UNDO ONE'], ['ESC / ⏎ / RMB', 'DONE']],
   'cut-curve': [['CLICK', 'CUTTER CURVES · FACES'], ['TAB', 'EXTEND'], ['S', 'SCREEN SPACE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
@@ -248,10 +250,10 @@ for (const id of Object.keys(DRAW)) KEYS[id]?.splice(-1, 0, ['K', 'KNIFE']);
 // Clicks that finish each drawing; lines and splines go on until closed or finished.
 const CLICKS = { rect: 2, 'center-rect': 2, rect3: 3, circle: 2, circle2: 2, circle3: 3, arc3: 3, arc: 3, polygon: 2, ellipse: 3, ellipse3: 3, 'tangent-arc': 2 };
 // Commands that grow a solid from drawn regions, sharing one panel.
-const FORMS = { revolve: true, loft: true, sweep: true, subd: true };
+const FORMS = { revolve: true, loft: true, sweep: true };
 const PRIMS = { box: true, 'center-box': true, box3: true, cylinder: true, sphere: true };
 // Commands that aren't tools in the registry (they act on a click, not on settings).
-const EDITS = { 'remove-fillets': 'REMOVE FILLETS', isoparam: 'ISOPARAM', 'offset-vertex': 'OFFSET VERTEX', slide: 'SLIDE CURVE CV', 'fillet-vertex': 'FILLET VERTEX', 'align-vertex': 'ALIGN VERTEX', 'align-curve': 'ALIGN CURVE', rebuild: 'REBUILD CURVE', 'rebuild-face': 'REBUILD FACE', 'match-face': 'MATCH FACE', 'deform-curve': 'DEFORM', image: 'REFERENCE IMAGE', instance: 'INSTANCE', untrim: 'UNTRIM', unwrap: 'UNWRAP FACE', section: 'SECTION ANALYSIS', place: 'PLACE', dimension: 'DIMENSION', text: 'TEXT', 'insert-knot': 'INSERT KNOT', 'offset-edge': 'OFFSET EDGE', material: 'SET MATERIAL', export: 'EXPORT', 'export-mesh': 'EXPORT MESH', 'export-drawing': 'EXPORT DRAWING', 'measure-continuity': 'MEASURE CONTINUITY', trim: 'TRIM', 'cut-curve': 'CUT CURVE', 'bridge-edge': 'BRIDGE EDGE', 'align-surface': 'ALIGN SURFACE', 'project-align': 'PROJECT ALIGN', 'constrained-surface': 'CONSTRAINED SURFACE', square: 'SQUARE', extend: 'EXTEND CURVE', 'tangent-circle': 'TANGENT CIRCLE', split: 'SPLIT CURVE', 'measure-distance': 'MEASURE DISTANCE', 'measure-radius': 'MEASURE RADIUS', 'move-measure': 'MOVE MEASUREMENT' };
+const EDITS = { 'remove-fillets': 'REMOVE FILLETS', isoparam: 'ISOPARAM', 'offset-vertex': 'OFFSET VERTEX', slide: 'SLIDE CURVE CV', 'fillet-vertex': 'FILLET VERTEX', 'align-vertex': 'ALIGN VERTEX', 'align-curve': 'ALIGN CURVE', rebuild: 'REBUILD CURVE', 'rebuild-face': 'REBUILD FACE', 'match-face': 'MATCH FACE', 'deform-curve': 'DEFORM', image: 'REFERENCE IMAGE', instance: 'INSTANCE', untrim: 'UNTRIM', unwrap: 'UNWRAP FACE', section: 'SECTION ANALYSIS', place: 'PLACE', dimension: 'DIMENSION', text: 'TEXT', 'insert-knot': 'INSERT KNOT', 'offset-edge': 'OFFSET EDGE', material: 'SET MATERIAL', export: 'EXPORT', 'export-mesh': 'EXPORT MESH', 'export-drawing': 'EXPORT DRAWING', 'measure-continuity': 'MEASURE CONTINUITY', trim: 'TRIM', 'cut-curve': 'CUT CURVE', 'bridge-edge': 'BRIDGE EDGE', 'align-surface': 'ALIGN SURFACE', 'project-align': 'PROJECT ALIGN', 'constrained-surface': 'CONSTRAINED SURFACE', polysplines: 'POLYSPLINES', square: 'SQUARE', extend: 'EXTEND CURVE', 'tangent-circle': 'TANGENT CIRCLE', split: 'SPLIT CURVE', 'measure-distance': 'MEASURE DISTANCE', 'measure-radius': 'MEASURE RADIUS', 'move-measure': 'MOVE MEASUREMENT' };
 // The LABS commands (labs.js) share the command dialog's titles and the key strip.
 Object.assign(EDITS, LABS_NAMES);
 Object.assign(KEYS, LABS_KEYS);
@@ -385,7 +387,7 @@ const SHELL = `
     <div class="sr-only" data-id="announcement" role="status" aria-atomic="true"></div>
     <div class="loading" data-id="loading">${bootHTML()}</div>
     <div class="recover" data-id="recover" role="alertdialog" aria-label="Recover a backup" hidden></div>
-    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.png,.jpg,.jpeg" hidden>
+    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.obj,.png,.jpg,.jpeg" hidden>
   </main>
 
   <aside class="right" aria-label="Inspector">
@@ -627,6 +629,11 @@ const SHELL = `
         <div class="field"><label>G1</label><output data-id="sq-r1">—</output></div>
         <div class="field"><label>G2</label><output data-id="sq-r2">—</output></div>
       </div>
+    </div>
+    <div class="sec" data-panel="polysplines" hidden>
+      <span class="hint" data-id="ps-hint">—</span>
+      <div class="chips"><button data-id="ps-load" title="Load mesh: an OBJ file whose faces become the patches (quads are best; triangles and n-gons are subdivided once first)">LOAD MESH</button><button data-id="ps-exact" aria-pressed="false" title="Interpolate Boundary Exactly: the surface's open edges run through the mesh's boundary vertices, so two open bodies made from meshes that share a boundary meet">INTERPOLATE BOUNDARY EXACTLY</button></div>
+      <input type="file" data-id="ps-file" accept=".obj" hidden>
     </div>
     <div class="sec" data-panel="constrained-surface" hidden>
       <span class="hint" data-id="cs-hint">—</span>
@@ -1077,12 +1084,6 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="form" hidden>
       <span class="hint" data-id="form-hint">—</span>
-      <!-- SubD Cage controls (shown when tool is 'subd') -->
-      <div class="field" data-id="form-subd-type-row" hidden><label>TYPE</label><div class="seg" role="group" aria-label="Cage type"><button data-subd-type="box" aria-pressed="true" title="Cube cage (6 quads)"><kbd>T</kbd>BOX</button><button data-subd-type="sphere" aria-pressed="false" title="Sphere-like cage"><kbd>T</kbd>SPHERE</button><button data-subd-type="custom" aria-pressed="false" title="Custom cage (click to add vertices)"><kbd>T</kbd>CUSTOM</button></div></div>
-      <div class="field" data-id="form-subd-level-row" hidden><label for="w3d-form-subd-level">LEVEL</label><input id="w3d-form-subd-level" data-id="form-subd-level" type="number" step="1" min="1" max="5" value="2"></div>
-      <div class="field" data-id="form-subd-creases-row" hidden><label>CREASES</label><div class="seg" role="group" aria-label="Vertex creases"><button data-subd-creases="off" aria-pressed="true" title="Smooth subdivision (no creases)"><kbd>C</kbd>SMOOTH</button><button data-subd-creases="on" aria-pressed="false" title="Sharp creases on cage edges"><kbd>C</kbd>SHARP</button></div></div>
-<div class="field" data-id="form-subd-edge-creases-row" hidden><label>EDGE CREASES</label><div class="seg" role="group" aria-label="Edge crease mode"><button data-subd-edge-creases="off" aria-pressed="true" title="No edge creases"><kbd>E</kbd>OFF</button><button data-subd-edge-creases="boundary" aria-pressed="false" title="Crease boundary edges only">BOUNDARY</button><button data-subd-edge-creases="all" aria-pressed="false" title="Crease all cage edges">ALL</button><button data-subd-edge-creases="select" aria-pressed="false" title="Click edges to toggle crease">SELECT</button></div></div>
-      <!-- Revolve/Loft/Sweep controls (hidden when tool is 'subd') -->
       <div class="field" data-id="form-angle-row"><label for="w3d-form-angle">ANGLE °</label><input id="w3d-form-angle" data-id="form-angle" type="number" step="15" value="360"></div>
       <div class="field" data-id="form-thickness-row"><label for="w3d-form-thickness">THICKNESS</label><input id="w3d-form-thickness" data-id="form-thickness" type="number" step="0.5" min="0" value="0"></div>
       <div class="field" data-id="form-path-row" hidden><label>PATH</label><output data-id="form-path">—</output></div>
@@ -1657,11 +1658,11 @@ export async function mount(root, backend) {
     plasticityInspector(root);
   }
   // Panel options carry their icon ahead of the key and name.
-  for (const b of root.querySelectorAll('[data-proj],[data-imp],[data-impcomp],[data-draw],[data-bop],[data-btmat],[data-bumat],[data-xop],[data-fop],[data-spiral],[data-toggle],[data-gmethod],[data-galign],[data-gcorner],[data-grow],[data-mfgrow],[data-mvgrow],[data-mfstep],[data-drgrow],[data-eslimit],[data-flshape],[data-chshape],[data-drtaper],[data-avaxis],[data-extshape],[data-esshape],[data-isodir],[data-id="oe-both"],[data-id="iso-subdivide"],[data-id="oe-individual"],[data-id="blend-tangent"],[data-id="blend-yblend"],[data-id="ex-lock"],[data-id="blend-link"],[data-id="ex-keep"],[data-id="bool-keep"],[data-id="prim-keep"],[data-id="form-keep"],[data-pipeop],[data-id="pipe-keep"],[data-id="ex-free"],[data-id="ex-pivot"],[data-id="ex-individual"],[data-id="patch-individual"],[data-id="patch-quad"],[data-id="as-symmetric"],[data-id="as-analysis"],[data-id="as-ratio"],[data-id="as-constrain"],[data-id="sq-analysis"],[data-id="sq-constrain"],[data-id="dr-hidden"],[data-id="dr-curves"],[data-id="oc-lock"],[data-id="oc-free"],[data-id="oc-slot"],[data-id="oc-combine"],[data-id="es-unlimit"],[data-id="shell-local"],[data-id="es-modify"],[data-rbmethod],[data-rcmethod],[data-id="rb-corners"],[data-oecorner],[data-saplane],[data-plaxis],[data-plop],[data-id="pl-flip"],[data-id="pl-instance"],[data-id="mirror-instance"],[data-id="mirror-neg"],[data-id="mirror-free"],[data-id="mirror-cut"],[data-id="ra-instance"],[data-id="ra-spacing"],[data-id="ra-extent"],[data-id="rr-total"],[data-id="rr-spacing"],[data-id="rr-instance"],[data-id="ca-instance"],[data-caalign],[data-camethod],[data-id="br-trim"],[data-id="br-comb"],[data-id="br-constrain"],[data-id="ac-constrain"],[data-id="ac-comb"],[data-id="dc-reblend"],[data-id="section-btn"],[data-id="sa-flip"],[data-id="rf-shrink"],[data-id="ut-keep"],[data-txfont],[data-id="tx-load"],[data-id="tx-system"],[data-txalign],[data-sldir],[data-dcflip],[data-id="dc-keep"],[data-imdepth],[data-imcull],[data-id="im-delete"],[data-id="im-dup"],[data-id="cc-extend"],[data-id="cc-screen"],[data-id="cut-extend"],[data-id="cut-screen"],[data-inmode],[data-pfmode],[data-pfmirror],[data-xforient],[data-xfpivot],[data-id="xf-pick"],[data-id="xf-unpivot"],[data-id="xf-free"],[data-id="ls-loop"],[data-id="ls-limit"],[data-id="ls-simplify"],[data-id="ls-trim-guides"],[data-id="ls-trim-profiles"],[data-id="sw-simplify"],[data-pmethod],[data-mxtopo],[data-id="mx-convex"],[data-sqbound],[data-asbound],[data-assolver],[data-bsshape],[data-bstrim],[data-id="bs-add"],[data-id="bs-s1"],[data-id="bs-s2"],[data-id="in-realize"],[data-id="in-dup"],[data-id="in-delete"],[data-id="matcap-load"],[data-id="matcap-custom"],[data-id="hdr-load"],[data-id="hdr-custom"]')) {
+  for (const b of root.querySelectorAll('[data-proj],[data-imp],[data-impcomp],[data-draw],[data-bop],[data-btmat],[data-bumat],[data-xop],[data-fop],[data-spiral],[data-toggle],[data-gmethod],[data-galign],[data-gcorner],[data-grow],[data-mfgrow],[data-mvgrow],[data-mfstep],[data-drgrow],[data-eslimit],[data-flshape],[data-chshape],[data-drtaper],[data-avaxis],[data-extshape],[data-esshape],[data-isodir],[data-id="oe-both"],[data-id="iso-subdivide"],[data-id="oe-individual"],[data-id="blend-tangent"],[data-id="blend-yblend"],[data-id="ex-lock"],[data-id="blend-link"],[data-id="ex-keep"],[data-id="bool-keep"],[data-id="prim-keep"],[data-id="form-keep"],[data-pipeop],[data-id="pipe-keep"],[data-id="ex-free"],[data-id="ex-pivot"],[data-id="ex-individual"],[data-id="patch-individual"],[data-id="patch-quad"],[data-id="as-symmetric"],[data-id="as-analysis"],[data-id="as-ratio"],[data-id="as-constrain"],[data-id="sq-analysis"],[data-id="ps-load"],[data-id="ps-exact"],[data-id="sq-constrain"],[data-id="dr-hidden"],[data-id="dr-curves"],[data-id="oc-lock"],[data-id="oc-free"],[data-id="oc-slot"],[data-id="oc-combine"],[data-id="es-unlimit"],[data-id="shell-local"],[data-id="es-modify"],[data-rbmethod],[data-rcmethod],[data-id="rb-corners"],[data-oecorner],[data-saplane],[data-plaxis],[data-plop],[data-id="pl-flip"],[data-id="pl-instance"],[data-id="mirror-instance"],[data-id="mirror-neg"],[data-id="mirror-free"],[data-id="mirror-cut"],[data-id="ra-instance"],[data-id="ra-spacing"],[data-id="ra-extent"],[data-id="rr-total"],[data-id="rr-spacing"],[data-id="rr-instance"],[data-id="ca-instance"],[data-caalign],[data-camethod],[data-id="br-trim"],[data-id="br-comb"],[data-id="br-constrain"],[data-id="ac-constrain"],[data-id="ac-comb"],[data-id="dc-reblend"],[data-id="section-btn"],[data-id="sa-flip"],[data-id="rf-shrink"],[data-id="ut-keep"],[data-txfont],[data-id="tx-load"],[data-id="tx-system"],[data-txalign],[data-sldir],[data-dcflip],[data-id="dc-keep"],[data-imdepth],[data-imcull],[data-id="im-delete"],[data-id="im-dup"],[data-id="cc-extend"],[data-id="cc-screen"],[data-id="cut-extend"],[data-id="cut-screen"],[data-inmode],[data-pfmode],[data-pfmirror],[data-xforient],[data-xfpivot],[data-id="xf-pick"],[data-id="xf-unpivot"],[data-id="xf-free"],[data-id="ls-loop"],[data-id="ls-limit"],[data-id="ls-simplify"],[data-id="ls-trim-guides"],[data-id="ls-trim-profiles"],[data-id="sw-simplify"],[data-pmethod],[data-mxtopo],[data-id="mx-convex"],[data-sqbound],[data-asbound],[data-assolver],[data-bsshape],[data-bstrim],[data-id="bs-add"],[data-id="bs-s1"],[data-id="bs-s2"],[data-id="in-realize"],[data-id="in-dup"],[data-id="in-delete"],[data-id="matcap-load"],[data-id="matcap-custom"],[data-id="hdr-load"],[data-id="hdr-custom"]')) {
     const name = (b.dataset.proj && (b.dataset.proj === 'screen' ? 'view-screen' : `proj-${b.dataset.proj}`)) ?? (b.dataset.imp && (b.dataset.imp === 'screen' ? 'view-screen' : `proj-${b.dataset.imp}`)) ?? (b.dataset.impcomp && `completion-${b.dataset.impcomp}`) ?? b.dataset.draw ?? b.dataset.bop ?? (b.dataset.xforient && `orient-${b.dataset.xforient}`) ?? (b.dataset.xfpivot && `pivot-${b.dataset.xfpivot}`) ?? (b.dataset.btmat && `mat-${b.dataset.btmat}`) ?? (b.dataset.bumat && `mat-${b.dataset.bumat}`) ?? b.dataset.xop ?? b.dataset.fop ?? b.dataset.spiral ?? (b.dataset.toggle && `view-${b.dataset.toggle}`)
       ?? (b.dataset.gmethod && `guide-${b.dataset.gmethod}`) ?? (b.dataset.galign && `align-${b.dataset.galign}`) ?? (b.dataset.caalign && `align-${b.dataset.caalign}`) ?? (b.dataset.camethod && `array-${b.dataset.camethod}`) ?? (b.dataset.gcorner && (b.dataset.gcorner === 'round' ? 'corner-round' : 'corner-linear')) ?? (b.dataset.grow && `grow-${b.dataset.grow}`) ?? (b.dataset.mfgrow && `grow-${b.dataset.mfgrow}`) ?? (b.dataset.mvgrow && `grow-${b.dataset.mvgrow}`) ?? (b.dataset.mfstep && `step-${b.dataset.mfstep}`) ?? (b.dataset.drgrow && `grow-${b.dataset.drgrow}`) ?? (b.dataset.eslimit && `limit-${b.dataset.eslimit}`) ?? (b.dataset.flshape && `fillet-${b.dataset.flshape}`) ?? (b.dataset.chshape && `chamfer-${b.dataset.chshape}`) ?? (b.dataset.drtaper && `taper-${b.dataset.drtaper}`) ?? (b.dataset.avaxis && `axis-${b.dataset.avaxis}`) ?? (b.dataset.extshape && `extend-${b.dataset.extshape}`) ?? (b.dataset.esshape && `extend-${b.dataset.esshape}`) ?? (b.dataset.isodir && `iso-${b.dataset.isodir}`) ?? (b.dataset.rbmethod && `rebuild-${b.dataset.rbmethod}`) ?? (b.dataset.rcmethod && `rebuild-${b.dataset.rcmethod}`) ?? (b.dataset.oecorner && `corner-${b.dataset.oecorner}`) ?? (b.dataset.saplane && `section-${b.dataset.saplane}`) ?? (b.dataset.plaxis && (b.dataset.plaxis === 'normal' ? 'place-normal' : `axis-${b.dataset.plaxis}`)) ?? b.dataset.plop ?? b.dataset.pipeop
       ?? (b.dataset.txfont && `font-${b.dataset.txfont}`) ?? (b.dataset.txalign && `txalign-${b.dataset.txalign}`) ?? (b.dataset.sldir && { u: 'slide-u', '-u': 'slide-back', v: 'slide-v', '-v': 'slide-vback', n: 'slide-n' }[b.dataset.sldir]) ?? (b.dataset.dcflip && { mirror: 'mirror', swap: 'swap-uv', normal: 'reverse-sheet' }[b.dataset.dcflip]) ?? (b.dataset.imdepth && `depth-${b.dataset.imdepth}`) ?? (b.dataset.imcull && `cull-${b.dataset.imcull}`) ?? b.dataset.inmode ?? (b.dataset.bsshape && `bridge-${b.dataset.bsshape}`) ?? (b.dataset.bstrim && `trimwall-${b.dataset.bstrim}`) ?? (b.dataset.mxtopo && `topo-${b.dataset.mxtopo}`) ?? (b.dataset.pmethod && (b.dataset.pmethod === 'fill' ? 'patch-fill' : `trim-${b.dataset.pmethod}`)) ?? (b.dataset.pfmode && `falloff-${b.dataset.pfmode}`) ?? ((b.dataset.sqbound ?? b.dataset.asbound) && `bound-${b.dataset.sqbound ?? b.dataset.asbound}`) ?? (b.dataset.pfmirror && `mirror-${b.dataset.pfmirror}`) ?? (b.dataset.assolver && `solver-${b.dataset.assolver}`)
-      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
+      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
     b.insertAdjacentHTML('afterbegin', icon(name));
   }
   const $ = id => root.querySelector(`[data-id="${id}"]`);
@@ -9061,6 +9062,54 @@ export async function mount(root, backend) {
    * sharply it may bend to get there, Optimize Performance or Smoothness (Tab); Ctrl+Z takes the last
    * point off. The fit is constrainedSurface.js; OK or right-click makes the sheet.
    */
+  function startPolySplines(from = null) {
+    if (!backend.previewSplineSheet) return toast('POLYSPLINES IS NOT IN THIS BUILD YET');
+    const c = cmd = { id: 'polysplines', mesh: from?.mesh ?? null, name: from?.name ?? '', exact: false, data: null, more: [], patches: 0, sent: 0, shown: 0 };
+    lastTool = 'polysplines';
+    showTool('polysplines');
+    setState('none');
+    setHud('POLYSPLINES · LOAD A MESH');
+    c.preview = () => {
+      $('ps-exact').setAttribute('aria-pressed', String(c.exact));
+      if (!c.mesh) { c.data = null; clearPreview(); $('ps-hint').textContent = 'LOAD AN OBJ MESH'; return setState('none'); }
+      let patches;
+      try { patches = polySplines(c.mesh, { exact: c.exact }); }
+      catch (e) { c.data = null; clearPreview(); $('ps-hint').textContent = say(e); return setState('failed'); }
+      c.patches = patches.length;
+      [c.data, ...c.more] = patches.map(splineSheetData);
+      const mesh = `${c.mesh.faces.length} FACE${c.mesh.faces.length === 1 ? '' : 'S'}`;
+      $('ps-hint').textContent = `${c.name ? `${c.name.toUpperCase()} · ` : ''}${mesh} · ${c.patches} PATCH${c.patches === 1 ? '' : 'ES'}`;
+      setHud(`POLYSPLINES · ${c.patches} PATCH${c.patches === 1 ? '' : 'ES'}`);
+      livePreview(c, () => backend.previewSplineSheet({ data: c.data, more: c.more }), b => showPreviewBody(b), 'ps-hint');
+    };
+    c.load = async file => {
+      try { c.mesh = parseObj(await file.text()); c.name = file.name; }
+      catch (e) { return toast(say(e)); }
+      c.preview();
+    };
+    c.setExact = on => { c.exact = on; c.preview(); };
+    c.key = action => {
+      if (action === 'exact') { c.setExact(!c.exact); return true; }
+      return false;
+    };
+    c.finish = async () => {
+      if (!c.data) return endCmd('cancelled');
+      try {
+        const { ids, scene: list } = await backend.commitSplineSheet({ data: c.data, more: c.more });
+        endCmd('committed');
+        record('POLYSPLINES', ids[0], `${c.patches} PATCH${c.patches === 1 ? '' : 'ES'}${c.exact ? ' · EXACT BOUNDARY' : ''}`);
+        await showScene(list);
+        sel.clear();
+        sel.add({ kind: 'solid', body: ids[0] });
+        selectionChanged({ quiet: true });
+      } catch (e) { setState('failed'); toast(say(e)); }
+    };
+    c.abort = () => endCmd('cancelled');
+    c.cleanup = () => clearPreview();
+    c.preview();
+    if (!c.mesh) $('ps-file').click();
+  }
+
   function startConstrainedSurface() {
     if (!backend.previewSplineSheet) return toast('CONSTRAINED SURFACE IS NOT IN THIS BUILD YET');
     const c = cmd = { id: 'constrained-surface', points: [], optimize: 'performance', data: null, sent: 0, shown: 0 };
@@ -15153,99 +15202,7 @@ export async function mount(root, backend) {
     refresh();
   }
 
-  // SubD Cage: create a subdivision surface control cage
-  function startSubdCage() {
-    if (!backend.previewPolySplines || !backend.commitPolySplines) return toast('SUBD CAGE IS NOT IN THIS BUILD YET');
-    const c = cmd = { id: 'subd', type: 'box', level: 2, creases: false, edgeCreases: 'off', outcome: null, sent: 0, shown: 0 };
-    lastTool = 'subd';
-    showTool('subd');
-    setState('none');
-    setTarget('NEW BODY');
-    // Show SubD-specific controls, hide others
-    $('form-subd-type-row').hidden = false;
-    $('form-subd-level-row').hidden = false;
-    $('form-subd-creases-row').hidden = false;
-    $('form-subd-edge-creases-row').hidden = false;
-    $$('[data-panel="form"] > .field:not([data-id^="form-subd"]), [data-panel="form"] > .seg:not([data-id^="form-subd"]), [data-panel="form"] > .chips').forEach(el => el.hidden = true);
-    const hint = () => {
-      const typeLabel = { box: 'BOX CAGE', sphere: 'SPHERE CAGE', custom: 'CUSTOM CAGE' }[c.type];
-      const edgeCreaseLabel = { off: '', boundary: ' · EDGE CREASES: BOUNDARY', all: ' · EDGE CREASES: ALL', select: ' · EDGE CREASES: SELECT (CLICK EDGES)' }[c.edgeCreases];
-      let text = `CLICK TO PLACE ${typeLabel} · LEVEL ${c.level}${c.creases ? ' · CREASES ON' : ''}${edgeCreaseLabel} · ⏎ TO CONVERT TO NURBS SOLID`;
-
-      if (c.type === 'custom' && c.customVertices) {
-        const n = c.customVertices.length;
-        if (n < 8) {
-          text = `CUSTOM CAGE: ${n}/8 VERTICES · CLICK TO ADD MORE · LEVEL ${c.level}${c.creases ? ' · CREASES ON' : ''}${edgeCreaseLabel} · ⏎ TO CONVERT`;
-        } else {
-          text = `CUSTOM CAGE: ${n} VERTICES READY · DRAG TO EDIT · LEVEL ${c.level}${c.creases ? ' · CREASES ON' : ''}${edgeCreaseLabel} · ⏎ TO CONVERT`;
-        }
-      }
-
-      $('form-hint').textContent = text;
-      setHud(text);
-      // Update UI controls
-      $$('[data-subd-type]').forEach(b => b.setAttribute('aria-pressed', b.dataset.subdType === c.type));
-      $('form-subd-level').value = c.level;
-      $$('[data-subd-creases]').forEach(b => b.setAttribute('aria-pressed', b.dataset.subdCreases === (c.creases ? 'on' : 'off')));
-      $$('[data-subd-edge-creases]').forEach(b => b.setAttribute('aria-pressed', b.dataset.subdEdgeCreases === c.edgeCreases));
-    };
-    c.hint = hint;
-    c.key = action => {
-      if (action === 'type') { c.type = ({ box: 'sphere', sphere: 'custom', custom: 'box' })[c.type]; hint(); previewSubdCmd(); return true; }
-      if (action === 'level') { c.level = c.level >= 5 ? 1 : c.level + 1; hint(); previewSubdCmd(); return true; }
-      if (action === 'creases') { c.creases = !c.creases; hint(); previewSubdCmd(); return true; }
-      if (action === 'edgeCreases') { c.edgeCreases = ({ off: 'boundary', boundary: 'all', all: 'select', select: 'off' })[c.edgeCreases]; hint(); previewSubdCmd(); return true; }
-      if (action === 'keep') { c.keep = !c.keep; return true; }
-      return false;
-    };
-    c.click = e => {
-      if (c.type === 'custom') {
-        // For custom cage, click to add/move vertices
-        const p = pointAt(e);
-        if (!p) return true;
-
-        if (c.dragVertex !== undefined) {
-          // Moving an existing vertex
-          c.customVertices[c.dragVertex] = [p.x, p.y, p.z];
-          c.dragVertex = undefined;
-        } else {
-          // Adding a new vertex or checking for click on existing vertex
-          const closestIdx = c.customVertices?.findIndex((v, i) => {
-            const dist = Math.hypot(v[0] - p.x, v[1] - p.y, v[2] - p.z);
-            return dist < 0.5; // click threshold
-          });
-
-          if (closestIdx >= 0) {
-            // Start dragging this vertex
-            c.dragVertex = closestIdx;
-            setHud(`DRAG VERTEX ${closestIdx + 1} · CLICK TO PLACE`);
-          } else {
-            // Add new vertex
-            c.customVertices = c.customVertices ?? [];
-            c.customVertices.push([p.x, p.y, p.z]);
-          }
-        }
-        hint();
-        previewSubdCmd();
-        return true;
-      }
-      return true;
-    };
-    c.finish = () => commitSubdCmd();
-    c.abort = () => endCmd('cancelled');
-    c.cleanup = () => { clearPreview(); };
-    // Wire up SubD control buttons
-    $$('[data-subd-type]').forEach(b => b.onclick = () => { c.type = b.dataset.subdType; hint(); previewSubdCmd(); });
-    $$('[data-subd-edge-creases]').forEach(b => b.onclick = () => { c.edgeCreases = b.dataset.subdEdgeCreases; hint(); previewSubdCmd(); });
-    $('form-subd-level').onchange = () => { c.level = parseInt($('form-subd-level').value) || 2; hint(); previewSubdCmd(); };
-    $$('[data-subd-creases]').forEach(b => b.onclick = () => { c.creases = b.dataset.subdCreases === 'on'; hint(); previewSubdCmd(); });
-    hint();
-    previewSubdCmd();
-  }
-
   function startForm(id) {
-    // SubD Cage: create a subdivision surface control cage
-    if (id === 'subd') return startSubdCage();
     // Faces selected (no curves or regions): Loft makes a solid between them.
     if (id === 'loft' && sel.list('face').length && !sel.curves.length && !sel.list('edge').length) return startLoftFaces();
     // Curves or edges (not regions) selected: Loft makes a sheet through them.
@@ -15273,8 +15230,6 @@ export async function mount(root, backend) {
     $('form-ops').hidden = id === 'loft';
     $('form-guides-row').hidden = id === 'revolve';
     $('form-method-row').hidden = $('form-align-row').hidden = $('form-corner-row').hidden = id !== 'sweep';
-    // Hide SubD controls for non-SubD form tools
-    $('form-subd-type-row').hidden = $('form-subd-level-row').hidden = $('form-subd-creases-row').hidden = $('form-subd-edge-creases-row').hidden = true;
     setGuideChips(c);
     $('form-angle').value = c.angle; $('form-thickness').value = c.thickness; $('form-twist').value = c.twist; $('form-scale').value = c.scale; $('form-distance').value = c.distance;
     $('form-outcome').textContent = '—';
@@ -15632,314 +15587,6 @@ export async function mount(root, backend) {
       selectionChanged({ quiet: true });
     } catch (e) { setState('failed'); toast(say(e)); }
   }
-  async function previewSubdCmd() {
-    const c = cmd;
-    if (c?.id !== 'subd') return;
-    const cage = buildSubdCage(c);
-    // Note: creases and edgeCreases are now handled in buildSubdCage
-    const req = { cage, options: { level: c.level, limitSurface: true } };
-    const n = ++c.sent;
-    setState('updating');
-    const t0 = performance.now();
-    let p;
-    try { p = await backend.previewPolySplines(req); }
-    catch (e) {
-      if (cmd !== c || n !== c.sent) return;
-      clearPreview();
-      setState('failed');
-      $('form-outcome').textContent = 'FAILED';
-      return setHud(say(e));
-    }
-    if (!p || cmd !== c || n < c.shown) return;
-    c.shown = n;
-    c.outcome = p.outcome ?? 'new';
-    $('ms').textContent = Math.round(performance.now() - t0);
-    clearPreview();
-
-    // Show cage wireframe (control cage) for custom cages during editing
-    if (c.type === 'custom' && cage.vertices && cage.vertices.length > 0) {
-      // Cage vertices as points
-      const cageGeom = new THREE.BufferGeometry();
-      const cagePosArray = new Float32Array(cage.vertices.length * 3);
-      cage.vertices.forEach((v, i) => { cagePosArray[i * 3] = v.x; cagePosArray[i * 3 + 1] = v.y; cagePosArray[i * 3 + 2] = v.z; });
-      cageGeom.setAttribute('position', new THREE.BufferAttribute(cagePosArray, 3));
-
-      // Cage edges as lines
-      const edgeIndices = [];
-      if (cage.faces) {
-        const edgeSet = new Set();
-        cage.faces.forEach(face => {
-          for (let i = 0; i < face.length; i++) {
-            const a = face[i];
-            const b = face[(i + 1) % face.length];
-            const key = a < b ? `${a},${b}` : `${b},${a}`;
-            if (!edgeSet.has(key)) {
-              edgeSet.add(key);
-              edgeIndices.push(a, b);
-            }
-          }
-        });
-      }
-      if (edgeIndices.length > 0) {
-        cageGeom.setIndex(edgeIndices);
-        const cageMaterial = new THREE.LineBasicMaterial({ color: 0xffff00, linewidth: 2, transparent: true, opacity: 0.8 });
-        const cageLines = new THREE.LineSegments(cageGeom, cageMaterial);
-        cageLines.renderOrder = 10;
-        previewGroup.add(cageLines);
-      }
-
-      // Cage vertices as points
-      const pointMaterial = new THREE.PointsMaterial({ color: 0xffff00, size: 0.1, sizeAttenuation: true });
-      const cagePoints = new THREE.Points(cageGeom, pointMaterial);
-      cagePoints.renderOrder = 11;
-      previewGroup.add(cagePoints);
-    }
-
-    if (p.mesh && p.mesh.positions.length) {
-      // Show preview mesh (subdivided surface)
-      const geometry = new THREE.BufferGeometry();
-      const posArray = new Float32Array(p.mesh.positions.length * 3);
-      p.mesh.positions.forEach((v, i) => { posArray[i * 3] = v.x; posArray[i * 3 + 1] = v.y; posArray[i * 3 + 2] = v.z; });
-      geometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
-      const indexArray = p.mesh.faces.flat();
-      geometry.setIndex(indexArray);
-      geometry.computeVertexNormals();
-      const look = { face: 0x4db86b, edge: 0xffffff };
-      const material = new THREE.MeshStandardMaterial({ color: look.face, roughness: 0.5, metalness: 0, side: THREE.DoubleSide, opacity: 0.8, transparent: true });
-      const m = new THREE.Mesh(geometry, material);
-      m.renderOrder = 5;
-      previewGroup.add(m);
-    }
-    $('form-outcome').textContent = (c.outcome ?? 'NEW').toUpperCase();
-    if (n === c.sent) setState('updated');
-  }
-  async function commitSubdCmd() {
-    const c = cmd;
-    const cage = buildSubdCage(c);
-    if (c.creases && cage.vertices) {
-      cage.creases = new Float32Array(cage.vertices.length).fill(0.5);
-    }
-    const req = { cage, options: { level: c.level, limitSurface: true } };
-    if (!req.cage) return endCmd('cancelled');
-    try {
-      const { id, scene: list } = await backend.commitPolySplines(req);
-      if (!id) return toast('SUBD CAGE DID NOT PRODUCE A SOLID');
-      endCmd('committed');
-      const what = `SUBD CAGE ${c.type.toUpperCase()} LEVEL ${c.level}${c.creases ? ' CREASES' : ''}`;
-      record(`${what}${c.keep ? ' · KEEP TOOLS' : ''}`, id);
-      await showScene(list);
-      sel.replace({ kind: 'solid', body: id });
-      selectionChanged({ quiet: true });
-    } catch (e) { setState('failed'); toast(say(e)); }
-  }
-  function buildSubdCage(c) {
-    if (c.type === 'custom' && c.customVertices && c.customVertices.length >= 4) {
-      // Custom cage from clicked vertices - auto-generate quad topology
-      const cage = autoQuadrangulateCage(c.customVertices);
-      if (cage && cage.vertices.length > 0) {
-        // Add edge creases based on setting
-        if (c.edgeCreases && c.edgeCreases !== 'off') {
-          cage.edgeCreases = computeEdgeCreases(cage, c.edgeCreases);
-        }
-        // Add vertex creases if enabled
-        if (c.creases && cage.vertices) {
-          cage.creases = new Float32Array(cage.vertices.length).fill(0.5);
-        }
-        return cage;
-      }
-      return backend.createTestCage ? backend.createTestCage() : { vertices: [], faces: [] };
-    }
-    if (c.type === 'sphere') {
-      // Sphere cage - use box cage (it will subdivide to sphere-like)
-      const cage = backend.createTestCage ? backend.createTestCage() : { vertices: [], faces: [] };
-      if (c.edgeCreases && c.edgeCreases !== 'off' && cage.vertices) {
-        cage.edgeCreases = computeEdgeCreases(cage, c.edgeCreases);
-      }
-      if (c.creases && cage.vertices) {
-        cage.creases = new Float32Array(cage.vertices.length).fill(0.5);
-      }
-      return cage;
-    }
-    // Default box cage
-    const cage = backend.createTestCage ? backend.createTestCage() : { vertices: [], faces: [] };
-    if (c.edgeCreases && c.edgeCreases !== 'off' && cage.vertices) {
-      cage.edgeCreases = computeEdgeCreases(cage, c.edgeCreases);
-    }
-    if (c.creases && cage.vertices) {
-      cage.creases = new Float32Array(cage.vertices.length).fill(0.5);
-    }
-    return cage;
-  }
-
-  /**
-   * Auto-quadrangulate a set of vertices into a cage topology.
-   * Organizes vertices into a grid-like structure and creates quad faces.
-   * @param {number[][]} vertices - Array of [x, y, z] vertex positions
-   * @returns {Object} Cage with vertices and faces
-   */
-  function autoQuadrangulateCage(vertices) {
-    if (!vertices || vertices.length < 4) return { vertices: [], faces: [] };
-
-    // Convert to Vector3 for easier manipulation
-    const verts = vertices.map(v => new THREE.Vector3(v[0], v[1], v[2]));
-
-    // Find bounding box to determine grid dimensions
-    let minX = Infinity, minY = Infinity, minZ = Infinity;
-    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-    verts.forEach(v => {
-      minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x);
-      minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y);
-      minZ = Math.min(minZ, v.z); maxZ = Math.max(maxZ, v.z);
-    });
-
-    const dimX = maxX - minX;
-    const dimY = maxY - minY;
-    const dimZ = maxZ - minZ;
-
-    // Determine the dominant plane (flattest dimension)
-    let plane = 'xy', u = 'x', v = 'y', w = 'z';
-    if (dimZ < dimX && dimZ < dimY) { plane = 'xy'; u = 'x'; v = 'y'; w = 'z'; }
-    else if (dimY < dimX && dimY < dimZ) { plane = 'xz'; u = 'x'; v = 'z'; w = 'y'; }
-    else { plane = 'yz'; u = 'y'; v = 'z'; w = 'x'; }
-
-    // Project vertices to the dominant plane and sort
-    const projected = verts.map((pt, idx) => ({
-      idx,
-      u: pt[u],
-      v: pt[v],
-      w: pt[w],
-      pt
-    }));
-
-    // Sort by u, then v to create a grid-like ordering
-    projected.sort((a, b) => a.u - b.u || a.v - b.v);
-
-    // Try to find a grid structure
-    // Group by u-coordinate (columns)
-    const uGroups = new Map();
-    const uTol = Math.max(dimX, dimY, dimZ) * 0.05; // 5% tolerance
-    projected.forEach(p => {
-      let found = false;
-      for (const [key, group] of uGroups) {
-        if (Math.abs(p.u - key) < uTol) {
-          group.push(p);
-          found = true;
-          break;
-        }
-      }
-      if (!found) uGroups.set(p.u, [p]);
-    });
-
-    // If we have a reasonable grid (at least 2 columns, 2 rows), create quads
-    const cols = Array.from(uGroups.keys()).sort((a, b) => a - b);
-    if (cols.length >= 2) {
-      // Sort each column by v
-      cols.forEach(key => uGroups.get(key).sort((a, b) => a.v - b.v));
-
-      // Check if all columns have same number of vertices (regular grid)
-      const rowCount = uGroups.get(cols[0]).length;
-      const isRegular = cols.every(key => uGroups.get(key).length === rowCount);
-
-      if (isRegular && rowCount >= 2) {
-        // Regular grid - create quad faces
-        const grid = cols.map(key => uGroups.get(key).map(p => p.idx));
-        const faces = [];
-        for (let ci = 0; ci < cols.length - 1; ci++) {
-          for (let ri = 0; ri < rowCount - 1; ri++) {
-            // Quad: bottom-left, bottom-right, top-right, top-left (CCW)
-            faces.push([
-              grid[ci][ri],
-              grid[ci + 1][ri],
-              grid[ci + 1][ri + 1],
-              grid[ci][ri + 1]
-            ]);
-          }
-        }
-        return {
-          vertices: verts.map(v => ({ x: v.x, y: v.y, z: v.z })),
-          faces
-        };
-      }
-    }
-
-    // Fallback: If not a regular grid, try to create a convex hull-like cage
-    // For simplicity, if we have 8+ vertices, create a box-like cage from extremes
-    if (vertices.length >= 8) {
-      // Find 8 corner vertices (min/max in each dimension)
-      const corners = [
-        verts.find(v => v.x === minX && v.y === minY && v.z === minZ),
-        verts.find(v => v.x === maxX && v.y === minY && v.z === minZ),
-        verts.find(v => v.x === maxX && v.y === maxY && v.z === minZ),
-        verts.find(v => v.x === minX && v.y === maxY && v.z === minZ),
-        verts.find(v => v.x === minX && v.y === minY && v.z === maxZ),
-        verts.find(v => v.x === maxX && v.y === minY && v.z === maxZ),
-        verts.find(v => v.x === maxX && v.y === maxY && v.z === maxZ),
-        verts.find(v => v.x === minX && v.y === maxY && v.z === maxZ),
-      ].filter(Boolean);
-
-      if (corners.length === 8) {
-        const cornerIndices = corners.map(c => verts.indexOf(c));
-        return {
-          vertices: verts.map(v => ({ x: v.x, y: v.y, z: v.z })),
-          faces: [
-            [cornerIndices[0], cornerIndices[1], cornerIndices[2], cornerIndices[3]], // bottom
-            [cornerIndices[4], cornerIndices[5], cornerIndices[6], cornerIndices[7]], // top
-            [cornerIndices[0], cornerIndices[1], cornerIndices[5], cornerIndices[4]], // front
-            [cornerIndices[1], cornerIndices[2], cornerIndices[6], cornerIndices[5]], // right
-            [cornerIndices[2], cornerIndices[3], cornerIndices[7], cornerIndices[6]], // back
-            [cornerIndices[3], cornerIndices[0], cornerIndices[4], cornerIndices[7]], // left
-          ],
-        };
-      }
-    }
-
-    // Ultimate fallback: return empty, will use test cage
-    return { vertices: [], faces: [] };
-  }
-
-  /**
-   * Compute edge creases for a cage based on the crease mode.
-   * @param {Object} cage - The cage with vertices and faces
-   * @param {string} mode - 'boundary', 'all', or 'select'
-   * @returns {Array} Array of [[v1, v2], weight] for edge creases
-   */
-  function computeEdgeCreases(cage, mode) {
-    if (!cage.faces || !cage.vertices) return [];
-
-    // Build edge map: count how many faces share each edge
-    const edgeMap = new Map();
-    cage.faces.forEach(face => {
-      for (let i = 0; i < face.length; i++) {
-        const a = face[i];
-        const b = face[(i + 1) % face.length];
-        const key = a < b ? `${a},${b}` : `${b},${a}`;
-        edgeMap.set(key, (edgeMap.get(key) || 0) + 1);
-      }
-    });
-
-    const edgeCreases = [];
-    const creaseWeight = 1.0; // Full crease (sharp)
-
-    if (mode === 'boundary') {
-      // Crease only boundary edges (edges belonging to exactly one face)
-      for (const [key, count] of edgeMap) {
-        if (count === 1) {
-          const [a, b] = key.split(',').map(Number);
-          edgeCreases.push([[a, b], creaseWeight]);
-        }
-      }
-    } else if (mode === 'all') {
-      // Crease all edges
-      for (const [key] of edgeMap) {
-        const [a, b] = key.split(',').map(Number);
-        edgeCreases.push([[a, b], creaseWeight]);
-      }
-    }
-    // 'select' mode: user will click edges to toggle - handled separately in click handler
-
-    return edgeCreases;
-  }
-
   // --- actions without a command --------------------------------------------
   async function step(dir) {
     if (cmd) abort();
@@ -16655,6 +16302,7 @@ export async function mount(root, backend) {
       case 'align-surface': await startAlignSurface(); return true;
       case 'project-align': await startProjectAlign(); return true;
       case 'constrained-surface': if (cmd) await finish(); startConstrainedSurface(); return true;
+      case 'polysplines': if (cmd) await finish(); startPolySplines(); return true;
       case 'square': await startSquare(); return true;
       case 'xnurbs': await startSquare({ xnurbs: true }); return true;
       case 'realize-instance': if (cmd?.id === 'instance') await cmd.realize(); else toast('CLICK AN INSTANCE, THEN REALIZE IT'); return true;
@@ -17302,7 +16950,7 @@ export async function mount(root, backend) {
     if (sel.solids.length === 2 && sel.solids.every(id => current.find(b => b.id === id)?.sheet)) out.push('align-surface');
     if (sel.solids.length === 1) out.push('unjoin:faces', 'unjoin:pieces');
     if (sel.list('edge').some(e => current.find(b => b.id === e.body)?.sheet)) out.push('tool:extend-sheet');
-    if (kinds.has('region')) out.push('tool:extrude', 'tool:revolve', 'tool:loft', 'tool:sweep', 'tool:subd');
+    if (kinds.has('region')) out.push('tool:extrude', 'tool:revolve', 'tool:loft', 'tool:sweep');
     if (kinds.has('curve') || kinds.has('region')) {
       if (kinds.has('solid')) out.push('tool:project', 'tool:cut', 'tool:imprint');
       if (sel.curves.length === 2) out.push('tool:project');
@@ -17744,7 +17392,7 @@ export async function mount(root, backend) {
     await showScene(r.scene);
     toast(`IMPORTED ${file.name.toUpperCase()}`);
   }
-  if (backend.igesSupported === false) $('import-file').accept = '.step,.stp,.dxf,.png,.jpg,.jpeg';
+  if (backend.igesSupported === false) $('import-file').accept = '.step,.stp,.dxf,.obj,.png,.jpg,.jpeg';
   $('import-file').onchange = e => fileAction(async () => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -17752,6 +17400,7 @@ export async function mount(root, backend) {
     if (/\.(png|jpe?g)$/i.test(file.name)) return importImage(file, file.name);
     if (/\.(step|stp)$/i.test(file.name)) return importStepData(file);
     if (/\.(igs|iges)$/i.test(file.name)) return importIGESData(file);
+    if (/\.obj$/i.test(file.name)) { if (cmd) await finish(); return startPolySplines({ mesh: parseObj(await file.text()), name: file.name }); }
     await importDxf(await file.text(), file.name);
   });
 
@@ -18300,6 +17949,9 @@ export async function mount(root, backend) {
   for (const id of ['sq-tg0', 'sq-tg1', 'sq-tg2']) $(id).addEventListener('input', () => cmd?.id === 'square' && cmd.analyse());
   for (const b of $$('[data-sqquality]')) b.onclick = () => { if (cmd?.id === 'square') { cmd.quality = b.dataset.sqquality; cmd.preview(); } };
   for (const b of $$('[data-sqbound]')) b.onclick = () => { if (cmd?.id === 'square') { cmd.boundary = b.dataset.sqbound; cmd.preview(); } };
+  $('ps-load').onclick = () => cmd?.id === 'polysplines' && $('ps-file').click();
+  $('ps-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f && cmd?.id === 'polysplines') cmd.load(f); };
+  $('ps-exact').onclick = () => cmd?.id === 'polysplines' && cmd.setExact(!cmd.exact);
   for (const b of $$('[data-csopt]')) b.onclick = () => { if (cmd?.id === 'constrained-surface') { cmd.optimize = b.dataset.csopt; cmd.preview(); } };
   for (const id of ['cs-tol', 'cs-ang']) $(id).addEventListener('input', () => cmd?.id === 'constrained-surface' && num(id) > 0 && cmd.preview());
   for (const b of $$('[data-pacont]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setContinuity(b.dataset.pacont);
