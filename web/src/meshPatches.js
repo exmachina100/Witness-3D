@@ -113,7 +113,7 @@ export function catmullClark(mesh, { exact = false } = {}) {
  * as { degree, uKnots, vKnots, poles } (poles[i][j], i along the face's first edge). A mesh with
  * other faces than quads is subdivided once first. `exact` is Interpolate Boundary Exactly.
  */
-export function polySplines(mesh, { exact = false } = {}) {
+export function polySplines(mesh, { exact = false, merge = false } = {}) {
     if (!mesh.faces.length) throw new Error('the mesh has no faces');
     if (mesh.faces.some(f => f.length !== 4)) mesh = catmullClark(mesh, { exact });
     if (mesh.faces.length > MAX_PATCHES) throw new Error(`the mesh makes ${mesh.faces.length} patches; PolySplines takes up to ${MAX_PATCHES}`);
@@ -149,7 +149,7 @@ export function polySplines(mesh, { exact = false } = {}) {
         return scale(add(scale(vertices[v], 2), vertices[w]), 1 / 3);
     };
     const knots = [0, 0, 0, 0, 1, 1, 1, 1];
-    return faces.map((f, fi) => {
+    const patches = faces.map((f, fi) => {
         const [v0, v1, v2, v3] = f;
         const P = [[], [], [], []];
         P[0][0] = corner(v0); P[3][0] = corner(v1); P[3][3] = corner(v2); P[0][3] = corner(v3);
@@ -160,6 +160,148 @@ export function polySplines(mesh, { exact = false } = {}) {
         P[0][2] = edgePoint(fi, v3, v0); P[0][1] = edgePoint(fi, v0, v3);
         return { degree: [3, 3], uKnots: knots, vKnots: knots, poles: P };
     });
+    return merge ? mergePatches(mesh, t, patches) : patches;
+}
+
+/** Merge Patches: quads laid out as a grid, with every vertex inside the grid regular (four quads
+ *  round it, not on the boundary), become one B-spline surface; its inner knots are taken out as
+ *  far as the shape allows (to curvature continuity where the mesh is regular), so its control
+ *  points are a clean grid. Grids are grown greedily from each quad not yet used. */
+function mergePatches(mesh, t, patches) {
+    const { faces } = mesh, used = new Set(), out = [];
+    // The quad across edge k (from f[k] to f[k + 1]) of face fi, and that edge's index in it.
+    const across = (fi, k) => {
+        const f = faces[fi], v = f[k % 4], w = f[(k + 1) % 4];
+        const e = t.edges.get(ekey(v, w));
+        if (e.faces.length !== 2) return null;
+        const g = e.faces[0] === fi ? e.faces[1] : e.faces[0];
+        const j = faces[g].findIndex((x, i) => x === w && faces[g][(i + 1) % 4] === v);
+        return j < 0 || g === fi ? null : { g, j };
+    };
+    // A cell is a quad and its turn ρ: corner ρ at the grid's (0, 0) side, edge ρ along +u.
+    const step = ({ f, r }, dir) => {
+        const n = across(f, r + dir);
+        if (!n) return null;
+        return { f: n.g, r: [(n.j + 2) % 4, (n.j + 1) % 4, n.j, (n.j + 3) % 4][dir] };
+    };
+    const corner = ({ f, r }, k) => faces[f][(r + k) % 4];
+    const regular = v => !t.rim[v].length && t.vEdges[v].size === 4 && t.vFaces[v].length === 4;
+    for (let seed = 0; seed < faces.length; seed++) {
+        if (used.has(seed)) continue;
+        let grid = [[{ f: seed, r: 0 }]];
+        // Rows are v, columns u. Try to add a column or row on each side until none fits.
+        const fits = g => {
+            const seen = new Set();
+            for (const row of g) for (const c of row) { if (!c || used.has(c.f) || seen.has(c.f)) return false; seen.add(c.f); }
+            const h = g.length, w = g[0].length;
+            for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) {
+                if (j + 1 < w) { const n = step(g[i][j], 1); if (!n || n.f !== g[i][j + 1].f || n.r !== g[i][j + 1].r) return false; }
+                if (i + 1 < h) { const n = step(g[i][j], 2); if (!n || n.f !== g[i + 1][j].f || n.r !== g[i + 1][j].r) return false; }
+                if (i + 1 < h && j + 1 < w && !regular(corner(g[i][j], 2))) return false;
+            }
+            return true;
+        };
+        for (let grew = true; grew;) {
+            grew = false;
+            const tries = [
+                () => grid.map(row => [...row, step(row[row.length - 1], 1)]),
+                () => [...grid, grid[grid.length - 1].map(c => step(c, 2))],
+                () => grid.map(row => [step(row[0], 3), ...row]),
+                () => [grid[0].map(c => step(c, 0)), ...grid],
+            ];
+            for (const next of tries) {
+                const g = next();
+                if (g.every(row => row.every(Boolean)) && fits(g)) { grid = g; grew = true; }
+            }
+        }
+        for (const row of grid) for (const c of row) used.add(c.f);
+        out.push(grid.length * grid[0].length === 1 && grid[0][0].r === 0 ? patches[seed] : gridSurface(grid, patches));
+    }
+    return out;
+}
+
+/** Poles of a Bezier patch seen from its corner ρ (u along that corner's edge). */
+function turned(P, r) {
+    let Q = P;
+    for (let k = 0; k < r; k++) Q = [0, 1, 2, 3].map(a => [0, 1, 2, 3].map(b => Q[3 - b][a]));
+    return Q;
+}
+
+/** One B-spline surface through a grid of cells' Bezier patches, inner knots removed where they
+ *  can be within 0.0001 mm. */
+function gridSurface(grid, patches) {
+    const h = grid.length, w = grid[0].length;
+    const poles = Array.from({ length: 3 * w + 1 }, () => []);
+    grid.forEach((row, i) => row.forEach((c, j) => {
+        const P = turned(patches[c.f].poles, c.r);
+        for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) poles[3 * j + a][3 * i + b] = P[a][b];
+    }));
+    let s = { degree: [3, 3], uKnots: clamp(w), vKnots: clamp(h), poles };
+    s = removeKnots(s, 'u');
+    s = removeKnots(s, 'v');
+    return s;
+}
+
+/** Knots 0 0 0 0 1 1 1 2 2 2 ... n n n n: Bezier pieces joined. */
+function clamp(n) {
+    const k = [0];
+    for (let i = 0; i <= n; i++) k.push(i, i, i);
+    k.push(n);
+    return k;
+}
+
+const TOL = 1e-4;
+
+/** Each inner knot along `dir` taken out as often as every row of poles allows within TOL (The
+ *  NURBS Book's knot removal, one at a time). */
+function removeKnots(s, dir) {
+    let U = dir === 'u' ? s.uKnots.slice() : s.vKnots.slice();
+    // Rows: curves along dir. For u, curve k is poles[*][k].
+    let rows = dir === 'u' ? s.poles[0].map((_, k) => s.poles.map(col => col[k])) : s.poles.map(col => col.slice());
+    const p = 3, inner = [...new Set(U)].slice(1, -1);
+    for (const u of inner) {
+        for (let times = 0; times < 2; times++) {
+            const r = U.lastIndexOf(u);
+            const mult = U.filter(x => x === u).length;
+            const next = rows.map(P => removeOnce(U, p, P, r, mult));
+            if (next.some(n => !n)) break;
+            rows = next;
+            U = [...U.slice(0, r), ...U.slice(r + 1)];
+        }
+    }
+    const poles = dir === 'u' ? rows[0].map((_, i) => rows.map(P => P[i])) : rows;
+    return dir === 'u' ? { ...s, uKnots: U, poles } : { ...s, vKnots: U, poles };
+}
+
+const lerp3 = (a, b, x) => [a[0] + (b[0] - a[0]) * x, a[1] + (b[1] - a[1]) * x, a[2] + (b[2] - a[2]) * x];
+
+/** Poles of the curve (knots U, degree p, poles P) with knot U[r] (multiplicity s) taken out once,
+ *  or null when the curve would move by more than TOL. */
+function removeOnce(U, p, P, r, s) {
+    const u = U[r], n = P.length - 1, ord = p + 1, first = r - p, last = r - s, off = first - 1;
+    const temp = [];
+    temp[0] = P[off];
+    temp[last + 1 - off] = P[last + 1];
+    let i = first, j = last, ii = 1, jj = last - off;
+    while (j - i > 0) {
+        const ai = (u - U[i]) / (U[i + ord] - U[i]), aj = (u - U[j]) / (U[j + ord] - U[j]);
+        temp[ii] = scale(add(P[i], scale(temp[ii - 1], -(1 - ai))), 1 / ai);
+        temp[jj] = scale(add(P[j], scale(temp[jj + 1], -aj)), 1 / (1 - aj));
+        i++; ii++; j--; jj--;
+    }
+    let ok;
+    if (j - i < 0) ok = Math.hypot(...add(temp[ii - 1], scale(temp[jj + 1], -1))) <= TOL;
+    else {
+        const ai = (u - U[i]) / (U[i + ord] - U[i]);
+        ok = Math.hypot(...add(P[i], scale(lerp3(temp[ii - 1], temp[ii + 1], ai), -1))) <= TOL;
+    }
+    if (!ok) return null;
+    const Q = P.slice();
+    i = first; j = last;
+    while (j - i > 0) { Q[i] = temp[i - off]; Q[j] = temp[j - off]; i++; j--; }
+    const fout = (2 * r - s - p) >> 1;
+    Q.splice(fout, 1);
+    return Q;
 }
 
 /** A box's cage as a quad mesh, for tests: corners at ±s. */

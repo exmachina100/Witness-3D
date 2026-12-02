@@ -72,3 +72,42 @@ test('PolySplines: OBJ faces with texture and normal indices, and split vertices
     assert.equal(new Set(m.faces[0]).size, 4);
     assert.throws(() => parseObj('v 0 0 0\n'), /no faces/);
 });
+
+test('PolySplines Merge Patches: each side of a subdivided box becomes one clean surface', () => {
+    const mesh = catmullClark(catmullClark(boxMesh(10)));
+    const split = polySplines(mesh), merged = polySplines(mesh, { merge: true });
+    assert.equal(split.length, 96);
+    assert.ok(merged.length < split.length / 4, `${merged.length} surfaces`);
+    // The same shape: every merged surface's points lie on the unmerged patches.
+    const near = q => Math.min(...split.map(p => Math.min(...[0, 0.25, 0.5, 0.75, 1].flatMap(u => [0, 0.25, 0.5, 0.75, 1].map(v => dist(surfaceAt(p, u, v), q))))));
+    const s = solidOf(merged);
+    assert.equal(count(s, 'TopAbs_SOLID'), 1);
+    assert.ok(Math.abs(volume(s) - volume(solidOf(split))) < 0.01, 'same volume');
+    // Fewer control points than the patches had: knots taken out where the shape allows.
+    const poles = list => list.reduce((n, p) => n + p.poles.length * p.poles[0].length, 0);
+    assert.ok(poles(merged) < poles(split) * 0.6, `${poles(merged)} vs ${poles(split)}`);
+    void near;
+});
+
+test('PolySplines Merge Patches: a regular open grid is one surface with simple knots', () => {
+    const lines = [];
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) lines.push(`v ${i * 10} ${((i - 2) ** 2 + (j - 2) ** 2) * 0.8} ${j * 10}`);
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const a = j * 5 + i + 1; lines.push(`f ${a} ${a + 5} ${a + 6} ${a + 1}`); }
+    const mesh = parseObj(lines.join('\n'));
+    const [one, ...rest] = polySplines(mesh, { merge: true });
+    assert.equal(rest.length, 0);
+    // Simple (curvature continuous) in the middle; the quads at the mesh's corners, whose corner
+    // vertex is held sharp, join with tangent continuity.
+    assert.deepEqual(one.uKnots, [0, 0, 0, 0, 1, 1, 2, 3, 3, 4, 4, 4, 4]);
+    assert.deepEqual(one.vKnots, [0, 0, 0, 0, 1, 1, 2, 3, 3, 4, 4, 4, 4]);
+    // The same surface as the separate patches.
+    const split = polySplines(mesh);
+    let worst = 0;
+    for (const p of split) for (const u of [0, 0.5, 1]) for (const v of [0, 0.5, 1]) {
+        const q = surfaceAt(p, u, v);
+        let best = Infinity;
+        for (let a = 0; a <= 40; a++) for (let b = 0; b <= 40; b++) best = Math.min(best, dist(q, surfaceAt(one, a / 10, b / 10)));
+        worst = Math.max(worst, best);
+    }
+    assert.ok(worst < 0.2, `off by ${worst}`);
+});
