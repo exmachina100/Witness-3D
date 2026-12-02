@@ -44,6 +44,7 @@
 #include <TColgp_Array2OfPnt.hxx>
 #include <cstdio>
 #include <BRepOffsetAPI_MakePipeShell.hxx>
+#include <BRepOffsetAPI_MakePipe.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepPrimAPI_MakeHalfSpace.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
@@ -972,6 +973,95 @@ inline std::unique_ptr<TopoDS_Shape> w3d_extrude_sheet(rust::Slice<const double>
     mk.Build();
     if (!mk.IsDone()) throw std::runtime_error("the curve could not be extruded");
     return std::unique_ptr<TopoDS_Shape>(new TopoDS_Shape(mk.Shape()));
+  } catch (const Standard_Failure &f) {
+    throw w3d_kernel_error(f);
+  }
+}
+
+// The rigid motion that carries a profile a fraction `f` along `spine`: turned with the path's
+// tangent (parallel transport through `steps` samples) about the path's start, then moved to the
+// point `f` along it; `turned` gets the angle the tangent turns through.
+inline gp_Trsf w3d_path_motion(const BRepAdaptor_CompCurve &along, double f, int steps, double *turned = nullptr) {
+  gp_Trsf carry, move;
+  double t0 = along.FirstParameter(), t1 = along.FirstParameter() + (along.LastParameter() - along.FirstParameter()) * f;
+  gp_Pnt start, p;
+  gp_Vec prev, tan;
+  along.D1(t0, start, prev);
+  double total = 0;
+  for (int i = 1; i <= steps; i++) {
+    along.D1(t0 + (t1 - t0) * i / steps, p, tan);
+    if (prev.Magnitude() > 1e-12 && tan.Magnitude() > 1e-12 && !prev.IsParallel(tan, 1e-9)) {
+      gp_Trsf r;
+      r.SetRotation(gp_Ax1(start, gp_Dir(prev.Crossed(tan))), prev.Angle(tan));
+      carry = r * carry;
+      total += prev.Angle(tan);
+    }
+    prev = tan;
+  }
+  along.D0(t1, p);
+  move.SetTranslation(start, p);
+  if (turned) *turned = total;
+  return move * carry;
+}
+
+// A face carried along `spine` into a solid, as Sweep carries a region. OCCT's pipe of a face loses
+// a curved face's trim at the ends and bends a profile that is not flat, so each of the face's
+// wires is lofted through copies of itself moved along the path (two for a straight path, more as
+// it turns) and the face itself closes each end, all sewn shut.
+inline TopoDS_Shape w3d_pipe_face(const TopoDS_Face &face, const TopoDS_Wire &spine) {
+  BRepAdaptor_CompCurve along(spine);
+  double turn = 0;
+  const gp_Trsf last = w3d_path_motion(along, 1, 256, &turn);
+  const bool straight = turn < 1e-9 && spine.NbChildren() == 1;
+  if (!straight && turn < 1e-9) turn = M_PI / 8;
+  const int n = straight ? 1 : std::max(8, int(std::ceil(turn / (M_PI / 32))));
+  BRepBuilderAPI_Sewing sew(1e-4);
+  for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
+    BRepOffsetAPI_ThruSections mk(Standard_False, straight);
+    for (int i = 0; i <= n; i++) {
+      const gp_Trsf at = i == n ? last : w3d_path_motion(along, double(i) / n, 4 * n);
+      mk.AddWire(i == 0 ? TopoDS::Wire(w.Current()) : TopoDS::Wire(BRepBuilderAPI_Transform(w.Current(), at, Standard_True).Shape()));
+    }
+    mk.CheckCompatibility(Standard_False);
+    mk.Build();
+    if (!mk.IsDone()) throw std::runtime_error("the face could not be swept along that path");
+    sew.Add(mk.Shape());
+  }
+  sew.Add(face);
+  sew.Add(BRepBuilderAPI_Transform(face, last, Standard_True).Shape());
+  sew.Perform();
+  if (sew.NbFreeEdges() > 0) throw std::runtime_error("the swept face did not close into a solid");
+  BRepBuilderAPI_MakeSolid solid;
+  int shells = 0;
+  for (TopExp_Explorer sh(sew.SewedShape(), TopAbs_SHELL); sh.More(); sh.Next()) { solid.Add(TopoDS::Shell(sh.Current())); shells++; }
+  if (shells != 1) throw std::runtime_error("the swept face did not close into a solid");
+  TopoDS_Solid out = solid.Solid();
+  BRepLib::OrientClosedSolid(out);
+  return out;
+}
+
+// Revolve or Sweep of face `index` of `shape` as it is, curved or flat, holes and all (Plasticity
+// revolves and sweeps faces): `kind` 0 turns it about the axis `data` = point, direction, angle; 1
+// carries it along the path `data` (a section's numbers).
+inline std::unique_ptr<TopoDS_Shape> w3d_form_face(const TopoDS_Shape &shape, int32_t index, int32_t kind, rust::Slice<const double> data) {
+  TopTools_IndexedMapOfShape map;
+  TopExp::MapShapes(shape, TopAbs_FACE, map);
+  if (index < 0 || index >= map.Extent()) throw std::out_of_range("no such face");
+  try {
+    // A copy of its own, so the new solid shares no geometry or facets with the body.
+    TopoDS_Face face = TopoDS::Face(BRepBuilderAPI_Copy(map(index + 1), Standard_True, Standard_False).Shape());
+    TopoDS_Shape out;
+    if (kind == 0) {
+      if (data.size() != 7) throw std::runtime_error("an axis is a point, a direction and an angle");
+      gp_Ax1 ax(gp_Pnt(data[0], data[1], data[2]), gp_Dir(data[3], data[4], data[5]));
+      BRepPrimAPI_MakeRevol mk(face, ax, data[6], Standard_True);
+      mk.Build();
+      if (!mk.IsDone()) throw std::runtime_error("the face could not be revolved about that axis");
+      out = mk.Shape();
+    } else {
+      out = w3d_pipe_face(face, w3d_one_section(data));
+    }
+    return std::unique_ptr<TopoDS_Shape>(new TopoDS_Shape(out));
   } catch (const Standard_Failure &f) {
     throw w3d_kernel_error(f);
   }

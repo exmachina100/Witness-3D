@@ -693,6 +693,13 @@ impl Shape {
         Ok(Shape::from_shape(&sheet))
     }
 
+    /// Face `index` revolved (`kind` 0, `data` axis point, direction, angle) or swept along a path
+    /// (`kind` 1, `data` the path's numbers) into a solid (see `w3d_form_face`).
+    pub fn form_face(&self, index: usize, kind: i32, data: &[f64]) -> Result<Shape, String> {
+        let s = ffi::w3d::w3d_form_face(&self.inner, index as i32, kind, data).map_err(reason)?;
+        Ok(Shape::from_shape(&s))
+    }
+
     /// The plane through `origin` with `normal` as a square sheet `size` each way.
     pub fn plane_sheet(origin: DVec3, normal: DVec3, size: f64) -> Result<Shape, String> {
         let plane = [origin.x, origin.y, origin.z, normal.x, normal.y, normal.z];

@@ -406,6 +406,88 @@ function carried(prof, g, f, steps, twist = 0, scale = 1) {
     return o.TopoDS.Wire(new o.BRepBuilderAPI_Transform(prof.wire, all, true, false).Shape());
 }
 
+/**
+ * The rigid motion carrying a profile a fraction `f` along path `a` (an adaptor of the path's wire):
+ * the path's turn by parallel transport about its start, then its position, as the desktop's
+ * w3d_path_motion; and the angle the tangent turned through.
+ */
+function pathMotion(a, f, steps) {
+    const o = oc();
+    const carry = new THREE.Quaternion();
+    const t1 = a.t0 + (a.t1 - a.t0) * f, start = a.at(a.t0);
+    let prev = a.tangent(a.t0), turned = 0;
+    for (let i = 1; i <= steps; i++) {
+        const tan = a.tangent(a.t0 + (t1 - a.t0) * i / steps);
+        turned += prev.angleTo(tan);
+        carry.premultiply(new THREE.Quaternion().setFromUnitVectors(prev, tan));
+        prev = tan;
+    }
+    const r = new o.gp_Trsf();
+    const ax = new THREE.Vector3(carry.x, carry.y, carry.z);
+    if (ax.length() > 1e-12) r.SetRotation(new o.gp_Ax1(pnt(start), dir(ax.normalize())), 2 * Math.acos(Math.min(1, Math.max(-1, carry.w))));
+    const move = new o.gp_Trsf();
+    move.SetTranslation(pnt(start), pnt(a.at(t1)));
+    return { trsf: move.Multiplied(r), turned };
+}
+
+/** Face `index` of `shape`, a copy of its own. */
+function faceCopy(shape, index) {
+    const o = oc();
+    let i = 0;
+    for (const ex = new o.TopExp_Explorer(shape, o.TopAbs_ShapeEnum.TopAbs_FACE, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next(), i++) {
+        if (i === index) return o.TopoDS.Face(new o.BRepBuilderAPI_Transform(ex.Current(), new o.gp_Trsf(), true, false).Shape());
+    }
+    throw new Error('that face no longer exists');
+}
+
+/**
+ * Revolve or Sweep of a body's face as it is, curved or flat, its holes with it (Plasticity revolves
+ * and sweeps faces), as the desktop's w3d_form_face: `how` is { kind: 'revolve', axisPoint, axisDir,
+ * angle } or { kind: 'sweep', path } with `path` a drawn curve. OpenCascade's pipe of a face loses a
+ * curved face's trim at the ends and bends a profile that is not flat, so a sweep lofts each of the
+ * face's wires through copies of itself moved along the path and closes the ends with the face.
+ */
+export function formFace(shape, index, how) {
+    const o = oc();
+    const f = faceCopy(shape, index);
+    if (how.kind === 'revolve') {
+        const d = new THREE.Vector3(...how.axisDir);
+        if (d.length() < 1e-9) throw new Error('pick two different points for the axis');
+        if (!Number.isFinite(how.angle) || Math.abs(how.angle) < 1e-9) return null;
+        const a = Math.max(-2 * Math.PI, Math.min(2 * Math.PI, how.angle));
+        const mk = new o.BRepPrimAPI_MakeRevol(f, new o.gp_Ax1(pnt(new THREE.Vector3(...how.axisPoint)), dir(d.normalize())), a, true);
+        if (!mk.IsDone()) throw new Error('the face could not be revolved about that axis');
+        return mk.Shape();
+    }
+    const g = geometry(how.path), a = adaptor(wireOf(g).Wire());
+    const last = pathMotion(a, 1, 256);
+    const straight = !g.circle && !g.spline && !g.arc && !g.ellipse && !g.spiral && !g.pieces && g.points.length === 2;
+    const n = straight ? 1 : Math.max(8, Math.ceil(Math.max(last.turned, Math.PI / 8) / (Math.PI / 32)));
+    const sew = new o.BRepBuilderAPI_Sewing(1e-4, true, true, true, false);
+    for (const ex = new o.TopExp_Explorer(f, o.TopAbs_ShapeEnum.TopAbs_WIRE, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) {
+        const mk = new o.BRepOffsetAPI_ThruSections(false, straight, 1e-6);
+        for (let i = 0; i <= n; i++) {
+            const at = i === n ? last.trsf : pathMotion(a, i / n, 4 * n).trsf;
+            mk.AddWire(o.TopoDS.Wire(i === 0 ? ex.Current() : new o.BRepBuilderAPI_Transform(ex.Current(), at, true, false).Shape()));
+        }
+        mk.CheckCompatibility(false);
+        mk.Build(new o.Message_ProgressRange());
+        if (!mk.IsDone()) throw new Error('the face could not be swept along that path');
+        sew.Add(mk.Shape());
+    }
+    sew.Add(f);
+    sew.Add(new o.BRepBuilderAPI_Transform(f, last.trsf, true, false).Shape());
+    sew.Perform(new o.Message_ProgressRange());
+    if (sew.NbFreeEdges() > 0) throw new Error('the swept face did not close into a solid');
+    const solid = new o.BRepBuilderAPI_MakeSolid();
+    let shells = 0;
+    for (const ex = new o.TopExp_Explorer(sew.SewedShape(), o.TopAbs_ShapeEnum.TopAbs_SHELL, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next(), shells++) solid.Add(o.TopoDS.Shell(ex.Current()));
+    if (shells !== 1) throw new Error('the swept face did not close into a solid');
+    const out = solid.Solid();
+    o.BRepLib.OrientClosedSolid(out);
+    return out;
+}
+
 export function sweep(c, path, twist = 0, scale = 1) {
     const o = oc();
     if (!Number.isFinite(twist) || !(scale > 0)) throw new Error('the end scale must be greater than zero');

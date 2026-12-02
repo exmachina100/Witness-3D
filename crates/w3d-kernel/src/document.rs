@@ -60,6 +60,13 @@ impl From<CurveId> for GuideRef {
     fn from(id: CurveId) -> Self { GuideRef::Drawn(id) }
 }
 
+/// How a face is formed whole (Revolve or Sweep of a curved face).
+#[derive(Clone, Debug)]
+pub enum FaceForm {
+    Revolve { axis_point: DVec3, axis_dir: DVec3, angle: f64 },
+    Sweep { path: Path },
+}
+
 /// What a Revolve, Loft or Sweep needs besides its regions.
 #[derive(Clone, Debug)]
 pub enum FormRequest {
@@ -971,6 +978,35 @@ impl<K: Kernel> Document<K> {
         let r = self.preview_form(target, p)?;
         let made = keep && !matches!(r, ExtrudeResult::New(_));
         let tool = if made { Some(crate::form::tool(&self.kernel, p)?) } else { None };
+        let id = self.commit_result(target, r);
+        if let Some(t) = tool { self.add_unrecorded(t); }
+        Ok(id)
+    }
+
+    /// Revolve or Sweep of a body's face as it is, curved or flat, its holes with it (Plasticity
+    /// revolves and sweeps faces): the new solid on its own.
+    pub fn face_form_tool(&self, body: BodyId, face: u32, how: &FaceForm) -> Result<K::Solid, KernelError> {
+        let solid = self.get(body).ok_or(KernelError::Invalid("that body no longer exists"))?;
+        let tool = match how {
+            FaceForm::Revolve { axis_point, axis_dir, angle } => self.kernel.revolve_face(solid, face, *axis_point, *axis_dir, *angle)?,
+            FaceForm::Sweep { path } => self.kernel.sweep_face(solid, face, path)?,
+        };
+        if !self.kernel.is_valid(&tool) || self.kernel.solid_count(&tool) == 0 {
+            return Err(KernelError::Invalid("the shape crosses itself; change the axis or path"));
+        }
+        Ok(tool)
+    }
+
+    /// The face form joined, cut or intersected with `target` (or a new body).
+    pub fn preview_face_form(&self, target: Option<BodyId>, body: BodyId, face: u32, how: &FaceForm, operation: Operation) -> Result<ExtrudeResult<K::Solid>, KernelError> {
+        let tool = self.face_form_tool(body, face, how)?;
+        crate::extrude::combine(&self.kernel, target.and_then(|id| self.get(id)), tool, operation, true, "the shape does not meet the body")
+    }
+
+    /// Commit a face form as one undo step; with `keep` the new shape stays as a body of its own too.
+    pub fn commit_face_form_keeping(&mut self, target: Option<BodyId>, body: BodyId, face: u32, how: &FaceForm, operation: Operation, keep: bool) -> Result<BodyId, KernelError> {
+        let r = self.preview_face_form(target, body, face, how, operation)?;
+        let tool = if keep && !matches!(r, ExtrudeResult::New(_)) { Some(self.face_form_tool(body, face, how)?) } else { None };
         let id = self.commit_result(target, r);
         if let Some(t) = tool { self.add_unrecorded(t); }
         Ok(id)

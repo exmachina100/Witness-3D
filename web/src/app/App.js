@@ -15400,13 +15400,14 @@ export async function mount(root, backend) {
     const curveOnly = id !== 'loft' && !regions.length && sel.curves.length > 0;
     if (curveOnly) regions = sel.list('curve').map(it => it.id).filter(cid => curveList.some(c => c.id === cid));
     if (!backend.previewForm) return toast(`${toolInfo(id).label} IS NOT IN THIS BUILD YET`);
-    // Revolve and Sweep take a flat face too (Plasticity sweeps faces): its outline is the profile,
-    // and the face's body the target the Q, W and Shift+E booleans act on.
+    // Revolve and Sweep take a face too (Plasticity sweeps faces): a flat face's outline is the
+    // profile, a curved face is formed whole; the face's body is the target the Q, W and Shift+E
+    // booleans act on.
     let profile = null;
     if (!regions.length && id !== 'loft' && sel.list('face').length === 1) {
       const f = sel.list('face')[0], b = bodyOf(f.body), plane = b?.facePlanes?.[f.n];
-      if (!plane) return toast(`${toolInfo(id).label} TAKES A FLAT FACE; THIS ONE IS CURVED`);
-      try {
+      if (b && !plane) profile = { face: { body: f.body, n: f.n }, centre: faceCentre(b, f.n), label: `${label(f.body)} FACE`, body: f.body };
+      else try {
         // The face's holes go through the shape too, as Plasticity sweeps and revolves the face itself.
         const { curve, holeCurves } = faceProfile(faceBoundEdges(b, f.n).map(n => b.edges[n]), plane);
         profile = { curve, holes: holeCurves, label: `${label(f.body)} FACE`, body: f.body };
@@ -15563,8 +15564,9 @@ export async function mount(root, backend) {
   function placeRevolveHandles(c) {
     if (c.id !== 'revolve' || !c.p2) return;
     const first = formProfile(c);
-    if (!first) return;
-    const axis = c.p2.clone().sub(c.p1).normalize(), centre = regionCentre(first);
+    const centre = first ? regionCentre(first) : c.profile?.centre;
+    if (!centre) return;
+    const axis = c.p2.clone().sub(c.p1).normalize();
     const foot = c.p1.clone().addScaledVector(axis, centre.clone().sub(c.p1).dot(axis));
     const radial = centre.clone().sub(foot), r = radial.length();
     if (r < 1e-6) { for (const g of [c.angleDot, c.thickDot]) if (g) g.visible = false; return; }
@@ -15641,7 +15643,7 @@ export async function mount(root, backend) {
     const axis = c.p2.clone().sub(c.p1).normalize();
     const flat = v => v.sub(c.p1).projectOnPlane(axis);
     const first = formProfile(c);
-    const ref = flat(first ? regionCentre(first).clone() : c.drag.from.clone()), to = flat(at.clone());
+    const ref = flat(first ? regionCentre(first).clone() : (c.profile?.centre ?? c.drag.from).clone()), to = flat(at.clone());
     if (ref.lengthSq() < 1e-12 || to.lengthSq() < 1e-12) return;
     let a = Math.atan2(ref.clone().cross(to).dot(axis), ref.dot(to)) / DEG;
     if (a <= 0) a += 360;
@@ -15678,9 +15680,19 @@ export async function mount(root, backend) {
     return h ? h.object.userData.curve : null;
   }
   /** The first profile of a Revolve, Loft or Sweep: a face's outline given whole, or the first region's curve. */
-  const formProfile = c => c.profile?.curve ?? curveById(c.regions[0]);
+  const formProfile = c => c.profile ? c.profile.curve ?? null : curveById(c.regions[0]);
+  /** The middle of face `n` of body `b`: the mean of its facets' corners. */
+  function faceCentre(b, n) {
+    const sum = new THREE.Vector3();
+    let k = 0;
+    b.faceIds.forEach((f, t) => {
+      if (f !== n) return;
+      for (let j = 0; j < 3; j++) { const i = b.indices[3 * t + j]; sum.add(new THREE.Vector3(b.positions[3 * i], b.positions[3 * i + 1], b.positions[3 * i + 2])); k++; }
+    });
+    return k ? sum.divideScalar(k) : null;
+  }
   function formRequest(c) {
-    const req = { target: c.target, regions: c.regions, ...(c.profile && { profile: c.profile.curve }), ...(c.profile?.holes?.length && { holes: c.profile.holes }), kind: c.id, op: c.op, keep: !!c.keep };
+    const req = { target: c.target, regions: c.regions, ...(c.profile?.curve && { profile: c.profile.curve }), ...(c.profile?.face && { face: c.profile.face }), ...(c.profile?.holes?.length && { holes: c.profile.holes }), kind: c.id, op: c.op, keep: !!c.keep };
     if (c.id === 'revolve') {
       const p2 = c.p2 ?? c.moving;
       if (!c.p1 || !p2) return null;

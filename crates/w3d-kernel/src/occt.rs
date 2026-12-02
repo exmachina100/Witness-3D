@@ -740,6 +740,14 @@ impl Kernel for Occt {
         s.face_sheet(face as usize, size).map_err(shim)
     }
 
+    fn revolve_face(&self, s: &Shape, face: u32, axis_point: DVec3, axis_dir: DVec3, angle: f64) -> Result<Shape, KernelError> {
+        s.form_face(face as usize, 0, &[axis_point.x, axis_point.y, axis_point.z, axis_dir.x, axis_dir.y, axis_dir.z, angle]).map_err(shim)
+    }
+
+    fn sweep_face(&self, s: &Shape, face: u32, path: &Path) -> Result<Shape, KernelError> {
+        s.form_face(face as usize, 1, &path_numbers(path)?).map_err(shim)
+    }
+
     fn spline_sheet(&self, data: &[f64]) -> Result<Shape, KernelError> {
         Shape::spline_sheet(data).map_err(shim)
     }
