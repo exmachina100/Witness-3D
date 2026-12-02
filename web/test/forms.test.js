@@ -93,3 +93,29 @@ test('a swept face keeps its hole, as desktop tests/api.rs a_swept_face_keeps_it
     const made = await be.previewForm({ regions: [], profile: square(10), holes: [square(4)], kind: 'sweep', path, op: 'new' });
     close(made.tool.volume, 1680, 0.5);
 });
+
+test('a curved face revolves and sweeps whole, as the desktop', async () => {
+    const be = new LocalBackend({ seed: 'enclosure' }), b0 = be.scene()[0];
+    // The edge along z at x = -40, y = 0, rounded r 8: a quarter round centred on (-32, 8).
+    const edge = b0.edges.findIndex(e => { for (let i = 0; i < e.length; i += 3) if (Math.abs(e[i] + 40) > 1e-6 || Math.abs(e[i + 1]) > 1e-6) return false; return true; });
+    await be.commitBlend({ body: b0.id, edges: [edge], size: 8, kind: 'fillet' });
+    const round = be.scene()[0].facePlanes.findIndex(p => !p);
+    const face = { body: b0.id, n: round };
+    const line = { origin: [0, 0, 0], x: [1, 0, 0], normal: [0, 0, 1], kind: 'polyline', points: [[0, 0], [10, 0]], closed: false };
+    const { ids: [path] } = await be.addCurves([line]);
+    // Carried 10 along x: the round's shadow (8 by 50) times 10.
+    close((await be.previewForm({ face, kind: 'sweep', path })).tool.volume, 4000, 1);
+    await assert.rejects(be.previewForm({ face, kind: 'sweep', path, twist: 0.5 }), /path only/);
+    // Turned a quarter about z through (-20, -20): the area swept is θ/2 (1184 − 544), times 50.
+    close((await be.previewForm({ face, kind: 'revolve', axisPoint: [-20, -20, 0], axisDir: [0, 0, 1], angle: Math.PI / 2 })).tool.volume, Math.PI / 4 * 640 * 50, 20);
+    // Along a quarter circle round that axis from (-32, 0): the same quarter turn.
+    const h = 20 * Math.SQRT1_2;
+    const bend = { origin: [0, 0, -25], x: [1, 0, 0], normal: [0, 0, 1], kind: 'arc', start: [-32, 0], mid: [-32 - h, -20 + h], end: [-52, -20] };
+    const { ids: [arc] } = await be.addCurves([bend]);
+    close((await be.previewForm({ face, kind: 'sweep', path: arc })).tool.volume, Math.PI / 4 * 448 * 50, 40);
+    // Carried out of the body (along −x) and joined to it.
+    const { ids: [out] } = await be.addCurves([{ ...line, points: [[0, 0], [-10, 0]] }]);
+    const before = be.scene()[0].volume;
+    const { scene } = await be.commitForm({ face, target: b0.id, kind: 'sweep', path: out, op: 'union' });
+    close(scene.find(b => b.id === b0.id).volume, before + 4000, 2);
+});

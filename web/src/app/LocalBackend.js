@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { ExtrudeFactory } from '../ExtrudeFactory.js';
 import { NoOpError } from '../GeometryFactory.js';
 import { hasSurfaceInflection, THROAT, arrayMotions, importSTEP, import3DM, importIGES, blendEdges, blendEdgesWithYBlend, boolean, booleanWithHistory, extrudeFace, bounds, box, count, draftFaces, faceSheet, imprintEdgesWithHistory, imprintWithHistory, planeSheet, regions, unifyWithHistory, dissolveEdgesWithHistory, boundaryEdges, splitWithHistory, draftWithHistory, exportSTEP, export3DM, exportIGES, facePlane, mirror, mirror as mirrorShape, numbered, numberedEdges, oc, primitive, shellFaces, stepFaces, tessellate, transform, volume, filletShell } from '../Kernel.js';
-import { curveIsOpen, curveRegions, cutSheets, extrudeCurve, loft, loftFaces, loftGuided, loftSheet, loftSheetGuided, offsetFlatFaces, pipe, regionFace, revolve, revolveCurve, simplifyFlat, splineSamples, sweep, sweepCurve, sweepGuided } from '../Forms.js';
+import { curveIsOpen, curveRegions, cutSheets, extrudeCurve, loft, loftFaces, loftGuided, loftSheet, loftSheetGuided, formFace, offsetFlatFaces, pipe, regionFace, revolve, revolveCurve, simplifyFlat, splineSamples, sweep, sweepCurve, sweepGuided } from '../Forms.js';
 import { curveFromNurbs, ends, join, loops, MEET, nurbsLoop } from '../curves.js';
 import { isoparam, meetCurves, projectCurveCurve, projectCurves, projectedEdges, sectionCurves } from '../Project.js';
 import { isSheet, patch, patchWithQuality } from '../Patch.js';
@@ -359,44 +359,58 @@ export class LocalBackend {
         const guide = g => typeof g === 'object' && g ? g : c(g);
         // Sweep Distance: the shortened path, given whole, in place of the drawn one.
         const path = () => req.pathCurve ?? c(req.path);
-        if (!req.regions?.length) throw new Error('select a region first');
-        // An open curve revolves or sweeps into a sheet, a new body (manual: a curve makes a sheet).
-        if ((req.kind === 'revolve' || req.kind === 'sweep') && curveIsOpen(c(req.regions[0]))) {
-            if (!['new', 'auto', undefined].includes(req.op)) throw new Error('a curve makes a sheet, a new body; pick a region to join, cut or intersect');
-            let sheet;
-            if (req.kind === 'revolve') sheet = revolveCurve(c(req.regions[0]), req.axisPoint ?? [0, 0, 0], req.axisDir ?? [0, 1, 0], req.angle ?? 2 * Math.PI);
-            else {
+        let tool;
+        // A curved face (req.face, {body, n}) revolved or swept whole, as the desktop's face form.
+        if (req.face && req.kind !== 'loft') {
+            const shape = this.shapes.get(req.face.body);
+            if (!shape) throw new Error('that body no longer exists');
+            if (req.kind === 'revolve') {
+                if (Math.abs(req.thickness ?? 0) > 1e-12) throw new Error('walls (Shift+T) take a flat face or region; set the thickness back to 0');
+                tool = formFace(shape, req.face.n, { kind: 'revolve', axisPoint: req.axisPoint ?? [0, 0, 0], axisDir: req.axisDir ?? [0, 1, 0], angle: req.angle ?? 2 * Math.PI });
+            } else {
+                if (Math.abs(req.twist ?? 0) > 1e-12 || Math.abs((req.scale ?? 1) - 1) > 1e-12 || req.guides?.length || (req.align ?? 'normal') !== 'normal' || (req.corner ?? 'mitre') !== 'mitre') throw new Error('a curved face sweeps along its path only: no twist, scale, guides, Parallel or Round');
+                if (req.path === undefined || req.path === null) throw new Error('pick the path to sweep along');
+                tool = formFace(shape, req.face.n, { kind: 'sweep', path: path() });
+            }
+        } else {
+            if (!req.regions?.length) throw new Error('select a region first');
+            // An open curve revolves or sweeps into a sheet, a new body (manual: a curve makes a sheet).
+            if ((req.kind === 'revolve' || req.kind === 'sweep') && curveIsOpen(c(req.regions[0]))) {
+                if (!['new', 'auto', undefined].includes(req.op)) throw new Error('a curve makes a sheet, a new body; pick a region to join, cut or intersect');
+                let sheet;
+                if (req.kind === 'revolve') sheet = revolveCurve(c(req.regions[0]), req.axisPoint ?? [0, 0, 0], req.axisDir ?? [0, 1, 0], req.angle ?? 2 * Math.PI);
+                else {
+                    if (req.path === undefined || req.path === null) throw new Error('pick the path to sweep along');
+                    if (req.regions.includes(req.path)) throw new Error('pick a path other than the profile');
+                    if (Math.abs(req.twist ?? 0) > 1e-12 || Math.abs((req.scale ?? 1) - 1) > 1e-12) throw new Error('twist and scale take a region; set them back to 0 and 1');
+                    sheet = sweepCurve(c(req.regions[0]), path());
+                    if (sheet && req.simplify) sheet = simplifyFlat(sheet);
+                }
+                return sheet ? { tool: sheet, outcome: 'new' } : null;
+            }
+            // Revolve and Sweep take every selected region, each its own shape, fused into one tool.
+            if (req.kind !== 'loft' && req.regions.length > 1) {
+                const tools = req.regions.map(r => this.form({ ...req, regions: [r], op: 'new', target: null })?.tool);
+                if (tools.some(t => !t)) return null;
+                tool = tools.reduce((a, b) => boolean(a, b, 'union'));
+            } else if (req.kind === 'revolve') tool = revolve(c(req.regions[0]), req.axisPoint ?? [0, 0, 0], req.axisDir ?? [0, 1, 0], req.angle ?? 2 * Math.PI, req.thickness ?? 0);
+            else if (req.kind === 'loft') {
+                const guides = req.guides ?? [];
+                if (guides.some(g => req.regions.includes(g))) throw new Error("a curve can't be both a profile and a guide");
+                tool = guides.length ? loftGuided(req.regions.map(c), guides.map(guide)) : loft(req.regions.map(c));
+            } else if (req.kind === 'sweep') {
                 if (req.path === undefined || req.path === null) throw new Error('pick the path to sweep along');
                 if (req.regions.includes(req.path)) throw new Error('pick a path other than the profile');
-                if (Math.abs(req.twist ?? 0) > 1e-12 || Math.abs((req.scale ?? 1) - 1) > 1e-12) throw new Error('twist and scale take a region; set them back to 0 and 1');
-                sheet = sweepCurve(c(req.regions[0]), path());
-                if (sheet && req.simplify) sheet = simplifyFlat(sheet);
-            }
-            return sheet ? { tool: sheet, outcome: 'new' } : null;
+                const guides = req.guides ?? [], align = req.align ?? 'normal', corner = req.corner ?? 'mitre';
+                if (!guides.length && align === 'normal' && corner !== 'round') tool = sweep(c(req.regions[0]), path(), req.twist ?? 0, req.scale ?? 1);
+                else {
+                    if (Math.abs(req.twist ?? 0) > 1e-12 || Math.abs((req.scale ?? 1) - 1) > 1e-12) throw new Error("twist and scale don't go with a guide, Parallel alignment or Round corners; set them back to 0 and 1");
+                    if (guides.some(g => g === req.path || req.regions.includes(g))) throw new Error('pick a guide other than the path and the profile');
+                    tool = sweepGuided(c(req.regions[0]), path(), guides.map(guide), req.method ?? 'point', align, corner);
+                }
+                if (tool && req.simplify) tool = simplifyFlat(tool);
+            } else throw new Error('a form is a revolve, a loft or a sweep');
         }
-        let tool;
-        // Revolve and Sweep take every selected region, each its own shape, fused into one tool.
-        if (req.kind !== 'loft' && req.regions.length > 1) {
-            const tools = req.regions.map(r => this.form({ ...req, regions: [r], op: 'new', target: null })?.tool);
-            if (tools.some(t => !t)) return null;
-            tool = tools.reduce((a, b) => boolean(a, b, 'union'));
-        } else if (req.kind === 'revolve') tool = revolve(c(req.regions[0]), req.axisPoint ?? [0, 0, 0], req.axisDir ?? [0, 1, 0], req.angle ?? 2 * Math.PI, req.thickness ?? 0);
-        else if (req.kind === 'loft') {
-            const guides = req.guides ?? [];
-            if (guides.some(g => req.regions.includes(g))) throw new Error("a curve can't be both a profile and a guide");
-            tool = guides.length ? loftGuided(req.regions.map(c), guides.map(guide)) : loft(req.regions.map(c));
-        } else if (req.kind === 'sweep') {
-            if (req.path === undefined || req.path === null) throw new Error('pick the path to sweep along');
-            if (req.regions.includes(req.path)) throw new Error('pick a path other than the profile');
-            const guides = req.guides ?? [], align = req.align ?? 'normal', corner = req.corner ?? 'mitre';
-            if (!guides.length && align === 'normal' && corner !== 'round') tool = sweep(c(req.regions[0]), path(), req.twist ?? 0, req.scale ?? 1);
-            else {
-                if (Math.abs(req.twist ?? 0) > 1e-12 || Math.abs((req.scale ?? 1) - 1) > 1e-12) throw new Error("twist and scale don't go with a guide, Parallel alignment or Round corners; set them back to 0 and 1");
-                if (guides.some(g => g === req.path || req.regions.includes(g))) throw new Error('pick a guide other than the path and the profile');
-                tool = sweepGuided(c(req.regions[0]), path(), guides.map(guide), req.method ?? 'point', align, corner);
-            }
-            if (tool && req.simplify) tool = simplifyFlat(tool);
-        } else throw new Error('a form is a revolve, a loft or a sweep');
         if (!tool) return null;
         // A face's holes (req.holes, curves given whole) formed the same way and cut out of the shape.
         if (req.kind !== 'loft') for (const h of req.holes ?? []) {

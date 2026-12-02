@@ -633,3 +633,35 @@ fn sweep_simplify_makes_flat_sides_planes() {
     close(volume(&k, &simple), volume(&k, &plain), 0.5);
 }
 
+
+#[test]
+fn a_round_face_sweeps_and_revolves_whole() {
+    let k = Occt;
+    let block = enclosure(&k);
+    // Round the edge along z at x = -40, y = 0 with r 8: a quarter round centred on (-32, 8).
+    let t = k.tessellate(&block, 0.01).unwrap();
+    let edge = t.edges.iter().position(|e| e.iter().all(|p| (p[0] + 40.0).abs() < 1e-6 && p[1].abs() < 1e-6)).unwrap() as u32;
+    let rounded = k.blend(&block, &[edge], 8.0, Blend::Fillet, 0.0, &[]).unwrap().solid;
+    let t = k.tessellate(&rounded, 0.01).unwrap();
+    let round = t.face_planes.iter().position(|p| p.is_none()).unwrap() as u32;
+    // Carried 10 along x: the round's shadow across x (8 by 50) times 10.
+    let line = Path::Polyline { points: vec![DVec3::ZERO, DVec3::X * 10.0], closed: false };
+    let swept = k.sweep_face(&rounded, round, &line).unwrap();
+    assert!(k.is_valid(&swept) && k.solid_count(&swept) == 1);
+    close(volume(&k, &swept), 4000.0, 1.0);
+    // Turned a quarter about z through (-20, -20): each point's distance from the axis runs from
+    // √544 (the round's low end) to √1184 (its far end), so the area swept is θ/2 (1184 − 544), times 50.
+    let turned = k.revolve_face(&rounded, round, DVec3::new(-20.0, -20.0, 0.0), DVec3::Z, PI / 2.0).unwrap();
+    assert!(k.is_valid(&turned) && k.solid_count(&turned) == 1);
+    close(volume(&k, &turned), PI / 4.0 * 640.0 * 50.0, 2.0);
+    // Along a quarter circle round that same axis, from (-32, 0): the frame turns with the path,
+    // so the sweep is the same quarter turn.
+    let h = 20.0 * 0.5f64.sqrt();
+    let bend = Path::Arc { start: DVec3::new(-32.0, 0.0, -25.0), mid: DVec3::new(-32.0 - h, -20.0 + h, -25.0), end: DVec3::new(-52.0, -20.0, -25.0) };
+    let bent = k.sweep_face(&rounded, round, &bend).unwrap();
+    assert!(k.is_valid(&bent) && k.solid_count(&bent) == 1);
+    close(volume(&k, &bent), PI / 4.0 * 448.0 * 50.0, 2.0);
+    // A flat face goes the same way: the top carried up 10.
+    let top = faces_facing(&k, &rounded, DVec3::new(0.0, 30.0, 0.0), DVec3::Y)[0];
+    close(volume(&k, &k.sweep_face(&rounded, top, &Path::Polyline { points: vec![DVec3::ZERO, DVec3::Y * 10.0], closed: false }).unwrap()), 40000.0, 1.0);
+}

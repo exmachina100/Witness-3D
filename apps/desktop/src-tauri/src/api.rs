@@ -568,7 +568,14 @@ pub struct FormRequest {
     /// With a face's outline as the `profile`, the face's holes, cut out of the shape.
     #[serde(default)]
     pub holes: Vec<Curve>,
+    /// Revolve or Sweep of a curved face: the face itself, formed whole, in place of a profile.
+    #[serde(default)]
+    pub face: Option<FormFace>,
 }
+
+/// A body's face given to Revolve or Sweep whole.
+#[derive(Deserialize, Debug, Clone, Copy)]
+pub struct FormFace { pub body: BodyId, pub n: u32 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -590,6 +597,37 @@ fn turn() -> f64 { std::f64::consts::TAU }
 fn new_op() -> OpChoice { OpChoice::New }
 
 impl FormRequest {
+    /// A curved face formed whole: how, and the operation. Twist, scale, guides, walls and the like
+    /// take a region or flat face.
+    fn face_form(&self, doc: &Document<Occt>) -> Result<Option<(FormFace, w3d_kernel::document::FaceForm, Operation)>, ApiError> {
+        let Some(face) = self.face else { return Ok(None) };
+        let how = match self.kind {
+            FormName::Revolve => {
+                if self.thickness.abs() > 1e-12 { return Err(String::from("walls (Shift+T) take a flat face or region; set the thickness back to 0").into()) }
+                w3d_kernel::document::FaceForm::Revolve { axis_point: DVec3::from_array(self.axis_point), axis_dir: DVec3::from_array(self.axis_dir), angle: self.angle }
+            }
+            FormName::Sweep => {
+                if self.twist.abs() > 1e-12 || (self.scale - 1.0).abs() > 1e-12 || !self.guides.is_empty() || self.align != AlignName::Normal || self.corner != CornerName::Mitre {
+                    return Err(String::from("a curved face sweeps along its path only: no twist, scale, guides, Parallel or Round").into())
+                }
+                let path = match &self.path_curve {
+                    Some(c) => c.path(),
+                    None => doc.curve(self.path.ok_or_else(|| ApiError::from(String::from("pick the path to sweep along")))?).ok_or_else(|| ApiError::from(String::from("that path no longer exists")))?.path(),
+                };
+                w3d_kernel::document::FaceForm::Sweep { path }
+            }
+            FormName::Loft => return Err(String::from("Loft takes faces as its own command").into()),
+        };
+        let operation = match self.op {
+            OpChoice::Union => Operation::Union,
+            OpChoice::Difference => Operation::Difference,
+            OpChoice::Intersect => Operation::Intersect,
+            OpChoice::Slice => Operation::Slice,
+            OpChoice::New | OpChoice::Auto => Operation::NewBody,
+        };
+        Ok(Some((face, how, operation)))
+    }
+
     fn params(&self, doc: &Document<Occt>) -> Result<FormParams, ApiError> {
         let kind = match self.kind {
             FormName::Revolve => FormKindRequest::Revolve { axis_point: DVec3::from_array(self.axis_point), axis_dir: DVec3::from_array(self.axis_dir), angle: self.angle, thickness: self.thickness },
@@ -672,6 +710,15 @@ fn preview_of(doc: &Document<Occt>, target: Option<BodyId>, result: ExtrudeResul
 /// What a Revolve, Loft or Sweep would make. `None` means a newer request superseded it.
 pub fn preview_form(m: &Model, req: FormRequest) -> Option<Result<Preview, ApiError>> {
     m.preview(move |doc| {
+        if let Some((face, how, operation)) = req.face_form(doc)? {
+            let target = req.target.filter(|_| operation != Operation::NewBody);
+            let result = doc.preview_face_form(target, face.body, face.n, &how, operation)?;
+            let tool = match &result {
+                ExtrudeResult::New(_) => None,
+                _ => Some(body(&doc.kernel, 0, &doc.face_form_tool(face.body, face.n, &how)?)?),
+            };
+            return Ok(preview_of(doc, target, result, tool)?);
+        }
         let ps = req.all_params(doc)?;
         let target = req.target.filter(|_| ps[0].operation != Operation::NewBody);
         let result = match doc.preview_forms(target, &ps) {
@@ -689,6 +736,11 @@ pub fn preview_form(m: &Model, req: FormRequest) -> Option<Result<Preview, ApiEr
 /// Run a Revolve, Loft or Sweep as one undoable step.
 pub fn commit_form(m: &Model, req: FormRequest) -> Result<Committed, ApiError> {
     m.call(move |doc| {
+        if let Some((face, how, operation)) = req.face_form(doc)? {
+            let target = req.target.filter(|_| operation != Operation::NewBody);
+            let id = doc.commit_face_form_keeping(target, face.body, face.n, &how, operation, req.keep)?;
+            return Ok(Committed { id, scene: bodies(doc)? });
+        }
         let ps = req.all_params(doc)?;
         let target = req.target.filter(|_| ps[0].operation != Operation::NewBody);
         let id = doc.commit_forms_keeping(target, &ps, req.keep)?;

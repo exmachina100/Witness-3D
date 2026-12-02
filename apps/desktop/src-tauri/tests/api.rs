@@ -483,3 +483,29 @@ fn a_copy_shared_by_one_window_pastes_in_another() {
     assert_eq!(api::scene(&b).unwrap().len(), before + 1);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_curved_face_revolves_and_sweeps_whole() {
+    let m = api::start_enclosure();
+    let id = api::scene(&m).unwrap()[0].id;
+    // Edge 0 runs along z at x = -40, y = 0; rounded r 8 it is a quarter round centred on (-32, 8).
+    api::commit_blend(&m, fillet(id, vec![0], 8.0)).unwrap();
+    let start = api::scene(&m).unwrap().remove(0);
+    let round = start.face_planes.iter().position(|p| p.is_none()).unwrap() as u32;
+    let line = serde_json::json!([{ "origin": [0.0, 0.0, 0.0], "x": [1.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "kind": "polyline", "points": [[0.0, 0.0], [10.0, 0.0]], "closed": false }]);
+    let path = api::add_curves(&m, serde_json::from_value(line).unwrap()).unwrap().ids[0];
+    // Carried 10 along x: the round's shadow (8 by 50) times 10, a new body.
+    let req = serde_json::from_value(serde_json::json!({ "face": { "body": id, "n": round }, "kind": "sweep", "path": path, "op": "new" })).unwrap();
+    let c = api::commit_form(&m, req).unwrap();
+    assert_ne!(c.id, id);
+    close(c.scene.iter().find(|b| b.id == c.id).unwrap().volume, 4000.0);
+    // Twist and walls take a region or a flat face.
+    let req = serde_json::from_value(serde_json::json!({ "face": { "body": id, "n": round }, "kind": "sweep", "path": path, "twist": 0.5 })).unwrap();
+    assert!(api::preview_form(&m, req).unwrap().is_err());
+    // Turned a quarter about z through (-20, -20): each point's distance from the axis runs from
+    // √544 to √1184 along the round, so the area swept is θ/2 (1184 − 544), times 50.
+    let req = serde_json::from_value(serde_json::json!({ "face": { "body": id, "n": round }, "kind": "revolve", "axisPoint": [-20.0, -20.0, 0.0], "axisDir": [0.0, 0.0, 1.0], "angle": std::f64::consts::FRAC_PI_2, "op": "new" })).unwrap();
+    let r = api::commit_form(&m, req).unwrap();
+    let v = r.scene.iter().find(|b| b.id == r.id).unwrap().volume;
+    assert!((v - std::f64::consts::FRAC_PI_4 * 640.0 * 50.0).abs() < 20.0, "{v}");
+}

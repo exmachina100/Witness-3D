@@ -747,6 +747,15 @@ pub trait Kernel {
     fn face_sheet(&self, _s: &Self::Solid, _face: u32, _size: f64) -> Result<Self::Solid, KernelError> {
         Err(KernelError::Invalid("this kernel cannot cut with faces"))
     }
+    /// Face `face` of `s` revolved about an axis (angle in radians) into a solid, curved or flat,
+    /// holes and all.
+    fn revolve_face(&self, _s: &Self::Solid, _face: u32, _axis_point: DVec3, _axis_dir: DVec3, _angle: f64) -> Result<Self::Solid, KernelError> {
+        Err(KernelError::Invalid("this kernel cannot revolve faces"))
+    }
+    /// Face `face` of `s` carried along `path` into a solid.
+    fn sweep_face(&self, _s: &Self::Solid, _face: u32, _path: &Path) -> Result<Self::Solid, KernelError> {
+        Err(KernelError::Invalid("this kernel cannot sweep faces"))
+    }
     /// A plane as a cutting tool, a square `size` each way.
     /// A sheet of one B-spline surface given as numbers: u and v degrees, pole counts, flat knot
     /// counts, the flat u then v knots, then the poles (x, y, z), rows along u. Constrained Surface
