@@ -216,7 +216,7 @@ const KEYS = {
   polysplines: [['⏎ / RMB', 'OK']],
   'constrained-surface': [['CLICK', 'ADD A POINT'], ['CTRL Z', 'REMOVE THE LAST'], ['TAB', 'PERFORMANCE / SMOOTHNESS'], ['⏎ / RMB', 'OK']],
   trim: [['CLICK', 'PIECE TO CUT AWAY'], ['CTRL Z', 'UNDO ONE'], ['ESC / ⏎ / RMB', 'DONE']],
-  'cut-curve': [['CLICK', 'CUTTER CURVES · FACES'], ['TAB', 'EXTEND'], ['S', 'SCREEN SPACE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
+  'cut-curve': [['CLICK', 'CURVES TO CUT, THEN CUTTERS · FACES'], ['TAB', 'EXTEND'], ['S', 'SCREEN SPACE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   'insert-knot': [['CLICK', 'ADD A CONTROL POINT'], ['ESC / ⏎', 'DONE']],
   'isoparam': [['HOVER', 'FACE'], ['CLICK', 'SPLIT'], ['TAB', 'U / V'], ['↑', 'ADD CUT'], ['↓', 'SUBTRACT CUT'], ['⇧ WHEEL', 'COUNT'], ['S', 'SUBDIVIDE'], ['⏎ / RMB', 'DONE']],
   'offset-edge': [['I', 'INDIVIDUAL'], ['S', 'BOTH SIDES'], ['V', 'GAP FILL'], ['D', 'DISTANCE'], ['−', 'OTHER FACE'], ['⏎ / RMB', 'OK']],
@@ -10592,15 +10592,17 @@ export async function mount(root, backend) {
    */
   function startCutCurve() {
     if (!backend.replaceCurves) return toast('CUT CURVE IS NOT IN THIS BUILD YET');
+    // As in Plasticity, the curves to cut can be selected first or picked in the command: with none
+    // selected it starts by asking for them, and Enter or right-click goes on to the cutters.
     const targets = sel.curves.filter(curveById);
-    if (!targets.length) return toast('SELECT THE CURVES TO CUT, THEN RUN CUT CURVE');
-    const c = cmd = { id: 'cut-curve', targets, cutters: [], faces: [], sections: new Map(), extend: false, screen: false, out: null };
+    const c = cmd = { id: 'cut-curve', targets, cutters: [], faces: [], sections: new Map(), extend: false, screen: false, out: null, stage: targets.length ? 'cutters' : 'targets' };
     // A face cuts each curve where the face crosses the curve's plane; those crossings, by face and plane.
     const sectionKey = (f, src) => `${f.body}:${f.n}:${src.origin.join()}:${src.normal.join()}`;
     lastTool = 'cut-curve';
     showTool('cut-curve');
     setState('none');
-    setTarget(targets.map(curveLabel).join(' '));
+    const named = () => setTarget(targets.length ? targets.map(curveLabel).join(' ') : '—');
+    named();
     const dots = new THREE.Group();
     scene.add(dots);
     c.preview = () => {
@@ -10611,6 +10613,7 @@ export async function mount(root, backend) {
       $('cc-extend').setAttribute('aria-pressed', String(c.extend));
       $('cc-screen').setAttribute('aria-pressed', String(c.screen));
       c.out = null;
+      if (c.stage === 'targets') { const t = targets.length ? 'CLICK MORE CURVES TO CUT · ⏎ / RMB FOR THE CUTTERS' : 'CLICK THE CURVES TO CUT'; $('cc-hint').textContent = t; setHud(t); return setState('none'); }
       if (!c.cutters.length && !c.faces.length) { $('cc-hint').textContent = 'CLICK THE CURVES OR FACES TO CUT WITH'; setHud('CLICK THE CUTTERS'); return setState('none'); }
       // Faces' crossings with each curve's plane come from the kernel; fetch any missing, then come back.
       const missing = [];
@@ -10657,6 +10660,16 @@ export async function mount(root, backend) {
     };
     c.click = e => {
       const hit = pickAt(e);
+      if (c.stage === 'targets') {
+        const id = (hit?.kind === 'curve' || hit?.kind === 'region') && curveById(hit.id) ? hit.id : null;
+        if (id === null) return true;
+        const at = targets.indexOf(id);
+        if (at >= 0) { targets.splice(at, 1); sel.remove({ kind: 'curve', id }); } else { targets.push(id); sel.add({ kind: 'curve', id }); }
+        named();
+        drawOverlays();
+        c.preview();
+        return true;
+      }
       if (hit?.kind === 'face') {
         const has = c.faces.some(f => f.body === hit.body && f.n === hit.n);
         c.faces = has ? c.faces.filter(f => !(f.body === hit.body && f.n === hit.n)) : [...c.faces, { body: hit.body, n: hit.n }];
@@ -10670,6 +10683,11 @@ export async function mount(root, backend) {
       return true;
     };
     c.finish = async () => {
+      if (c.stage === 'targets') {
+        if (!targets.length) { setState('failed'); return toast('CLICK THE CURVES TO CUT FIRST'); }
+        c.stage = 'cutters';
+        return c.preview();
+      }
       const changed = (c.out ?? []).filter(o => !(o.pieces.length === 1 && o.pieces[0] === o.src));
       if (!changed.length) { setState('failed'); return toast(c.cutters.length || c.faces.length ? 'THE CUTTERS DO NOT CROSS THOSE CURVES (TAB EXTENDS THEM)' : 'CLICK THE CURVES OR FACES TO CUT WITH'); }
       try {
