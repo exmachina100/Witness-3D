@@ -398,6 +398,11 @@ export class LocalBackend {
             if (tool && req.simplify) tool = simplifyFlat(tool);
         } else throw new Error('a form is a revolve, a loft or a sweep');
         if (!tool) return null;
+        // A face's holes (req.holes, curves given whole) formed the same way and cut out of the shape.
+        if (req.kind !== 'loft') for (const h of req.holes ?? []) {
+            const t = this.form({ ...req, regions: [h], holes: [], op: 'new', target: null })?.tool;
+            if (t) tool = boolean(tool, t, 'difference');
+        }
         const o = oc();
         if (!new o.BRepCheck_Analyzer(tool, true, false, false).IsValid() || count(tool, 'TopAbs_SOLID') === 0) throw new Error('the shape crosses itself; change the axis, path or profiles');
         const kind = { union: 'union', difference: 'difference', intersect: 'intersection', slice: 'difference' }[req.op];

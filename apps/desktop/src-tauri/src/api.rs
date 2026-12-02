@@ -565,6 +565,9 @@ pub struct FormRequest {
     /// Sweep's Simplify: faces of the sweep lying flat become trimmed planes.
     #[serde(default)]
     pub simplify: bool,
+    /// With a face's outline as the `profile`, the face's holes, cut out of the shape.
+    #[serde(default)]
+    pub holes: Vec<Curve>,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -625,6 +628,11 @@ impl FormRequest {
         }
         if self.simplify && self.kind == FormName::Sweep {
             p.kind = form::FormKind::Simplified(Box::new(p.kind));
+        }
+        // A face's holes, cut out of the revolved or swept face.
+        if !self.holes.is_empty() && self.kind != FormName::Loft {
+            let holes = self.holes.iter().map(|h| Ok((h.profile().ok_or_else(|| ApiError::from(String::from("a hole of that face does not close")))?, h.frame()))).collect::<Result<Vec<_>, ApiError>>()?;
+            p.kind = form::FormKind::Holed { inner: Box::new(p.kind), holes };
         }
         Ok(p)
     }

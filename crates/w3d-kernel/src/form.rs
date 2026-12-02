@@ -29,6 +29,9 @@ pub enum FormKind {
     /// Sweep's Simplify (inferred from Loft's, the manual does not say): `inner`'s faces that lie
     /// flat become trimmed planes.
     Simplified(Box<FormKind>),
+    /// `inner` with each of `holes` (profiles in their planes, a face's inner loops) formed the
+    /// same way and cut out of it: a face with holes revolved or swept as Plasticity does.
+    Holed { inner: Box<FormKind>, holes: Vec<(Profile, Frame)> },
     /// Revolve of a curve rather than a region (manual: a curve makes a sheet): `curve` turned
     /// `angle` radians about the axis. The params' profile is not used.
     RevolveCurve { curve: Path, axis_point: DVec3, axis_dir: DVec3, angle: f64 },
@@ -129,6 +132,14 @@ pub fn tool<K: Kernel>(k: &K, p: &FormParams) -> Result<K::Solid, KernelError> {
             let made = tool(k, &FormParams { kind: (**inner).clone(), ..p.clone() })?;
             k.simplify_flat(&made)
         }
+        FormKind::Holed { inner, holes } => {
+            let mut made = tool(k, &FormParams { kind: (**inner).clone(), ..p.clone() })?;
+            for (profile, frame) in holes {
+                let hole = tool(k, &FormParams { profile: profile.clone(), frame: *frame, kind: (**inner).clone(), operation: Operation::NewBody })?;
+                made = k.boolean(&made, &hole, BooleanOp::Difference)?.solid;
+            }
+            Ok(made)
+        }
     }
 }
 
@@ -136,7 +147,7 @@ pub fn tool<K: Kernel>(k: &K, p: &FormParams) -> Result<K::Solid, KernelError> {
 pub fn makes_sheet(kind: &FormKind) -> bool {
     match kind {
         FormKind::Subd { .. } => false,
-        FormKind::Simplified(inner) => makes_sheet(inner),
+        FormKind::Simplified(inner) | FormKind::Holed { inner, .. } => makes_sheet(inner),
         k => matches!(k, FormKind::RevolveCurve { .. } | FormKind::SweepCurve { .. }),
     }
 }

@@ -361,6 +361,20 @@ fn sweep_takes_a_profile_given_whole_without_drawing_it() {
 }
 
 #[test]
+fn a_swept_face_keeps_its_hole() {
+    let m = api::start_enclosure();
+    let curve = |v: serde_json::Value| serde_json::from_value(v).unwrap();
+    let square = serde_json::json!({ "origin": [0.0, 30.0, 0.0], "x": [1.0, 0.0, 0.0], "normal": [0.0, 1.0, 0.0], "kind": "polyline", "points": [[-5.0, -5.0], [5.0, -5.0], [5.0, 5.0], [-5.0, 5.0]], "closed": true });
+    let hole = serde_json::json!({ "origin": [0.0, 30.0, 0.0], "x": [1.0, 0.0, 0.0], "normal": [0.0, 1.0, 0.0], "kind": "polyline", "points": [[-2.0, -2.0], [2.0, -2.0], [2.0, 2.0], [-2.0, 2.0]], "closed": true });
+    let up = serde_json::json!({ "origin": [0.0, 30.0, 0.0], "x": [1.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "kind": "polyline", "points": [[0.0, 0.0], [0.0, 20.0]], "closed": false });
+    let ids = api::add_curves(&m, vec![curve(up)]).unwrap().ids;
+    let req = serde_json::from_value(serde_json::json!({ "profile": square, "holes": [hole], "kind": "sweep", "path": ids[0], "op": "new" })).unwrap();
+    let c = api::commit_form(&m, req).unwrap();
+    // 10 x 10 less the 4 x 4 hole, 20 long.
+    close(c.scene.iter().find(|b| b.id == c.id).unwrap().volume, 1680.0);
+}
+
+#[test]
 fn mesh_export_takes_the_angle_and_inflect() {
     let m = api::start_enclosure();
     let id = api::scene(&m).unwrap()[0].id;

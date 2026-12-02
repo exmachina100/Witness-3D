@@ -27,7 +27,9 @@ export function faceProfile(edges, plane, tol = 1e-4) {
     const areas = loops.map(l => Math.abs(area2(l.flatMap((e, i) => i ? e.slice(1) : e))));
     const outer = loops[areas.indexOf(Math.max(...areas))];
     const curve = { origin: [...origin], x, normal: n, ...shapeOf(outer, tol * size) };
-    return { curve, holes: loops.length - 1 };
+    // The inner loops as curves of their own in the same plane, for the forms that cut them out.
+    const holeCurves = loops.filter(l => l !== outer).map(l => ({ origin: [...origin], x, normal: n, ...shapeOf(l, tol * size) }));
+    return { curve, holes: loops.length - 1, holeCurves };
 }
 
 /** The edges chained into closed loops, each a list of point lists running end to end. */
