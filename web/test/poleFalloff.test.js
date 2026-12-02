@@ -46,3 +46,16 @@ test('mirror moves the point across the net, its move reflected', () => {
   assert.deepEqual(m.get(1), [0, 2, 3]);
   assert.deepEqual(m.get(3), [0, -2, 3]);
 });
+
+test('Slide Surface CV with Proportional: each following point slides its own way, by its share', async () => {
+  const { slidePoles } = await import('../src/polesEdit.js');
+  // A net bent along v, so sliding in u at each point goes its own way.
+  const bent = Array.from({ length: 5 }, (_, i) => Array.from({ length: 5 }, (_, j) => [i * 10, j * 10, i * i]));
+  const by = (q, face, n) => slidePoles(bent, [n], 2, 'u')[0][1];
+  const m = new Map(poleMoves([bent], [{ face: 0, n: 12 }], by, { mode: 'all', fu: 2, fv: 2 }).map(([, n, d]) => [n, d]));
+  assert.ok(Math.abs(Math.hypot(...m.get(12)) - 2) < 1e-9, 'the picked point slides the whole distance');
+  const w7 = Math.hypot(...m.get(7)), w17 = Math.hypot(...m.get(17));
+  assert.ok(w7 > 0.5 && w7 < 2 && w17 > 0.5 && w17 < 2, `neighbours follow partly: ${w7} ${w17}`);
+  const dir = n => m.get(n).map(x => x / Math.hypot(...m.get(n)));
+  assert.ok(Math.abs(dir(7)[2] - dir(17)[2]) > 0.05, 'and each along the net where it is');
+});

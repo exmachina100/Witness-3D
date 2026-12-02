@@ -52,18 +52,18 @@ export function mirrorOf(nu, nv, n, mirror) {
 
 /**
  * The moves [[face, n, by]] of `picked` in `nets`, `by(q)` giving a point's full move from where
- * it is, with Proportional and Mirror (`opts.mirror`: 'none'|'u'|'v') applied.
+ * it is (called with the point, its face and its number), with Proportional and Mirror (`opts.mirror`: 'none'|'u'|'v') applied.
  */
 export function poleMoves(nets, picked, by, opts = {}) {
   const pt = (face, n) => nets[face]?.flat()[n];
   const list = weights(nets, picked, opts), moves = new Map();
   const put = (face, n, d) => moves.has(`${face}:${n}`) || moves.set(`${face}:${n}`, [face, n, d]);
-  for (const { face, n, w } of list) put(face, n, by(pt(face, n)).map(x => x * w));
+  for (const { face, n, w } of list) put(face, n, by(pt(face, n), face, n).map(x => x * w));
   if (opts.mirror === 'u' || opts.mirror === 'v') {
     for (const { face, n, w } of list) {
       const rows = nets[face], m = mirrorOf(rows.length, rows[0].length, n, opts.mirror);
       if (m == null || moves.has(`${face}:${m}`)) continue;
-      const p = pt(face, n), q = pt(face, m), d = by(p).map(x => x * w);
+      const p = pt(face, n), q = pt(face, m), d = by(p, face, n).map(x => x * w);
       // Reflect the move in the plane half way between the two points.
       const ax = [0, 1, 2].map(k => q[k] - p[k]), len = Math.hypot(...ax);
       if (len < 1e-9) continue;
