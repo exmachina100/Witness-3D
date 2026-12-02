@@ -13604,11 +13604,51 @@ export async function mount(root, backend) {
    * body (the reference surface); the sheet's side drops onto the surface along its normal or a
    * vector (X/Y/Z or the view) and meets it in G0, G1, G2 or square (Tab).
    */
+  /** Project Align before its edge and face are both picked: clicks take them, then it starts. */
+  function pickProjectAlign() {
+    const c = cmd = { id: 'project-align', picking: true };
+    lastTool = 'project-align';
+    showTool('project-align');
+    setState('none');
+    const ask = () => {
+      const t = !sel.list('edge').length ? 'CLICK THE SHEET EDGE TO MOVE' : 'CLICK THE REFERENCE FACE (A CURVE TOO IF YOU LIKE)';
+      $('pa-hint').textContent = t;
+      setHud(t);
+      setTarget(sel.list('edge').length ? label(sel.list('edge')[0].body) : '—');
+    };
+    const ready = () => sel.list('edge').length === 1 && sel.list('face').length === 1;
+    c.click = e => {
+      const hit = pickAt(e);
+      const only = kind => { for (const it of sel.list(kind)) sel.remove(it); };
+      if (hit?.kind === 'edge') { only('edge'); sel.add({ kind: 'edge', body: hit.body, n: hit.n }); }
+      else if (hit?.kind === 'face') { only('face'); sel.add({ kind: 'face', body: hit.body, n: hit.n }); }
+      else if ((hit?.kind === 'curve' || hit?.kind === 'region') && curveById(hit.id)) { only('curve'); only('region'); sel.add({ kind: 'curve', id: hit.id }); }
+      else return true;
+      selectionChanged({ quiet: true });
+      return true;
+    };
+    c.onSelection = () => {
+      drawOverlays();
+      if (!ready()) return ask();
+      endCmd(null);
+      startProjectAlign();
+    };
+    c.finish = async () => { setState('failed'); toast(sel.list('edge').length ? 'CLICK THE REFERENCE FACE FIRST' : 'CLICK THE SHEET EDGE TO MOVE FIRST'); };
+    c.abort = () => endCmd('cancelled');
+    // The panel's options wait until the command has its edge and face.
+    c.setContinuity = c.setSolver = c.setDirection = () => toast('PICK THE EDGE AND THE FACE FIRST');
+    c.preview = () => {};
+    ask();
+  }
   async function startProjectAlign() {
     if (cmd) await finish();
     if (!backend.edgeFaces || !backend.faceUvn || !backend.previewMoveFacePoles) return toast('PROJECT ALIGN IS NOT IN THIS BUILD YET');
     const edges = sel.list('edge'), faces = sel.list('face'), curves = sel.list('curve');
-    if (edges.length !== 1 || faces.length !== 1 || curves.length > 1) return toast('SELECT THE SHEET EDGE TO MOVE, THEN SHIFT-SELECT THE REFERENCE FACE (AND A REFERENCE CURVE IF YOU LIKE)');
+    if (edges.length > 1 || faces.length > 1 || curves.length > 1) return toast('SELECT ONE SHEET EDGE TO MOVE AND ONE REFERENCE FACE (AND A REFERENCE CURVE IF YOU LIKE)');
+    // As in Plasticity, the edge and the face can be picked inside the command: a click on an edge
+    // takes it as the one to move, a click on a face as the reference, a click on a curve as the
+    // reference curve; once both are there the command goes on with them.
+    if (edges.length !== 1 || faces.length !== 1) return pickProjectAlign();
     const target = { body: edges[0].body, edge: edges[0].n }, reference = { body: faces[0].body, face: faces[0].n };
     // Plasticity's optional reference curve: the side goes to the curve on the surface.
     let curve = null;
