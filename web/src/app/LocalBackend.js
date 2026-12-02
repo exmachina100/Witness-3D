@@ -522,7 +522,8 @@ export class LocalBackend {
         // Faces moved different distances across themselves: each plane carried, corners where they meet.
         if (across.some(d => Math.abs(d - across[0]) > 1e-9)) { const r = moveFlatFaces(shape, faces, { offset }); return r && { shape: r }; }
         if (Math.abs(across[0]) < 1e-9) return null;
-        return this.offset({ body, faces, distance: across[0], grow: 'none' });
+        // Grow (Moving, Fixed or None) says what a face moved out past the outer wall does.
+        return this.offset({ body, faces, distance: across[0], grow: req.grow ?? 'moving' });
     }
 
     previewMoveFaces(req) {

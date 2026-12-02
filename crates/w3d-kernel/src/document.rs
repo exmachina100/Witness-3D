@@ -984,10 +984,33 @@ impl<K: Kernel> Document<K> {
     /// Plasticity's Move Face (G or R with faces selected), without changing the document: `faces`
     /// of `body` moved and turned by `motion`, the faces around them following.
     pub fn preview_move_faces(&self, body: BodyId, faces: &[u32], motion: &Motion) -> Result<Traced<K::Solid>, KernelError> {
+        self.preview_move_faces_grow(body, faces, motion, Grow::Moving)
+    }
+
+    /// Move Face with Plasticity's Grow [T 24:39] (as Offset Face's): flat faces moved straight out
+    /// across themselves, all by the same distance, past the body's outer wall take the wall with
+    /// them (Moving), stop at it (Fixed) or carry on by themselves (None). Any other move, or one
+    /// short of the wall, is the same in all three.
+    pub fn preview_move_faces_grow(&self, body: BodyId, faces: &[u32], motion: &Motion, grow: Grow) -> Result<Traced<K::Solid>, KernelError> {
         let solid = self.get(body).ok_or(KernelError::Invalid("that body no longer exists"))?;
         if faces.is_empty() { return Err(KernelError::Invalid("select the faces to move")) }
         if (motion.scale - 1.0).abs() > 1e-12 { return Err(KernelError::Invalid("faces move and turn; scale the whole body instead")) }
         if motion.is_identity() { return Err(KernelError::NoOp) }
+        if motion.angle.abs() < 1e-12 {
+            let len = motion.offset.length();
+            let across: Option<Vec<f64>> = faces.iter().map(|&f| {
+                let n = self.kernel.face_normal(solid, f)?;
+                (n.cross(motion.offset).length() <= 1e-9 * len.max(1.0)).then(|| n.dot(motion.offset))
+            }).collect();
+            if let Some(d) = across.filter(|d| d.iter().all(|&x| (x - d[0]).abs() < 1e-9) && d[0] > 1e-9) {
+                let mut sorted = faces.to_vec();
+                sorted.sort_unstable();
+                sorted.dedup();
+                if let Some(t) = crate::form::grown_past_wall(&self.kernel, solid, &sorted, d[0], 0.0, grow)? {
+                    if self.kernel.is_valid(&t.solid) && self.kernel.solid_count(&t.solid) == self.kernel.solid_count(solid) { return Ok(t) }
+                }
+            }
+        }
         let t = self.kernel.move_faces(solid, faces, motion)?;
         if !self.kernel.is_valid(&t.solid) || self.kernel.solid_count(&t.solid) != self.kernel.solid_count(solid) {
             return Err(KernelError::Invalid("moving the faces that far breaks the body; try a smaller move"));
@@ -1038,7 +1061,12 @@ impl<K: Kernel> Document<K> {
 
     /// Move Face as one undoable step; faces and edges keep their refs.
     pub fn commit_move_faces(&mut self, body: BodyId, faces: &[u32], motion: &Motion) -> Result<BodyId, KernelError> {
-        let t = self.preview_move_faces(body, faces, motion)?;
+        self.commit_move_faces_grow(body, faces, motion, Grow::Moving)
+    }
+
+    /// Move Face with a Grow mode as one undoable step.
+    pub fn commit_move_faces_grow(&mut self, body: BodyId, faces: &[u32], motion: &Motion, grow: Grow) -> Result<BodyId, KernelError> {
+        let t = self.preview_move_faces_grow(body, faces, motion, grow)?;
         self.checkpoint();
         self.replace_traced(body, t);
         Ok(body)
