@@ -2630,6 +2630,28 @@ pub fn copy_bodies(m: &Model, bodies: Vec<BodyId>) -> Result<usize, ApiError> {
     m.call(move |doc| Ok(doc.copy_bodies(&bodies)?))
 }
 
+/// The copy shared with other windows: the copied bodies written to `dir` and `meta` (the UI's
+/// copy point, curves and stamp) beside them in clipboard.json, with the body count.
+pub fn share_clipboard(m: &Model, dir: PathBuf, mut meta: serde_json::Value) -> Result<usize, ApiError> {
+    m.call(move |doc| {
+        let count = doc.write_clipboard(&dir)?;
+        meta["count"] = serde_json::json!(count);
+        std::fs::write(dir.join("clipboard.json"), meta.to_string()).map_err(|e| ApiError::from(e.to_string()))?;
+        Ok(count)
+    })
+}
+
+/// What another window last shared (see share_clipboard), or null.
+pub fn shared_clipboard(dir: PathBuf) -> Option<serde_json::Value> {
+    serde_json::from_str(&std::fs::read_to_string(dir.join("clipboard.json")).ok()?).ok()
+}
+
+/// The shared copy's bodies taken as this document's bodies to paste. Returns how many.
+pub fn load_clipboard(m: &Model, dir: PathBuf) -> Result<usize, ApiError> {
+    let count = shared_clipboard(dir.clone()).and_then(|v| v["count"].as_u64()).unwrap_or(0) as usize;
+    m.call(move |doc| Ok(doc.read_clipboard(&dir, count)?))
+}
+
 /// Deform Solid and Sheet: `bodies` wrapped from a face of `reference` onto a face of `target`.
 #[derive(Deserialize, Debug, Clone)]
 pub struct DeformRequest {

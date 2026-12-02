@@ -10370,6 +10370,7 @@ export async function mount(root, backend) {
       try {
         const count = await backend.copyBodies(c.ids);
         placeClipboard = { count, from: { origin: c.from.origin.clone(), up: c.from.up.clone() } };
+        await shareClipboard();
         endCmd('committed');
         toast(`COPIED ${count === 1 ? label(c.ids[0]) : `${count} SOLIDS`} · CTRL+SHIFT+V PASTES`);
       } catch (e) { setState('failed'); toast(say(e)); }
@@ -15927,13 +15928,37 @@ export async function mount(root, backend) {
         placeClipboard = { count, from: { origin: new THREE.Vector3(), up: UP.clone() } };
       } else placeClipboard = null;
       curveClipboard = curves.map(id => { const { id: _, ...c } = curveById(id); return structuredClone(c); });
+      await shareClipboard();
       const what = [count && (count === 1 ? label(ids[0]) : `${count} SOLIDS`), curves.length && (curves.length === 1 ? curveLabel(curves[0]) : `${curves.length} CURVES`)].filter(Boolean).join(' AND ');
       toast(`COPIED ${what} · CTRL+V PASTES`);
+    } catch (e) { toast(say(e)); }
+  }
+  /**
+   * Copies reach other windows (Plasticity pastes across files): each copy is shared through the
+   * backend with a stamp, and a paste first takes a newer copy made in another window.
+   */
+  let clipStamp = 0;
+  async function shareClipboard() {
+    clipStamp = Date.now();
+    if (!backend.shareClipboard) return;
+    const from = placeClipboard?.from;
+    await backend.shareClipboard({ stamp: clipStamp, from: from && { origin: from.origin.toArray(), up: from.up.toArray() }, curves: curveClipboard });
+  }
+  async function takeSharedClipboard() {
+    if (!backend.sharedClipboard) return;
+    try {
+      const s = await backend.sharedClipboard();
+      if (!s || !(s.stamp > clipStamp)) return;
+      const count = s.count ? await backend.loadClipboard() : 0;
+      placeClipboard = count && s.from ? { count, from: { origin: new THREE.Vector3(...s.from.origin), up: new THREE.Vector3(...s.from.up) } } : null;
+      curveClipboard = s.curves ?? [];
+      clipStamp = s.stamp;
     } catch (e) { toast(say(e)); }
   }
   /** Plasticity's Ctrl+V: the copied solids and curves pasted where they were copied from, and selected. */
   async function pasteInPlace() {
     if (cmd) await finish();
+    await takeSharedClipboard();
     if (!placeClipboard && !curveClipboard.length) return toast('NOTHING IS COPIED · SELECT SOLIDS OR CURVES AND PRESS CTRL+C');
     try {
       const made = [];
@@ -16535,7 +16560,7 @@ export async function mount(root, backend) {
       case 'dimension': if (cmd) await finish(); await startDimension(); return true;
       case 'place': if (cmd) await finish(); startPlace(); return true;
       case 'copy-place': if (cmd) await finish(); startPlace({ mode: 'copy' }); return true;
-      case 'paste-place': if (cmd) await finish(); startPlace({ mode: 'paste' }); return true;
+      case 'paste-place': if (cmd) await finish(); await takeSharedClipboard(); startPlace({ mode: 'paste' }); return true;
       case 'text': if (cmd) await finish(); startText(); return true;
       case 'slide': if (cmd) await finish(); startSlide(); return true;
       case 'section': if (cmd && cmd.id !== 'section') await finish(); if (cmd?.id !== 'section') startSection(); return true;

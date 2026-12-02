@@ -885,6 +885,44 @@ export class LocalBackend {
         return this.clipboard.length;
     }
 
+    /**
+     * The copy shared with other tabs (Paste with Placement in another file, as Plasticity pastes
+     * across files): the copied bodies as STEP and `meta` (the UI's copy point, curves and stamp)
+     * kept in localStorage. Returns how many bodies; 0 when storage refuses it.
+     */
+    async shareClipboard(meta) {
+        try {
+            let step = '';
+            if (this.clipboard.length) {
+                const bytes = exportSTEP(compound(this.clipboard));
+                let bin = '';
+                for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+                step = btoa(bin);
+            }
+            localStorage.setItem('w3d-clipboard', JSON.stringify({ ...meta, count: this.clipboard.length, step }));
+            return this.clipboard.length;
+        } catch { return 0; }
+    }
+
+    /** What another tab last shared (see shareClipboard), without its bodies, or null. */
+    async sharedClipboard() {
+        try { const { step, ...meta } = JSON.parse(localStorage.getItem('w3d-clipboard') ?? 'null') ?? {}; return step === undefined ? null : meta; } catch { return null; }
+    }
+
+    /** The shared copy's bodies taken as this document's bodies to paste. Returns how many. */
+    async loadClipboard() {
+        let shared;
+        try { shared = JSON.parse(localStorage.getItem('w3d-clipboard') ?? 'null'); } catch { shared = null; }
+        if (!shared?.step) { this.clipboard = []; return 0; }
+        const o = oc(), bin = atob(shared.step), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const all = importSTEP(bytes), out = [];
+        if (all.ShapeType() === o.TopAbs_ShapeEnum.TopAbs_COMPOUND) for (const it = new o.TopoDS_Iterator(all, true, true); it.More(); it.Next()) out.push(it.Value());
+        else out.push(all);
+        this.clipboard = out;
+        return out.length;
+    }
+
     /** Place as one undo step: the bodies made, the target first when it changed. */
     async commitPlace(req) {
         const p = this.placeResult(req);

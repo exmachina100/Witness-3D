@@ -249,6 +249,28 @@ async fn copy_bodies(model: State<'_, Model>, bodies: Vec<w3d_kernel::document::
     on_model(&model, move |m| api::copy_bodies(m, bodies)).await?
 }
 
+/// Where copies are shared between windows (Paste with Placement in another file).
+fn clipboard_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_config_dir().map_err(|e| e.to_string())?.join("clipboard"))
+}
+
+#[tauri::command]
+async fn share_clipboard(app: tauri::AppHandle, model: State<'_, Model>, meta: serde_json::Value) -> Result<usize, api::ApiError> {
+    let dir = clipboard_dir(&app)?;
+    on_model(&model, move |m| api::share_clipboard(m, dir, meta)).await?
+}
+
+#[tauri::command]
+fn shared_clipboard(app: tauri::AppHandle) -> Result<Option<serde_json::Value>, String> {
+    Ok(api::shared_clipboard(clipboard_dir(&app)?))
+}
+
+#[tauri::command]
+async fn load_clipboard(app: tauri::AppHandle, model: State<'_, Model>) -> Result<usize, api::ApiError> {
+    let dir = clipboard_dir(&app)?;
+    on_model(&model, move |m| api::load_clipboard(m, dir)).await?
+}
+
 #[tauri::command]
 async fn preview_array(
     model: State<'_, Model>,
@@ -1377,6 +1399,9 @@ pub fn run() {
             preview_place,
             commit_place,
             copy_bodies,
+            share_clipboard,
+            shared_clipboard,
+            load_clipboard,
             set_mesh_quality,
             commit_motion,
             commit_stretch,

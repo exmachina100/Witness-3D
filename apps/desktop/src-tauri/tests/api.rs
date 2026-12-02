@@ -466,3 +466,20 @@ fn mesh_export_takes_face_and_edge_tolerances_and_radial_strips() {
     assert!(tris(api::MeshSettings { radial: true, ..fine }) <= tris(fine));
     assert!(api::mesh_bodies_with(&m, vec![id], api::MeshSettings { edge_tolerance: 0.0, ..base }).is_err());
 }
+
+#[test]
+fn a_copy_shared_by_one_window_pastes_in_another() {
+    let dir = std::env::temp_dir().join(format!("w3d-clip-{}", std::process::id()));
+    let a = api::start_enclosure();
+    let b = api::start_enclosure();
+    let id = api::scene(&a).unwrap()[0].id;
+    api::copy_bodies(&a, vec![id]).unwrap();
+    assert_eq!(api::share_clipboard(&a, dir.clone(), serde_json::json!({ "stamp": 1 })).unwrap(), 1);
+    assert_eq!(api::shared_clipboard(dir.clone()).unwrap()["count"], 1);
+    assert_eq!(api::load_clipboard(&b, dir.clone()).unwrap(), 1);
+    let before = api::scene(&b).unwrap().len();
+    let req = serde_json::from_value(serde_json::json!({ "bodies": [], "clipboard": true, "motion": { "offset": [0.0, 0.0, 0.0], "pivot": [0.0, 0.0, 0.0], "axis": [0.0, 1.0, 0.0], "angle": 0.0, "scale": 1.0 }, "target": null, "op": "new" })).unwrap();
+    api::commit_place(&b, req).unwrap();
+    assert_eq!(api::scene(&b).unwrap().len(), before + 1);
+    let _ = std::fs::remove_dir_all(dir);
+}

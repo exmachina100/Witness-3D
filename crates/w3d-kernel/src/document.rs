@@ -2509,6 +2509,23 @@ impl<K: Kernel> Document<K> {
     /// How many bodies Paste with Placement has to paste.
     pub fn clipboard_len(&self) -> usize { self.clipboard.len() }
 
+    /// The copied bodies written to `dir` as `clipboard-0.step`, `clipboard-1.step` and so on, so
+    /// another window can paste them (Plasticity pastes across files). Returns how many.
+    pub fn write_clipboard(&self, dir: &std::path::Path) -> Result<usize, KernelError> {
+        std::fs::create_dir_all(dir).map_err(|_| KernelError::Invalid("the clipboard folder could not be made"))?;
+        for (i, s) in self.clipboard.iter().enumerate() {
+            self.kernel.write_step(s, &dir.join(format!("clipboard-{i}.step")))?;
+        }
+        Ok(self.clipboard.len())
+    }
+
+    /// The `count` bodies another window wrote with write_clipboard, as the bodies to paste.
+    pub fn read_clipboard(&mut self, dir: &std::path::Path, count: usize) -> Result<usize, KernelError> {
+        let read = (0..count).map(|i| self.kernel.read_step(&dir.join(format!("clipboard-{i}.step")))).collect::<Result<Vec<_>, _>>()?;
+        self.clipboard = read;
+        Ok(self.clipboard.len())
+    }
+
     /// Paste with Placement: the copied bodies moved by `motion`, and combined with `target` as Place
     /// does. Nothing changes.
     pub fn preview_paste(&self, motion: &Motion, target: Option<BodyId>, operation: Operation) -> Result<Placed<K::Solid>, KernelError> {
