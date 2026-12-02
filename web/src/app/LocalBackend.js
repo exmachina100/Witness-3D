@@ -1326,13 +1326,9 @@ export class LocalBackend {
     /** The tubes as one preview shape. */
     previewPipe(req) {
         return this.latest(async () => {
-            const o = oc(), tubes = this.pipeResult(req), into = this.pipeInto(req, tubes);
+            const tubes = this.pipeResult(req), into = this.pipeInto(req, tubes);
             if (into) return this.body(req.target, into.shape);
-            if (tubes.length === 1) return this.body(0, tubes[0]);
-            const all = new o.TopoDS_Compound(), b = new o.BRep_Builder();
-            b.MakeCompound(all);
-            for (const t of tubes) b.Add(all, t);
-            return this.body(0, all);
+            return this.body(0, tubes.length === 1 ? tubes[0] : compound(tubes));
         });
     }
 

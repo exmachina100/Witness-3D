@@ -194,7 +194,7 @@ const KEYS = {
   'bridge-surface': [['⇧ CLICK', 'TWO EDGES, OR TWO CROSSING SHEETS'], ['T', 'TENSION'], ['A', 'ADD WALL PAIR'], ['⏎ / RMB', 'OK']],
   'extend-sheet': [['CLICK', "A SHEET'S EDGES"], ['DRAG', 'THE DOT'], ['D', 'DISTANCE'], ['CTRL+CLICK', 'A BODY TO REACH'], ['TAB', 'NATURAL · LINEAR · SOFT · REFLECTIVE'], ['⏎ / RMB', 'OK']],
   thicken: [['CLICK', 'A SHEET'], ['ALT CLICK', 'FACES (THICKEN FACE)'], ['D', 'FRONT FROM CURSOR'], ['B', 'BACK'], ['S', 'LOCK DISTANCES'], ['⏎ / RMB', 'OK']],
-  pipe: [['⇧ CLICK', 'CURVES'], ['D', 'SIZE (DOT)'], ['⇧T', 'THICKNESS'], ['T', 'KEEP TOOLS'], ['A', 'ANGLE'], ['V', 'SIDES'], ['⇧1 ⇧2', 'DISTANCES'], ['C', 'PROFILE'], ['⏎ / RMB', 'OK']],
+  pipe: [['⇧ CLICK', 'CURVES OR EDGES'], ['D', 'SIZE (DOT)'], ['⇧T', 'THICKNESS'], ['T', 'KEEP TOOLS'], ['A', 'ANGLE'], ['V', 'SIDES'], ['⇧1 ⇧2', 'DISTANCES'], ['C', 'PROFILE'], ['⏎ / RMB', 'OK']],
   patch: [['⇧ CLICK', 'CURVES · EDGES'], ['T', 'TANGENT TO FACES'], ['Q', 'QUAD-SIDED'], ['⏎ / RMB', 'OK']],
   hole: [['CLICK', 'A FLAT FACE'], ['T', 'THROUGH ALL'], ['TYPE', 'SIZE IN PANEL'], ['⏎ / RMB', 'OK']],
   split: [['CLICK', 'WHERE TO SPLIT'], ['ESC / ⏎', 'DONE']],
@@ -878,8 +878,7 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="pipe" hidden>
       <span class="hint" data-id="pipe-hint">—</span>
-      <div class="field"><label>CURVES</label><output data-id="pipe-curves">0</output></div>
-      <div class="field"><label>GUIDES</label><output data-id="pipe-guides">0</output></div>
+      <div class="field"><label>PATHS</label><output data-id="pipe-curves">0</output></div>
       <div class="field"><label for="w3d-pipe-r">RADIUS</label><input id="w3d-pipe-r" data-id="pipe-r" type="number" step="0.5" min="0.01" value="1"></div>
       <div class="field"><label for="w3d-pipe-t">THICKNESS</label><input id="w3d-pipe-t" data-id="pipe-t" type="number" step="0.1" min="0" value="0"></div>
       <div class="field"><label for="w3d-pipe-v">SIDES</label><input id="w3d-pipe-v" data-id="pipe-v" type="number" step="1" min="0" max="256" value="0" title="0 for a round pipe, or 3 to 256 for a polygon"></div>
@@ -11343,6 +11342,22 @@ export async function mount(root, backend) {
       wall: null, turn: null, extraGizmos() { return [this.wall, this.turn].filter(g => g?.visible) } };
     // The profile is a drawn curve's id, or { curve, label } for a face's outline.
     const profLabel = () => c.profile?.label ?? curveLabel(c.profile);
+    // Paths: drawn curves by id, and body edges (as in Plasticity, edges work as paths) as the smooth
+    // curve read along each one, kept by the edge's key once read.
+    const path = x => typeof x === 'object' && x ? x : curveById(x);
+    c.edgeCurves = new Map();
+    const edgePaths = () => sel.list().filter(it => it.kind === 'edge').map(it => {
+      const key = `${it.body}:${it.n}`;
+      if (!c.edgeCurves.has(key)) {
+        c.edgeCurves.set(key, null);
+        backend.edgeCurvature({ body: it.body, edge: it.n, n: 64 }).then(teeth => {
+          const pts = teeth.map(t => t.at), closed = pts.length > 3 && Math.hypot(...pts[0].map((x, k) => x - pts.at(-1)[k])) < 1e-6;
+          c.edgeCurves.set(key, curveFromNurbs(smoothThrough(closed ? pts.slice(0, -1) : pts, closed), [0, -1, 0]));
+          if (cmd === c) c.onSelection();
+        }).catch(e => toast(say(e)));
+      }
+      return c.edgeCurves.get(key);
+    }).filter(Boolean);
     lastTool = 'pipe';
     showTool('pipe');
     setState('none');
@@ -11351,7 +11366,7 @@ export async function mount(root, backend) {
     const OPS = { new: 'NEW', union: 'UNION', difference: 'DIFFERENCE', intersect: 'INTERSECT', slice: 'SLICE' };
     const describe = () => `PIPE${c.profile !== null ? '' : ` R${num('pipe-r')}`}${num('pipe-t') && c.profile === null ? ` · WALL ${num('pipe-t')}` : ''}${sides() ? ` · ${sides()} SIDES` : ''}${num('pipe-a') && sides() ? ` · ${num('pipe-a')}°` : ''}${scale() !== 1 ? ` · ×${scale()}` : ''}${untrimmed(num('pipe-d1'), num('pipe-d2')) ? '' : ` · DISTANCE ${num('pipe-d1')}/${num('pipe-d2')}`}${c.profile !== null ? ` · PROFILE ${profLabel()}` : ''}${c.op !== 'new' && c.target !== null ? ` · ${OPS[c.op]} ${label(c.target)}` : ''}${c.keep && c.op !== 'new' ? ' · KEEP TOOLS' : ''}`;
     // Distance 1 and 2 move the path's ends; the moved paths go to the backends whole.
-    const paths = () => untrimmed(num('pipe-d1'), num('pipe-d2')) ? c.curves : c.curves.map(id => pipePath(curveById(id), num('pipe-d1'), num('pipe-d2')));
+    const paths = () => untrimmed(num('pipe-d1'), num('pipe-d2')) ? c.curves : c.curves.map(id => pipePath(path(id), num('pipe-d1'), num('pipe-d2')));
     c.request = () => ({ curves: paths(), ...(c.profile !== null && { profile: c.profile.curve ?? c.profile }), radius: num('pipe-r'), thickness: c.profile !== null ? 0 : num('pipe-t'), sides: sides(), angle: num('pipe-a') * DEG, scale: scale(),
       ...(c.op !== 'new' && c.target !== null && { op: c.op, target: c.target, keepTools: c.keep }) });
     // The target: a solid selected with the curves, else the first shown solid the curves run through.
@@ -11359,7 +11374,7 @@ export async function mount(root, backend) {
       const picked = sel.solids.find(id => org.shows(id) && !bodyOf(id)?.sheet);
       if (picked !== undefined) return picked;
       const reach = new THREE.Box3();
-      for (const id of c.curves) { const src = curveById(id), f = curveFrame(src); for (const q of curve2d(src)) reach.expandByPoint(lift(f, q)); }
+      for (const id of c.curves) { const src = path(id), f = curveFrame(src); for (const q of curve2d(src)) reach.expandByPoint(lift(f, q)); }
       if (reach.isEmpty()) return null;
       reach.expandByScalar(num('pipe-r'));
       return shownMeshes().map(m => m.userData.id).find(id => !bodyOf(id)?.sheet && new THREE.Box3().setFromObject(bodyMesh(id)).intersectsBox(reach)) ?? null;
@@ -11370,8 +11385,8 @@ export async function mount(root, backend) {
     };
     // The size dot: off the first curve's start, square to it, at the pipe's radius.
     const placeDot = () => {
-      const src = curveById(c.curves[0]);
-      const key = src ? `${src.id}:${JSON.stringify(src.points ?? src.center ?? '')}` : '';
+      const src = path(c.curves[0]);
+      const key = src ? `${src.id}:${JSON.stringify(src.points ?? src.center ?? src.poles ?? '')}` : '';
       if (key === c.at) return;
       c.at = key;
       for (const g of [c.gizmo, c.wall, c.turn]) g?.dispose();
@@ -11447,12 +11462,11 @@ export async function mount(root, backend) {
         } else if (picked.length) c.profile = picked[0];
         else return setHud('CLICK A CLOSED CURVE OR A FLAT FACE FOR THE PROFILE');
         c.picking = false;
-      } else c.curves = sel.curves.filter(id => curveById(id) && id !== c.profile);
+      } else c.curves = [...sel.curves.filter(id => curveById(id) && id !== c.profile), ...edgePaths()];
       $('pipe-curves').textContent = c.curves.length;
-      $('pipe-guides').textContent = c.guides.length;
-      setTarget(c.curves.length ? `${c.curves.length} CURVES${c.profile !== null ? ` · PROFILE ${profLabel()}` : ''}` : '—');
+      setTarget(c.curves.length ? `${c.curves.length} PATHS${c.profile !== null ? ` · PROFILE ${profLabel()}` : ''}` : '—');
       if (!c.curves.length) {
-        const missing = 'SELECT THE CURVES TO RUN PIPES ALONG';
+        const missing = 'SELECT THE CURVES OR EDGES TO RUN PIPES ALONG';
         $('pipe-hint').textContent = missing;
         clearPreview();
         return setHud(missing);

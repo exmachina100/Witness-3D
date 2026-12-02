@@ -5,6 +5,7 @@
 // material reaches as far as the sheet does, so it should run right across the other body.
 
 import { numbered, oc } from './Kernel.js';
+import { compound } from './untrim.js';
 
 export const MATERIALS = ['default', 'empty', 'inside', 'outside'];
 
@@ -18,10 +19,7 @@ export function withMaterial(shape, kind = 'default') {
     if (kind === 'empty') {
         if (!solid) return { shape, unbounded: false };
         if (shells.length === 1) return { shape: shells[0], unbounded: false };
-        const b = new o.BRep_Builder(), c = new o.TopoDS_Compound();
-        b.MakeCompound(c);
-        for (const s of shells) b.Add(c, s);
-        return { shape: c, unbounded: false };
+        return { shape: compound(shells), unbounded: false };
     }
     if (shells.length > 1) throw new Error('that body has more than one skin; take it as Default or Empty');
     const faces = numbered(shape, 'TopAbs_FACE').map(f => o.TopoDS.Face(f));
