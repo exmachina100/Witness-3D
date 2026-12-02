@@ -226,6 +226,6 @@ export class Organise {
     }
 
     /** Name an object (a body's id or a curve's key); an empty name goes back to the default. */
-    renameObject(key, name) { const t = name.trim().toUpperCase(); t ? this.names.set(key, t) : this.names.delete(key); }
-    rename(gid, name) { const g = this.group(gid); if (g && name.trim()) g.name = name.trim().toUpperCase(); }
+    renameObject(key, name) { const t = name.trim(); t ? this.names.set(key, t) : this.names.delete(key); }
+    rename(gid, name) { const g = this.group(gid); if (g && name.trim()) g.name = name.trim(); }
 }

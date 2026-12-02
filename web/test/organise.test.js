@@ -56,7 +56,7 @@ test('groups nest, dissolve into their parent and keep empty folders', () => {
     assert.deepEqual(o.members(null, ids), [4]);
     assert.equal(o.makeGroup([1, 4]).parent, null); // from different places: at the top
     o.rename(inner.id, ' handles ');
-    assert.equal(o.group(inner.id).name, 'HANDLES');
+    assert.equal(o.group(inner.id).name, 'handles');
     assert.equal(o.ungroup([2]), 1);    // Alt+G: HANDLES dissolves into GROUP 1
     assert.equal(o.group(inner.id), undefined);
     assert.deepEqual(o.members(outer.id, ids).sort(), [2, 3]);
@@ -87,7 +87,7 @@ test('groups, hidden and locked go through the file; isolation does not', () => 
     o.isolate([1]);
     const back = Organise.from(JSON.parse(JSON.stringify(o.toJSON())));
     assert.deepEqual(back.allMembers(g.id, [1, 2, 3]), [1, 2]);
-    assert.equal(back.group(g.id).name, 'BASE');
+    assert.equal(back.group(g.id).name, 'base');
     assert.equal(back.group(2).parent, g.id);
     assert.ok(back.hidden.has(3) && back.locked.has(1));
     assert.equal(back.layers.length, 0);
@@ -253,17 +253,17 @@ test('objects take names that save, undo and leave with their object', () => {
     o.prune([curveKey(3)], 'curve');
     o.renameObject(1, ' bracket ');
     o.renameObject(curveKey(3), 'rail');
-    assert.equal(o.names.get(1), 'BRACKET');
+    assert.equal(o.names.get(1), 'bracket');
     const back = Organise.from(JSON.parse(JSON.stringify(o.toJSON())));
-    assert.equal(back.names.get(curveKey(3)), 'RAIL');
-    assert.equal(o.outline([1, 2])[1].name, 'BRACKET');
+    assert.equal(back.names.get(curveKey(3)), 'rail');
+    assert.equal(o.outline([1, 2])[1].name, 'bracket');
     assert.equal(o.outline([1, 2])[2].name, undefined);
     o.renameObject(1, '  ');
     assert.ok(!o.names.has(1));
     o.renameObject(2, 'x');
     o.prune([1]);
     assert.ok(!o.names.has(2));
-    assert.equal(o.names.get(curveKey(3)), 'RAIL');
+    assert.equal(o.names.get(curveKey(3)), 'rail');
 });
 
 test('dragging a row above another reorders it and moves it into that row\'s group', () => {
