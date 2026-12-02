@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { LocalBackend } from '../src/app/LocalBackend.js';
 import { loadKernel } from '../src/Kernel.js';
-import { adjacent, edgeLoop, edgeRing, topology } from '../src/app/edgeLoops.js';
+import { adjacent, edgeLoop, edgeRing, tangentChain, topology } from '../src/app/edgeLoops.js';
 
 before(async () => { await loadKernel() });
 
@@ -41,4 +41,18 @@ test('Select Adjacent: a face gains the faces beside it, an edge the edges at it
     assert.equal(adjacent(b, 'face', [top]).length, 5);
     const e = find(b, p => near(p[1], 30) && near(p[2], 25));
     assert.equal(adjacent(b, 'edge', [e]).length, 5);
+});
+
+test('tangent chain: a box keeps each edge alone; with all four uprights rounded, a top edge brings the whole top loop', async () => {
+    const be = new LocalBackend({ seed: 'enclosure' }), b0 = be.scene()[0];
+    const e0 = find(b0, p => near(p[1], 30) && near(p[2], 25));
+    assert.deepEqual(tangentChain(b0, e0), [e0]);
+    const uprights = [[40, 25], [40, -25], [-40, 25], [-40, -25]].map(([x, z]) => find(b0, p => near(p[0], x) && near(p[2], z)));
+    await be.commitBlend({ body: b0.id, edges: uprights, size: 5, kind: 'fillet' });
+    const b = be.scene()[0];
+    const e = find(b, p => near(p[1], 30) && near(p[2], 25));
+    const chain = tangentChain(b, e);
+    assert.equal(chain[0], e);
+    assert.equal(chain.length, 8, 'four straight edges and four arcs');
+    assert.ok(chain.every(n => near(mid(b, n)[1], 30)), 'all on the top');
 });

@@ -84,6 +84,30 @@ export function edgeLoop(body, start, topo = topology(body)) {
     return [...out.slice(i), ...out.slice(0, i)];
 }
 
+/**
+ * The tangent chain through edge `start`: the edges running smoothly on from it at each end (the
+ * one edge leaving opposite to the way this one came in), as Fillet's Add Tangent Edges rounds
+ * them; `start` first. Sharp corners end it.
+ */
+export function tangentChain(body, start, topo = topology(body)) {
+    const { info, corners } = topo;
+    const out = [start], seen = new Set(out);
+    for (const side of [0, 1]) {
+        let cur = start, at = info[start].ends[side], into = info[start].dirs[side];
+        while (at) {
+            const next = (corners.get(at) ?? []).filter(n => n !== cur).filter(n => { const s = info[n].ends.indexOf(at); return s >= 0 && dot(info[n].dirs[s], into) < -0.98; });
+            if (next.length !== 1 || seen.has(next[0])) break;
+            const n = next[0], s = info[n].ends.indexOf(at);
+            seen.add(n);
+            out.push(n);
+            cur = n;
+            at = info[n].ends[1 - s];
+            into = info[n].dirs[1 - s];
+        }
+    }
+    return out;
+}
+
 /** The ring through edge `start`: across each four-sided face to the edge opposite. */
 export function edgeRing(body, start, topo = topology(body)) {
     const { info } = topo;
