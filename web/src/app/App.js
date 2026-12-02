@@ -16164,6 +16164,11 @@ export async function mount(root, backend) {
   const selectedCurveKeys = () => [...new Set(sel.list().filter(it => it.kind === 'curve' || it.kind === 'region').flatMap(curvesOfItem).filter(id => curveById(id)).map(curveKey))];
   /** What a selection organises: the bodies with anything selected, the curves, and what selected groups hold. */
   const selectedOrgKeys = () => [...new Set([...sel.bodies, ...selectedCurveKeys(), ...sel.groups.flatMap(g => org.allMembers(g, allObjectKeys()))])];
+  /**
+   * What H and Hide Others act on: selected solids, sheets, curves and groups, as Plasticity's
+   * HideSelected (its selected solids, curves, regions and empties). A picked face or edge hides nothing.
+   */
+  const hideKeys = () => [...new Set([...sel.list('solid').map(it => it.body), ...selectedCurveKeys(), ...sel.groups.flatMap(g => org.allMembers(g, allObjectKeys()))])];
   /** Everything Hide and Invert can reach: the bodies and the curves. */
   const allObjectKeys = () => [...current.map(b => b.id), ...curveList.map(c => curveKey(c.id))];
   /** Curves and regions show as their curves are hidden, locked, disabled or isolated. */
@@ -16538,8 +16543,8 @@ export async function mount(root, backend) {
       // Plasticity's Slot: Offset Curve with Offset Region's slot on (an open curve closed round its ends).
       case 'slot': await startCurveEdit('offset-curve'); if (cmd?.id === 'offset-curve' && !cmd.slot) cmd.key('slot'); return true;
       case 'insert-knot': if (cmd) await finish(); startInsertKnot(); return true;
-      case 'hide': setHidden(selectedOrgKeys(), true); return true;
-      case 'hide-others': { const keep = new Set(selectedOrgKeys()); setHidden(allObjectKeys().filter(id => !keep.has(id)), true); return true; }
+      case 'hide': { const keys = hideKeys(); if (keys.length) setHidden(keys, true); return true; }
+      case 'hide-others': { const keep = new Set(hideKeys()); setHidden(allObjectKeys().filter(id => !keep.has(id)), true); return true; }
       case 'unhide-all': setHidden([...org.hidden], false); return true;
       case 'invert-hidden': orgOp('INVERT HIDDEN', () => org.invertHidden(allObjectKeys().filter(id => !org.disabled.has(id)))); organised(); return true;
       case 'isolate': isolateSelected(); return true;
