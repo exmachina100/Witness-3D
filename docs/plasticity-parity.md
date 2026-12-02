@@ -198,7 +198,7 @@ G1 at the joins (desktop): after every rounding step each edge's two faces are c
 points along it (`Kernel::edge_angles`). Every join must be tangent (within 0.5°) or a real crease
 (over 5°), with nothing in between, and the expected number must be tangent. Results: enclosure
 64 tangent joins, worst 0.0000°; mirror housing cap 2, worst 0.0002°; handle 12, worst 0.0004°.
-Not covered yet: the same G1 check in the browser build.
+The browser build runs the same G1 check in `web/test/workflows.test.js` (2026-12-02): enclosure 64 tangent joins, worst 0.0000°; mirror housing cap 2, worst 0.0002°; handle seams 4, worst 0.0004°.
 
 
 ## Video evidence (2026-11-29)
