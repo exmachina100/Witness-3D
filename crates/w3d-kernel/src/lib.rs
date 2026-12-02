@@ -33,11 +33,15 @@ pub struct DeformOptions {
     pub swap: bool,
     pub normal: bool,
     pub reblend: bool,
+    /// Deform along curves instead of faces: a reference curve then a target curve, each packed as
+    /// the point count, 1 if closed, its plane's normal, then its points (frameData in
+    /// web/src/deform.js). Empty for faces.
+    pub along: Vec<f64>,
 }
 
 impl Default for DeformOptions {
     fn default() -> Self {
-        DeformOptions { scale: [1.0; 3], offset: [0.0; 3], mirror: false, swap: false, normal: false, reblend: false }
+        DeformOptions { scale: [1.0; 3], offset: [0.0; 3], mirror: false, swap: false, normal: false, reblend: false, along: Vec::new() }
     }
 }
 pub use solids::{ArraySpec, Primitive};

@@ -737,8 +737,10 @@ export class LocalBackend {
         if (!req.bodies?.length) throw new Error('select the solids or sheets to deform');
         const get = (id, what) => { const s = this.shapes.get(id); if (!s) throw new Error(`${what} no longer exists`); return s; };
         const all = req.bodies.map(b => get(b, 'that body'));
-        const ref = get(req.reference, 'the reference body'), target = get(req.target, 'the target body');
-        if (req.bodies.includes(req.target)) throw new Error("deform onto another body's face, not one being deformed");
+        // Along curves (req.along), the reference and target are curves, packed in the request.
+        const curves = !!req.along?.length;
+        const ref = curves ? null : get(req.reference, 'the reference body'), target = curves ? null : get(req.target, 'the target body');
+        if (!curves && req.bodies.includes(req.target)) throw new Error("deform onto another body's face, not one being deformed");
         return (req.reblend ? deformReblend : deformBodies)(all, ref, req.rface, target, req.tface, req);
     }
 

@@ -66,7 +66,7 @@ fn reblend_makes_stretched_fillets_round_again() {
     let block = round(DVec3::new(-5.0, -5.0, 0.0), DVec3::new(5.0, 5.0, 4.0));
     let o = DeformOptions { scale: [2.0, 1.0, 1.0], ..Default::default() };
     let plain = k.deform(&[&block], &plate, top, &plate, top, &o).unwrap();
-    let again = k.deform(&[&block], &plate, top, &plate, top, &DeformOptions { reblend: true, ..o }).unwrap();
+    let again = k.deform(&[&block], &plate, top, &plate, top, &DeformOptions { reblend: true, ..o.clone() }).unwrap();
     // Reblended, it is the 20 × 10 × 4 block rounded at 1 mm; stretched, its rounds are wider.
     let want = vol(&round(DVec3::new(-10.0, -5.0, 0.0), DVec3::new(10.0, 5.0, 4.0)));
     assert!((vol(&again[0]) - want).abs() < 0.05, "{} {want}", vol(&again[0]));
@@ -74,6 +74,23 @@ fn reblend_makes_stretched_fillets_round_again() {
     assert_eq!(k.face_count(&again[0]), k.face_count(&block));
     // A body with no fillets deforms as before.
     let bare = k.box_from_corners(DVec3::new(-5.0, -5.0, 0.0), DVec3::new(5.0, 5.0, 4.0));
-    let v = vol(&k.deform(&[&bare], &plate, top, &plate, top, &DeformOptions { reblend: true, ..o }).unwrap()[0]);
+    let v = vol(&k.deform(&[&bare], &plate, top, &plate, top, &DeformOptions { reblend: true, ..o.clone() }).unwrap()[0]);
     assert!((v - 800.0).abs() < 1e-3, "{v}");
 }
+
+#[test]
+fn a_block_bends_from_a_straight_curve_onto_a_quarter_circle() {
+    let k = Occt;
+    let block = k.box_from_corners(DVec3::new(-5.0, -5.0, 0.0), DVec3::new(5.0, 5.0, 4.0));
+    // Packed as frameData in web/src/deform.js: count, closed, plane normal, points.
+    let frame = |pts: Vec<[f64; 3]>| -> Vec<f64> { [vec![pts.len() as f64, 0.0, 0.0, 0.0, 1.0], pts.concat()].concat() };
+    let line = frame(vec![[-20.0, 0.0, 0.0], [20.0, 0.0, 0.0]]);
+    let arc = frame((0..=256).map(|i| { let a = std::f64::consts::FRAC_PI_2 * i as f64 / 256.0; [30.0 * a.cos(), 30.0 * a.sin(), 0.0] }).collect());
+    let o = DeformOptions { along: [line, arc].concat(), ..Default::default() };
+    let out = k.deform(&[&block], &block, 0, &block, 0, &o).unwrap();
+    // Stretched along by the arc's length over the line's, about the arc's middle radius.
+    let want = 400.0 * 15.0 * std::f64::consts::PI / 40.0;
+    let v = k.tessellate(&out[0], 0.005).unwrap().volume();
+    assert!((v - want).abs() / want < 1e-3, "{v} vs {want}");
+}
+

@@ -2644,13 +2644,16 @@ pub struct DeformRequest {
     pub reblend: bool,
     #[serde(default)]
     pub keep: bool,
+    /// A reference curve and a target curve to deform along instead of faces (see DeformOptions).
+    #[serde(default)]
+    pub along: Vec<f64>,
 }
 
 fn unit_scale() -> [f64; 3] { [1.0; 3] }
 
 impl DeformRequest {
     fn options(&self) -> w3d_kernel::DeformOptions {
-        w3d_kernel::DeformOptions { scale: self.scale, offset: self.offset, mirror: self.mirror, swap: self.swap, normal: self.normal, reblend: self.reblend }
+        w3d_kernel::DeformOptions { scale: self.scale, offset: self.offset, mirror: self.mirror, swap: self.swap, normal: self.normal, reblend: self.reblend, along: self.along.clone() }
     }
 }
 

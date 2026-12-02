@@ -4,6 +4,7 @@ import { before, test } from 'node:test';
 import { blendEdges, box, count, loadKernel, numberedEdges, primitive, tessellate, volume } from '../src/Kernel.js';
 import { faceUvn } from '../src/faceUvn.js';
 import { deformBodies, deformReblend } from '../src/deformBody.js';
+import { frameData } from '../src/deform.js';
 import { LocalBackend } from '../src/app/LocalBackend.js';
 
 before(async () => { await loadKernel() });
@@ -90,4 +91,18 @@ test('Reblend makes stretched fillets round again, as crates/w3d-kernel/tests/de
     be.put(id, block);
     const shown = await be.previewDeform({ bodies: [id], reference: 1, rface: top, target: 1, tface: top, scale: [2, 1, 1], offset: [0, 0, 0], reblend: true });
     assert.ok(Math.abs(shown[0].volume - want) < 0.1);
+});
+
+test('a block bends from a straight curve onto a quarter circle', () => {
+    const line = frameData([[-20, 0, 0], [20, 0, 0]], false, [0, 0, 1]);
+    const arc = frameData(Array.from({ length: 257 }, (_, i) => { const a = Math.PI / 2 * i / 256; return [30 * Math.cos(a), 30 * Math.sin(a), 0]; }), false, [0, 0, 1]);
+    const [b] = deformBodies([block()], null, 0, null, 0, { along: [...line, ...arc] });
+    // Stretched along by the arc's length over the line's, about the arc's middle radius.
+    const want = 400 * (15 * Math.PI) / 40;
+    assert.ok(Math.abs(volume(b) - want) / want < 1e-3, `${volume(b)} vs ${want}`);
+    const pos = tessellate(b, { deflection: 0.01 }).mesh.getAttribute('position').array;
+    for (let i = 0; i < pos.length; i += 3) {
+        const r = Math.hypot(pos[i], pos[i + 1]);
+        assert.ok(r > 25 - 1e-2 && r < 35 + 1e-2 && pos[i + 2] > -1e-2 && pos[i + 2] < 4 + 1e-2, `${r} ${pos[i + 2]}`);
+    }
 });

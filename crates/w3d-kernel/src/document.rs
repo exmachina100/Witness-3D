@@ -1442,6 +1442,8 @@ impl<K: Kernel> Document<K> {
     pub fn preview_deform(&self, bodies: &[BodyId], reference: BodyId, rface: u32, target: BodyId, tface: u32, opts: &crate::DeformOptions) -> Result<Vec<K::Solid>, KernelError> {
         if bodies.is_empty() { return Err(KernelError::Invalid("select the solids or sheets to deform")) }
         let all = bodies.iter().map(|b| self.get(*b).ok_or(KernelError::Invalid("that body no longer exists"))).collect::<Result<Vec<_>, _>>()?;
+        // Along curves the reference and target are in the options, and the faces go unused.
+        if !opts.along.is_empty() { return self.kernel.deform(&all, all[0], 0, all[0], 0, opts) }
         let r = self.get(reference).ok_or(KernelError::Invalid("the reference body no longer exists"))?;
         let t = self.get(target).ok_or(KernelError::Invalid("the target body no longer exists"))?;
         if bodies.contains(&target) { return Err(KernelError::Invalid("deform onto another body's face, not one being deformed")) }

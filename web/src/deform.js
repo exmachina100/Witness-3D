@@ -155,3 +155,24 @@ export function curveFrameAlong(points, closed, up) {
     const place = ([s, t, n]) => { const f = at(s); return along(along(f.p, f.N, t), B, n); };
     return { length: L, project, place };
 }
+
+/**
+ * A curve frame (see curveFrameAlong) packed as numbers for a Deform request: the point count, 1 if
+ * closed, the plane's normal, then the points. Both builds read two of these, reference then target.
+ */
+export const frameData = (points, closed, up) => [points.length, closed ? 1 : 0, ...up, ...points.flat()];
+
+/** The reference and target frames packed by frameData, back as curveFrameAlong frames. */
+export function alongFrames(data) {
+    const frames = [];
+    let k = 0;
+    for (let i = 0; i < 2; i++) {
+        const n = data[k], closed = data[k + 1] !== 0, up = data.slice(k + 2, k + 5);
+        const pts = [];
+        for (let j = 0; j < n; j++) pts.push(data.slice(k + 5 + 3 * j, k + 8 + 3 * j));
+        if (!(n >= 0) || pts.some(p => p.length < 3)) throw new Error('deform along curves needs both curves');
+        frames.push(curveFrameAlong(pts, closed, up));
+        k += 5 + 3 * n;
+    }
+    return frames;
+}
