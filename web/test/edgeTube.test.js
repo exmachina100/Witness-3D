@@ -39,6 +39,18 @@ test('the rim of a dimple offsets down the ball and out across the top', () => {
     assert.equal(edgesWhere(out, p => Math.abs(p.z - 50) < 1e-6 && Math.abs(Math.hypot(p.x - 50, p.y - 50) - 25) < 1e-3).length, 1);
 });
 
+test('two dimples offset their rims down both balls in one go', () => {
+    const b = box(new THREE.Vector3(0, 0, 0), new THREE.Vector3(100, 100, 50));
+    let s = boolean(b, primitive({ kind: 'sphere', center: [30, 50, 50], radius: 12 }), 'difference');
+    s = boolean(s, primitive({ kind: 'sphere', center: [70, 50, 50], radius: 12 }), 'difference');
+    const rimOf = x => edgesWhere(s, p => Math.abs(p.z - 50) < 1e-6 && Math.abs(Math.hypot(p.x - x, p.y - 50) - 12) < 1e-3)[0];
+    const [r1, r2] = [rimOf(30), rimOf(70)];
+    assert.ok(r1 >= 0 && r2 >= 0);
+    const top = numbered(s, 'TopAbs_FACE').findIndex((_, f) => planeAt(s, f) && offsetEdgeFaces(s, [r1], 0).concat(offsetEdgeFaces(s, [r1], 1)).includes(f));
+    const both = offsetEdges(s, [r1], 3, 0, top, [{ edges: [r2], away: top }]).shape;
+    assert.equal(count(both, 'TopAbs_FACE'), count(s, 'TopAbs_FACE') + 2);
+});
+
 test('a chain round a corner offsets on one side or the other', () => {
     const s = box(new THREE.Vector3(0, 0, 0), new THREE.Vector3(100, 80, 50));
     const [front] = edgesWhere(s, p => Math.abs(p.y) < 1e-9 && Math.abs(p.z - 50) < 1e-9);

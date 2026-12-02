@@ -1586,18 +1586,35 @@ pub struct OffsetEdgesRequest {
     /// The side without this face instead (the curved side of an edge on a flat face).
     #[serde(default)]
     pub away: Option<u32>,
+    /// More runs offset with these at once (Offset Face Loop on several curved faces).
+    #[serde(default)]
+    pub more: Vec<OffsetEdgeRun>,
+}
+
+/// One more run of edges for an Offset Edge request, with the face it keeps away from.
+#[derive(Deserialize, Debug, Clone)]
+pub struct OffsetEdgeRun {
+    pub edges: Vec<u32>,
+    #[serde(default)]
+    pub away: Option<u32>,
+}
+
+impl OffsetEdgesRequest {
+    fn groups(&self) -> Vec<(Vec<u32>, u32, Option<u32>)> {
+        std::iter::once((self.edges.clone(), self.side, self.away)).chain(self.more.iter().map(|r| (r.edges.clone(), 0, r.away))).collect()
+    }
 }
 
 pub fn preview_offset_edges(m: &Model, req: OffsetEdgesRequest) -> Option<Result<Body, ApiError>> {
     m.preview(move |doc| {
-        let t = doc.preview_offset_edges(req.body, &req.edges, req.distance, req.side, req.away)?;
+        let t = doc.preview_offset_edge_groups(req.body, &req.groups(), req.distance)?;
         Ok(body(&doc.kernel, req.body, &t.solid)?)
     })
 }
 
 pub fn commit_offset_edges(m: &Model, req: OffsetEdgesRequest) -> Result<Committed, ApiError> {
     m.call(move |doc| {
-        let id = doc.commit_offset_edges(req.body, &req.edges, req.distance, req.side, req.away)?;
+        let id = doc.commit_offset_edge_groups(req.body, &req.groups(), req.distance)?;
         Ok(Committed { id, scene: bodies(doc)? })
     })
 }

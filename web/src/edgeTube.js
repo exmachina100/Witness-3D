@@ -82,10 +82,17 @@ export function edgeTube(shape, edges, d) {
 
 /**
  * Offset Edge on any faces: `edges` of `shape` moved `d` across the faces on `side` (0 or 1, 2 for
- * both) and imprinted there; with `away` (a face number), the side without that face.
+ * both) and imprinted there; with `away` (a face number), the side without that face. `more` adds
+ * further runs ({ edges, away }) imprinted in the same go (Offset Face Loop on several curved faces).
  */
-export function offsetEdges(shape, edges, d, side = 0, away = null) {
-    let faces = offsetEdgeFaces(shape, edges, away === null ? side : 0);
-    if (away !== null && faces.includes(away)) faces = offsetEdgeFaces(shape, edges, 1);
-    return imprintWithHistory(shape, faces, [edgeTube(shape, edges, d)]);
+export function offsetEdges(shape, edges, d, side = 0, away = null, more = []) {
+    const runs = [{ edges, side, away }, ...more.map(r => ({ edges: r.edges, side: 0, away: r.away ?? null }))].filter(r => r.edges.length);
+    const faces = new Set(), tubes = [];
+    for (const r of runs) {
+        let f = offsetEdgeFaces(shape, r.edges, r.away === null ? r.side : 0);
+        if (r.away !== null && f.includes(r.away)) f = offsetEdgeFaces(shape, r.edges, 1);
+        f.forEach(n => faces.add(n));
+        tubes.push(edgeTube(shape, r.edges, d));
+    }
+    return imprintWithHistory(shape, [...faces].sort((x, y) => x - y), tubes);
 }

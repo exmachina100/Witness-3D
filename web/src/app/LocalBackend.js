@@ -1123,10 +1123,10 @@ export class LocalBackend {
     }
 
     /** Offset Edge on curved faces or several faces: `edges` moved `distance` across the faces on `side` (or away from face `away`). */
-    offsetEdgesResult({ body, edges, distance, side = 0, away = null }) {
+    offsetEdgesResult({ body, edges, distance, side = 0, away = null, more = [] }) {
         const s = this.shapes.get(body);
         if (!s) throw new Error('that body no longer exists');
-        return offsetEdges(s, edges, distance, side, away ?? null);
+        return offsetEdges(s, edges, distance, side, away ?? null, more);
     }
 
     previewOffsetEdges(req) { return this.latest(async () => this.body(req.body, this.offsetEdgesResult(req).shape)) }

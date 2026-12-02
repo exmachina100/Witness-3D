@@ -9376,13 +9376,13 @@ export async function mount(root, backend) {
     const flat = f => body.facePlanes[f] ? f : null;
     if (loop && !picked.length) return toast('PICK FACES OR EDGES TO OFFSET');
     // A curved face's loop: the kernel offsets its own edges across it, keeping the distance in space.
-    let rim = null;
+    // Several faces with a curved one among them: each face's loop offset across it, all at once.
+    let rim = null, rims = null;
     if (loop && picked.some(f => flat(f) === null)) {
-      if (picked.length > 1) return toast('OFFSET FACE LOOP ON A CURVED FACE TAKES ONE FACE AT A TIME');
       if (!backend.previewOffsetEdges) return toast('OFFSET FACE LOOP ON CURVED FACES IS NOT IN THIS BUILD YET');
-      rim = faceRim(body, picked[0]);
-      if (!rim.length) return toast('NO EDGES FOUND ROUND THAT FACE');
-      if (rim.every(r => r.face === null)) return toast('OFFSET FACE LOOP NEEDS A FACE WITH A NEIGHBOUR');
+      rims = picked.map(f => faceRim(body, f).filter(r => r.face !== null));
+      if (rims.some(r => !r.length)) return toast('OFFSET FACE LOOP NEEDS FACES WITH NEIGHBOURS');
+      rim = rims[0];
     }
     // The flat faces the picked edges all lie on: those an edge offset can run across.
     const sides = loop ? [...picked] : body.facePlanes.map((_, f) => f).filter(f => flat(f) !== null && picked.every(n => faceEdges(body, f).includes(n)));
@@ -9411,9 +9411,10 @@ export async function mount(root, backend) {
         if (rim) {
           if (d < 0) throw new Error('offset face loop on a curved face goes inward: type a positive distance');
           c.shapes = null;
-          const edges = rim.filter(r => r.face !== null).map(r => r.edge), away = rim.find(r => r.face !== null).face;
-          c.any = { body: c.body, edges, distance: d, side: 0, away };
-          $('oe-hint').textContent = `${edges.length} EDGE${edges.length > 1 ? 'S' : ''} ROUND CURVED FACE ${picked[0]} · ROUND CORNERS`;
+          const run = r => ({ edges: r.map(x => x.edge), away: r[0].face });
+          const [first, ...more] = rims.map(run), count = rims.reduce((k, r) => k + r.length, 0);
+          c.any = { body: c.body, edges: first.edges, distance: d, side: 0, away: first.away, ...(more.length && { more }) };
+          $('oe-hint').textContent = `${count} EDGE${count > 1 ? 'S' : ''} ROUND ${picked.length > 1 ? `${picked.length} FACES` : `CURVED FACE ${picked[0]}`} · ROUND CORNERS`;
           livePreview(c, () => backend.previewOffsetEdges(c.any), b => { showPreviewBody(b); setHud(`OFFSET FACE LOOP ${len(d)} ${U()} · CURVED FACE`); }, 'oe-hint');
           return;
         }
@@ -9447,7 +9448,7 @@ export async function mount(root, backend) {
     c.request = () => ({ body: c.body, faces: c.faces, curves: [], tools: { shapes: c.shapes } });
     // As in Plasticity, the pointer sets the distance until one is typed: how far the point under it
     // is from the offset edges, on the side of the face it is over. A click on the body keeps it.
-    const from = (rim ? rim.map(r => r.edge) : loop ? picked.flatMap(f => faceBoundEdges(body, f)) : picked).map(n => body.edges[n]).filter(Boolean);
+    const from = (rims ? rims.flat().map(r => r.edge) : loop ? picked.flatMap(f => faceBoundEdges(body, f)) : picked).map(n => body.edges[n]).filter(Boolean);
     const under = e => {
       ray(e);
       const hit = raycaster.intersectObjects(shownMeshes().filter(m => m.userData.id === c.body), false)[0];

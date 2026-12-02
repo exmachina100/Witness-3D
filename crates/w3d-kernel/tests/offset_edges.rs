@@ -7,6 +7,7 @@ use glam::DVec3;
 use opencascade::primitives::Shape;
 use w3d_kernel::occt::Occt;
 use w3d_kernel::*;
+use w3d_kernel::document::Document;
 
 const SHEET: f64 = 1e5;
 
@@ -85,4 +86,25 @@ fn edges_round_a_corner_on_three_sides_are_refused() {
     let c = find(&|p| (p.x - 100.0).abs() < 1e-9 && p.y.abs() < 1e-9);
     // Top, front and right each have a picked edge with both others: no one side to offset on.
     assert!(k.offset_edge_tools(&s, &[a, b, c], 5.0, 0).is_err());
+}
+
+#[test]
+fn two_dimples_offset_their_rims_down_both_balls_in_one_step() {
+    let k = Occt;
+    let b = k.box_from_corners(DVec3::ZERO, DVec3::new(120.0, 60.0, 50.0));
+    let one = k.boolean(&b, &k.sphere(DVec3::new(30.0, 30.0, 50.0), 15.0).unwrap(), BooleanOp::Difference).unwrap().solid;
+    let s = k.boolean(&one, &k.sphere(DVec3::new(90.0, 30.0, 50.0), 15.0).unwrap(), BooleanOp::Difference).unwrap().solid;
+    let t = k.tessellate(&s, 0.01).unwrap();
+    let rim = |cx: f64| t.edges.iter().position(|e| e.iter().all(|p| (p[2] - 50.0).abs() < 1e-6 && (DVec3::new(p[0] - cx, p[1] - 30.0, 0.0).length() - 15.0).abs() < 1e-3)).unwrap() as u32;
+    // Each ball's run keeps away from the flat top (face of the rim that has a plane).
+    let top = (0..t.face_planes.len() as u32).find(|&f| t.face_planes[f as usize].map_or(false, |p| (p.origin[2] - 50.0).abs() < 1e-6 && p.normal[2] > 0.99)).unwrap();
+    let mut doc = Document::new(Occt);
+    let id = doc.add(s);
+    let before = doc.kernel.face_count(doc.get(id).unwrap());
+    doc.commit_offset_edge_groups(id, &[(vec![rim(30.0)], 0, Some(top)), (vec![rim(90.0)], 0, Some(top))], 4.0).unwrap();
+    let out = doc.get(id).unwrap();
+    assert!(doc.kernel.is_valid(out));
+    assert_eq!(doc.kernel.face_count(out), before + 2, "each ball split by its own offset rim");
+    doc.undo();
+    assert_eq!(doc.kernel.face_count(doc.get(id).unwrap()), before, "one undo step");
 }

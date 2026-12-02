@@ -1385,13 +1385,35 @@ impl<K: Kernel> Document<K> {
     /// `edges` moved `distance` across the faces on `side` (0 or 1, 2 for both) and imprinted there.
     /// With `away`, the side is instead the one without that face.
     pub fn preview_offset_edges(&self, body: BodyId, edges: &[u32], distance: f64, side: u32, away: Option<u32>) -> Result<Traced<K::Solid>, KernelError> {
-        if edges.is_empty() { return Err(KernelError::Invalid("select the edges to offset")) }
+        self.preview_offset_edge_groups(body, &[(edges.to_vec(), side, away)], distance)
+    }
+
+    /// Offset Edge for several runs of edges at once (Offset Face Loop on several curved faces: each
+    /// face's own edges, kept off the side with its `away` face), imprinted together in one go.
+    pub fn preview_offset_edge_groups(&self, body: BodyId, groups: &[(Vec<u32>, u32, Option<u32>)], distance: f64) -> Result<Traced<K::Solid>, KernelError> {
+        if groups.iter().all(|(e, _, _)| e.is_empty()) { return Err(KernelError::Invalid("select the edges to offset")) }
         let s = self.get(body).ok_or(KernelError::Invalid("that body no longer exists"))?;
-        let (mut faces, mut tube) = self.kernel.offset_edge_tools(s, edges, distance, if away.is_some() { 0 } else { side })?;
-        if let Some(f) = away {
-            if faces.contains(&f) { (faces, tube) = self.kernel.offset_edge_tools(s, edges, distance, 1)? }
+        let (mut all, mut tubes) = (Vec::new(), Vec::new());
+        for (edges, side, away) in groups.iter().filter(|(e, _, _)| !e.is_empty()) {
+            let (mut faces, mut tube) = self.kernel.offset_edge_tools(s, edges, distance, if away.is_some() { 0 } else { *side })?;
+            if let Some(f) = away {
+                if faces.contains(f) { (faces, tube) = self.kernel.offset_edge_tools(s, edges, distance, 1)? }
+            }
+            all.extend(faces);
+            tubes.push(tube);
         }
-        self.kernel.imprint(s, &faces, &[], &[&tube], SHEET)
+        all.sort_unstable();
+        all.dedup();
+        let refs: Vec<&K::Solid> = tubes.iter().collect();
+        self.kernel.imprint(s, &all, &[], &refs, SHEET)
+    }
+
+    /// Offset Edge for several runs as one undoable step.
+    pub fn commit_offset_edge_groups(&mut self, body: BodyId, groups: &[(Vec<u32>, u32, Option<u32>)], distance: f64) -> Result<BodyId, KernelError> {
+        let traced = self.preview_offset_edge_groups(body, groups, distance)?;
+        self.checkpoint();
+        self.replace_traced(body, traced);
+        Ok(body)
     }
 
     /// Offset Edge on any faces as one undoable step.
