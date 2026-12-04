@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { connectDesktop } from './live-link.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -104,8 +105,18 @@ try {
   let imported=null,serial=0,composer=null,effect='none';
   function disposeModel(o){const geometries=new Set(),materials=new Set(),maps=new Set();o.traverse(n=>{if(n.geometry)geometries.add(n.geometry);for(const m of (Array.isArray(n.material)?n.material:[n.material]))if(m){materials.add(m);for(const v of Object.values(m))if(v?.isTexture)maps.add(v);}});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());maps.forEach(t=>t.dispose());}
   function removeModel(){if(imported){scene.remove(imported);disposeModel(imported);imported=null;}mesh.visible=true;}
-  $('sample').onclick=()=>{serial++;removeModel();status.textContent='Sample mode';};
-  $('model').onchange=async e=>{const file=e.target.files[0];if(!file)return;const token=++serial;try{const gltf=await new GLTFLoader().parseAsync(await file.arrayBuffer(),'');if(token!==serial){disposeModel(gltf.scene);return;}const model=gltf.scene;const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z);if(!Number.isFinite(max)||max<=0){disposeModel(model);throw Error('Empty model');}removeModel();const center=bounds.getCenter(new THREE.Vector3());const wrapper=new THREE.Group();wrapper.add(model);model.position.sub(center);wrapper.scale.setScalar(2/max);wrapper.position.y=size.y/max+.02;wrapper.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;}});scene.add(wrapper);imported=wrapper;mesh.visible=false;status.textContent='Imported GLB: '+file.name+' | baked material preview';}catch(err){status.textContent='GLB import failed: '+String(err);}finally{e.target.value='';}};
+  let link=null,liveRoot=null,liveBodies=new Map(),fitted=false;
+  function stopLink(){link?.close();link=null;for(const item of liveBodies.values()){item.mesh.geometry.dispose();item.mesh.material.dispose();}liveBodies.clear();if(liveRoot)scene.remove(liveRoot);liveRoot=null;fitted=false;$('connect').textContent='Connect desktop';}
+  function syncBodies(bodies){
+    const seen=new Set();
+    for(const b of bodies){seen.add(b.id);let item=liveBodies.get(b.id);if(!item||item.revision!==b.revision){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(b.positions,3));g.setIndex(new THREE.BufferAttribute(b.indices,1));if(b.normals)g.setAttribute('normal',new THREE.BufferAttribute(b.normals,3));else g.computeVertexNormals();if(item){item.mesh.geometry.dispose();item.mesh.geometry=g;item.revision=b.revision;}else{const obj=new THREE.Mesh(g,new THREE.MeshPhysicalMaterial({color:0xaeb3bb,roughness:.35,metalness:.2,side:THREE.DoubleSide}));obj.castShadow=obj.receiveShadow=true;liveRoot.add(obj);item={mesh:obj,revision:b.revision};liveBodies.set(b.id,item);}}item.mesh.name=b.name;item.mesh.visible=!b.hidden;}
+    for(const [id,item] of liveBodies)if(!seen.has(id)){liveRoot.remove(item.mesh);item.mesh.geometry.dispose();item.mesh.material.dispose();liveBodies.delete(id);}
+    if(!fitted&&liveBodies.size){const box=new THREE.Box3().setFromObject(liveRoot),size=box.getSize(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z);if(max>0&&Number.isFinite(max)){const center=box.getCenter(new THREE.Vector3());liveRoot.scale.setScalar(2/max);liveRoot.position.set(-center.x*2/max,-box.min.y*2/max+.02,-center.z*2/max);fitted=true;}}
+    status.textContent='Live desktop geometry · '+liveBodies.size+' bodies · clay preview (bridge does not transmit materials)';
+  }
+  $('connect').onclick=()=>{if(link){stopLink();mesh.visible=true;status.textContent='Desktop link stopped';return;}try{serial++;removeModel();mesh.visible=false;liveRoot=new THREE.Group();scene.add(liveRoot);link=connectDesktop({port:Number($('port').value),onSnapshot:syncBodies,onStatus:s=>{status.textContent=s;}});$('connect').textContent='Disconnect';}catch(e){stopLink();mesh.visible=true;status.textContent=String(e);}};
+  $('sample').onclick=()=>{serial++;stopLink();removeModel();status.textContent='Sample mode';};
+  $('model').onchange=async e=>{const file=e.target.files[0];if(!file)return;const token=++serial;stopLink();try{const gltf=await new GLTFLoader().parseAsync(await file.arrayBuffer(),'');if(token!==serial){disposeModel(gltf.scene);return;}const model=gltf.scene;const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z);if(!Number.isFinite(max)||max<=0){disposeModel(model);throw Error('Empty model');}removeModel();const center=bounds.getCenter(new THREE.Vector3());const wrapper=new THREE.Group();wrapper.add(model);model.position.sub(center);wrapper.scale.setScalar(2/max);wrapper.position.y=size.y/max+.02;wrapper.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;}});scene.add(wrapper);imported=wrapper;mesh.visible=false;status.textContent='Imported GLB: '+file.name+' | baked material preview';}catch(err){status.textContent='GLB import failed: '+String(err);}finally{e.target.value='';}};
   function clearComposer(){if(composer){composer.passes.forEach(p=>p.dispose?.());composer.dispose();composer=null;}}
   function setEffect(){clearComposer();effect=$('effect').value;if(effect==='none')return;composer=new EffectComposer(renderer);if(effect==='ssr'){const pass=new SSRPass({renderer,scene,camera,width:canvas.width,height:canvas.height});pass.maxDistance=8;pass.thickness=.03;composer.addPass(pass);}else{composer.addPass(new RenderPass(scene,camera));const pass=new GTAOPass(scene,camera,canvas.width,canvas.height);pass.updateGtaoMaterial({radius:.2,thickness:.2,distanceFallOff:.5});composer.addPass(pass);}composer.addPass(new OutputPass());composer.setSize(canvas.clientWidth,canvas.clientHeight);}
   $('effect').onchange=()=>{try{setEffect()}catch(e){clearComposer();$('effect').value='none';status.textContent='Effect unavailable: '+String(e);}};
@@ -126,4 +137,5 @@ try {
     try{if(composer)composer.render();else renderer.render(scene,camera);}catch(e){clearComposer();$('effect').value='none';status.textContent='Effect fallback: '+String(e);renderer.render(scene,camera);}
   }
   renderer.setAnimationLoop(frame);
+  window.addEventListener('pagehide',()=>{stopLink();renderer.setAnimationLoop(null);},{once:true});
 } catch(e){status.textContent='Studio lab unavailable: '+String(e);console.error(e);}
