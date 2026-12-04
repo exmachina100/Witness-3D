@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Witness Studio Lab</title>
+<style>body{margin:0;background:#17181c;color:#eee;font:14px system-ui}header{padding:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}canvas{display:block;width:100%;height:calc(100vh - 100px)}select,input{accent-color:#4263eb}#status{padding:8px;color:#bbb}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script></head>
+<body><header><strong>WITNESS / STUDIO LAB</strong><label>Material <select id="material"></select></label><label>Exposure <input id="exposure" type="range" min="0.2" max="2" step=".05" value="1"></label><label>Rotate <input id="rotate" type="checkbox" checked></label></header><canvas id="view"></canvas><div id="status">Initializing isolated WebGL lab…</div><script type="module" src="./lab.js"></script></body></html>
