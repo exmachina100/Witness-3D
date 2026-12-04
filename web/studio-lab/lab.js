@@ -18,12 +18,24 @@ try {
   const controls = new OrbitControls(camera, canvas);
   controls.target.set(0, 1, 0);
   controls.enableDamping = true;
-  const room = new RoomEnvironment();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const environment = pmrem.fromScene(room);
-  scene.environment = environment.texture;
-  room.dispose();
-  pmrem.dispose();
+  let environment;
+  function studioRig() {
+    const mode = document.querySelector('#rig').value;
+    const room = new RoomEnvironment();
+    if (mode !== 'neutral') {
+      const panels = mode === 'strip' ? [[0,4,1,6,.55],[0,2,-4,5,.4]] : [[-3,3,2,3,2],[3,2,-2,2,3]];
+      for (const [x,y,z,w,h] of panels) {
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({color:new THREE.Color(4,4,4),side:THREE.DoubleSide}));
+        panel.position.set(x,y,z); panel.lookAt(0,1,0); room.add(panel);
+      }
+    }
+    const next=pmrem.fromScene(room);
+    room.dispose();
+    environment?.dispose(); environment=next; scene.environment=next.texture;
+  }
+  studioRig();
+  document.querySelector('#rig').onchange=studioRig;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(100,100), new THREE.MeshStandardMaterial({color:0x55575c, roughness:.45}));
   floor.rotation.x = -Math.PI/2;
   floor.receiveShadow = true;
@@ -34,6 +46,10 @@ try {
   key.shadow.mapSize.set(1024,1024);
   scene.add(key);
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1,96,64));
+  document.querySelector('#shape').onchange = e => {
+    const next = e.target.value === 'torus' ? new THREE.TorusKnotGeometry(.68,.26,180,32) : new THREE.SphereGeometry(1,96,64);
+    mesh.geometry.dispose(); mesh.geometry=next;
+  };
   mesh.position.y = 1.02;
   mesh.castShadow = true;
   scene.add(mesh);
@@ -83,6 +99,7 @@ try {
     }
     renderer.toneMappingExposure=Number(document.querySelector('#exposure').value);
     controls.autoRotate=document.querySelector('#rotate').checked;
+    scene.environmentRotation.y=Number(document.querySelector('#rotation').value)*Math.PI/180;
     controls.update();
     renderer.render(scene,camera);
   }
