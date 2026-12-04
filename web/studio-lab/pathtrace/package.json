@@ -1,0 +1,18 @@
+{
+  "name": "witness-studio-pathtrace-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "three": "0.185.1",
+    "three-gpu-pathtracer": "0.0.27",
+    "three-mesh-bvh": "0.9.15",
+    "xatlas-web": "0.1.0"
+  },
+  "devDependencies": {
+    "vite": "8.3.0"
+  }
+}
