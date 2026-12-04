@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { WebGPUPathTracer } from 'three-gpu-pathtracer/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { MATERIAL_LIBRARY, newMaterial } from '../../src/app/shading.js';
 import { heightToNormal } from '../normal-map.js';
@@ -39,10 +40,10 @@ try {
     MATERIAL_LIBRARY.forEach((p,i)=>{if((!cat||cat===p.category)&&p.name.toLowerCase().includes(q))select.add(new Option(p.category+' / '+p.name,String(i)));});
     if([...select.options].some(o=>o.value===old))select.value=old;
     else if(select.options.length)select.selectedIndex=0;
-    if(select.options.length&&select.value!==old&&tracer)select.onchange();
+    if(select.options.length&&select.value!==old&&tracer&&!imported)select.onchange();
   }
   filter();$('search').oninput=filter;$('category').onchange=filter;
-  let textures=[];
+  let textures=[], imported=null, importSerial=0;
   function makeMaterial(){
     const p=newMaterial(1,MATERIAL_LIBRARY[Number(select.value)]);
     const mat=new THREE.MeshPhysicalMaterial({color:p.color,metalness:p.metalness,roughness:p.roughness,ior:p.ior,opacity:p.opacity,transparent:p.opacity<1,clearcoat:p.clearcoat,clearcoatRoughness:p.clearcoatRoughness,sheen:p.sheen,sheenColor:p.sheenColor,sheenRoughness:p.sheenRoughness,iridescence:p.iridescence,transmission:p.transmission,thickness:p.thickness/1000,side:THREE.DoubleSide});
@@ -81,11 +82,14 @@ try {
     }catch(e){renderer.setAnimationLoop(null);status.textContent='Material update failed: '+String(e);}
   };
   function safe(fn){return ()=>{try{fn()}catch(e){status.textContent=String(e);}}}
-  $('shape').onchange=safe(()=>{const old=mesh.geometry;mesh.geometry=$('shape').value==='torus'?new THREE.TorusKnotGeometry(.68,.26,180,32):new THREE.SphereGeometry(1,96,64);tracer.setScene(scene,camera);old.dispose();});
+  $('shape').onchange=safe(()=>{if(imported) return;const old=mesh.geometry;mesh.geometry=$('shape').value==='torus'?new THREE.TorusKnotGeometry(.68,.26,180,32):new THREE.SphereGeometry(1,96,64);tracer.setScene(scene,camera);old.dispose();});
+  function disposeImported(model){const g=new Set(),m=new Set(),t=new Set();model.traverse(n=>{if(n.geometry)g.add(n.geometry);for(const a of (Array.isArray(n.material)?n.material:[n.material]))if(a){m.add(a);for(const v of Object.values(a))if(v?.isTexture)t.add(v);}});g.forEach(a=>a.dispose());m.forEach(a=>a.dispose());t.forEach(a=>a.dispose());}
+  $('model').onchange=async e=>{const file=e.target.files[0];if(!file)return;const token=++importSerial;try{const {scene:model}=await new GLTFLoader().parseAsync(await file.arrayBuffer(),'');if(token!==importSerial){disposeImported(model);return;}const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z);if(!Number.isFinite(max)||max<=0){disposeImported(model);throw Error('Empty model');}const wrapper=new THREE.Group();wrapper.add(model);model.position.sub(bounds.getCenter(new THREE.Vector3()));wrapper.scale.setScalar(2/max);wrapper.position.y=size.y/max+.02;const old=imported;if(old)scene.remove(old);scene.remove(mesh);scene.add(wrapper);imported=wrapper;tracer.setScene(scene,camera);if(old)disposeImported(old);select.disabled=true;$('shape').disabled=true;status.textContent='Path tracing imported GLB: '+file.name+' | baked materials';}catch(err){status.textContent='GLB import failed: '+String(err);}finally{e.target.value='';}};
+  $('sample').onclick=safe(()=>{importSerial++;const old=imported;if(old){scene.remove(old);imported=null;}scene.add(mesh);tracer.setScene(scene,camera);if(old)disposeImported(old);select.disabled=false;$('shape').disabled=false;status.textContent='Material sample mode';});
   function rig(){const mode=$('rig').value,k=Number($('intensity').value);lights.forEach((l,i)=>{const p=mode==='strip'?[[6,.5,10],[5,.35,12],[2,2,3]]:mode==='neutral'?[[3,3,4],[3,3,4],[3,3,4]]:[[4,2,7],[5,.65,12],[2,3,4]];[l.width,l.height]=p[i];l.intensity=p[i][2]*k;});tracer.updateLights();}
   $('rig').onchange=safe(rig);$('intensity').oninput=safe(rig);
   $('exposure').oninput=()=>{renderer.toneMappingExposure=Number($('exposure').value);tracer.reset();};
-  $('floor').onchange=safe(()=>{floor.visible=$('floor').checked;tracer.setScene(scene,camera);});
+  $('floor').onchange=safe(()=>{if($('floor').checked)scene.add(floor);else scene.remove(floor);tracer.setScene(scene,camera);});
   $('fov').oninput=()=>{camera.fov=Number($('fov').value);camera.updateProjectionMatrix();tracer.updateCamera();};
   $('home').onclick=()=>{camera.position.set(3.8,2.3,5);controls.target.set(0,1,0);controls.update();tracer.updateCamera();};
   $('quality').onchange=()=>{const q={fast:[.5,32,4],high:[.75,128,8],ultra:[1,512,12]}[$('quality').value];[tracer.renderScale,tracer.maxSamples,tracer.maxBounces]=q;tracer.reset();};

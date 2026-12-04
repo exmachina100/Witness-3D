@@ -1,10 +1,11 @@
 {
-  "name": "witness-studio-pathtrace-lab",
+  "name": "witness-studio-experiment",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "node --test normal-map.test.js"
   },
   "dependencies": {
     "three": "0.185.1",

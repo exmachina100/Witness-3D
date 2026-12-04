@@ -1,0 +1,32 @@
+name: Witness Studio experiment
+on:
+  push:
+    branches: ['experiment/witness-studio-render']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Unit tests and syntax
+        working-directory: web/studio-lab
+        run: |
+          npm test
+          node --check lab.js
+          node --check pathtrace/main.js
+      - name: Install isolated dependencies
+        working-directory: web/studio-lab
+        run: npm install --no-audit --no-fund
+      - name: Build both studio pages
+        working-directory: web/studio-lab
+        run: npm run build
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: witness-studio-preview
+          path: web/studio-lab/dist
