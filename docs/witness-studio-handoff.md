@@ -28,3 +28,6 @@ Enclosure, mirror housing, handle, live extrude/fillet, selection, undo/redo, ze
 
 ## Status
 Repository inspection and isolated lab authored via GitHub connector; no local build, browser run, GPU benchmark or CI verification performed. Treat lab as untested prototype, not production feature. Record subsequent test commands, outputs, dependency pins and commit hashes here.
+
+## Pass 04–05: dependency findings and native studio rig
+Upstream manifests inspected 2026-12-04: Threepipe 0.7.0 requires npm:three-modded@0.168.10008 (Apache-2.0); GPU Path Tracer upstream 0.0.30 requires three >=0.187.0 and three-mesh-bvh >=0.10.0 (MIT). Neither is a direct match to Witness 0.185.1. These are upstream source versions, not confirmed npm releases. Do not force peer dependencies or downgrade. Prefer native Three.js studio passes; evaluate an older compatible path tracer release separately. Lab adds procedural reflection rigs, environment rotation and curved sample geometry; these are diagnostic controls, not actual area light shadow simulation. Browser/GPU tests still pending. Tag enumeration through connector was blocked; resolve published versions with npm view in local environment.
