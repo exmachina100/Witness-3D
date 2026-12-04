@@ -55,9 +55,10 @@ try {
     });
     // Diagnostic UV approximation: the production app uses millimetre box mapping.
     for(const [field,slot,role] of [['texture','map','color'],['roughnessTexture','roughnessMap','data'],['bumpTexture','bumpMap','data']]){
-      const kind=procKind(p[field]);
-      if(!kind) continue;
-      const pixels=procPixels(kind,{size:256,role});
+      const spec=procKind(p[field]);
+      if(!spec) continue;
+      const {kind,seed}=spec;
+      const pixels=procPixels(kind,{size:256,seed,role});
       const tex=new THREE.DataTexture(pixels,256,256);
       tex.colorSpace=role==='color'?THREE.SRGBColorSpace:THREE.NoColorSpace;
       tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
