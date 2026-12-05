@@ -173,6 +173,25 @@ const ICONS = {
     // Shader: a ball half lit, half in shade.
     'view-shader': `<circle cx="12" cy="12" r="8"/><path ${A} d="M12 4a8 8 0 0 1 0 16"/><path d="M9 9.5a3.5 3.5 0 0 1 2.5-1.5"/>`,
     'view-render': `<circle cx="12" cy="13" r="7"/><path ${A} d="M8.5 10.5a4 4 0 0 1 3.5-2"/><path d="M12 3v1.5M5 6l1 1M19 6l-1 1"/>`,
+    // Viewport shading modes (top strip), each a ball drawn the way that mode draws it.
+    // Wireframe: the ball's outline and meridians, no fill.
+    'shade-wire': `<circle cx="12" cy="12" r="8"/><ellipse ${A} cx="12" cy="12" rx="3.5" ry="8"/><path ${A} d="M4 12h16"/>`,
+    // Solid: a flat-shaded ball, one shade line across it.
+    'shade-solid': `<circle cx="12" cy="12" r="8"/><path ${A} d="M12 4a8 8 0 0 1 0 16a5 8 0 0 0 0-16"/>`,
+    // Material preview: a ball with a highlight and the environment's horizon reflected.
+    'shade-material': `<circle cx="12" cy="12" r="8"/><path d="M4.5 14c4.5 1.6 10.5 1.6 15 0"/><circle ${A} cx="9" cy="9" r="1.6"/>`,
+    // Rendered: a lit ball with its shadow on the ground.
+    'shade-rendered': `<circle cx="12" cy="10" r="6.5"/><path ${A} d="M8.5 7.5a4 4 0 0 1 3.5-1.8"/><path ${A} d="M6 20.5c2-1.2 10-1.2 12 0"/><path d="M3 20.5h18"/>`,
+    // Path traced: a ray from the eye bouncing off the ball to a light.
+    'shade-traced': `<circle cx="14" cy="14" r="6"/><path ${A} d="M3 5l7.6 6.2L13 3"/><path d="M14 2v2M17.5 3.5l-1 1.5"/>`,
+    // Ground shadow: a block standing on its soft shadow.
+    'ground-shadow': `<path d="M8 6h8v9H8z"/><path ${A} d="M5 19c3-1.5 11-1.5 14 0" stroke-dasharray="2 1.5"/><path d="M3 15.5h18"/>`,
+    // Save image: a camera.
+    'save-image': `<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle ${A} cx="12" cy="13" r="3.5"/>`,
+    // Studio snapshot: a solid going into a package (the GLB).
+    'studio-snapshot': `<path d="M4 10l8-4 8 4v8l-8 4-8-4z"/><path d="M4 10l8 4 8-4M12 14v8"/><path ${A} d="M12 2v6M9.5 5.5L12 8l2.5-2.5"/>`,
+    // Open Studio: a lamp lighting a ball on a turntable.
+    'open-studio': `<path d="M3 20h18"/><circle cx="14" cy="15" r="4"/><path ${A} d="M4 4l4 3-2 2.5zM7 8l4 4"/>`,
     // Section Analysis: a block sliced, its cut face showing.
     'view-section': `<path d="M4 9l6-4 10 4v8l-6 4-10-4z"/><path ${A} d="M12 4v17M8 6.5l8 3.2v8"/>`,
     'section-selection': `<path d="M4 8h16v10H4z"/><path ${A} d="M4 8l4-4h16l-4 4" /><path ${A} d="M12 10v6"/>`,

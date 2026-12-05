@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {recordKey,validateRecord} from './embedded-cad.js';
+const b={id:'1',name:'Panel',revision:1,positions:[0,0,0,1,0,0,0,1,0],indices:[0,1,2],material:{color:'#ff0000'}};
+test('material-only edits and instance transforms invalidate Studio record',()=>{assert.notEqual(recordKey(b),recordKey({...b,material:{color:'#0000ff'}}));assert.notEqual(recordKey(b),recordKey({...b,matrix:[1,0,0,0]}));assert.equal(recordKey(b),recordKey({...b}));});
+test('reject malformed CAD geometry',()=>{assert.equal(validateRecord(b),b);assert.throws(()=>validateRecord({...b,indices:[0,1,9]}));});

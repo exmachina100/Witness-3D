@@ -1,0 +1,13 @@
+import {readPrefs} from '../src/app/prefs.js';
+export function syncAppearance(){
+ let raw=null;try{raw=JSON.parse(localStorage.getItem('w3d-prefs'));}catch{}
+ const look=readPrefs(raw).appearance,root=document.documentElement;
+ root.dataset.theme=look.theme;
+ for(const [k,v] of Object.entries({accent:look.accent,raised:look.neutral,supporting:look.supporting,measure:look.measurement,space:String(look.spacing??1)}))if(v!=null)root.style.setProperty('--'+k,v);
+ // In an embedded workspace the live CAD root is authoritative, including an unsaved preference.
+ try{if(parent!==window){const source=parent.document.documentElement,style=getComputedStyle(parent.document.querySelector('.w3d')??source);root.dataset.theme=source.dataset.theme??look.theme;for(const k of ['accent','raised','supporting','measure','space','font-data','font-brand','font-ui']){const value=style.getPropertyValue('--'+k).trim();if(value)root.style.setProperty('--'+k,value);}}}catch{}
+}
+syncAppearance();window.addEventListener('storage',e=>{if(e.key==='w3d-prefs')syncAppearance();});window.addEventListener('focus',syncAppearance);
+try{if(parent!==window)new MutationObserver(syncAppearance).observe(parent.document.documentElement,{attributes:true,attributeFilter:['style','data-theme']});}catch{}
+
+for(const button of document.querySelectorAll('[data-workspace-href]'))button.onclick=()=>{location.href=button.dataset.workspaceHref;};

@@ -313,7 +313,7 @@ const srgbToLinear = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.
  * and a generated bump a normal map. An image the user loaded as a bump map is left out (it would
  * need decoding to turn into a normal map).
  */
-export function toGlb(meshes) {
+export function toGlb(meshes, { smoothNormals = false } = {}) {
     const parts = [], bufferViews = [], accessors = [], gltfMeshes = [], nodes = [], materials = [];
     const images = [], textures = [], samplers = [{ wrapS: 10497, wrapT: 10497 }], used = new Set(), imageAt = new Map();
     let length = 0;
@@ -335,7 +335,8 @@ export function toGlb(meshes) {
             const c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...c) || 1;
             for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) {
                 pos[3 * (t + k) + j] = q[k][j];
-                nor[3 * (t + k) + j] = c[j] / l;
+                const at=3*m.indices[t+k], nn=smoothNormals&&m.normals?.length===m.positions.length?Math.hypot(m.normals[at],m.normals[at+1],m.normals[at+2]):0;
+                nor[3 * (t + k) + j] = nn>1e-10&&Number.isFinite(nn)?m.normals[at+j]/nn:c[j]/l;
                 lo[j] = Math.min(lo[j], q[k][j]); hi[j] = Math.max(hi[j], q[k][j]);
             }
         }

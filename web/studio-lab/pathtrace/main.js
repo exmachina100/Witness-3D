@@ -1,0 +1,279 @@
+// Witness Studio · Render: progressive path tracing of the sample or a model sent from the CAD view.
+// The WebGL path tracer runs by default: it works wherever WebGL2 does. The WebGPU one (?tracer=webgpu)
+// is faster where it runs, but some GPUs refuse its scene buffers (createBuffer "too large"); when it
+// fails, Render says why and carries on with the WebGL one instead of leaving a black view.
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mountSwatches } from '../studio-swatches.js';
+import { takeScene } from '../scene-transfer.js';
+import { MATERIAL_LIBRARY } from '../../src/app/shading.js';
+import { materialFor } from '../studio-material.js';
+import { frameObject } from '../frame.js';
+
+const status = document.querySelector('#status');
+const $ = id => document.getElementById(id);
+const say = text => { status.textContent = text; };
+let canvas = document.querySelector('#view');
+const QUALITY = { fast: [0.5, 32, 4], high: [0.75, 128, 8], ultra: [1, 512, 12] };
+
+/** The renderer and path tracer, behind one small interface for both kinds. */
+async function backend(gpu) {
+  if (gpu) {
+    if (!navigator.gpu || !await navigator.gpu.requestAdapter()) throw Error('no WebGPU adapter in this browser');
+    const THREE = await import('three/webgpu');
+    const { WebGPUPathTracer } = await import('three-gpu-pathtracer/webgpu');
+    const renderer = new THREE.WebGPURenderer({ canvas, antialias: false });
+    await renderer.init();
+    if (!renderer.backend.isWebGPUBackend) throw Error('the native WebGPU backend is needed');
+    const tracer = new WebGPUPathTracer(renderer);
+    return {
+      THREE, renderer, tracer, kind: 'WebGPU',
+      quality([scale, max, bounces]) { tracer.renderScale = scale; tracer.maxSamples = max; tracer.maxBounces = bounces; tracer.reset(); },
+      get max() { return tracer.maxSamples; },
+      samples: () => tracer.getSampleCountsAsync().then(c => Math.floor(c.min)),
+      step() { tracer.renderSample(); },
+      pause(v) { tracer.pause = v; },
+    };
+  }
+  const THREE = await import('three');
+  const { WebGLPathTracer } = await import('three-gpu-pathtracer/src/core/WebGLPathTracer.js');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
+  const tracer = new WebGLPathTracer(renderer);
+  tracer.tiles.set(2, 2);
+  tracer.minSamples = 1;
+  tracer.renderDelay = 0;
+  tracer.fadeDuration = 0;
+  let max = 128, paused = false;
+  return {
+    THREE, renderer, tracer, kind: 'WebGL',
+    quality([scale, m, bounces]) { tracer.renderScale = scale; max = m; tracer.bounces = bounces; tracer.reset(); },
+    get max() { return max; },
+    samples: () => Promise.resolve(Math.floor(tracer.samples)),
+    step() { tracer.pausePathTracing = paused || tracer.samples >= max; tracer.renderSample(); },
+    pause(v) { paused = v; },
+  };
+}
+
+// Built once: the library list and its swatches don't depend on the renderer.
+const select = $('material');
+for (const cat of new Set(MATERIAL_LIBRARY.map(p => p.category))) $('category').add(new Option(cat, cat));
+function filter() {
+  const old = select.value, q = $('search').value.toLowerCase(), cat = $('category').value;
+  select.replaceChildren();
+  MATERIAL_LIBRARY.forEach((p, i) => { if ((!cat || cat === p.category) && p.name.toLowerCase().includes(q)) select.add(new Option(`${p.category} / ${p.name}`, String(i))); });
+  if ([...select.options].some(o => o.value === old)) select.value = old;
+  else if (select.options.length) select.selectedIndex = 0;
+  if (select.options.length && select.value !== old) select.onchange?.();
+}
+filter();
+const updateTiles = mountSwatches(select, $('swatches'));
+updateTiles();
+$('search').oninput = () => { filter(); updateTiles(true); };
+$('category').onchange = () => { filter(); updateTiles(true); };
+
+let stop = () => {};
+
+async function start(gpu) {
+  const b = await backend(gpu);
+  const { THREE, renderer, tracer } = b;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setPixelRatio(1);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x35373d);
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 1000);
+  camera.position.set(3.8, 2.3, 5);
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.set(0, 1, 0);
+  controls.update();
+  // A wide floor, so its far edge stays beyond the horizon.
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x777777, roughness: 0.5 }));
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+  const lights = [];
+  for (const [x, y, z, w, h, power] of [[-3, 4, 2, 4, 2, 7], [2, 3, -3, 5, 0.65, 12], [3, 3, 3, 2, 3, 4]]) {
+    const light = new THREE.RectAreaLight(0xffffff, power, w, h);
+    light.position.set(x, y, z);
+    light.lookAt(0, 1, 0);
+    scene.add(light);
+    lights.push(light);
+  }
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64));
+  mesh.position.y = 1.02;
+  scene.add(mesh);
+  let textures = [], imported = null, importSerial = 0;
+  const makeMaterial = () => materialFor(THREE, MATERIAL_LIBRARY[Number(select.value)]);
+  const first = makeMaterial();
+  mesh.material.dispose();
+  mesh.material = first.mat;
+  textures = first.maps;
+  function resize() {
+    const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    tracer.updateCamera();
+  }
+  resize();
+  b.quality(QUALITY[$('quality').value] ?? QUALITY.high);
+  tracer.setScene(scene, camera);
+  const frame = () => { frameObject(THREE, camera, controls, imported ?? mesh); tracer.updateCamera(); };
+  controls.addEventListener('change', () => tracer.updateCamera());
+  addEventListener('resize', resize);
+  select.onchange = () => {
+    if (imported) { say('Materials of a transferred model stay as baked; return to the sample to try library materials'); return; }
+    try {
+      const next = makeMaterial(), old = mesh.material, oldTextures = textures;
+      mesh.material = next.mat;
+      textures = next.maps;
+      tracer.setScene(scene, camera);
+      old.dispose();
+      oldTextures.forEach(t => t.dispose());
+      say(`Path tracing ${MATERIAL_LIBRARY[Number(select.value)].name} · ${b.kind}`);
+    } catch (e) { say(`Material update failed: ${e}`); }
+  };
+  const safe = fn => () => { try { fn(); } catch (e) { say(String(e)); } };
+  $('shape').onchange = safe(() => {
+    if (imported) return;
+    const old = mesh.geometry;
+    mesh.geometry = $('shape').value === 'torus' ? new THREE.TorusKnotGeometry(0.68, 0.26, 180, 32) : new THREE.SphereGeometry(1, 96, 64);
+    tracer.setScene(scene, camera);
+    old.dispose();
+  });
+  function disposeImported(model) {
+    const g = new Set(), m = new Set(), t = new Set();
+    model.traverse(n => { if (n.geometry) g.add(n.geometry); for (const a of [].concat(n.material ?? [])) { m.add(a); for (const v of Object.values(a)) if (v?.isTexture) t.add(v); } });
+    g.forEach(a => a.dispose()); m.forEach(a => a.dispose()); t.forEach(a => a.dispose());
+  }
+  /** A model scaled to about 2 m across, standing on the floor. */
+  function place(model) {
+    const bounds = new THREE.Box3().setFromObject(model), size = bounds.getSize(new THREE.Vector3()), max = Math.max(size.x, size.y, size.z);
+    if (!Number.isFinite(max) || max <= 0) throw Error('Empty model');
+    const wrapper = new THREE.Group();
+    wrapper.add(model);
+    model.position.sub(bounds.getCenter(new THREE.Vector3()));
+    wrapper.scale.setScalar(2 / max);
+    wrapper.position.y = size.y / max + 0.02;
+    return wrapper;
+  }
+  function show(wrapper) {
+    const old = imported;
+    if (old) scene.remove(old);
+    scene.remove(mesh);
+    scene.add(wrapper);
+    imported = wrapper;
+    tracer.setScene(scene, camera);
+    if (old) disposeImported(old);
+    $('shape').disabled = true;
+    updateTiles();
+  }
+  async function receiveScene() {
+    const key = new URLSearchParams(location.search).get('scene');
+    if (!key) return;
+    const data = await takeScene(key);
+    if (!data) throw Error('Studio scene missing or expired');
+    const { scene: model } = await new GLTFLoader().parseAsync(data.glb, '');
+    // A model sent from Studio was already placed there; one straight from the CAD view is placed here.
+    show(data.camera ? model : place(model));
+    if (data.camera) {
+      camera.position.fromArray(data.camera.position);
+      controls.target.fromArray(data.camera.target);
+      camera.fov = data.camera.fov;
+      camera.updateProjectionMatrix();
+      controls.update();
+      $('fov').value = camera.fov;
+      tracer.updateCamera();
+    } else frame();
+    if (data.rig) { $('rig').value = data.rig; rig(); }
+    if (Number.isFinite(data.exposure)) { $('exposure').value = data.exposure; renderer.toneMappingExposure = data.exposure; tracer.reset(); }
+    if (data.floor === false) { $('floor').checked = false; scene.remove(floor); tracer.setScene(scene, camera); }
+    history.replaceState(null, '', location.pathname);
+    say(`Studio scene transferred · baked geometry and materials · ${b.kind} path tracer`);
+  }
+  $('model').onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const token = ++importSerial;
+    try {
+      const { scene: model } = await new GLTFLoader().parseAsync(await file.arrayBuffer(), '');
+      if (token !== importSerial) { disposeImported(model); return; }
+      show(place(model));
+      frame();
+      say(`Path tracing imported GLB: ${file.name} · baked materials`);
+    } catch (err) { say(`GLB import failed: ${err}`); } finally { e.target.value = ''; }
+  };
+  $('sample').onclick = safe(() => {
+    importSerial++;
+    const old = imported;
+    if (old) { scene.remove(old); imported = null; }
+    scene.add(mesh);
+    tracer.setScene(scene, camera);
+    if (old) disposeImported(old);
+    $('shape').disabled = false;
+    updateTiles();
+    say('Material sample mode');
+  });
+  function rig() {
+    const mode = $('rig').value, k = Number($('intensity').value);
+    lights.forEach((l, i) => {
+      const p = mode === 'strip' ? [[6, 0.5, 10], [5, 0.35, 12], [2, 2, 3]] : mode === 'neutral' ? [[3, 3, 4], [3, 3, 4], [3, 3, 4]] : [[4, 2, 7], [5, 0.65, 12], [2, 3, 4]];
+      [l.width, l.height] = p[i];
+      l.intensity = p[i][2] * k;
+    });
+    tracer.updateLights();
+  }
+  $('rig').onchange = safe(rig);
+  $('intensity').oninput = safe(rig);
+  $('exposure').oninput = () => { renderer.toneMappingExposure = Number($('exposure').value); tracer.reset(); };
+  $('floor').onchange = safe(() => { if ($('floor').checked) scene.add(floor); else scene.remove(floor); tracer.setScene(scene, camera); });
+  $('fov').oninput = () => { camera.fov = Number($('fov').value); camera.updateProjectionMatrix(); tracer.updateCamera(); };
+  $('home').onclick = () => { camera.position.set(3.8, 2.3, 5); controls.target.set(0, 1, 0); controls.update(); frame(); };
+  $('quality').onchange = () => b.quality(QUALITY[$('quality').value]);
+  $('save').onclick = () => {
+    try {
+      canvas.toBlob(blob => {
+        if (!blob) { say('PNG readback unavailable'); return; }
+        const url = URL.createObjectURL(blob);
+        Object.assign(document.createElement('a'), { href: url, download: 'witness-studio.png' }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, 'image/png');
+    } catch (e) { say(`PNG export failed: ${e}`); }
+  };
+  $('reset').onclick = () => tracer.reset();
+  $('pause').onchange = e => b.pause(e.target.checked);
+  say(`${b.kind} path tracing · diagnostic UV mapping; generated normals`);
+  try { await receiveScene(); } catch (e) { say(`Studio scene transfer failed: ${e}`); }
+  let reading = false, last = 0;
+  stop = () => {
+    renderer.setAnimationLoop(null);
+    controls.dispose();
+    removeEventListener('resize', resize);
+    try { tracer.dispose(); } catch {}
+    renderer.dispose();
+  };
+  renderer.setAnimationLoop(() => {
+    try {
+      b.step();
+      if (!reading && performance.now() - last > 500) {
+        reading = true;
+        last = performance.now();
+        b.samples().then(n => { $('samples').textContent = `Samples: ${n} / ${b.max} · ${b.kind}`; }).catch(() => {}).finally(() => { reading = false; });
+      }
+    } catch (e) { failed(gpu, e); }
+  });
+}
+
+/** Path tracing stopped: say why, and on WebGPU carry on with the WebGL tracer on a fresh canvas. */
+async function failed(gpu, e) {
+  console.error(e);
+  stop();
+  if (!gpu) { say(`Path tracing stopped: ${e.message ?? e}. Try the Fast quality, or the Studio tab.`); return; }
+  const fresh = canvas.cloneNode(false);
+  canvas.replaceWith(fresh);
+  canvas = fresh;
+  try { await start(false); say(`WebGPU path tracing failed (${e.message ?? e}); using the WebGL path tracer instead`); }
+  catch (err) { say(`Path tracing unavailable: ${err.message ?? err}`); }
+}
+
+const wantGPU = new URLSearchParams(location.search).get('tracer') === 'webgpu';
+try { await start(wantGPU); } catch (e) { await failed(wantGPU, e); }
+window.addEventListener('pagehide', () => stop(), { once: true });

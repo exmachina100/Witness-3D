@@ -1,0 +1,35 @@
+/* Studio layout only. Shared Witness app.css and theme.css own the design tokens and controls. */
+.studio-shell{height:100%;min-height:0}
+.studio-shell .bar{align-items:center}
+.studio-shell .brand{gap:6px;white-space:nowrap}
+.studio-shell .pmenu-open{display:flex;align-items:center;gap:6px;cursor:default}
+.studio-shell .workspace-nav{display:grid;grid-template-columns:repeat(2,minmax(70px,1fr));grid-auto-flow:column;align-self:center;margin:0 8px;min-width:0}
+.studio-shell .workspace-nav button{min-width:0;white-space:nowrap}
+.studio-shell .left,.studio-shell .right{overflow:auto}
+.studio-shell .mats-tab{flex:none}
+.studio-shell .group-title{margin:0;padding:0;color:var(--muted);font-size:inherit;font-weight:600}
+.studio-shell .sec{flex:none}
+.studio-shell .studio-field{display:grid;gap:6px;color:var(--muted);min-width:0}
+.studio-shell .studio-field.check{display:flex;align-items:center;gap:8px}
+.studio-shell input,.studio-shell select{min-width:0;max-width:100%;font:inherit;color:var(--ink);accent-color:var(--accent)}
+.studio-shell input:not([type=range]):not([type=checkbox]),.studio-shell select{width:100%;background:var(--sf-2,var(--ground));border:1px solid var(--bd-2,var(--rule));border-radius:var(--r-sm,0);padding:7px 8px}
+.studio-shell input[type=range]{width:100%;margin:0;padding:0}
+.studio-shell input[type=color]{height:30px;padding:3px!important}
+.studio-shell input[type=file]{font-size:10px}
+.studio-shell button.studio-action{border:1px solid var(--bd-2,var(--rule));background:var(--sf-2,var(--raised));border-radius:var(--r-sm,0);min-height:30px;padding:6px 9px}
+.studio-shell button.studio-action:hover:not(:disabled){background:var(--sf-3,var(--hover));color:var(--ink)}
+.studio-shell button.studio-action.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.studio-shell button:disabled{opacity:.5}
+.studio-shell .mat-tile{border:1px solid transparent;padding:6px;min-width:0;align-items:center;text-align:center;border-radius:var(--r-sm,0);cursor:pointer}
+.studio-shell .mat-tile[aria-pressed=true]{border-color:var(--accent);background:var(--acc-soft,var(--hover))}
+.studio-shell .mat-tile .sw{height:66px;background-repeat:no-repeat;background-position:center;background-size:contain}
+.studio-shell .material-pages{display:flex;align-items:center;justify-content:space-between;margin-top:6px;color:var(--muted)}
+.studio-shell .material-pages button{padding:4px 12px}
+.studio-shell .studio-toolbar{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:5px;padding:5px;background:var(--sf,var(--ground));border:1px solid var(--rule);border-radius:var(--r-lg,0);box-shadow:var(--sh-float,none);z-index:2;max-width:calc(100% - 24px)}
+.studio-shell .studio-toolbar button{white-space:nowrap}
+.studio-shell .status{min-width:0}
+.studio-shell small{color:var(--muted);line-height:1.5}
+.studio-shell .view canvas{position:absolute;inset:0}
+.studio-shell .view::before{z-index:1;pointer-events:none}
+@media(max-width:850px){.studio-shell.w3d{grid-template-columns:180px minmax(0,1fr) 210px;grid-template-rows:42px minmax(0,1fr) 28px}.studio-shell .left{display:flex;grid-column:1;grid-row:2}.studio-shell .view{grid-column:2;grid-row:2}.studio-shell .right{grid-column:3;grid-row:2;max-height:none;border-top:0;border-left:1px solid var(--rule)}.studio-shell .status{grid-row:3}.studio-shell .brand{width:auto}.studio-shell .studio-toolbar{flex-wrap:wrap;justify-content:center}}
+@media(max-width:640px){body{overflow:auto}.studio-shell.w3d{height:auto;grid-template-columns:1fr 1fr;grid-template-rows:44px 52vh auto 30px}.studio-shell .view{grid-column:1/-1;grid-row:2}.studio-shell .left{grid-column:1;grid-row:3;max-height:65vh}.studio-shell .right{grid-column:2;grid-row:3;max-height:65vh}.studio-shell .status{grid-row:4}.studio-shell .bar small{display:none}}

@@ -1,0 +1,23 @@
+{
+  "name": "witness-studio-experiment",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test *.test.js",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "three": "0.185.1",
+    "three-gpu-pathtracer": "0.0.27",
+    "three-mesh-bvh": "0.9.15",
+    "xatlas-web": "0.1.0",
+    "@fontsource/space-mono": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0"
+  },
+  "devDependencies": {
+    "vite": "8.3.0",
+    "@playwright/test": "^1.58.2"
+  }
+}
