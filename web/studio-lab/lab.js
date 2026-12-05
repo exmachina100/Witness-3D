@@ -18,6 +18,8 @@ import { MATERIAL_LIBRARY, newMaterial } from '../src/app/shading.js';
 import { materialFor,disposeMaterial } from './studio-material.js';
 import { boxProject } from './studio-material-data.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
+import { HDR_ACCEPT, loadEnvironmentImage } from '../src/app/hdrImage.js';
 
 const $=id=>document.getElementById(id);
 const status = $('status');
@@ -161,7 +163,7 @@ try {
     try{if(composer)composer.render();else renderer.render(scene,camera);}catch(e){clearComposer();$('effect').value='none';status.textContent='Effect fallback: '+String(e);renderer.render(scene,camera);}
   }
   syncEditor();apply();
-  $('hdri').onchange=async e=>{const file=e.target.files[0];if(!file)return;const url=URL.createObjectURL(file);try{const tex=await new HDRLoader().loadAsync(url);tex.mapping=THREE.EquirectangularReflectionMapping;const next=pmrem.fromEquirectangular(tex);tex.dispose();environment?.dispose();environment=next;scene.environment=next.texture;status.textContent='HDRI: '+file.name;}catch(err){status.textContent='HDRI load failed: '+String(err);}finally{URL.revokeObjectURL(url);e.target.value='';}};
+  $('hdri').accept=HDR_ACCEPT;$('hdri').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const tex=await loadEnvironmentImage(file,{HDRLoader,EXRLoader});tex.mapping=THREE.EquirectangularReflectionMapping;const next=pmrem.fromEquirectangular(tex);tex.dispose();environment?.dispose();environment=next;scene.environment=next.texture;status.textContent='HDRI: '+file.name;}catch(err){status.textContent='HDRI load failed: '+(err.message??err);}finally{e.target.value='';}};
   async function receiveCAD(){if(new URLSearchParams(location.search).get('embedded')==='1'&&startEmbedded()){const k=new URLSearchParams(location.search).get('scene');if(k)await takeScene(k);return;}const key=new URLSearchParams(location.search).get('scene');if(!key)return;const data=await takeScene(key);if(!data)throw Error('CAD snapshot missing or expired');const {scene:model}=await new GLTFLoader().parseAsync(data.glb,'');const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z);if(!(max>0))throw Error('Empty CAD snapshot');const wrapper=new THREE.Group();wrapper.add(model);model.position.sub(bounds.getCenter(new THREE.Vector3()));wrapper.scale.setScalar(2/max);wrapper.position.y=size.y/max+.02;wrapper.traverse(n=>{if(n.isMesh){n.castShadow=n.receiveShadow=true;}});scene.add(wrapper);imported=wrapper;mesh.visible=false;frameView();status.textContent='CAD snapshot · existing materials preserved';}
   receiveCAD().catch(e=>{status.textContent=String(e);});
   renderer.setAnimationLoop(frame);

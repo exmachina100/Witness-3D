@@ -111,6 +111,7 @@ import { formatLength, fromUnit, parseAngle, parseLength, showLength, showMass, 
 import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
 import { SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
+import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
 import { claude, describe, MODEL, reply, request } from './ai.js';
 import { icon } from './icons.js';
@@ -346,7 +347,7 @@ const SHELL = `
       <div data-id="render-options" hidden>
         <span class="label">ENVIRONMENT</span>
         <div class="chips icons view-icons env-icons" role="group" aria-label="Environment">${ENVIRONMENTS.map(e => `<button data-env="${e.id}" aria-pressed="${e.id === 'studio'}" aria-label="${e.name}" title="${e.name}: ${e.use}">${icon(`env-${e.id}`)}</button>`).join('')}<button data-id="hdr-custom" aria-pressed="false" hidden aria-label="Your HDR" title="Your HDR environment"></button><button data-id="hdr-load" aria-label="Load HDR" title="Load HDR: an HDR or EXR environment image (equirectangular) to light render mode"></button></div>
-        <input type="file" data-id="hdr-file" accept=".hdr,.exr" hidden>
+        <input type="file" data-id="hdr-file" accept="${HDR_ACCEPT}" hidden>
         <div class="field"><label for="w3d-env-rot">ROTATION</label><input id="w3d-env-rot" data-id="env-rot" type="range" min="-180" max="180" step="1" value="0"></div>
         <div class="field"><label for="w3d-env-int">INTENSITY</label><input id="w3d-env-int" data-id="env-int" type="range" min="0" max="10" step="0.1" value="1"></div>
         <div class="field"><label for="w3d-ao-radius">AO RADIUS</label><input id="w3d-ao-radius" data-id="ao-radius" type="range" min="1" max="60" step="1" value="15" title="How far ambient occlusion reaches out of creases and corners"></div>
@@ -2513,21 +2514,16 @@ export async function mount(root, backend) {
     grid.append(add);
   }
   async function loadHdr(file) {
-    const exr = /\.exr$/i.test(file.name);
-    const url = URL.createObjectURL(file);
-    try {
-      const tex = await (exr ? new EXRLoader() : new HDRLoader()).loadAsync(url);
-      tex.mapping = THREE.EquirectangularReflectionMapping;
-      pmrem ??= new THREE.PMREMGenerator(renderer);
-      envMaps.hdr?.dispose();
-      envMaps.hdr = pmrem.fromEquirectangular(tex).texture;
-      // Kept for the path tracer, which samples the image itself.
-      hdrSource?.dispose();
-      hdrSource = tex;
-      viewRender?.restart();
-      hdrName = file.name;
-    } catch { throw new Error(`${file.name} could not be read as an ${exr ? 'EXR' : 'HDR'} image`); }
-    finally { URL.revokeObjectURL(url); }
+    const tex = await loadEnvironmentImage(file, { HDRLoader, EXRLoader });
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    pmrem ??= new THREE.PMREMGenerator(renderer);
+    envMaps.hdr?.dispose();
+    envMaps.hdr = pmrem.fromEquirectangular(tex).texture;
+    // Kept for the path tracer, which samples the image itself.
+    hdrSource?.dispose();
+    hdrSource = tex;
+    viewRender?.restart();
+    hdrName = file.name;
   }
   // Ambient occlusion: the view drawn into a linear buffer, darkened in creases by ground-truth AO,
   // then turned into screen colours.
