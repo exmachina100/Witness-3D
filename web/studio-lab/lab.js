@@ -6,6 +6,7 @@ import { connectDesktop } from './live-link.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mountSwatches } from './studio-swatches.js';
 import { sendScene,takeScene } from './scene-transfer.js';
+import { bodyPicking } from './studio-pick.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -95,18 +96,16 @@ try {
     const old=$('body').value;$('body').replaceChildren(new Option('Select body',''));for(const [id,item] of liveBodies)$('body').add(new Option(item.mesh.name,String(id)));if([...$('body').options].some(o=>o.value===old))$('body').value=old;
     status.textContent='Live desktop geometry · '+liveBodies.size+' bodies · local material overrides (not CAD material sync)';
   }
-  // Click a body in the view to pick it for the material library (a drag orbits as before).
-  const picker=new THREE.Raycaster(),down={x:0,y:0};
-  canvas.addEventListener('pointerdown',e=>{down.x=e.clientX;down.y=e.clientY;});
-  canvas.addEventListener('click',e=>{
-    if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>4||!liveRoot||!liveBodies.size)return;
-    const r=canvas.getBoundingClientRect();
-    picker.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);
-    const hit=picker.intersectObjects([...liveBodies.values()].map(i=>i.mesh).filter(m=>m.visible),false)[0];
-    let id='';for(const [k,item] of liveBodies)if(hit&&item.mesh===hit.object)id=String(k);
-    $('body').value=id;markPicked();
-    status.textContent=id?liveBodies.get(embedded?id:Number(id)).mesh.name+' picked · click a material to give it':'No body picked';
-  });
+  // Give a body a material as Model does: drag a swatch onto it, or click it and then a swatch
+  // (a drag in the view still orbits).
+  const idOf=m=>{for(const [k,item] of liveBodies)if(m&&item.mesh===m)return String(k);return '';};
+  bodyPicking(THREE,{area:canvas.parentElement,canvas:()=>canvas,camera:()=>camera,meshes:()=>liveRoot?[...liveBodies.values()].map(i=>i.mesh):imported?collectMeshes(imported):[mesh],
+   onPick:m=>{if(!liveRoot||!liveBodies.size)return;const id=idOf(m);$('body').value=id;markPicked();status.textContent=id?m.name+' picked · click a material to give it, or drag one onto any body':'No body picked';},
+   onDrop:(m,library)=>{if(!m){status.textContent='Drop the material on a body';return;}if(liveRoot&&liveBodies.size){$('body').value=idOf(m);markPicked();}select.value=String(library);select.dispatchEvent(new Event('change'));}});
+  function collectMeshes(root){const out=[];root.traverse(o=>{if(o.isMesh)out.push(o);});return out;}
+  // The editor applies as a value is set (no Apply step); the swatches, search and category are the list.
+  for(const id of ['mat-color','mat-rough','mat-metal','mat-coat','mat-trans'])$(id).addEventListener('change',()=>{try{apply()}catch(e){status.textContent=String(e)}});
+  select.style.display='none';$('apply-material').style.display='none';
   function markPicked(){const id=$('body').value;for(const [k,item] of liveBodies){const on=String(k)===id&&!!id;const m=item.mesh.material;if(m?.emissive){m.emissive.set(on?0x331100:0x000000);}}}
   $('body').addEventListener('change',markPicked);
   let shownCount=-1;

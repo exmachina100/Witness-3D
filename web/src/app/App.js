@@ -296,7 +296,7 @@ const SHELL = `
       <span class="label">USED MATERIALS</span>
       <div data-id="mats-used"></div>
       <div class="mats-filter"><select data-id="mats-category" aria-label="Material category" title="Show one category of the library"><option value="">ALL MATERIALS</option>${MATERIAL_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('')}</select><input type="search" data-id="mats-search" placeholder="SEARCH" aria-label="Search materials" title="Show only materials whose name has this"></div>
-      <div class="mats-grid" data-id="mats-all">${MATERIAL_LIBRARY.map((m, i) => `<div class="mat-tile" draggable="true" data-libdrag="${i}" data-cat="${m.category}" data-name="${m.name}" title="Drag onto a body to give it ${m.name} · ${m.density} G/CM³"><span class="sw" style="background: ${m.color}"></span><span class="nm">${m.name}</span></div>`).join('')}</div>
+      <div class="mats-grid" data-id="mats-all">${MATERIAL_LIBRARY.map((m, i) => `<div class="mat-tile" draggable="true" data-libdrag="${i}" data-cat="${m.category}" data-name="${m.name}" title="Click to give the selected bodies ${m.name}, or drag it onto a body · ${m.density} G/CM³"><span class="sw" style="background: ${m.color}"></span><span class="nm">${m.name}</span></div>`).join('')}</div>
     </div>
     <div class="pair">
       <button data-id="undo" title="Undo (Ctrl+Z)">${icon('undo')}UNDO</button>
@@ -1408,6 +1408,48 @@ function inspectorSection(title, ...rows) {
 }
 
 /**
+ * Every render control in one place, the right panel's Shader mode (the user's ask, 2026-12-05):
+ * the environment as one dropdown at the top (the built-in rooms, your HDR once loaded, with Load
+ * HDR beside it) instead of two rows of environment buttons; the viewport toolbar's options pop-up
+ * (ground shadow, samples, restart) under it, shown for the modes they work in; Intensity once, not
+ * twice; Save image, Studio snapshot and Open Studio in a row at the section's foot.
+ */
+function renderControls(q) {
+  const options = q('[data-id="render-options"]');
+  if (!options) return;
+  for (const row of [...q('[data-id="render-options"]').querySelectorAll('.env-icons, :scope > .label')]) {
+    if (row.classList.contains('env-icons')) {
+      const load = row.querySelector('[data-id="hdr-load"]');
+      if (load) options.prepend(load);
+    }
+    row.remove();
+  }
+  const env = document.createElement('div');
+  env.className = 'field env-field';
+  env.innerHTML = `<label for="w3d-env-select">ENVIRONMENT</label><select id="w3d-env-select" data-id="env-select" title="Environment: what lights Material preview, Rendered and Path traced">${ENVIRONMENTS.map(e => `<option value="${e.id}" title="${e.name}: ${e.use}">${e.name.toUpperCase()}</option>`).join('')}<option value="hdr" hidden>YOUR HDR</option></select>`;
+  const load = q('[data-id="hdr-load"]');
+  if (load) { load.classList.add('pick'); env.append(load); }
+  options.prepend(env);
+  const reset = q('[data-id="render-reset"]');
+  const ground = q('[data-id="shade-ground"]')?.parentElement, samples = q('[data-id="shade-max"]')?.parentElement;
+  if (ground) { ground.dataset.shadeFor = 'rendered traced'; reset.before(ground); }
+  if (samples) {
+    samples.dataset.shadeFor = 'traced';
+    const count = q('[data-id="shade-samples"]');
+    if (count) { count.hidden = false; samples.append(count); }
+    reset.before(samples);
+  }
+  q('[data-id="shade-int"]')?.parentElement.remove();
+  const out = document.createElement('div');
+  out.className = 'chips icons view-icons shade-output';
+  out.dataset.id = 'shade-output';
+  out.setAttribute('role', 'group');
+  out.setAttribute('aria-label', 'Image and Studio');
+  out.append(...['save-image', 'studio-snapshot', 'open-studio'].map(id => q(`[data-id="${id}"]`)).filter(Boolean));
+  options.after(out);
+}
+
+/**
  * Lay the Inspector out as Plasticity's right panel (its 2025.1 workspace overview, top to bottom):
  * Shader mode and its matcaps, the Show switches, Camera, Grid, Snapping with its Object snaps,
  * Planes, and the selection last. The view toggles and the shader pop-up leave the viewport's
@@ -1417,7 +1459,8 @@ function inspectorSection(title, ...rows) {
 export function plasticityInspector(root) {
   const q = s => root.querySelector(s), aside = q('aside.right'), header = aside.querySelector(':scope > header');
   const toggle = id => q(`[data-toggle="${id}"]`), pop = q('[data-id="view-pop"]');
-  const shader = inspectorSection('SHADER MODE', q('[data-id="shader-name"]')?.parentElement, q('[data-id="shader-swatches"]'), q('[data-id="matcap-file"]'), q('[data-id="shader-option"]'), q('[data-id="render-options"]'));
+  renderControls(q);
+  const shader = inspectorSection('SHADER MODE', q('[data-id="shader-name"]')?.parentElement, q('[data-id="render-options"]'), q('[data-id="shader-swatches"]'), q('[data-id="matcap-file"]'), q('[data-id="shader-option"]'), q('[data-id="shade-output"]'));
   // The view switches are icon buttons (the user's choice over Plasticity's labelled switches),
   // each with its tooltip, in one row.
   const icons = document.createElement('div');
@@ -1428,8 +1471,17 @@ export function plasticityInspector(root) {
   icons.append(...['edges', 'faces', 'curves', 'images', 'constraints', 'curvature', 'ao'].map(toggle).filter(Boolean), q('[data-id="section-btn"]'));
   // Plasticity's ALL MATCAPS is a closed list under the shader's own; its Show switches follow
   // as their own section, so they are seen without opening or scrolling past the matcaps.
-  const matcaps = inspectorSection('ALL MATCAPS', q('[data-id="matcap-swatches"]'));
+  // Two rows of shaders in the panel (the user's ask, 2026-12-05); the rest under MORE MATCAPS,
+  // ahead of the matcap list. The buttons move; their handlers and tooltips stay.
+  const moreShaders = document.createElement('div');
+  moreShaders.className = 'swatches';
+  moreShaders.dataset.id = 'shader-swatches-more';
+  moreShaders.setAttribute('role', 'group');
+  moreShaders.setAttribute('aria-label', 'More shaders');
+  moreShaders.append(...[...shader.querySelector('[data-id="shader-swatches"]').children].slice(8));
+  const matcaps = inspectorSection('MORE MATCAPS', moreShaders, q('[data-id="matcap-swatches"]'));
   matcaps.open = false;
+  matcaps.dataset.id = 'more-matcaps';
   const show = inspectorSection('SHOW', icons);
   // Plasticity's CURVATURE section, under Planes: the comb scale with its autosize (target) button.
   const curvature = inspectorSection('CURVATURE', q('[data-id="comb-scale"]')?.parentElement);
@@ -1515,9 +1567,18 @@ export function plasticityInspector(root) {
   // the four buttons above Shader mode). The panel's own toolbar, staying put as the panel scrolls.
   const vhead = q('.vhead');
   for (const b of [toggle('xray'), toggle('render')]) if (b) vhead.append(b);
+  // The viewport shading modes (Wireframe, Solid, Material preview, Rendered, Path traced) sit here
+  // instead of over the viewport, where they hid its messages. Material preview is Plasticity's
+  // Render mode, so its own button stays in the panel but hidden: the R-mode key still works.
+  const seg = q('[data-id="vshade"] .vs-seg');
+  if (seg) { seg.classList.add('panel-shading'); vhead.append(seg); }
+  const renderToggle = toggle('render');
+  if (renderToggle && seg) renderToggle.hidden = true;
   vhead.classList.add('panel-bar');
   aside.prepend(vhead);
   q('[data-id="vh-shader"]')?.remove();
+  q('[data-id="vshade"]')?.remove();
+  q('[data-id="shade-pop"]')?.remove();
   pop?.remove();
   q('[data-id="fov-pop"]')?.remove();
 }
@@ -2557,9 +2618,19 @@ export async function mount(root, backend) {
     for (const b of $$('[data-env]')) b.setAttribute('aria-pressed', b.dataset.env === view.environment);
     for (const b of $$('[data-mymatcap]')) b.setAttribute('aria-pressed', String(!view.render && view.shader === `custom:${b.dataset.mymatcap}`));
     for (const b of $$('[data-matcap]')) b.setAttribute('aria-pressed', String(!view.render && view.shader === `matcap:${b.dataset.matcap}`));
-    $('hdr-custom').hidden = !envMaps.hdr;
-    $('hdr-custom').setAttribute('aria-pressed', String(view.environment === 'hdr'));
-    if (envMaps.hdr) $('hdr-custom').title = `Your HDR environment: ${hdrName}`;
+    const envSelect = $('env-select');
+    if (envSelect) {
+      const mine = envSelect.querySelector('option[value="hdr"]');
+      mine.hidden = !envMaps.hdr;
+      if (envMaps.hdr) { mine.textContent = `YOUR HDR · ${String(hdrName ?? '').toUpperCase()}`; mine.title = `Your HDR environment: ${hdrName}`; }
+      if (envSelect.value !== view.environment) envSelect.value = view.environment;
+    }
+    if ($('hdr-custom')) {
+      $('hdr-custom').hidden = !envMaps.hdr;
+      $('hdr-custom').setAttribute('aria-pressed', String(view.environment === 'hdr'));
+      if (envMaps.hdr) $('hdr-custom').title = `Your HDR environment: ${hdrName}`;
+    }
+    for (const el of $$('[data-shade-for]')) el.hidden = !el.dataset.shadeFor.split(' ').includes(shading);
     $('render-options').hidden = !view.render;
     const opt = !view.render && sh.option ? SHADER_OPTIONS[sh.option] : null;
     if (composer) composer.passes[1].enabled = view.ao;
@@ -12485,6 +12556,13 @@ export async function mount(root, backend) {
   };
   $('mats-category').onchange = filterLibrary;
   $('mats-search').oninput = filterLibrary;
+  // A click gives the tile's material to the selected solids, as Studio's swatches do to the picked body.
+  for (const t of $$('[data-libdrag]')) t.onclick = () => {
+    const ids = [...new Set(sel.solids)];
+    if (!ids.length) return toast('SELECT A BODY, OR DRAG THE MATERIAL ONTO ONE');
+    try { for (const id of ids) giveMaterial(id, Number(t.dataset.libdrag)); toast(`${MATERIAL_LIBRARY[Number(t.dataset.libdrag)].name} ON ${ids.length === 1 ? label(ids[0]) : `${ids.length} BODIES`}`); }
+    catch (err) { toast(say(err)); }
+  };
   for (const t of $$('[data-libdrag]')) t.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-material', JSON.stringify({ library: Number(t.dataset.libdrag) })); e.dataTransfer.effectAllowed = 'copy'; };
   /**
    * A library material given to one body, as a drop from the Materials tab does: bodies given the same
@@ -18191,7 +18269,8 @@ export async function mount(root, backend) {
     if (!f) return;
     try { await loadHdr(f); view.environment = 'hdr'; view.render = true; applyView(); toast(`${f.name.toUpperCase()} LIGHTS RENDER MODE`); } catch (err) { toast(say(err)); }
   });
-  $('hdr-custom').onclick = () => { view.environment = 'hdr'; applyView(); };
+  if ($('hdr-custom')) $('hdr-custom').onclick = () => { view.environment = 'hdr'; applyView(); };
+  if ($('env-select')) $('env-select').onchange = e => { view.environment = e.target.value; applyView(); viewRender?.restart(); };
   $('comb-scale').addEventListener('input', () => drawCombs());
   // The command dialog: OK, Cancel, fold, and the fade at its bottom while more is below.
   $('cd-ok').onclick = () => finish();
@@ -18222,8 +18301,8 @@ export async function mount(root, backend) {
   $('cd-body').onscroll = () => { const b = $('cd-body'); $('cmd-dialog').classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 2); };
   // Plasticity 2026.2's Curvature panel: autosize the combs.
   $('comb-auto').onclick = () => { $('comb-scale').value = 1; drawCombs(); };
-  $('env-rot').addEventListener('input', e => { view.envRotation = parseFloat(e.target.value); applyView(); });
-  $('env-int').addEventListener('input', e => { view.envIntensity = parseFloat(e.target.value); applyView(); });
+  $('env-rot').addEventListener('input', e => { view.envRotation = parseFloat(e.target.value); applyView(); viewRender?.restart(); });
+  $('env-int').addEventListener('input', e => { view.envIntensity = parseFloat(e.target.value); if ($('shade-int')) $('shade-int').value = e.target.value; applyView(); viewRender?.restart(); });
   $('ao-radius').addEventListener('input', e => { view.aoRadius = parseFloat(e.target.value); applyView(); });
   $('ao-falloff').addEventListener('input', e => { view.aoFalloff = parseFloat(e.target.value); applyView(); });
   // Plasticity's OPTIONS Reset to default: the environment's rotation and intensity and the AO settings.
@@ -19087,9 +19166,13 @@ export async function mount(root, backend) {
     shadePop.style.left = `${Math.max(8, Math.min(v.width - 268, r.left - v.left - 120))}px`;
     shadePop.style.top = `${r.bottom - v.top + 6}px`;
   };
-  shadeMore.onclick = () => { shadePop.hidden = !shadePop.hidden; shadeMore.setAttribute('aria-expanded', String(!shadePop.hidden)); if (!shadePop.hidden) placeShadePop(); };
-  addEventListener('pointerdown', e => { if (!shadePop.hidden && !e.target.closest('[data-id="shade-pop"], [data-id="shade-more"]')) { shadePop.hidden = true; shadeMore.setAttribute('aria-expanded', 'false'); } }, true);
-  $('shade-int').oninput = e => { view.envIntensity = +e.target.value; if ($('env-int')) $('env-int').value = e.target.value; applyView(); viewRender.restart(); };
+  // The pop-up exists only where the shading toolbar stays over the viewport (the Inspector layout
+  // moves its controls into the right panel).
+  if (shadeMore && shadePop) {
+    shadeMore.onclick = () => { shadePop.hidden = !shadePop.hidden; shadeMore.setAttribute('aria-expanded', String(!shadePop.hidden)); if (!shadePop.hidden) placeShadePop(); };
+    addEventListener('pointerdown', e => { if (!shadePop.hidden && !e.target.closest('[data-id="shade-pop"], [data-id="shade-more"]')) { shadePop.hidden = true; shadeMore.setAttribute('aria-expanded', 'false'); } }, true);
+  }
+  if ($('shade-int')) $('shade-int').oninput = e => { view.envIntensity = +e.target.value; if ($('env-int')) $('env-int').value = e.target.value; applyView(); viewRender.restart(); };
   $('shade-ground').onclick = e => { viewRender.groundShadow = !viewRender.groundShadow; e.currentTarget.setAttribute('aria-pressed', String(viewRender.groundShadow)); viewRender.restart(); };
   $('shade-max').onchange = e => { viewRender.maxSamples = +e.target.value; };
   $('shade-restart').onclick = () => viewRender.restart();
