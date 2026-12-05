@@ -30,3 +30,6 @@ export function boxProject(positions,indices,normals,scaleMm){
   for(let j=0;j<3;j++){const q=indices[i+j]*3;for(let k=0;k<3;k++){p[(i+j)*3+k]=positions[q+k];if(n)n[(i+j)*3+k]=normals[q+k];}uv[(i+j)*2]=positions[q+u]*s;uv[(i+j)*2+1]=positions[q+v]*s;}
  }return {positions:p,normals:n,uv};
 }
+
+// glTF packs roughness in green and metalness in blue. White blue leaves the scalar metalness intact.
+export function packRoughMetal(rgba){const out=new Uint8Array(rgba);for(let i=2;i<out.length;i+=4)out[i]=255;return out;}

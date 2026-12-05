@@ -11,10 +11,11 @@ test('Studio initializes, selects a material, changes effects and opens Render',
  await page.locator('#effect').selectOption('ssr');
  await page.locator('#effect').selectOption('none');
  await page.locator('#send-render').click();
- await expect(page).toHaveURL(/pathtrace/,{timeout:30000});
+ try{await expect(page).toHaveURL(/pathtrace/,{timeout:30000});}catch(e){console.log('Studio transfer status:',await page.locator('#status').textContent());throw e;}
  await expect(page.locator('#status')).not.toContainText('Initializing WebGPU',{timeout:30000});
  expect(errors).toEqual([]);
  // Software GPU can lack native WebGPU: report that honestly rather than fail raster build.
  const status=await page.locator('#status').textContent();
  console.log('Render status:',status);
+ expect(status).toMatch(/Studio scene transferred|WebGPU adapter unavailable|Native WebGPU backend required/);
 });

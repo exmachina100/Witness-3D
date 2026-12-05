@@ -41,6 +41,13 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
+      - name: Upload browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-browser-diagnostics
+          path: web/studio-lab/test-results
+          if-no-files-found: ignore
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
