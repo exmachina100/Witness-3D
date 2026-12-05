@@ -77,8 +77,9 @@ try {
   let sampleBundle=null;
   function preset(){return MATERIAL_LIBRARY[Number(select.value)]}
   const overrides=()=>({color:$('mat-color').value,roughness:Number($('mat-rough').value),metalness:Number($('mat-metal').value),clearcoat:Number($('mat-coat').value),transmission:Number($('mat-trans').value)});
+  function editedOverrides(){const p=newMaterial(1,preset()),o=overrides(),out={};if(o.color.toLowerCase()!==String(p.color).toLowerCase())out.color=o.color;for(const k of ['roughness','metalness','clearcoat','transmission'])if(Math.abs(o[k]-(p[k]??0))>1e-6)out[k]=o[k];return Object.keys(out).length?out:null;}
   function syncEditor(){const p=newMaterial(1,preset());$('mat-color').value=p.color;$('mat-rough').value=p.roughness;$('mat-metal').value=p.metalness;$('mat-coat').value=p.clearcoat;$('mat-trans').value=p.transmission;}
-  function apply(){if(!preset())return;const chosen=$('body').value,items=(link||embedded)?(chosen?[liveBodies.get(embedded?chosen:Number(chosen))].filter(Boolean):[...liveBodies.values()]):[];if(items.length){for(const item of items){const q=boxProject(item.body.positions,item.body.indices,item.body.normals,preset().textureScale??100),g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(q.positions,3));g.setAttribute('uv',new THREE.BufferAttribute(q.uv,2));if(q.normals)g.setAttribute('normal',new THREE.BufferAttribute(q.normals,3));else g.computeVertexNormals();const next=materialFor(THREE,preset(),overrides(),{bakedUV:true});item.mesh.geometry.dispose();item.mesh.geometry=g;if(item.bundle)disposeMaterial(item.bundle);else item.mesh.material.dispose();item.mesh.material=next.mat;item.bundle=next;item.appearance={preset:preset(),overrides:overrides()};}status.textContent=preset().name+' assigned to '+(items.length===1?items[0].mesh.name:items.length+' bodies')+' (Studio only; the CAD materials are unchanged)';return;}if(imported){let n=0;imported.traverse(o=>{if(!o.isMesh)return;const next=materialFor(THREE,preset(),overrides());o.material.dispose?.();o.material=next.mat;n++;});status.textContent=preset().name+' assigned to '+n+' imported mesh'+(n===1?'':'es');return;}if(link||embedded){status.textContent='No live bodies yet';return;}const next=materialFor(THREE,preset(),overrides());if(sampleBundle)disposeMaterial(sampleBundle);else mesh.material.dispose();mesh.material=next.mat;sampleBundle=next;status.textContent=preset().name+' | Studio material';}
+  function apply(){if(!preset())return;const chosen=$('body').value,all=[...liveBodies.values()],items=(link||embedded)?(chosen?[liveBodies.get(embedded?chosen:Number(chosen))].filter(Boolean):all.length===1?all:[]):[];if((link||embedded)&&!items.length&&all.length){status.textContent='Click a body in the view (or choose it under Body) to give it '+preset().name+'; each body keeps its own material';return;}if(embedded)for(const item of items){const target=item.body?.master;if(target==null)continue;const edited=editedOverrides();try{parent.__w3d.setBodyMaterial(target,Number(select.value),edited);}catch(e){status.textContent='Could not set the CAD material: '+(e.message??e);return;}}if(items.length){for(const item of items){const q=boxProject(item.body.positions,item.body.indices,item.body.normals,preset().textureScale??100),g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(q.positions,3));g.setAttribute('uv',new THREE.BufferAttribute(q.uv,2));if(q.normals)g.setAttribute('normal',new THREE.BufferAttribute(q.normals,3));else g.computeVertexNormals();const next=materialFor(THREE,preset(),overrides(),{bakedUV:true});item.mesh.geometry.dispose();item.mesh.geometry=g;if(item.bundle)disposeMaterial(item.bundle);else item.mesh.material.dispose();item.mesh.material=next.mat;item.bundle=next;item.appearance={preset:preset(),overrides:overrides()};}status.textContent=preset().name+' on '+(items.length===1?items[0].mesh.name:items.length+' bodies')+(embedded?' · also its material in Model':' (Studio only)');return;}if(imported){let n=0;imported.traverse(o=>{if(!o.isMesh)return;const next=materialFor(THREE,preset(),overrides());o.material.dispose?.();o.material=next.mat;n++;});status.textContent=preset().name+' assigned to '+n+' imported mesh'+(n===1?'':'es');return;}if(link||embedded){status.textContent='No live bodies yet';return;}const next=materialFor(THREE,preset(),overrides());if(sampleBundle)disposeMaterial(sampleBundle);else mesh.material.dispose();mesh.material=next.mat;sampleBundle=next;status.textContent=preset().name+' | Studio material';}
   select.onchange=()=>{try{syncEditor();apply()}catch(e){status.textContent=String(e)}};
   $('apply-material').onclick=()=>{try{apply()}catch(e){status.textContent=String(e)}};
   let imported=null,serial=0,composer=null,effect='none';
@@ -94,9 +95,24 @@ try {
     const old=$('body').value;$('body').replaceChildren(new Option('Select body',''));for(const [id,item] of liveBodies)$('body').add(new Option(item.mesh.name,String(id)));if([...$('body').options].some(o=>o.value===old))$('body').value=old;
     status.textContent='Live desktop geometry · '+liveBodies.size+' bodies · local material overrides (not CAD material sync)';
   }
+  // Click a body in the view to pick it for the material library (a drag orbits as before).
+  const picker=new THREE.Raycaster(),down={x:0,y:0};
+  canvas.addEventListener('pointerdown',e=>{down.x=e.clientX;down.y=e.clientY;});
+  canvas.addEventListener('click',e=>{
+    if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>4||!liveRoot||!liveBodies.size)return;
+    const r=canvas.getBoundingClientRect();
+    picker.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);
+    const hit=picker.intersectObjects([...liveBodies.values()].map(i=>i.mesh).filter(m=>m.visible),false)[0];
+    let id='';for(const [k,item] of liveBodies)if(hit&&item.mesh===hit.object)id=String(k);
+    $('body').value=id;markPicked();
+    status.textContent=id?liveBodies.get(embedded?id:Number(id)).mesh.name+' picked · click a material to give it':'No body picked';
+  });
+  function markPicked(){const id=$('body').value;for(const [k,item] of liveBodies){const on=String(k)===id&&!!id;const m=item.mesh.material;if(m?.emissive){m.emissive.set(on?0x331100:0x000000);}}}
+  $('body').addEventListener('change',markPicked);
+  let shownCount=-1;
   function syncEmbedded(){
     const records=readEmbeddedCAD();if(!records)return;
-    const seen=new Set();
+    const seen=new Set();let changed=false;
     for(const raw of records){
       const b=validateRecord(raw),id=b.id,key=recordKey(b);seen.add(id);
       let item=liveBodies.get(id);if(item?.key===key)continue;
@@ -111,12 +127,13 @@ try {
       const next=materialFor(THREE,material,{}, {bakedUV:true});
       if(item){item.mesh.geometry.dispose();disposeMaterial(item.bundle);item.mesh.geometry=g;item.mesh.material=next.mat;}
       else{const obj=new THREE.Mesh(g,next.mat);obj.castShadow=obj.receiveShadow=true;liveRoot.add(obj);item={mesh:obj};liveBodies.set(id,item);}
-      item.key=key;item.bundle=next;item.body={positions,indices,normals};item.mesh.name=b.name;item.appearance=null;
+      item.key=key;item.bundle=next;item.body={positions,indices,normals,master:b.master};item.mesh.name=b.name;item.appearance=null;changed=true;
     }
-    for(const [id,item] of liveBodies)if(!seen.has(id)){liveRoot.remove(item.mesh);item.mesh.geometry.dispose();disposeMaterial(item.bundle);liveBodies.delete(id);}
+    for(const [id,item] of liveBodies)if(!seen.has(id)){liveRoot.remove(item.mesh);item.mesh.geometry.dispose();disposeMaterial(item.bundle);liveBodies.delete(id);changed=true;}
+    if(!changed)return;
     if(!fitted&&liveBodies.size){const box=new THREE.Box3().setFromObject(liveRoot),size=box.getSize(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z);if(max>0){const center=box.getCenter(new THREE.Vector3());liveRoot.scale.setScalar(2/max);liveRoot.position.set(-center.x*2/max,-box.min.y*2/max+.02,-center.z*2/max);fitted=true;frameView();}}
-    const old=$('body').value;$('body').replaceChildren(new Option('Select body',''));for(const [id,item] of liveBodies)$('body').add(new Option(item.mesh.name,id));if(seen.has(old))$('body').value=old;
-    status.textContent='Embedded CAD · '+liveBodies.size+' bodies · original materials + local overrides';
+    const old=$('body').value;$('body').replaceChildren(new Option('Select body',''));for(const [id,item] of liveBodies)$('body').add(new Option(item.mesh.name,id));if(seen.has(old))$('body').value=old;markPicked();
+    if(liveBodies.size!==shownCount)status.textContent='Embedded CAD · '+liveBodies.size+' bodies, each with its own material · click a body, then a material';shownCount=liveBodies.size;
   }
   function startEmbedded(){if(!readEmbeddedCAD())return false;stopLink();removeModel();mesh.visible=false;liveRoot=new THREE.Group();scene.add(liveRoot);embedded=true;syncEmbedded();embeddedTimer=setInterval(()=>{try{syncEmbedded();}catch(e){status.textContent='CAD sync: '+String(e);}},1500);$('connect').textContent='Disconnect CAD';return true;}
   $('connect').onclick=()=>{if(link||embedded){stopLink();mesh.visible=true;status.textContent='Desktop link stopped';return;}try{serial++;if(startEmbedded())return;removeModel();mesh.visible=false;liveRoot=new THREE.Group();scene.add(liveRoot);link=connectDesktop({port:Number($('port').value),onSnapshot:syncBodies,onStatus:s=>{status.textContent=s;}});$('connect').textContent='Disconnect';}catch(e){stopLink();mesh.visible=true;status.textContent=String(e);}};

@@ -12486,6 +12486,32 @@ export async function mount(root, backend) {
   $('mats-category').onchange = filterLibrary;
   $('mats-search').oninput = filterLibrary;
   for (const t of $$('[data-libdrag]')) t.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-material', JSON.stringify({ library: Number(t.dataset.libdrag) })); e.dataTransfer.effectAllowed = 'copy'; };
+  /**
+   * A library material given to one body, as a drop from the Materials tab does: bodies given the same
+   * untouched library entry share one material; one with its own changes (Studio's editor) gets its own.
+   * Studio calls this, so a material picked there is the body's material in Model, Render and exports.
+   */
+  function giveMaterial(id, library, overrides = null) {
+    const preset = MATERIAL_LIBRARY[library];
+    if (!preset) throw new Error('No such library material');
+    if (!current.some(b => b.id === id)) throw new Error('No such body');
+    if (org.locked.has(id)) throw new Error(`${label(id)} is locked`);
+    if (cmd) throw new Error('Finish the command first');
+    const own = overrides && Object.keys(overrides).length ? overrides : null;
+    let mat = !own && [...materials.values()].find(m => m.library === library && !m.edited && [...materialOf.values()].includes(m.id));
+    if (!mat) {
+      mat = newMaterial(nextMaterial++, { ...preset, ...(own ?? {}) });
+      mat.id ??= nextMaterial - 1;
+      mat.name ??= preset.name;
+      mat.library = library;
+      if (own) mat.edited = true;
+      materials.set(mat.id, mat);
+    }
+    materialOf.set(id, mat.id);
+    for (const k of [...materials.keys()]) if (![...materialOf.values()].includes(k)) materials.delete(k);
+    materialsChanged();
+    return mat.name;
+  }
   /** A material dragged from the Materials tab and dropped on the viewport: the body under it takes it. */
   function dropMaterial(e, what) {
     ray(e);
@@ -19024,11 +19050,11 @@ export async function mount(root, backend) {
       if(cmd)return null;
       const visible=current.filter(b=>org.shows(b.id)&&b.indices?.length);
       const material=id=>{const m=materials.get(materialOf.get(id));return m?structuredClone(m):null;};
-      const records=visible.map(b=>({id:String(b.id),name:label(b.id),revision:b.revision,positions:b.positions,indices:b.indices,normals:b.normals,material:material(b.id)}));
+      const records=visible.map(b=>({id:String(b.id),master:b.id,name:label(b.id),revision:b.revision,positions:b.positions,indices:b.indices,normals:b.normals,material:material(b.id)}));
       for(const n of instances.filter(n=>!n.curve&&!n.hidden&&current.some(b=>b.id===n.master))){
         const b=current.find(b=>b.id===n.master),matrix=matrixOf(n);
         if(!b.indices?.length)continue;
-        records.push({id:'instance:'+n.id,name:instanceLabel(n.id),revision:b.revision,positions:b.positions,indices:b.indices,normals:b.normals,material:material(n.master),matrix:matrix.toArray()});
+        records.push({id:'instance:'+n.id,master:n.master,name:instanceLabel(n.id),revision:b.revision,positions:b.positions,indices:b.indices,normals:b.normals,material:material(n.master),matrix:matrix.toArray()});
       }
       return records;
     },
@@ -19039,6 +19065,8 @@ export async function mount(root, backend) {
     get shading() { return shadingOf(view) },
     setShading(id) { setShading(view, id); applyView(); return shadingOf(view); },
     get viewRender() { return viewRender },
+    /** Give body `id` the library material `library` (an index into MATERIAL_LIBRARY), with optional changes. */
+    setBodyMaterial(id, library, overrides) { return giveMaterial(id, library, overrides); },
     get bodies() { return current },
     get curves() { return curveList },
     get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve })) },
