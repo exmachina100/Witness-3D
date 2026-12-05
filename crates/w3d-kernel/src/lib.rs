@@ -45,7 +45,7 @@ impl Default for DeformOptions {
     }
 }
 pub use solids::{ArraySpec, Primitive};
-pub use document::{Curve, CurveId, CurveShape, GuideRef};
+pub use document::{Curve, CurveId, CurveShape, GuideRef, Incoming};
 pub mod join;
 
 /// A closed 2D profile, drawn in a sketch plane.
@@ -762,6 +762,12 @@ pub trait Kernel {
     /// fits these in the UI.
     fn spline_sheet(&self, _data: &[f64]) -> Result<Self::Solid, KernelError> {
         Err(KernelError::Invalid("this kernel cannot make spline sheets"))
+    }
+    /// A body of flat polygon faces: the vertex count, the vertices (x, y, z), then each face as its
+    /// corner count and corner indices. Closed meshes make solids, open ones sheets. The Blender
+    /// bridge's Outbox sends plain meshes this way.
+    fn polyhedron(&self, _data: &[f64]) -> Result<Self::Solid, KernelError> {
+        Err(KernelError::Invalid("this kernel cannot make bodies from meshes"))
     }
     fn plane_sheet(&self, _origin: DVec3, _normal: DVec3, _size: f64) -> Result<Self::Solid, KernelError> {
         Err(KernelError::Invalid("this kernel cannot cut with planes"))

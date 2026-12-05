@@ -86,6 +86,7 @@ mod inner {
         pub fn w3d_form_face(shape: &TopoDS_Shape, index: i32, kind: i32, data: &[f64]) -> Result<UniquePtr<TopoDS_Shape>>;
         pub fn w3d_plane_sheet(plane: &[f64], size: f64) -> Result<UniquePtr<TopoDS_Shape>>;
         pub fn w3d_spline_sheet(data: &[f64]) -> Result<UniquePtr<TopoDS_Shape>>;
+        pub fn w3d_polyhedron(data: &[f64]) -> Result<UniquePtr<TopoDS_Shape>>;
         pub fn w3d_imprint(shape: &TopoDS_Shape, faces: &[i32], data: &[f64], length: f64, extra: &TopoDS_Shape) -> Result<UniquePtr<W3dResult>>;
         pub fn w3d_imprint_projected(shape: &TopoDS_Shape, faces: &[i32], data: &[f64], length: f64, both: bool, hide: bool, extend: i32) -> Result<UniquePtr<W3dResult>>;
         pub fn w3d_draft_faces(shape: &TopoDS_Shape, faces: &[i32], frame: &[f64], angle: f64) -> Result<UniquePtr<W3dResult>>;

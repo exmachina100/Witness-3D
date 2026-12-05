@@ -751,6 +751,9 @@ impl Kernel for Occt {
     fn spline_sheet(&self, data: &[f64]) -> Result<Shape, KernelError> {
         Shape::spline_sheet(data).map_err(shim)
     }
+    fn polyhedron(&self, data: &[f64]) -> Result<Shape, KernelError> {
+        Shape::polyhedron(data).map_err(shim)
+    }
     fn plane_sheet(&self, origin: DVec3, normal: DVec3, size: f64) -> Result<Shape, KernelError> {
         Shape::plane_sheet(origin, normal, size).map_err(shim)
     }

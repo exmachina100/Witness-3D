@@ -133,6 +133,11 @@ const rust = {
   // The Blender bridge: tell Live Link the model changed; both answer [connected, live].
   sceneChanged: outline => tauri.core.invoke('bridge_changed', { outline: outline ?? null }),
   bridgeStatus: () => tauri.core.invoke('bridge_status'),
+  // Blender's Outbox: uploads come as "bridge-put" events, are made into bodies in one step, and
+  // the add-on that sent each is answered with what it became.
+  onBridgePut: fn => tauri.event.listen('bridge-put', e => fn(e.payload)),
+  commitOutbox: req => tauri.core.invoke('commit_outbox', { req }),
+  bridgePutDone: (request, result) => tauri.core.invoke('bridge_put_done', { request, result }),
   networkPrefs: () => tauri.core.invoke('network_prefs'),
   setNetworkPrefs: prefs => tauri.core.invoke('set_network_prefs', { prefs }),
   undo: () => tauri.core.invoke('undo'),

@@ -1,8 +1,9 @@
 //! The Blender and Cinema 4D bridge: a WebSocket server on this machine that Witness 3D's Blender
 //! add-on (tools/blender/witness3d_bridge.py) and Cinema 4D plugin (tools/cinema4d) connect to. It follows how Plasticity's bridge behaves from
 //! Blender's side: the add-on connects, Refresh pulls every body as a mesh, and Live Link pushes
-//! the bodies again whenever the model changes. It is one-way: Blender only ever receives meshes,
-//! so its materials, cameras and lights are its own and are never sent back or overwritten.
+//! the bodies again whenever the model changes. Like Plasticity's, it also takes objects back: what
+//! is in the add-on's Outbox collection is uploaded on Refresh. Nothing else goes back, so Blender's
+//! materials, cameras and lights are its own and are never sent or overwritten.
 //!
 //! Protocol, JSON text frames:
 //!   server → client  { type: "hello", app, version, units: "mm" } on connect
@@ -22,6 +23,16 @@
 //!                    face_angle_tolerance }
 //!                    reply: a "meshes" message with `partial: true` holding just those bodies,
 //!                    faceted at those settings (Plasticity's Refacet; the rest stay as they are)
+//!   client → server  { type: "put", document, groups: [{ blender_collection_id, name, parent,
+//!                    existing_group }], items: [{ blender_id, name, kind: "mesh" | "subd",
+//!                    positions, sizes, indices, group, existing_id, boundary_smooth,
+//!                    merge_patches, interpolate_boundary }] }
+//!                    Plasticity's Outbox: the objects in Blender's Outbox collection, sent on
+//!                    Refresh (z up, millimetres, world space). The app makes each a body (a SubD
+//!                    cage through PolySplines into NURBS, any other mesh as flat faces), in its
+//!                    collection's group; one sent before (`existing_id`) is replaced in place.
+//!                    reply: { type: "put", items: [{ blender_id, id, error? }], groups:
+//!                    [{ blender_collection_id, group }] } once the app has made them
 //!   server → client  { type: "error", message }
 //! Only 127.0.0.1 is listened on.
 
@@ -70,6 +81,9 @@ impl Settings {
 type Scene = Arc<dyn Fn() -> Result<Vec<Body>, String> + Send + Sync>;
 /// Facets the bodies named at Refacet settings (the request's JSON, as api::Refacet reads it).
 pub type RefacetFn = Arc<dyn Fn(Vec<u32>, &Value) -> Result<Vec<Body>, String> + Send + Sync>;
+/// Hands an Outbox upload (its request number and the "put" message) to the app, which answers
+/// later through `Bridge::put_done` with that number.
+pub type PutFn = Arc<dyn Fn(u64, Value) + Send + Sync>;
 
 struct Client {
     live: bool,
@@ -83,6 +97,9 @@ pub struct Bridge {
     scene: Scene,
     outline: Arc<Mutex<Value>>,
     refacet: Arc<Mutex<Option<RefacetFn>>>,
+    put: Arc<Mutex<Option<PutFn>>>,
+    /// Outbox uploads the app is still making, by request number: who to answer.
+    waiting: Arc<Mutex<(u64, HashMap<u64, Sender<Arc<String>>>)>>,
     /// Per body, its mesh's fingerprint and the revision it was first sent at: a body an edit left
     /// alone keeps its revision, so the add-on leaves its mesh (and Blender's undo) alone.
     sent: Arc<Mutex<HashMap<u32, (u64, u64)>>>,
@@ -179,6 +196,8 @@ impl Bridge {
             scene,
             outline: Arc::new(Mutex::new(Value::Null)),
             refacet: Arc::default(),
+            put: Arc::default(),
+            waiting: Arc::default(),
             sent: Arc::default(),
             addr: listener.local_addr()?,
         };
@@ -208,6 +227,38 @@ impl Bridge {
     /// What answers Refacet requests; without one they get an error.
     pub fn on_refacet(&self, f: RefacetFn) {
         *self.refacet.lock().unwrap() = Some(f);
+    }
+
+    /// What makes Outbox uploads into bodies; without one they get an error.
+    pub fn on_put(&self, f: PutFn) {
+        *self.put.lock().unwrap() = Some(f);
+    }
+
+    /// The app made Outbox upload `request`: answer the add-on that sent it with `result`
+    /// ({ items, groups }). Returns whether that add-on was still waiting.
+    pub fn put_done(&self, request: u64, result: Value) -> bool {
+        let Some(out) = self.waiting.lock().unwrap().1.remove(&request) else { return false };
+        let mut msg = result;
+        if !msg.is_object() { msg = json!({}) }
+        msg["type"] = json!("put");
+        out.send(Arc::new(msg.to_string())).is_ok()
+    }
+
+    /// An Outbox upload from the client whose messages go to `out`: handed to the app, or an error
+    /// straight back when nothing takes uploads.
+    fn received(&self, v: Value, out: &Sender<Arc<String>>) -> Option<String> {
+        let Some(f) = self.put.lock().unwrap().clone() else {
+            return Some(json!({ "type": "error", "message": "this app can't take objects from Blender" }).to_string());
+        };
+        let request = {
+            let mut w = self.waiting.lock().unwrap();
+            w.0 += 1;
+            let n = w.0;
+            w.1.insert(n, out.clone());
+            n
+        };
+        f(request, v);
+        None
     }
 
     fn refaceted(&self, req: &Value) -> String {
@@ -289,6 +340,12 @@ impl Bridge {
                     match v["type"].as_str() {
                         Some("refresh") => ws.send(Message::text(self.message()))?,
                         Some("refacet") => ws.send(Message::text(self.refaceted(&v)))?,
+                        Some("put") => {
+                            let out = me.lock().unwrap().out.clone();
+                            if let Some(e) = self.received(v, &out) {
+                                ws.send(Message::text(e))?;
+                            }
+                        }
                         Some("live") => {
                             let on = v["on"].as_bool().unwrap_or(false);
                             me.lock().unwrap().live = on;

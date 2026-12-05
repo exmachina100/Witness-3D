@@ -1188,6 +1188,18 @@ async fn bridge_changed(
     .map_err(|e| e.to_string())
 }
 
+/// The UI made an Outbox upload into bodies: answer the Blender add-on that sent it.
+#[tauri::command]
+fn bridge_put_done(bridge: State<'_, Option<bridge::Bridge>>, request: u64, result: serde_json::Value) -> bool {
+    bridge.as_ref().is_some_and(|b| b.put_done(request, result))
+}
+
+/// Objects from Blender's Outbox as bodies, in one undo step.
+#[tauri::command]
+async fn commit_outbox(model: State<'_, Model>, req: api::OutboxRequest) -> Result<api::Received, api::ApiError> {
+    on_model(&model, move |m| api::commit_outbox(m, req)).await?
+}
+
 /// Preferences › Network, in the app's config folder.
 fn network_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().app_config_dir().map_err(|e| e.to_string())?.join("network.json"))
@@ -1301,7 +1313,15 @@ pub fn run() {
                     bridge::Bridge::start(net.port, Arc::new(move || api::scene(&m)))
                         .map_err(|e| eprintln!("Blender bridge off: {e}"))
                         .ok()
-                        .inspect(|b| b.on_refacet(api::bridge_refacet(mr)))
+                        .inspect(|b| {
+                            b.on_refacet(api::bridge_refacet(mr));
+                            // Outbox uploads become bodies in the UI, which runs PolySplines.
+                            use tauri::Emitter;
+                            let h = app.handle().clone();
+                            b.on_put(Arc::new(move |request, put| {
+                                let _ = h.emit("bridge-put", serde_json::json!({ "request": request, "put": put }));
+                            }));
+                        })
                 })
                 .flatten();
             app.manage(Model(model));
@@ -1442,6 +1462,8 @@ pub fn run() {
             export_step,
             bridge_changed,
             bridge_status,
+            bridge_put_done,
+            commit_outbox,
             ai_key,
             set_ai_key,
         ])
