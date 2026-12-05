@@ -52,3 +52,6 @@ Prior Live Link CI 47390140980 passed. Shared physical material adapter adds stu
 
 ## Pass 15: Studio-to-Render transfer
 Explicit Send to Render exports visible subject (sample, imported model or live geometry) as binary glTF and stores the transient transfer on the same origin in IndexedDB; Render consumes and deletes the entry. Transfers camera pose, FOV, rig, exposure and floor state. No server upload, CAD write or persistent app schema change. The exporter may omit non-glTF material features (e.g. custom shader extensions); verify texture/normal/anisotropy and visual parity on hardware. Transfer is a snapshot, not live path tracing. Expired entries are ignored on receipt. Render remains available directly, including without any transfer.
+
+## Pass 16: visual material library and browser smoke
+Reuse existing rendered sphere swatches in a paginated 8-tile grid in both modes, with search/category controls and fallback colors. Added Playwright Chromium software-GPU smoke for Studio startup, material selection, effects and Studio-to-Render transfer; native WebGPU may be unavailable in CI, so its runtime is not certified. Added responsive CSS. Removed obsolete import map from Vite page. Verify actual CI before claiming browser success. Prior material adapter build run 47470638211 passed; subsequent runs pending at authoring time.

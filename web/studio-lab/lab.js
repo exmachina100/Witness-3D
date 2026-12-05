@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { connectDesktop } from './live-link.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { mountSwatches } from './studio-swatches.js';
 import { sendScene } from './scene-transfer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -68,7 +69,7 @@ try {
   const select = document.querySelector('#material');
   for(const cat of new Set(MATERIAL_LIBRARY.map(p=>p.category))) $('category').add(new Option(cat,cat));
   function filter(){const old=select.value,q=$('search').value.toLowerCase(),cat=$('category').value;select.replaceChildren();MATERIAL_LIBRARY.forEach((p,i)=>{if((!cat||cat===p.category)&&p.name.toLowerCase().includes(q))select.add(new Option(p.category+' / '+p.name,String(i)));});if([...select.options].some(o=>o.value===old))select.value=old;else if(select.options.length)select.selectedIndex=0;}
-  filter();$('search').oninput=()=>{filter();if(select.options.length)syncEditor();};$('category').onchange=()=>{filter();if(select.options.length)syncEditor();};
+  filter();const updateTiles=mountSwatches(select,$('swatches'));updateTiles();$('search').oninput=()=>{filter();if(select.options.length)syncEditor();updateTiles(true);};$('category').onchange=()=>{filter();if(select.options.length)syncEditor();updateTiles(true);};
   let sampleBundle=null;
   function preset(){return MATERIAL_LIBRARY[Number(select.value)]}
   const overrides=()=>({color:$('mat-color').value,roughness:Number($('mat-rough').value),metalness:Number($('mat-metal').value),clearcoat:Number($('mat-coat').value),transmission:Number($('mat-trans').value)});
