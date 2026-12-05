@@ -18912,16 +18912,17 @@ export async function mount(root, backend) {
     studioSnapshot() {
       if (cmd) throw new Error('Finish or cancel the active modeling command before sending to Studio');
       const look = id => { const m = materials.get(materialOf.get(id)); return m ? { color:m.color, roughness:m.roughness, metalness:m.metalness, opacity:m.opacity, mat:m } : {}; };
-      const meshes = current.filter(b => org.shows(b.id) && b.indices?.length).map(b => ({ name:label(b.id), sheet:!!b.sheet, positions:b.positions, indices:b.indices, ...look(b.id) }));
+      const meshes = current.filter(b => org.shows(b.id) && b.indices?.length).map(b => ({ name:label(b.id), sheet:!!b.sheet, positions:b.positions, indices:b.indices, normals:b.normals, ...look(b.id) }));
       for (const n of instances.filter(n => !n.curve && !n.hidden && current.some(b => b.id === n.master))) {
-        const b=current.find(b=>b.id===n.master), at=matrixOf(n), p=new THREE.Vector3(), pos=[];
+        const b=current.find(b=>b.id===n.master), at=matrixOf(n), p=new THREE.Vector3(), pos=[], normals=[], normalMatrix=new THREE.Matrix3().getNormalMatrix(at);
         if(!b.indices?.length)continue;
         for(let i=0;i<b.positions.length;i+=3)pos.push(...p.fromArray(b.positions,i).applyMatrix4(at).toArray());
+        if(b.normals?.length===b.positions.length)for(let i=0;i<b.normals.length;i+=3)normals.push(...p.fromArray(b.normals,i).applyNormalMatrix(normalMatrix).toArray());
         const ix=at.determinant()<0?Array.from(b.indices,(_,i)=>b.indices[i-(i%3)+[0,2,1][i%3]]):b.indices;
-        meshes.push({name:instanceLabel(n.id),sheet:!!b.sheet,positions:pos,indices:ix,...look(n.master)});
+        meshes.push({name:instanceLabel(n.id),sheet:!!b.sheet,positions:pos,indices:ix,normals,...look(n.master)});
       }
       if (!meshes.length) throw new Error('No visible solid geometry to render');
-      return toGlb(meshes);
+      return toGlb(meshes,{smoothNormals:true});
     },
     async saveStudioSnapshot() {
       return backend.saveExport('witness-studio.glb',api.studioSnapshot());
