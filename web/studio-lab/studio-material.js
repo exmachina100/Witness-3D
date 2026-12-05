@@ -8,7 +8,7 @@ export function materialFor(THREE,preset,overrides={}, {bakedUV=false}={}){
  const mat=new THREE.MeshPhysicalMaterial({color:p.color,metalness:p.metalness,roughness:p.roughness,ior:p.ior,opacity:p.opacity,transparent:p.opacity<1,depthWrite:p.opacity>=1,clearcoat:p.clearcoat,clearcoatRoughness:p.clearcoatRoughness,sheen:p.sheen,sheenColor:p.sheenColor,sheenRoughness:p.sheenRoughness,iridescence:p.iridescence,transmission:p.transmission,thickness:p.thickness/1000,side:THREE.DoubleSide,anisotropy:brushed?.7:0});
  const maps=[];
  for(const [field,slot,role] of [['texture','map','color'],['roughnessTexture','roughnessMap','data'],['bumpTexture','normalMap','data']]){
-  const spec=procKind(p[field]);if(!spec&&!carbon)continue;
+  const spec=procKind(p[field]);if(!spec&&!carbon){if(p[field]&&/^data:image\//.test(p[field])){const tex=new THREE.TextureLoader().load(p[field]);tex.colorSpace=role==='color'?THREE.SRGBColorSpace:THREE.NoColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.setScalar(bakedUV?1:Math.max(1,Math.min(80,100/p.textureScale)));if(slot==='normalMap'){mat.bumpMap=tex;mat.bumpScale=p.bumpStrength*.01;}else mat[slot]=tex;maps.push(tex);}continue;}
   const pixels=carbon?forgedCarbon(256,role):procPixels(spec.kind,{size:256,seed:spec.seed,role});
   const rgba=slot==='normalMap'?heightToNormal(pixels,256,p.bumpStrength):slot==='roughnessMap'?packRoughMetal(pixels):pixels;
   // Canvas-backed maps are valid drawImage sources for all GLTFExporter texture paths.

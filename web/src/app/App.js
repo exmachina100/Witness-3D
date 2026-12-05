@@ -18924,6 +18924,19 @@ export async function mount(root, backend) {
       if (!meshes.length) throw new Error('No visible solid geometry to render');
       return toGlb(meshes,{smoothNormals:true});
     },
+    // Read-only, same-origin embedded Studio feed. No new bridge protocol or kernel command.
+    studioState() {
+      if(cmd)return null;
+      const visible=current.filter(b=>org.shows(b.id)&&b.indices?.length);
+      const material=id=>{const m=materials.get(materialOf.get(id));return m?structuredClone(m):null;};
+      const records=visible.map(b=>({id:String(b.id),name:label(b.id),revision:b.revision,positions:b.positions,indices:b.indices,normals:b.normals,material:material(b.id)}));
+      for(const n of instances.filter(n=>!n.curve&&!n.hidden&&current.some(b=>b.id===n.master))){
+        const b=current.find(b=>b.id===n.master),matrix=matrixOf(n);
+        if(!b.indices?.length)continue;
+        records.push({id:'instance:'+n.id,name:instanceLabel(n.id),revision:b.revision,positions:b.positions,indices:b.indices,normals:b.normals,material:material(n.master),matrix:matrix.toArray()});
+      }
+      return records;
+    },
     async saveStudioSnapshot() {
       return backend.saveExport('witness-studio.glb',api.studioSnapshot());
     },
