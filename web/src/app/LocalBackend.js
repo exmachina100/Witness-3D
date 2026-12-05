@@ -16,7 +16,7 @@ import { facePoles } from '../facePoles.js';
 import { faceUvn } from '../faceUvn.js';
 import { deformBodies, deformReblend, warpBodies } from '../deformBody.js';
 import { filletFaces, rechamfer, refilletFaces, removeFaces, turnFlatFace } from '../removeFace.js';
-import { featureOf, moveFeatureFaces, offsetFeatureFaces } from '../featureFaces.js';
+import { featureOf, moveFeatureFaces, offsetFeatureFaces, withCutsFilled } from '../featureFaces.js';
 import { circleEdgeCaps, moveEdges, moveFlatFaces } from '../moveEdges.js';
 import { dropUnused } from '../radialMesh.js';
 import { offsetCurvedFaces } from '../offsetCurved.js';
@@ -536,9 +536,16 @@ export class LocalBackend {
         if (!faces?.length) throw new Error('select the faces to move');
         if (req.step && Math.abs(angle) <= 1e-12) return stepFaces(shape, faces, offset);
         if (Math.abs(angle) > 1e-12) {
+            // A ball's or a through hole's faces turn as the whole sphere or cylinder (featureFaces.js).
+            if (faces.some(f => !facePlane(shape, f))) {
+                const turned = moveFeatureFaces(shape, faces, offset, { pivot: req.pivot, axis: req.axis, angle });
+                if (turned) return turned;
+            }
             // Several faces turn together on bodies with flat faces and straight edges.
             if (faces.length !== 1) { const r = moveFlatFaces(shape, faces, { offset, pivot: req.pivot, axis: req.axis, angle }); return r && { shape: r }; }
-            return { shape: turnFlatFace(shape, faces[0], { pivot: req.pivot, axis: req.axis, angle, offset }) };
+            const turn = (s, f) => turnFlatFace(s, f, { pivot: req.pivot, axis: req.axis, angle, offset });
+            // A face with dimples or bored holes in it turns whole, the cuts made again where they were.
+            return { shape: withCutsFilled(shape, faces[0], turn) ?? turn(shape, faces[0]) };
         }
         const planes = faces.map(f => facePlane(shape, f));
         if (planes.some(p => !p)) {

@@ -15,11 +15,24 @@ const add = (a, b) => a.map((x, k) => x + b[k]);
 const mul = (a, s) => a.map(x => x * s);
 const unit = a => { const l = Math.hypot(...a) || 1; return mul(a, 1 / l); };
 
-/** A point on a face: the middle of its parameters. */
-function middle(face) {
+/** Points on the face itself: a grid over its parameters, kept where it lies on the trimmed face. */
+function samples(face) {
     const o = oc();
     const { UMin, UMax, VMin, VMax } = o.BRepTools.UVBounds(face, 0, 0, 0, 0);
-    return v(new o.BRepAdaptor_Surface(face, true).Value((UMin + UMax) / 2, (VMin + VMax) / 2));
+    const s = new o.BRepAdaptor_Surface(face, true), out = [];
+    for (let i = 1; i < 6; i++) for (let j = 1; j < 6; j++) {
+        const p = s.Value(UMin + (UMax - UMin) * i / 6, VMin + (VMax - VMin) * j / 6);
+        const d = new o.BRepExtrema_DistShapeShape(new o.BRepBuilderAPI_MakeVertex(p).Shape(), face);
+        if (d.IsDone() && d.Value() < 1e-6) out.push(v(p));
+    }
+    return out.length ? out : [v(s.Value((UMin + UMax) / 2, (VMin + VMax) / 2))];
+}
+
+/** Whether the body's material lies on the side `away(p)` points to from the face, by most samples. */
+function materialBeyond(shape, faces, away, eps) {
+    let yes = 0, no = 0;
+    for (const f of faces) for (const p of samples(f)) (where(shape, add(p, mul(away(p), eps))) === 'in' ? yes++ : no++);
+    return yes > no;
 }
 
 /** Where `p` lies against the solid, 'in' or 'out' (this opencascade.js has no solid classifier; the
@@ -38,27 +51,30 @@ function where(shape, p) {
 export function featureOf(shape, faceNos) {
     const o = oc(), T = o.GeomAbs_SurfaceType;
     const all = numbered(shape, 'TopAbs_FACE').map(f => o.TopoDS.Face(f));
-    const picked = [...new Set(faceNos)];
+    let picked = [...new Set(faceNos)];
     if (!picked.length || picked.some(n => !all[n])) return null;
     const surfaces = picked.map(n => new o.BRepAdaptor_Surface(all[n], true));
     const type = surfaces[0].GetType();
     const box = bounds(shape), size = box.getSize(new (box.min.constructor)()).length() || 1;
-    const p = middle(all[picked[0]]);
     if (type === T.GeomAbs_Sphere) {
         const s = surfaces[0].Sphere(), centre = v(s.Location()), radius = s.Radius();
-        if (surfaces.some(x => x.GetType() !== type || Math.abs(x.Sphere().Radius() - radius) > 1e-6 || x.Sphere().Location().Distance(s.Location()) > 1e-6)) return null;
-        const eps = Math.min(radius, size) * 1e-3, out = unit(sub(p, centre));
+        const same = x => x.GetType() === type && Math.abs(x.Sphere().Radius() - radius) <= 1e-6 && x.Sphere().Location().Distance(s.Location()) <= 1e-6;
+        if (!surfaces.every(same)) return null;
+        // The whole ball: a cut running into another leaves its face in pieces, all moved as one.
+        picked = siblings(all, picked, same);
+        const eps = Math.min(radius, size) * 1e-3;
         // Material just outside the ball: it was cut out (a dimple); inside it: joined on (a dome).
-        const dent = where(shape, add(p, mul(out, eps))) === 'in';
+        const dent = materialBeyond(shape, picked.map(n => all[n]), p => unit(sub(p, centre)), eps);
         return { kind: 'sphere', centre, radius, dent, faces: picked, size };
     }
     if (type === T.GeomAbs_Cylinder) {
         const c = surfaces[0].Cylinder(), ax = c.Axis(), at = v(ax.Location()), dir = v(ax.Direction()), radius = c.Radius();
-        if (surfaces.some(x => x.GetType() !== type || Math.abs(x.Cylinder().Radius() - radius) > 1e-6 || !(x.Cylinder().Axis().IsCoaxial(ax, 1e-6, 1e-6) || x.Cylinder().Axis().IsCoaxial(ax.Reversed(), 1e-6, 1e-6)))) return null;
+        const same = x => x.GetType() === type && Math.abs(x.Cylinder().Radius() - radius) <= 1e-6 && (x.Cylinder().Axis().IsCoaxial(ax, 1e-6, 1e-6) || x.Cylinder().Axis().IsCoaxial(ax.Reversed(), 1e-6, 1e-6));
+        if (!surfaces.every(same)) return null;
+        picked = siblings(all, picked, same);
         const along = q => dot(sub(q, at), dir);
         const eps = Math.min(radius, size) * 1e-3;
-        const across = sub(sub(p, at), mul(dir, along(p)));
-        const dent = where(shape, add(p, mul(unit(across), eps))) === 'in';
+        const dent = materialBeyond(shape, picked.map(n => all[n]), p => unit(sub(sub(p, at), mul(dir, along(p)))), eps);
         // Only a hole bored right through (open past both ends) or a rod standing clear: a blind hole's
         // floor is a face of its own, which moving the wall alone would leave behind.
         let lo = Infinity, hi = -Infinity;
@@ -73,20 +89,82 @@ export function featureOf(shape, faceNos) {
     return null;
 }
 
-/** The whole sphere or cylinder the feature lies on, moved by `offset` and at `radius`. */
-function tool(f, offset, radius) {
+/** The picked faces with every other face lying on the same sphere or cylinder. */
+function siblings(all, picked, same) {
+    const o = oc(), out = new Set(picked);
+    all.forEach((f, n) => { if (!out.has(n) && same(new o.BRepAdaptor_Surface(f, true))) out.add(n); });
+    return [...out].sort((a, b) => a - b);
+}
+
+/** The whole sphere or cylinder the feature lies on, at `radius`, where it is now. */
+function tool(f, radius) {
     const o = oc();
     if (radius <= f.size * 1e-6) throw new Error('that would shrink the face to nothing');
-    if (f.kind === 'sphere') return new o.BRepPrimAPI_MakeSphere(new o.gp_Pnt(...add(f.centre, offset)), radius).Shape();
+    // Poles and seam on a slant: balls cut side by side on one plane then never meet on a seam,
+    // which the boolean gets wrong (a whole ball taken out).
+    if (f.kind === 'sphere') return new o.BRepPrimAPI_MakeSphere(new o.gp_Ax2(new o.gp_Pnt(...f.centre), new o.gp_Dir(0.31, 0.83, 0.46)), radius).Shape();
     // A through hole's cylinder reaches well past the body each way; a rod keeps its own length.
     const reach = f.dent ? 4 * f.size : 0;
-    const from = add(add(f.at, mul(f.dir, f.lo - reach)), offset);
+    const from = add(f.at, mul(f.dir, f.lo - reach));
     return new o.BRepPrimAPI_MakeCylinder(new o.gp_Ax2(new o.gp_Pnt(...from), new o.gp_Dir(...f.dir)), radius, f.hi - f.lo + 2 * reach).Shape();
 }
 
-function rebuild(shape, f, offset, radius) {
-    const filled = removeFaces(shape, f.faces);
-    const made = boolean(filled, tool(f, offset, radius), f.dent ? 'difference' : 'union');
+/** Turned by `angle` about `axis` through `pivot`, then moved by `offset` (Rotate, then Move). */
+function placement({ offset = [0, 0, 0], pivot = [0, 0, 0], axis = [0, 0, 1], angle = 0 }) {
+    const o = oc(), t = new o.gp_Trsf();
+    if (Math.abs(angle) > 1e-12) t.SetRotation(new o.gp_Ax1(new o.gp_Pnt(...pivot), new o.gp_Dir(...axis)), angle);
+    const m = new o.gp_Trsf();
+    m.SetTranslation(new o.gp_Vec(...offset));
+    return m.Multiplied(t);
+}
+
+/**
+ * The body with the feature's faces taken off. Remove Face closes the gap by the neighbours'
+ * surfaces; where they do not close round a dimple (several cuts overlapping, say), the dimple is
+ * filled from the ball itself, kept to the body's bounding box.
+ */
+/** The body's bounding box, exact (a loose box's top would stand a hair off a flat top face). */
+function tightBounds(shape) {
+    const o = oc(), b = new o.Bnd_Box();
+    o.BRepBndLib.AddOptimal(shape, b, false, false);
+    const lo = b.CornerMin(), hi = b.CornerMax();
+    return { min: { toArray: () => [lo.X(), lo.Y(), lo.Z()] }, max: { toArray: () => [hi.X(), hi.Y(), hi.Z()] } };
+}
+
+function filledBack(shape, f) {
+    const o = oc();
+    const b = tightBounds(shape);
+    const boxOf = s => boolean(s, new o.BRepPrimAPI_MakeBox(new o.gp_Pnt(...b.min.toArray()), new o.gp_Pnt(...b.max.toArray())).Shape(), 'intersection');
+    const ballIn = () => boxOf(tool(f, f.radius));
+    let failed;
+    try {
+        const r = removeFaces(shape, f.faces);
+        // Closed by the neighbours, a dimple can't take back more than its ball held: more means
+        // another cut beside it was filled too.
+        if (!f.dent || volume(r) - volume(shape) <= volume(ballIn()) * (1 + 1e-6) + 1e-9) return r;
+        failed = new Error('the neighbours of those faces close round more than the cut');
+    } catch (e) { failed = e }
+    if (!f.dent) throw failed;
+    // Filled from the ball, kept to the body's bounding box; then the other cuts running into this
+    // one (each other ball or bored hole of the body, one per surface) cut again, keeping their share.
+    const others = [], all = numbered(shape, 'TopAbs_FACE'), mine = new Set(f.faces);
+    for (let n = 0; n < all.length; n++) {
+        if (mine.has(n)) continue;
+        const other = featureOf(shape, [n]);
+        if (!other) continue;
+        other.faces.forEach(k => mine.add(k));
+        if (other.dent) others.push(other);
+    }
+    let filled = boolean(shape, ballIn(), 'union');
+    for (const other of others) filled = boolean(filled, tool(other, other.radius), 'difference');
+    return filled;
+}
+
+function rebuild(shape, f, move, radius) {
+    const o = oc();
+    const filled = filledBack(shape, f);
+    const placed = new o.BRepBuilderAPI_Transform(tool(f, radius), placement(move), true, false).Shape();
+    const made = boolean(filled, placed, f.dent ? 'difference' : 'union');
     // Carried clear of the body the faces would be gone: refused rather than lost.
     if (Math.abs(volume(made) - volume(filled)) < 1e-9 * Math.max(1, volume(filled))) throw new Error('moved that far it no longer meets the body; move it less');
     if (numbered(made, 'TopAbs_SOLID').length !== 1 || !(volume(made) > 0)) throw new Error(f.dent ? 'moved that far the cut would split the body or leave it; move it less' : 'moved that far it would come off the body; move it less');
@@ -94,16 +172,18 @@ function rebuild(shape, f, offset, radius) {
 }
 
 /**
- * Move Face (G) on such faces: the sphere or cylinder carried by `offset` (a cylinder only across
- * its axis, as moving a through hole along itself changes nothing); null when the faces are not one.
+ * Move Face (G) and Rotate (R) on such faces: the sphere or cylinder carried by `offset` and turned
+ * by `angle` about `axis` through `pivot` (a hole moved along its own axis changes nothing, so that
+ * part of a move is left out); null when the faces are not one.
  */
-export function moveFeatureFaces(shape, faceNos, offset) {
+export function moveFeatureFaces(shape, faceNos, offset, turn = {}) {
     const f = featureOf(shape, faceNos);
     if (!f) return null;
+    const angle = turn.angle ?? 0;
     let by = offset;
-    if (f.kind === 'cylinder') by = sub(offset, mul(f.dir, dot(offset, f.dir)));
-    if (Math.hypot(...by) < 1e-9) return { shape };
-    return rebuild(shape, f, by, f.radius);
+    if (f.kind === 'cylinder' && Math.abs(angle) < 1e-12) by = sub(offset, mul(f.dir, dot(offset, f.dir)));
+    if (Math.hypot(...by) < 1e-9 && Math.abs(angle) < 1e-12) return { shape };
+    return rebuild(shape, f, { offset: by, pivot: turn.pivot, axis: turn.axis, angle }, f.radius);
 }
 
 /**
@@ -113,5 +193,53 @@ export function moveFeatureFaces(shape, faceNos, offset) {
 export function offsetFeatureFaces(shape, faceNos, distance) {
     const f = featureOf(shape, faceNos);
     if (!f) return null;
-    return rebuild(shape, f, [0, 0, 0], f.radius + (f.dent ? -distance : distance));
+    return rebuild(shape, f, {}, f.radius + (f.dent ? -distance : distance));
+}
+
+/**
+ * A flat face with balls or bored holes cut into it (dimples, holes in its inner loops) turned or
+ * moved: the cuts filled, `edit(body, face)` run on the face whole, then the same cuts made again
+ * where they were, as Plasticity keeps the faces round a moved face on their own surfaces
+ * (inferred: the manual does not show this case). Null when the face has no such cuts, or a face
+ * in its holes is not one; the caller then edits it as it is.
+ */
+export function withCutsFilled(shape, faceNo, edit) {
+    const o = oc(), all = numbered(shape, 'TopAbs_FACE').map(f => o.TopoDS.Face(f)), face = all[faceNo];
+    if (!face) return null;
+    const s = new o.BRepAdaptor_Surface(face, true);
+    if (s.GetType() !== o.GeomAbs_SurfaceType.GeomAbs_Plane) return null;
+    const outer = numbered(o.BRepTools.OuterWire(face), 'TopAbs_EDGE');
+    const inner = numbered(face, 'TopAbs_EDGE').filter(e => !outer.some(x => x.IsSame(e)));
+    if (!inner.length) return null;
+    const features = [], taken = new Set([faceNo]);
+    for (let n = 0; n < all.length; n++) {
+        if (taken.has(n) || !numbered(all[n], 'TopAbs_EDGE').some(e => inner.some(x => x.IsSame(e)))) continue;
+        const f = featureOf(shape, [n]);
+        if (!f?.dent) return null;
+        f.faces.forEach(k => taken.add(k));
+        features.push(f);
+    }
+    // Filled up to the face's plane, on the body's side of it.
+    const pln = s.Plane(), flip = face.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED ? -1 : 1;
+    const nrm = v(pln.Axis().Direction()).map(x => x * flip), p0 = v(pln.Location());
+    const b = tightBounds(shape), lo = b.min.toArray(), hi = b.max.toArray(), size = Math.hypot(...sub(hi, lo)) || 1;
+    const sheet = new o.BRepBuilderAPI_MakeFace(new o.gp_Pln(new o.gp_Pnt(...p0), new o.gp_Dir(...nrm)), -4 * size, 4 * size, -4 * size, 4 * size).Face();
+    const below = new o.BRepPrimAPI_MakePrism(sheet, new o.gp_Vec(...mul(nrm, -8 * size)), false, true).Shape();
+    const boxed = boolean(new o.BRepPrimAPI_MakeBox(new o.gp_Pnt(...lo), new o.gp_Pnt(...hi)).Shape(), below, 'intersection');
+    let filled = shape;
+    for (const f of features) filled = boolean(filled, boolean(tool(f, f.radius), boxed, 'intersection'), 'union');
+    // The face whole again: the one on the same plane, facing the same way, through its middle.
+    const faces = numbered(filled, 'TopAbs_FACE').map(f => o.TopoDS.Face(f));
+    const whole = faces.findIndex(g => {
+        const gs = new o.BRepAdaptor_Surface(g, true);
+        if (gs.GetType() !== o.GeomAbs_SurfaceType.GeomAbs_Plane) return false;
+        const gn = v(gs.Plane().Axis().Direction()).map(x => x * (g.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED ? -1 : 1));
+        return dot(gn, nrm) > 1 - 1e-9 && Math.abs(dot(sub(v(gs.Plane().Location()), p0), nrm)) < 1e-7 * size;
+    });
+    if (whole < 0) return null;
+    let made = edit(filled, whole);
+    if (!made) return made;
+    for (const f of features) made = boolean(made, tool(f, f.radius), 'difference');
+    if (numbered(made, 'TopAbs_SOLID').length !== 1) throw new Error('that move splits the body');
+    return made;
 }

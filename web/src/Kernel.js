@@ -116,7 +116,13 @@ export function booleanWithHistory(a, b, op) {
     if (!algo.IsDone() || algo.HasErrors()) throw new Error(`Boolean ${op} failed`);
     const unify = new o.ShapeUpgrade_UnifySameDomain(algo.Shape(), true, true, false);
     unify.Build();
-    const shape = unify.Shape();
+    let shape = unify.Shape();
+    // Merging faces now and then wrecks a solid (a ball cut under a tilted face came out empty):
+    // the boolean's own result is kept then.
+    if (numbered(algo.Shape(), 'TopAbs_SOLID').length) {
+        const raw = volume(algo.Shape()), merged = volume(shape);
+        if (Math.abs(merged - raw) > 1e-6 * Math.abs(raw) + 1e-9) shape = algo.Shape();
+    }
     return { shape, history: trace([a, b], shape, s => successors(algo, s)) };
 }
 
