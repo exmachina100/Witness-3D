@@ -18942,7 +18942,7 @@ export async function mount(root, backend) {
   if(studioEnabled){
     const button=document.createElement('button');
     button.type='button';button.textContent='STUDIO SNAPSHOT';button.title='Export visible CAD geometry and current materials for Witness Studio';
-    Object.assign(button.style,{position:'absolute',right:'12px',bottom:'12px',zIndex:'3',padding:'7px 10px',background:'#3458e8',color:'white',border:'0',borderRadius:'5px',font:'11px system-ui',cursor:'pointer'});
+    Object.assign(button.style,{position:'absolute',right:'12px',bottom:'12px',zIndex:'3',padding:'7px 10px',background:'var(--accent)',color:'var(--on-accent)',border:'0',borderRadius:'5px',font:'inherit',cursor:'pointer'});
     button.onclick=async()=>{button.disabled=true;try{const message=await api.saveStudioSnapshot();if(message)toast(message+' · OPEN GLB IN WITNESS STUDIO');}catch(e){toast(String(e.message??e));}finally{button.disabled=false;}};
     studioSSRButton=document.createElement('button');
     studioSSRButton.type='button';studioSSRButton.textContent='STUDIO SSR';studioSSRButton.setAttribute('aria-pressed','false');
@@ -18961,8 +18961,8 @@ export async function mount(root, backend) {
       const bytes=api.studioSnapshot();
       const {sendScene}=await import('../../studio-lab/scene-transfer.js');
       const key=await sendScene({glb:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),fromCAD:true});
-      const overlay=document.createElement('div');Object.assign(overlay.style,{position:'fixed',inset:'0',background:'#17181c',zIndex:'10000',display:'flex',flexDirection:'column'});
-      const back=document.createElement('button');back.textContent='← MODEL';Object.assign(back.style,{background:'#22252e',color:'#fff',padding:'10px',border:'0',textAlign:'left'});
+      const overlay=document.createElement('div');Object.assign(overlay.style,{position:'fixed',inset:'0',background:'var(--ground)',zIndex:'10000',display:'flex',flexDirection:'column'});
+      const back=document.createElement('button');back.textContent='← MODEL';Object.assign(back.style,{background:'var(--raised)',color:'var(--ink)',padding:'10px',border:'0',textAlign:'left'});
       const frame=document.createElement('iframe');frame.title='Witness Studio workspace';Object.assign(frame.style,{width:'100%',flex:'1',border:'0'});frame.src=(window.__TAURI__?'./studio/index.html':'./studio-lab/index.html')+'?scene='+encodeURIComponent(key)+'&embedded=1';
       renderer.setAnimationLoop(null);
       // Keep the original CAD mount and document intact. A reload is not needed to return.

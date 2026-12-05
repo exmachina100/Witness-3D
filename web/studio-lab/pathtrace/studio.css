@@ -1,2 +1,35 @@
-*{box-sizing:border-box}body{margin:0;background:#16171b;color:#eee;font:13px system-ui,sans-serif}header{height:58px;display:flex;align-items:center;padding:0 20px;border-bottom:1px solid #34363d;gap:22px}header strong{letter-spacing:.16em}nav{display:flex;gap:6px}button,select,input{font:inherit;accent-color:#4565ee}button,select{background:#292c34;color:#eee;border:1px solid #41444e;border-radius:6px;padding:8px}button:hover{border-color:#7189ff}button.active{background:#3458e8}main{display:grid;grid-template-columns:250px minmax(0,1fr) 270px;height:calc(100vh - 86px)}aside{padding:15px;overflow:auto;background:#1d1f25}aside:first-child{border-right:1px solid #34363d}aside:last-child{border-left:1px solid #34363d}h2{font-size:11px;letter-spacing:.13em;color:#b0b4c2;margin:20px 0 10px}label{display:block;margin:12px 0;color:#d2d4dc}label input[type=range],label select{display:block;width:100%;margin-top:7px}canvas{display:block;width:100%;height:100%;min-height:0}section{position:relative;min-width:0;min-height:0;overflow:hidden}#status{height:28px;padding:6px 15px;color:#a4a9b7;font-size:11px;overflow:hidden;white-space:nowrap}#material{width:100%;height:260px}option{padding:4px}.toolbar{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);display:flex;gap:6px;background:#1e2027e8;padding:7px;border:1px solid #40434f;border-radius:8px}a{color:#a2b3ff;text-decoration:none}small{color:#979dab} @media(max-width:850px){main{grid-template-columns:170px minmax(0,1fr) 190px}aside{padding:9px}}
-.material-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.material-tile{display:flex;min-width:0;flex-direction:column;align-items:center;gap:5px;padding:6px;line-height:1.1;font-size:9px;text-align:center;min-height:90px}.material-tile[aria-pressed=true]{border-color:#7189ff;background:#2d385f}.material-ball{width:58px;height:58px;border-radius:50%;background-size:contain;background-repeat:no-repeat;background-position:center}.material-pages{display:flex;align-items:center;justify-content:space-between;margin:7px 0}.material-pages button{padding:3px 12px}button:disabled{opacity:.6}#search{background:#252731;border:1px solid #41444e;color:#fff;padding:8px;border-radius:5px} @media(max-width:700px){main{grid-template-columns:1fr;height:auto}main section{height:55vh;grid-row:1}aside{max-height:55vh}header{height:auto;min-height:52px;flex-wrap:wrap;padding:10px}#status{white-space:normal;height:auto}}
+/* Studio layout only. Shared Witness app.css and theme.css own the design tokens and controls. */
+.studio-shell{height:100%;min-height:0}
+.studio-shell .bar{align-items:center}
+.studio-shell .brand{gap:6px;white-space:nowrap}
+.studio-shell .pmenu-open{display:flex;align-items:center;gap:6px;cursor:default}
+.studio-shell .workspace-nav{display:grid;grid-template-columns:repeat(2,minmax(70px,1fr));grid-auto-flow:column;align-self:center;margin:0 8px;min-width:0}
+.studio-shell .workspace-nav button{min-width:0;white-space:nowrap}
+.studio-shell .left,.studio-shell .right{overflow:auto}
+.studio-shell .mats-tab{flex:none}
+.studio-shell .group-title{margin:0;padding:0;color:var(--muted);font-size:inherit;font-weight:600}
+.studio-shell .sec{flex:none}
+.studio-shell .studio-field{display:grid;gap:6px;color:var(--muted);min-width:0}
+.studio-shell .studio-field.check{display:flex;align-items:center;gap:8px}
+.studio-shell input,.studio-shell select{min-width:0;max-width:100%;font:inherit;color:var(--ink);accent-color:var(--accent)}
+.studio-shell input:not([type=range]):not([type=checkbox]),.studio-shell select{width:100%;background:var(--sf-2,var(--ground));border:1px solid var(--bd-2,var(--rule));border-radius:var(--r-sm,0);padding:7px 8px}
+.studio-shell input[type=range]{width:100%;margin:0;padding:0}
+.studio-shell input[type=color]{height:30px;padding:3px!important}
+.studio-shell input[type=file]{font-size:10px}
+.studio-shell button.studio-action{border:1px solid var(--bd-2,var(--rule));background:var(--sf-2,var(--raised));border-radius:var(--r-sm,0);min-height:30px;padding:6px 9px}
+.studio-shell button.studio-action:hover:not(:disabled){background:var(--sf-3,var(--hover));color:var(--ink)}
+.studio-shell button.studio-action.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.studio-shell button:disabled{opacity:.5}
+.studio-shell .mat-tile{border:1px solid transparent;padding:6px;min-width:0;align-items:center;text-align:center;border-radius:var(--r-sm,0);cursor:pointer}
+.studio-shell .mat-tile[aria-pressed=true]{border-color:var(--accent);background:var(--acc-soft,var(--hover))}
+.studio-shell .mat-tile .sw{height:66px;background-repeat:no-repeat;background-position:center;background-size:contain}
+.studio-shell .material-pages{display:flex;align-items:center;justify-content:space-between;margin-top:6px;color:var(--muted)}
+.studio-shell .material-pages button{padding:4px 12px}
+.studio-shell .studio-toolbar{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:5px;padding:5px;background:var(--sf,var(--ground));border:1px solid var(--rule);border-radius:var(--r-lg,0);box-shadow:var(--sh-float,none);z-index:2;max-width:calc(100% - 24px)}
+.studio-shell .studio-toolbar button{white-space:nowrap}
+.studio-shell .status{min-width:0}
+.studio-shell small{color:var(--muted);line-height:1.5}
+.studio-shell .view canvas{position:absolute;inset:0}
+.studio-shell .view::before{z-index:1;pointer-events:none}
+@media(max-width:850px){.studio-shell.w3d{grid-template-columns:180px minmax(0,1fr) 210px;grid-template-rows:42px minmax(0,1fr) 28px}.studio-shell .left{display:flex;grid-column:1;grid-row:2}.studio-shell .view{grid-column:2;grid-row:2}.studio-shell .right{grid-column:3;grid-row:2;max-height:none;border-top:0;border-left:1px solid var(--rule)}.studio-shell .status{grid-row:3}.studio-shell .brand{width:auto}.studio-shell .studio-toolbar{flex-wrap:wrap;justify-content:center}}
+@media(max-width:640px){body{overflow:auto}.studio-shell.w3d{height:auto;grid-template-columns:1fr 1fr;grid-template-rows:44px 52vh auto 30px}.studio-shell .view{grid-column:1/-1;grid-row:2}.studio-shell .left{grid-column:1;grid-row:3;max-height:65vh}.studio-shell .right{grid-column:2;grid-row:3;max-height:65vh}.studio-shell .status{grid-row:4}.studio-shell .bar small{display:none}}

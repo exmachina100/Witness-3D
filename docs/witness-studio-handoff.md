@@ -73,3 +73,6 @@ Latest prior CI 47471378623 passed 8 studio tests, 762 CAD tests, browser naviga
 
 ## Pass 22: smooth CAD snapshot export
 Optional smoothNormals export setting uses supplied per-vertex normals, including inverse-transpose transformed instance normals. Default GLB path remains flat for parity. Added focused test checking both behaviors. Fixed development server path containment on Windows. CI pending. Exact triplanar blend remains unimplemented.
+
+## Pass 23: native Witness visual design system
+Both Studio and Render now import the unchanged shared app.css and theme.css and use w3d/bar/brand/left/right/view/status/seg/sec/mats-grid/mat-tile/sw classes. Studio stylesheet contains only scoped layout and token-based controls; removed hardcoded cobalt theme. Shared prefs.js resolves Classic and Soft Graphite, user accent, spacing, supporting/measurement/neutral colors; embedded frame follows live parent theme variables. Original Tiny5 W from app.css; existing Inter font from theme.css. Classic uses original font stack (bundled Space fonts still need verification in standalone build). CAD overlay controls use Witness variables. Added browser appearance regression; CI pending. No changes to original app.css/theme.css or main.
