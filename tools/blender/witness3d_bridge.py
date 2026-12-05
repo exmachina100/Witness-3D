@@ -2,8 +2,16 @@
 #
 # Works the way Plasticity's Blender bridge does from Blender's side: Connect to the app running on
 # this machine, Refresh to pull every body, Live Link to have the bodies follow each change made in
-# Witness 3D. It is one-way. Blender only receives meshes, and an update replaces an object's
-# geometry in place, so materials, modifiers, the camera and the lights set up in Blender stay.
+# Witness 3D. An update replaces an object's geometry in place, so materials, modifiers, the camera
+# and the lights set up in Blender stay.
+#
+# Outbox, as in Plasticity's add-on: each document's collection has an "Outbox" collection, and on
+# Refresh every mesh object in it goes up to Witness 3D. An object with a Subdivision modifier goes
+# as its SubD cage (the mesh before that modifier) and Witness 3D turns it into NURBS with
+# PolySplines, with the panel's Merge Patches and Interpolate Boundary; any other object goes as a
+# plain mesh and comes in as flat faces. Collections inside the Outbox become groups. Sending an
+# object again replaces the body it made, and the Outbox's own objects are never overwritten by what
+# comes back. Nothing else in Blender is ever sent.
 #
 # As Plasticity's does, it mirrors the outliner: a collection per document under "Witness 3D", and
 # inside it a collection per group (named by its path, "HOUSING/PARTS/LID", since Blender's names are
@@ -32,7 +40,7 @@ bl_info = {
     "version": (0, 1, 0),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Witness 3D",
-    "description": "Bring Witness 3D bodies into Blender, with Refresh and Live Link",
+    "description": "Bring Witness 3D bodies into Blender with Refresh and Live Link, and send the Outbox back",
     "category": "Import-Export",
 }
 
@@ -52,6 +60,7 @@ except ImportError:  # the WebSocket client is usable without Blender, for tests
     bpy = bmesh = None
 
 COLLECTION = "Witness 3D"
+OUTBOX = "Outbox"
 FACE_ATTR = "w3d_face"  # per polygon: the B-rep face it came from
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
@@ -216,10 +225,17 @@ def apply_meshes(scene, msg, scale, only_visible=False):
     root = collection(scene)
     doc, objects = plan(msg, only_visible)
     partial = bool(msg.get("partial"))
+    # Bodies made from the Outbox stay as the Blender objects they came from (an object brought in
+    # and then moved into the Outbox is one of them).
+    boxed = outbox_objects(root, doc)
+    sent = {o.get("w3d_sent_id") or o.get("w3d_id") for o in boxed} - {None}
+    objects = [m for m in objects if m["id"] not in sent]
+    boxed = {o.name for o in boxed}
     again = {}
     # This document's objects (older versions kept them loose in the root: they are adopted).
     have = {o.get("w3d_id"): o for o in bpy.data.objects
-            if o.get("w3d_id") is not None and (o.get("w3d_doc") == doc or (o.get("w3d_doc") is None and o.name in root.objects))}
+            if o.get("w3d_id") is not None and o.name not in boxed
+            and (o.get("w3d_doc") == doc or (o.get("w3d_doc") is None and o.name in root.objects))}
     seen = set()
     for m in objects:
         seen.add(m["id"])
@@ -283,6 +299,132 @@ def apply_meshes(scene, msg, scale, only_visible=False):
         if c.get("w3d_name") == doc:
             prune(c)
     return refacet_requests(again)
+
+
+# --- Outbox: Blender objects sent to Witness 3D on Refresh ------------------------------------
+
+def outbox(root, doc):
+    """The document's Outbox collection, made if it isn't there. It isn't one of the collections
+    this add-on prunes, so it stays when it is empty."""
+    parent = child(root, doc)
+    for c in parent.children:
+        if c.get("w3d_outbox"):
+            return c
+    col = bpy.data.collections.new(OUTBOX)
+    col["w3d_outbox"] = True
+    parent.children.link(col)
+    return col
+
+
+def walk(col):
+    yield col
+    for c in col.children:
+        yield from walk(c)
+
+
+def outbox_objects(root, doc):
+    parent = next((c for c in root.children if c.get("w3d_name") == doc), None)
+    box = parent and next((c for c in parent.children if c.get("w3d_outbox")), None)
+    return [o for c in walk(box) for o in c.objects] if box else []
+
+
+def key_of(idb, prop):
+    """A lasting id for a Blender object or collection (names change), made on first use."""
+    if not idb.get(prop):
+        idb[prop] = hashlib.sha1(("%s %s %s" % (idb.name, id(idb), os.urandom(8).hex())).encode()).hexdigest()[:16]
+    return idb[prop]
+
+
+def subd_of(obj):
+    """The first Subdivision modifier shown in the viewport, which makes the object a SubD cage."""
+    return next((m for m in obj.modifiers if m.type == "SUBSURF" and m.show_viewport), None)
+
+
+def cage(obj, depsgraph, scale):
+    """The object's mesh in world space, millimetres, z up, with its modifiers up to (not including)
+    the first Subdivision: positions, polygon sizes and their corner indices."""
+    sub = subd_of(obj)
+    later, after = [], False
+    if sub is not None:
+        for m in obj.modifiers:
+            after = after or m == sub
+            if after and m.show_viewport:
+                later.append(m)
+                m.show_viewport = False
+        depsgraph.update()
+    try:
+        ev = obj.evaluated_get(depsgraph)
+        me = ev.to_mesh()
+        mw = ev.matrix_world
+        positions = []
+        for v in me.vertices:
+            p = mw @ v.co
+            positions.extend((p.x / scale, p.y / scale, p.z / scale))
+        sizes = [len(p.vertices) for p in me.polygons]
+        indices = [i for p in me.polygons for i in p.vertices]
+        ev.to_mesh_clear()
+    finally:
+        for m in later:
+            m.show_viewport = True
+        if later:
+            depsgraph.update()
+    return positions, sizes, indices
+
+
+def outbox_upload(scene, doc, scale, only_visible=False, depsgraph=None):
+    """The "put" message for the document's Outbox: its collections as groups and its mesh objects
+    as plain meshes or SubD cages. None when the Outbox is empty."""
+    root = collection(scene)
+    box = outbox(root, doc)
+    depsgraph = depsgraph or bpy.context.evaluated_depsgraph_get()
+    groups, items = [], []
+    parents = {c.name: col for col in walk(box) for c in col.children}
+    for col in walk(box):
+        if col != box:
+            up = parents.get(col.name)
+            groups.append({"blender_collection_id": key_of(col, "w3d_bcid"), "name": col.name,
+                           "parent": "" if up is None or up == box else key_of(up, "w3d_bcid"),
+                           "existing_group": int(col.get("w3d_group", 0))})
+        for obj in col.objects:
+            if obj.type != "MESH" or (only_visible and not obj.visible_get()):
+                continue
+            positions, sizes, indices = cage(obj, depsgraph, scale)
+            if not sizes:
+                continue
+            sub = subd_of(obj)
+            items.append({
+                "blender_id": key_of(obj, "w3d_bid"), "name": obj.name,
+                "kind": "subd" if sub is not None else "mesh",
+                "positions": positions, "sizes": sizes, "indices": indices,
+                "group": "" if col == box else key_of(col, "w3d_bcid"),
+                "existing_id": int(obj.get("w3d_sent_id") or (obj.get("w3d_id") if obj.get("w3d_doc") == doc else 0) or 0),
+                "boundary_smooth": sub is not None and getattr(sub, "boundary_smooth", "ALL") == "ALL",
+                "merge_patches": bool(scene.w3d_merge_patches),
+                "interpolate_boundary": bool(scene.w3d_interpolate_boundary),
+            })
+    if not items and not groups:
+        return None
+    blend = os.path.basename(bpy.data.filepath) or "Untitled.blend"
+    return {"type": "put", "document": blend, "groups": groups, "items": items}
+
+
+def took(msg):
+    """Witness 3D made the Outbox's objects: remember the body each became, so sending it again
+    replaces that body, and the group each collection became. Returns the errors it reported."""
+    objs = {o.get("w3d_bid"): o for o in bpy.data.objects if o.get("w3d_bid")}
+    cols = {c.get("w3d_bcid"): c for c in bpy.data.collections if c.get("w3d_bcid")}
+    errors = []
+    for it in msg.get("items", []):
+        obj = objs.get(it.get("blender_id"))
+        if it.get("error"):
+            errors.append("%s: %s" % (obj.name if obj else "?", it["error"]))
+        elif obj is not None and it.get("id") is not None:
+            obj["w3d_sent_id"] = int(it["id"])
+    for g in msg.get("groups", []):
+        col = cols.get(g.get("blender_collection_id"))
+        if col is not None and g.get("group") is not None:
+            col["w3d_group"] = int(g["group"])
+    return errors
 
 
 def set_normals(mesh, n):
@@ -527,17 +669,37 @@ def handle(scene, msg):
         for req in apply_meshes(scene, msg, scene.w3d_scale, scene.w3d_only_visible) or []:
             if state["link"] is not None:
                 state["link"].send(req)
+        # Refresh, as in Plasticity's add-on: once the list is in, the Outbox goes up.
+        if state.get("put_due") and not msg.get("partial"):
+            state["put_due"] = False
+            send_outbox(scene)
         # Each update is a step of Blender's undo, as in Plasticity's add-on: Ctrl+Z after an update
         # goes back to the meshes before it, not past what was done in Blender before.
         try:
             bpy.ops.ed.undo_push(message="Witness 3D: %s" % (state["document"] or "update"))
         except Exception:  # no window to push from (running headless)
             pass
+    elif kind == "put":
+        errors = took(msg)
+        state["error"] = "; ".join(errors)
     elif kind == "error":
         state["error"] = msg.get("message", "")
     elif kind == "closed":
         state["link"] = None
         state["error"] = "Disconnected"
+
+
+def send_outbox(scene):
+    """Send the open document's Outbox, if anything is in it."""
+    if state["link"] is None or state["document"] is None:
+        return
+    try:
+        put = outbox_upload(scene, state["document"], scene.w3d_scale, scene.w3d_only_visible)
+    except Exception as e:  # a mesh Blender can't evaluate: the refresh still happened
+        state["error"] = "Outbox not sent: %s" % e
+        return
+    if put is not None:
+        state["link"].send(put)
 
 
 def pump():
@@ -602,7 +764,7 @@ if bpy is not None:
             return {"FINISHED"}
 
     class W3D_OT_refresh(bpy.types.Operator):
-        """Bring in every body from Witness 3D now"""
+        """Bring in every body from Witness 3D now, and send the Outbox's objects to it"""
         bl_idname = "witness3d.refresh"
         bl_label = "Refresh"
 
@@ -610,8 +772,17 @@ if bpy is not None:
             if state["link"] is None:
                 self.report({"ERROR"}, "Connect to Witness 3D first")
                 return {"CANCELLED"}
-            state["link"].send({"type": "refresh"})
+            err = refresh(context.scene)
+            if err:
+                self.report({"ERROR"}, err)
+                return {"CANCELLED"}
             return {"FINISHED"}
+
+    def refresh(scene):
+        """Refresh: every body comes in, then the document's Outbox goes up (see handle)."""
+        state["put_due"] = True
+        state["link"].send({"type": "refresh"})
+        return None
 
     def refacet_selected(context):
         """Ask for the selected bridge objects of the current document again at the panel's settings."""
@@ -674,6 +845,10 @@ if bpy is not None:
             row = box.row()
             row.enabled = state["link"] is not None
             row.operator("witness3d.refacet", icon="MOD_TRIANGULATE")
+            box = col.box()
+            box.label(text="Outbox (sent on Refresh)")
+            box.prop(s, "w3d_merge_patches")
+            box.prop(s, "w3d_interpolate_boundary")
             box = col.box()
             box.label(text="Selection utilities")
             row = box.row(align=True)
@@ -791,6 +966,10 @@ def register():
     S.w3d_edge_angle_tolerance = P.FloatProperty(name="Edge angle tolerance", default=0.45, min=0.01, max=1.5)
     S.w3d_face_plane_tolerance = P.FloatProperty(name="Face plane tolerance", default=0.01, min=0.0001, max=1.0, precision=4)
     S.w3d_face_angle_tolerance = P.FloatProperty(name="Face angle tolerance", default=0.45, min=0.01, max=1.5)
+    S.w3d_merge_patches = P.BoolProperty(name="Merge Patches", default=True,
+                                         description="SubD cages: patches that meet smoothly become one NURBS surface")
+    S.w3d_interpolate_boundary = P.BoolProperty(name="Interpolate Boundary", default=False,
+                                                description="SubD cages: open edges of the surface run through the cage's boundary points")
     for c in CLASSES:
         bpy.utils.register_class(c)
 
@@ -799,5 +978,5 @@ def unregister():
     disconnect()
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)
-    for p in ("w3d_host", "w3d_port", "w3d_live", "w3d_scale", "w3d_only_visible") + REFACET_PROPS:
+    for p in ("w3d_host", "w3d_port", "w3d_live", "w3d_scale", "w3d_only_visible", "w3d_merge_patches", "w3d_interpolate_boundary") + REFACET_PROPS:
         delattr(bpy.types.Scene, p)

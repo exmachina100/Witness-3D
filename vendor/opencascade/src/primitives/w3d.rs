@@ -713,6 +713,12 @@ impl Shape {
         Ok(Shape::from_shape(&sheet))
     }
 
+    /// A body of flat polygon faces sewn together (see `w3d_polyhedron`).
+    pub fn polyhedron(data: &[f64]) -> Result<Shape, String> {
+        let body = ffi::w3d::w3d_polyhedron(data).map_err(reason)?;
+        Ok(Shape::from_shape(&body))
+    }
+
     /// The numbered faces drafted by `angle` radians about the neutral plane through `origin` square to
     /// `neutral` (the pull itself, or a second reference surface's normal).
     /// `each`, when given, holds a point on each face's own neutral plane and its own angle.

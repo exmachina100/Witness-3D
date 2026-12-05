@@ -88,6 +88,7 @@ import { ALIGN_CONTINUITY, alignAnalysis, alignRequest, readEdgeFaces, sidePoint
 import { PROJECT_CONTINUITY, projectAlignRequest } from '../projectAlign.js';
 import { constrainedSurface, splineSheetData } from '../constrainedSurface.js';
 import { parseObj, polySplines } from '../meshPatches.js';
+import { groupOrder, outboxRequest } from './outbox.js';
 import { square, squareAnalysis, quadSides, loopCorners, splitClosedAtCorners, bridgeGaps } from '../square.js';
 import { nSidedFill } from '../nSided.js';
 import { combTeeth, isoLines, onFace } from '../isoCombs.js';
@@ -16238,6 +16239,52 @@ export async function mount(root, backend) {
     bridgeOutline();
   }
   /** Tell the bridges (Blender, Cinema 4D) the scene changed, with its document name and groups. */
+  /**
+   * Plasticity's Outbox: Blender's add-on uploaded the objects in its Outbox collection on Refresh.
+   * SubD cages become NURBS through PolySplines and plain meshes faceted bodies (outbox.js), each
+   * named as in Blender and put in a group per collection; an object uploaded before replaces its
+   * body. One undo step. The add-on is told which body each object became.
+   */
+  async function receiveOutbox({ request = null, put } = {}) {
+    const answer = result => request != null && backend.bridgePutDone?.(request, result).catch(() => {});
+    const { items, made, failed } = outboxRequest(put, id => current.some(b => b.id === id));
+    if (!items.length || !backend.commitOutbox) {
+      answer({ items: failed.length ? failed : (put?.items ?? []).map(i => ({ blender_id: i.blender_id, error: 'this build cannot take objects from Blender' })), groups: [] });
+      if (failed.length) toast(`FROM BLENDER: ${say(failed[0].error)}`);
+      return { ids: [], failed };
+    }
+    if (cmd) await finish();
+    let res;
+    try { res = await backend.commitOutbox({ items }); }
+    catch (e) { toast(say(e)); answer({ items: made.map(i => ({ blender_id: i.blender_id, error: say(e) })).concat(failed), groups: [] }); return { ids: [], failed }; }
+    const before = org.snapshot();
+    // Collections to groups, reusing the ones made last time.
+    const groupOf = new Map();
+    for (const g of groupOrder(put.groups)) {
+      const old = g.existing && org.group(g.existing);
+      if (old) { old.name = g.name || old.name; groupOf.set(g.key, old.id); continue; }
+      groupOf.set(g.key, org.addGroup(g.name, groupOf.get(g.parent) ?? null).id);
+    }
+    const replies = [...failed], ids = [];
+    made.forEach((item, i) => {
+      const id = res.ids[i];
+      if (id == null) return replies.push({ blender_id: item.blender_id, error: res.errors[i] ?? 'it could not be made' });
+      ids.push(id);
+      replies.push({ blender_id: item.blender_id, id });
+      if (item.name) org.renameObject(id, item.name);
+      const gid = groupOf.get(item.group);
+      if (gid != null) org.groupOf.set(id, gid); else org.groupOf.delete(id);
+    });
+    const after = org.snapshot();
+    if (ids.length) pushStep({ text: 'FROM BLENDER', id: ids[0], tag: `${ids.length} OBJECT${ids.length === 1 ? '' : 'S'}`, sources: [], org: { before, after } });
+    await showScene(res.scene);
+    organised();
+    renderOutliner();
+    if (ids.length) { sel.clear(); for (const id of ids) sel.add({ kind: 'solid', body: id }); selectionChanged({ quiet: true }); }
+    toast(`FROM BLENDER: ${ids.length} OBJECT${ids.length === 1 ? '' : 'S'}${replies.length > ids.length ? ` · ${replies.length - ids.length} FAILED: ${say(replies.find(r => r.error).error)}` : ''}`);
+    answer({ items: replies, groups: [...groupOf].map(([key, group]) => ({ blender_collection_id: key, group })) });
+    return { ids, failed: replies.filter(r => r.error) };
+  }
   function bridgeOutline() {
     if (!backend.sceneChanged) return;
     const document = $('file-name').textContent.replace(/\.W3D$/i, '');
@@ -18458,6 +18505,8 @@ export async function mount(root, backend) {
     openStartup();
     backend.onOpenFile?.(openStartup);
   }
+  // Blender's Outbox (desktop bridge): uploads arrive as they are sent.
+  backend.onBridgePut?.(receiveOutbox);
 
   function resize(force = false) {
     const { clientWidth: w, clientHeight: h } = canvas;
@@ -18507,6 +18556,8 @@ export async function mount(root, backend) {
   }
 
   const api = {
+    // Blender Outbox uploads, as the desktop bridge hands them over (tests drive it here).
+    receiveOutbox,
     /** Start push/pull with its sketch placed, as a click would. */
     async begin(origin, normal, target) {
       await startTool('pushpull', { at: { origin: new THREE.Vector3(...origin), normal: new THREE.Vector3(...normal), target } });

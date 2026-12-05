@@ -1720,6 +1720,36 @@ impl<K: Kernel> Document<K> {
         Ok(id)
     }
 
+    /// The Blender bridge's Outbox as one undoable step: each item is B-spline patches sewn into one
+    /// sheet (a SubD cage PolySplines turned into NURBS, as `Kernel::spline_sheet` numbers) or a plain
+    /// mesh (`Kernel::polyhedron` numbers), a new body or, when it names one that still exists, put in
+    /// that body's place keeping its id (an object uploaded again). Items that fail come back as their
+    /// error and the others still go in; when none goes in, nothing changes.
+    pub fn commit_incoming(&mut self, items: &[Incoming]) -> Vec<Result<BodyId, KernelError>> {
+        let made: Vec<Result<K::Solid, KernelError>> = items
+            .iter()
+            .map(|it| match &it.mesh {
+                Some(mesh) => self.kernel.polyhedron(mesh),
+                None => self.preview_spline_sheets(&it.data, &it.more),
+            })
+            .collect();
+        if made.iter().any(|m| m.is_ok()) { self.checkpoint() }
+        made.into_iter()
+            .zip(items)
+            .map(|(m, it)| {
+                let solid = m?;
+                match it.replace.filter(|id| self.state.bodies.contains_key(id)) {
+                    Some(id) => {
+                        let refs = self.new_refs(&solid);
+                        self.state.bodies.insert(id, Rc::new(Body { solid, refs }));
+                        Ok(id)
+                    }
+                    None => Ok(self.add_unrecorded(solid)),
+                }
+            })
+            .collect()
+    }
+
     /// Plasticity's Untrim, without changing the document: for each of `faces` of `body`, a sheet
     /// of the whole surface under it, with the face's edges imprinted when `keep_edges`.
     pub fn preview_untrim(&self, body: BodyId, faces: &[u32], keep_edges: bool) -> Result<Vec<K::Solid>, KernelError> {
@@ -2701,4 +2731,14 @@ pub struct ToolFace {
 pub struct ToolPlane {
     pub origin: [f64; 3],
     pub normal: [f64; 3],
+}
+
+/// One object from the Blender bridge's Outbox (see `Document::commit_incoming`): B-spline patches
+/// (`data` and `more`) or, with `mesh`, a plain mesh; `replace` is the body it was uploaded as before.
+#[derive(Clone, Debug, Default)]
+pub struct Incoming {
+    pub data: Vec<f64>,
+    pub more: Vec<Vec<f64>>,
+    pub mesh: Option<Vec<f64>>,
+    pub replace: Option<BodyId>,
 }

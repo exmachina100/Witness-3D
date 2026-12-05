@@ -2101,6 +2101,49 @@ pub fn commit_spline_sheet(m: &Model, req: SplineSheetRequest) -> Result<Duplica
     })
 }
 
+/// The Blender bridge's Outbox, received: each object Blender sent, made by the UI into B-spline
+/// patches (a SubD cage through PolySplines) or left a plain mesh. See `Document::commit_incoming`.
+#[derive(Deserialize, Debug, Clone, Default)]
+pub struct OutboxItem {
+    #[serde(default)]
+    pub data: Vec<f64>,
+    #[serde(default)]
+    pub more: Vec<Vec<f64>>,
+    /// A plain mesh as `Kernel::polyhedron` numbers.
+    #[serde(default)]
+    pub mesh: Option<Vec<f64>>,
+    /// The body this object came in as last time, replaced keeping its id.
+    #[serde(default)]
+    pub replace: Option<BodyId>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct OutboxRequest {
+    pub items: Vec<OutboxItem>,
+}
+
+/// Per item its body (null where it failed) and why it failed (null where it went in).
+#[derive(Serialize, Debug)]
+pub struct Received {
+    pub ids: Vec<Option<BodyId>>,
+    pub errors: Vec<Option<String>>,
+    pub scene: Vec<Body>,
+}
+
+pub fn commit_outbox(m: &Model, req: OutboxRequest) -> Result<Received, ApiError> {
+    m.call(move |doc| {
+        let items: Vec<w3d_kernel::Incoming> = req
+            .items
+            .into_iter()
+            .map(|i| w3d_kernel::Incoming { data: i.data, more: i.more, mesh: i.mesh, replace: i.replace })
+            .collect();
+        let results = doc.commit_incoming(&items);
+        let ids = results.iter().map(|r| r.as_ref().ok().copied()).collect();
+        let errors = results.iter().map(|r| r.as_ref().err().map(|e| e.to_string())).collect();
+        Ok(Received { ids, errors, scene: bodies(doc)? })
+    })
+}
+
 /// Untrim: a sheet of the whole surface under each of `faces` of `body`, with the faces' edges
 /// imprinted on it with `keep`.
 #[derive(Deserialize, Debug, Clone)]

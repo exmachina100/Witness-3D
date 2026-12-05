@@ -3701,6 +3701,63 @@ inline std::unique_ptr<TopoDS_Shape> w3d_spline_sheet(rust::Slice<const double> 
   }
 }
 
+// A body of flat polygon faces (a plain mesh from the Blender bridge's Outbox): the vertex count,
+// the vertices (x, y, z), then each face as its corner count and corner indices. The faces are sewn
+// together; a closed result is a solid, anything else a sheet. A polygon that is not flat is split
+// into a fan of triangles.
+inline std::unique_ptr<TopoDS_Shape> w3d_polyhedron(rust::Slice<const double> data) {
+  if (data.empty()) throw std::runtime_error("the mesh is empty");
+  const size_t nv = size_t(data[0]);
+  if (data.size() < 1 + 3 * nv) throw std::runtime_error("the mesh data does not add up");
+  std::vector<gp_Pnt> pts;
+  for (size_t i = 0; i < nv; i++) pts.push_back(gp_Pnt(data[1 + 3 * i], data[2 + 3 * i], data[3 + 3 * i]));
+  try {
+    BRepBuilderAPI_Sewing sew(1e-6);
+    int faces = 0;
+    auto polygon = [&](const std::vector<size_t> &ix) -> bool {
+      BRepBuilderAPI_MakePolygon poly;
+      for (size_t i : ix) poly.Add(pts[i]);
+      poly.Close();
+      if (!poly.IsDone()) return false;
+      BRepBuilderAPI_MakeFace mf(poly.Wire(), Standard_True);
+      if (!mf.IsDone()) return false;
+      sew.Add(mf.Face());
+      faces++;
+      return true;
+    };
+    size_t at = 1 + 3 * nv;
+    while (at < data.size()) {
+      const size_t n = size_t(data[at++]);
+      if (n < 3 || at + n > data.size()) throw std::runtime_error("the mesh data does not add up");
+      std::vector<size_t> ix;
+      for (size_t k = 0; k < n; k++) {
+        const size_t i = size_t(data[at + k]);
+        if (i >= nv) throw std::runtime_error("a mesh face has a missing vertex");
+        if (ix.empty() || pts[ix.back()].Distance(pts[i]) > 1e-9) ix.push_back(i);
+      }
+      at += n;
+      if (ix.size() > 1 && pts[ix.front()].Distance(pts[ix.back()]) <= 1e-9) ix.pop_back();
+      if (ix.size() < 3) continue;
+      if (polygon(ix)) continue;
+      for (size_t k = 1; k + 1 < ix.size(); k++) polygon({ix[0], ix[k], ix[k + 1]});
+    }
+    if (!faces) throw std::runtime_error("the mesh has no faces");
+    sew.Perform();
+    TopoDS_Shape sewn = sew.SewedShape();
+    if (sewn.ShapeType() == TopAbs_SHELL && BRep_Tool::IsClosed(sewn)) {
+      BRepBuilderAPI_MakeSolid ms(TopoDS::Shell(sewn));
+      if (ms.IsDone()) {
+        TopoDS_Solid solid = ms.Solid();
+        BRepLib::OrientClosedSolid(solid);
+        return std::unique_ptr<TopoDS_Shape>(new TopoDS_Shape(solid));
+      }
+    }
+    return std::unique_ptr<TopoDS_Shape>(new TopoDS_Shape(sewn));
+  } catch (const Standard_Failure &f) {
+    throw w3d_kernel_error(f);
+  }
+}
+
 inline std::unique_ptr<W3dResult> w3d_cut(const TopoDS_Shape &shape, rust::Slice<const double> data, double length, const TopoDS_Shape &extra) {
   TopTools_ListOfShape args, tools = w3d_cut_sheets(data, length);
   w3d_append_children(tools, extra);

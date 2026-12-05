@@ -147,3 +147,30 @@ fn refacet_sends_just_the_bodies_asked_for_at_their_settings() {
     ws.send(Message::text(json!({ "type": "refacet", "ids": [1], "tolerance": "x" }).to_string())).unwrap();
     assert_eq!(read(&mut ws)["type"], "error");
 }
+
+#[test]
+fn outbox_uploads_reach_the_app_and_its_answer_reaches_the_add_on() {
+    let model = Arc::new(api::start_enclosure());
+    let m = model.clone();
+    let bridge = Bridge::start(0, Arc::new(move || api::scene(&m))).unwrap();
+    let (mut ws, _) = tungstenite::connect(format!("ws://{}", bridge.addr)).unwrap();
+    assert_eq!(read(&mut ws)["type"], "hello");
+    let put = json!({ "type": "put", "document": "scene.blend", "groups": [], "items": [{ "blender_id": "b1", "kind": "mesh" }] });
+
+    // Nothing takes uploads yet: the add-on hears so straight away.
+    ws.send(Message::text(put.to_string())).unwrap();
+    assert_eq!(read(&mut ws)["type"], "error");
+
+    // The app takes it (the UI makes bodies) and answers later with its request number.
+    let (tx, rx) = std::sync::mpsc::channel();
+    bridge.on_put(Arc::new(move |request, v| tx.send((request, v)).unwrap()));
+    ws.send(Message::text(put.to_string())).unwrap();
+    let (request, got) = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+    assert_eq!(got["items"][0]["blender_id"], "b1");
+    assert!(bridge.put_done(request, json!({ "items": [{ "blender_id": "b1", "id": 7 }], "groups": [] })));
+    let reply = read(&mut ws);
+    assert_eq!(reply["type"], "put");
+    assert_eq!(reply["items"][0]["id"], 7);
+    // Each request is answered once.
+    assert!(!bridge.put_done(request, json!({})));
+}

@@ -32,6 +32,7 @@ import { raiseFaces, rebuildFaces } from '../rebuildFace.js';
 import { matchFacesGrow, wideSurface } from '../matchFace.js';
 import { compound, untrimFace } from '../untrim.js';
 import { splineSheet } from '../splineSheet.js';
+import { polyhedron } from '../polyhedron.js';
 import { unwrapFace } from '../unwrap.js';
 import { edgeCurvature } from '../edgeCurvature.js';
 
@@ -1523,6 +1524,27 @@ export class LocalBackend {
         const id = replace ?? this.nextId++;
         this.put(id, sheet);
         return { ids: [id], scene: this.bodies() };
+    }
+
+    /**
+     * Objects from Blender's Outbox (outbox.js), in one undo step: B-spline patches sewn into a sheet
+     * or a plain mesh of flat faces, each a new body or in the place of the one it replaces. Per item
+     * its id, or its error when it could not be made.
+     */
+    async commitOutbox({ items = [] }) {
+        const made = items.map(it => {
+            try { return { shape: it.mesh ? polyhedron(it.mesh) : splineSheets(it.data, it.more ?? []) }; }
+            catch (e) { return { error: e.message ?? String(e) }; }
+        });
+        if (made.some(m => m.shape)) this.checkpoint();
+        const ids = made.map((m, i) => {
+            if (!m.shape) return null;
+            const r = items[i].replace;
+            const id = r != null && this.shapes.has(r) ? r : this.nextId++;
+            this.put(id, m.shape);
+            return id;
+        });
+        return { ids, errors: made.map(m => m.error ?? null), scene: this.bodies() };
     }
 
     /** Plasticity's Untrim: a sheet of the whole surface under each of `faces` of `body`, edges imprinted with `keep`. */

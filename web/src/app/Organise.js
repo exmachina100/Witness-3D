@@ -129,6 +129,13 @@ export class Organise {
         for (const gid of nest) this.group(gid).parent = g.id;
         return g;
     }
+    /** A new empty group named `name` inside `parent` (null: at the top), as Blender's collections come in. */
+    addGroup(name, parent = null) {
+        const g = { id: this.nextGroup++, name: name || '', parent: this.group(parent) ? parent : null, open: true };
+        g.name ||= `GROUP ${g.id}`;
+        this.groups.push(g);
+        return g;
+    }
     /** Add to a group (its context menu): these items and groups move into it (never a group into itself). */
     addToGroup(gid, ids, groupIds = []) {
         if (!this.group(gid)) return;
