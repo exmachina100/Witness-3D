@@ -1,0 +1,1 @@
+import {cp,mkdir} from 'node:fs/promises';import {fileURLToPath} from 'node:url';const at=p=>fileURLToPath(new URL(p,import.meta.url));await mkdir(at('../dist/studio/'),{recursive:true});await cp(at('../../../web/studio-lab/dist/'),at('../dist/studio/'),{recursive:true});console.log('Bundled Studio and Render into desktop dist/studio');

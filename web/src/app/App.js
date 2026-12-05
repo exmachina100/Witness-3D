@@ -18501,7 +18501,7 @@ export async function mount(root, backend) {
   }
   unitFields();
   applyPrefs();
-  renderer.setAnimationLoop(() => {
+  const modelFrame = () => {
     resize();
     // Squish compresses depth about the orbit target, so it follows the camera's distance to it.
     if (squish !== 1) { const f = persp.position.distanceTo(controls.target); if (Math.abs(f - (persp.userData.focus ?? 0)) > 1e-3 * f) { persp.userData.focus = f; persp.updateProjectionMatrix(); } }
@@ -18515,7 +18515,8 @@ export async function mount(root, backend) {
     thickLines();
     placeMeasureLabels();
     if (!renderStudioSSR()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
-  });
+  };
+  renderer.setAnimationLoop(modelFrame);
   /** Edge and curve thickness (Preferences › Appearance): thick copies of the lines past 1 px. */
   const drawSize = new THREE.Vector2();
   function thickLines() {
@@ -18954,7 +18955,20 @@ export async function mount(root, backend) {
         studioSSRActive=true;studioSSRButton.textContent='STUDIO SSR ON';studioSSRButton.setAttribute('aria-pressed','true');
       }catch(e){disableStudioSSR(false);toast(String(e.message??e));}finally{studioSSRButton.disabled=false;}
     };
-    viewEl.append(button,studioSSRButton);
+    const workspace=document.createElement('button');workspace.type='button';workspace.textContent='OPEN STUDIO';workspace.title='Open integrated Studio workspace without unloading the CAD document';Object.assign(workspace.style,{...Object.fromEntries(['position','bottom','zIndex','padding','background','color','border','borderRadius','font','cursor'].map(k=>[k,button.style[k]])),right:'265px'});
+    workspace.onclick=async()=>{workspace.disabled=true;try{
+      const bytes=api.studioSnapshot();
+      const {sendScene}=await import('../../studio-lab/scene-transfer.js');
+      const key=await sendScene({glb:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),fromCAD:true});
+      const overlay=document.createElement('div');Object.assign(overlay.style,{position:'fixed',inset:'0',background:'#17181c',zIndex:'10000',display:'flex',flexDirection:'column'});
+      const back=document.createElement('button');back.textContent='← MODEL';Object.assign(back.style,{background:'#22252e',color:'#fff',padding:'10px',border:'0',textAlign:'left'});
+      const frame=document.createElement('iframe');frame.title='Witness Studio workspace';Object.assign(frame.style,{width:'100%',flex:'1',border:'0'});frame.src=(window.__TAURI__?'./studio/index.html':'./studio-lab/index.html')+'?scene='+encodeURIComponent(key)+'&embedded=1';
+      renderer.setAnimationLoop(null);
+      // Keep the original CAD mount and document intact. A reload is not needed to return.
+      back.onclick=()=>{overlay.remove();renderer.setAnimationLoop(modelFrame);};
+      overlay.append(back,frame);document.body.append(overlay);
+    }catch(e){toast(String(e.message??e));}finally{workspace.disabled=false;}};
+    viewEl.append(button,studioSSRButton,workspace);
   }
   mcpReady = true;
   syncMcp();

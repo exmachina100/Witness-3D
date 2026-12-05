@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { connectDesktop } from './live-link.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mountSwatches } from './studio-swatches.js';
-import { sendScene } from './scene-transfer.js';
+import { sendScene,takeScene } from './scene-transfer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -100,7 +100,7 @@ try {
   $('fov').oninput=()=>{camera.fov=Number($('fov').value);camera.updateProjectionMatrix();};
   $('floor').onchange=()=>{floor.visible=$('floor').checked;};
   $('quality').onchange=()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,Number($('quality').value)));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);if(composer){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(canvas.clientWidth,canvas.clientHeight);}};
-  $('send-render').onclick=async()=>{const button=$('send-render');button.disabled=true;try{const subject=imported??liveRoot??mesh;if(!subject)throw Error('Nothing to render');const glb=await new GLTFExporter().parseAsync(subject,{binary:true,onlyVisible:true});if(!(glb instanceof ArrayBuffer))throw Error('Binary export failed');const key=await sendScene({glb,camera:{position:camera.position.toArray(),target:controls.target.toArray(),fov:camera.fov},rig:$('rig').value,exposure:Number($('exposure').value),floor:floor.visible});location.href='./pathtrace/?scene='+encodeURIComponent(key);}catch(err){status.textContent='Render transfer failed: '+String(err);console.error('Studio transfer',err);}finally{button.disabled=false;}};
+  $('send-render').onclick=async()=>{const button=$('send-render');button.disabled=true;try{const subject=imported??liveRoot??mesh;if(!subject)throw Error('Nothing to render');const glb=await new GLTFExporter().parseAsync(subject,{binary:true,onlyVisible:true});if(!(glb instanceof ArrayBuffer))throw Error('Binary export failed');const key=await sendScene({glb,camera:{position:camera.position.toArray(),target:controls.target.toArray(),fov:camera.fov},rig:$('rig').value,exposure:Number($('exposure').value),floor:floor.visible});location.href='./pathtrace/index.html?scene='+encodeURIComponent(key);}catch(err){status.textContent='Render transfer failed: '+String(err);console.error('Studio transfer',err);}finally{button.disabled=false;}};
   $('save').onclick=()=>canvas.toBlob(blob=>{if(!blob){status.textContent='PNG unavailable';return;}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='witness-studio.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');
   function frame(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -115,6 +115,8 @@ try {
   }
   syncEditor();apply();
   $('hdri').onchange=async e=>{const file=e.target.files[0];if(!file)return;const url=URL.createObjectURL(file);try{const tex=await new HDRLoader().loadAsync(url);tex.mapping=THREE.EquirectangularReflectionMapping;const next=pmrem.fromEquirectangular(tex);tex.dispose();environment?.dispose();environment=next;scene.environment=next.texture;status.textContent='HDRI: '+file.name;}catch(err){status.textContent='HDRI load failed: '+String(err);}finally{URL.revokeObjectURL(url);e.target.value='';}};
+  async function receiveCAD(){const key=new URLSearchParams(location.search).get('scene');if(!key)return;const data=await takeScene(key);if(!data)throw Error('CAD snapshot missing or expired');const {scene:model}=await new GLTFLoader().parseAsync(data.glb,'');const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z);if(!(max>0))throw Error('Empty CAD snapshot');const wrapper=new THREE.Group();wrapper.add(model);model.position.sub(bounds.getCenter(new THREE.Vector3()));wrapper.scale.setScalar(2/max);wrapper.position.y=size.y/max+.02;wrapper.traverse(n=>{if(n.isMesh){n.castShadow=n.receiveShadow=true;}});scene.add(wrapper);imported=wrapper;mesh.visible=false;status.textContent='CAD snapshot · existing materials preserved';}
+  receiveCAD().catch(e=>{status.textContent=String(e);});
   renderer.setAnimationLoop(frame);
   window.addEventListener('pagehide',()=>{stopLink();renderer.setAnimationLoop(null);},{once:true});
 } catch(e){status.textContent='Studio lab unavailable: '+String(e);console.error(e);}
