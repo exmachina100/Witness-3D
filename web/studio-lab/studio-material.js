@@ -10,7 +10,11 @@ export function materialFor(THREE,preset,overrides={}, {bakedUV=false}={}){
  for(const [field,slot,role] of [['texture','map','color'],['roughnessTexture','roughnessMap','data'],['bumpTexture','normalMap','data']]){
   const spec=procKind(p[field]);if(!spec&&!carbon)continue;
   const pixels=carbon?forgedCarbon(256,role):procPixels(spec.kind,{size:256,seed:spec.seed,role});
-  const tex=new THREE.DataTexture(slot==='normalMap'?heightToNormal(pixels,256,p.bumpStrength):slot==='roughnessMap'?packRoughMetal(pixels):pixels,256,256);
+  const rgba=slot==='normalMap'?heightToNormal(pixels,256,p.bumpStrength):slot==='roughnessMap'?packRoughMetal(pixels):pixels;
+  // Canvas-backed maps are valid drawImage sources for all GLTFExporter texture paths.
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d');ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba),256,256),0,0);
+  const tex=new THREE.CanvasTexture(canvas);tex.flipY=false;
   tex.colorSpace=role==='color'?THREE.SRGBColorSpace:THREE.NoColorSpace;
   tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.setScalar(bakedUV?1:Math.max(1,Math.min(80,100/p.textureScale)));
   tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;
