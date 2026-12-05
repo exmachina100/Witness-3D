@@ -854,3 +854,19 @@ input.scrubbing { border-color: var(--accent); }
 .ws-tabs .ico { width: 16px; height: 16px; margin: 0; }
 .ws-tabs button[aria-selected="true"] .ico { color: var(--accent); }
 @media (max-width: 900px) { .ws-tabs button span { display: none; } }
+/* Render controls in the right panel (2026-12-05): the shading modes in the panel bar, one
+   environment dropdown, options shown per mode, the image row at the section's foot. */
+.right > .vhead.panel-bar { flex-wrap: wrap; }
+.right > .vhead.panel-bar .panel-shading { display: flex; margin-left: 8px; }
+.right > .vhead.panel-bar .panel-shading button .ico { width: 18px; height: 18px; margin: 0; }
+.right > .vhead.panel-bar button[hidden] { display: none; }
+.inspector-section .env-field { grid-template-columns: 86px 1fr auto; margin-bottom: 6px; }
+.inspector-section .env-field select { min-width: 0; }
+.inspector-section .field[hidden], .inspector-section .shade-output button[hidden] { display: none; }
+.inspector-section .field .vs-samples { grid-column: 2 / -1; font-size: 10px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.inspector-section .shade-output { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.inspector-section [data-id="shader-swatches-more"] { margin-bottom: 8px; }
+.right > .vhead.panel-bar .panel-shading { flex-basis: 100%; margin: 6px 0 0; }
+.inspector-section .field > .pick { justify-self: start; }
+.inspector-section .field[data-shade-for="traced"] { grid-template-columns: 86px 1fr auto auto; }
+.inspector-section .field[data-shade-for="traced"] .vs-samples { grid-column: auto; min-width: 54px; text-align: right; }

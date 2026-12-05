@@ -207,3 +207,5 @@ html[data-theme="soft"] .studio-back { background: var(--sf); font-size: 12px; }
 html[data-theme="soft"] .ws-tabs { border: 0; gap: 2px; padding: 3px; margin-left: 6px; border-radius: var(--r-lg); background: var(--sf); align-self: center; }
 html[data-theme="soft"] .ws-tabs button { border: 0; height: 28px; border-radius: var(--r-md); padding: 0 10px; font-size: 12px; }
 html[data-theme="soft"] .ws-tabs button[aria-selected="true"] { background: var(--acc-soft); color: var(--accent); box-shadow: none; }
+html[data-theme="soft"] .right > .vhead.panel-bar .panel-shading { gap: 2px; padding-top: 6px; border-top: 1px solid var(--rule); }
+html[data-theme="soft"] .right > .vhead.panel-bar .panel-shading button { width: 32px; }

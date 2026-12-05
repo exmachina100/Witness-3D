@@ -9,6 +9,7 @@ import { takeScene } from '../scene-transfer.js';
 import { MATERIAL_LIBRARY } from '../../src/app/shading.js';
 import { materialFor } from '../studio-material.js';
 import { frameObject } from '../frame.js';
+import { bodyPicking } from '../studio-pick.js';
 
 const status = document.querySelector('#status');
 const $ = id => document.getElementById(id);
@@ -119,8 +120,28 @@ async function start(gpu) {
   const frame = () => { frameObject(THREE, camera, controls, imported ?? mesh); tracer.updateCamera(); };
   controls.addEventListener('change', () => tracer.updateCamera());
   addEventListener('resize', resize);
+  // Click a body then a swatch, or drag a swatch onto a body, as in Model and Studio.
+  let picked = null;
+  const parts = () => { const out = []; imported?.traverse(o => { if (o.isMesh) out.push(o); }); return out; };
+  const cadBody = name => { try { return parent !== window ? parent.__w3d?.studioState?.()?.find(r => r.name === name) ?? null : null; } catch { return null; } };
+  function giveTo(part) {
+    const preset = MATERIAL_LIBRARY[Number(select.value)];
+    const next = materialFor(THREE, preset, {}, { bakedUV: !!part.geometry.attributes.uv });
+    const old = part.material;
+    part.material = next.mat;
+    tracer.setScene(scene, camera);
+    if (!parts().some(o => o.material === old)) old.dispose?.();
+    const body = cadBody(part.name);
+    let also = '';
+    if (body) { try { parent.__w3d.setBodyMaterial(body.master, Number(select.value), null); also = ' · also its material in Model'; } catch (e) { also = ` · Model unchanged: ${e.message ?? e}`; } }
+    say(`${preset.name} on ${part.name || 'the picked body'}${also}`);
+  }
+  bodyPicking(THREE, { area: canvas.parentElement, canvas: () => canvas, camera: () => camera, meshes: () => imported ? parts() : [mesh],
+    onPick: m => { if (!imported) return; picked = m; say(m ? `${m.name || 'Body'} picked · click a material to give it, or drag one onto any body` : 'No body picked'); },
+    onDrop: (m, library) => { if (!m) { say('Drop the material on a body'); return; } if (imported) picked = m; select.value = String(library); select.onchange(); updateTiles(); } });
+  select.style.display = 'none';
   select.onchange = () => {
-    if (imported) { say('Materials of a transferred model stay as baked; return to the sample to try library materials'); return; }
+    if (imported) { if (picked && imported.getObjectById(picked.id)) { try { giveTo(picked); } catch (e) { say(`Material update failed: ${e}`); } } else say('Click a body in the view (or drag the material onto it) to give it a material; each body keeps its own'); return; }
     try {
       const next = makeMaterial(), old = mesh.material, oldTextures = textures;
       mesh.material = next.mat;
