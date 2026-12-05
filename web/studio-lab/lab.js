@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { connectDesktop } from './live-link.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { sendScene } from './scene-transfer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -66,7 +68,7 @@ try {
   const select = document.querySelector('#material');
   for(const cat of new Set(MATERIAL_LIBRARY.map(p=>p.category))) $('category').add(new Option(cat,cat));
   function filter(){const old=select.value,q=$('search').value.toLowerCase(),cat=$('category').value;select.replaceChildren();MATERIAL_LIBRARY.forEach((p,i)=>{if((!cat||cat===p.category)&&p.name.toLowerCase().includes(q))select.add(new Option(p.category+' / '+p.name,String(i)));});if([...select.options].some(o=>o.value===old))select.value=old;else if(select.options.length)select.selectedIndex=0;}
-  filter();$('search').oninput=filter;$('category').onchange=filter;
+  filter();$('search').oninput=()=>{filter();if(select.options.length)syncEditor();};$('category').onchange=()=>{filter();if(select.options.length)syncEditor();};
   let sampleBundle=null;
   function preset(){return MATERIAL_LIBRARY[Number(select.value)]}
   const overrides=()=>({color:$('mat-color').value,roughness:Number($('mat-rough').value),metalness:Number($('mat-metal').value),clearcoat:Number($('mat-coat').value),transmission:Number($('mat-trans').value)});
@@ -97,6 +99,7 @@ try {
   $('fov').oninput=()=>{camera.fov=Number($('fov').value);camera.updateProjectionMatrix();};
   $('floor').onchange=()=>{floor.visible=$('floor').checked;};
   $('quality').onchange=()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,Number($('quality').value)));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);if(composer){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(canvas.clientWidth,canvas.clientHeight);}};
+  $('send-render').onclick=async()=>{const button=$('send-render');button.disabled=true;try{const subject=imported??liveRoot??mesh;if(!subject)throw Error('Nothing to render');const glb=await new GLTFExporter().parseAsync(subject,{binary:true,onlyVisible:true});if(!(glb instanceof ArrayBuffer))throw Error('Binary export failed');const key=await sendScene({glb,camera:{position:camera.position.toArray(),target:controls.target.toArray(),fov:camera.fov},rig:$('rig').value,exposure:Number($('exposure').value),floor:floor.visible});location.href='./pathtrace/?scene='+encodeURIComponent(key);}catch(err){status.textContent='Render transfer failed: '+String(err);}finally{button.disabled=false;}};
   $('save').onclick=()=>canvas.toBlob(blob=>{if(!blob){status.textContent='PNG unavailable';return;}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='witness-studio.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');
   function frame(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
