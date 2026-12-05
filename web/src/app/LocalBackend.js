@@ -16,6 +16,7 @@ import { facePoles } from '../facePoles.js';
 import { faceUvn } from '../faceUvn.js';
 import { deformBodies, deformReblend, warpBodies } from '../deformBody.js';
 import { filletFaces, rechamfer, refilletFaces, removeFaces, turnFlatFace } from '../removeFace.js';
+import { featureOf, moveFeatureFaces, offsetFeatureFaces } from '../featureFaces.js';
 import { circleEdgeCaps, moveEdges, moveFlatFaces } from '../moveEdges.js';
 import { dropUnused } from '../radialMesh.js';
 import { offsetCurvedFaces } from '../offsetCurved.js';
@@ -474,6 +475,8 @@ export class LocalBackend {
         // Curved faces (a boss's or hole's wall): a slab joined or cut along each (offsetCurved.js).
         if (faces.some(f => !facePlane(shape, f))) {
             if (Math.abs(angle) > 1e-9) throw new Error('the browser demo turns flat faces only (A); the desktop app any face');
+            // A ball's faces (a dimple or dome a sphere left): the sphere itself resized (featureFaces.js).
+            if (featureOf(shape, faces)?.kind === 'sphere') return offsetFeatureFaces(shape, [...new Set(faces)], distance);
             return offsetCurvedFaces(shape, [...new Set(faces)], distance);
         }
         // A chamfer's new distance (Dimension): the faces beside it carried along.
@@ -538,7 +541,13 @@ export class LocalBackend {
             return { shape: turnFlatFace(shape, faces[0], { pivot: req.pivot, axis: req.axis, angle, offset }) };
         }
         const planes = faces.map(f => facePlane(shape, f));
-        if (planes.some(p => !p)) throw new Error('the browser demo moves flat faces only; the desktop app moves any face');
+        if (planes.some(p => !p)) {
+            // A ball's or a through hole's faces: the sphere or cylinder moved and the body cut or
+            // joined again, the faces round them following (featureFaces.js).
+            const moved = moveFeatureFaces(shape, faces, offset);
+            if (moved) return moved.shape === shape ? null : moved;
+            throw new Error('the browser demo moves flat faces, a ball\'s faces and a hole bored through; the desktop app moves any face');
+        }
         const across = planes.map(p => offset[0] * p.normal.x + offset[1] * p.normal.y + offset[2] * p.normal.z);
         // Faces moved different distances across themselves: each plane carried, corners where they meet.
         if (across.some(d => Math.abs(d - across[0]) > 1e-9)) { const r = moveFlatFaces(shape, faces, { offset }); return r && { shape: r }; }
