@@ -11,3 +11,5 @@ syncAppearance();window.addEventListener('storage',e=>{if(e.key==='w3d-prefs')sy
 try{if(parent!==window)new MutationObserver(syncAppearance).observe(parent.document.documentElement,{attributes:true,attributeFilter:['style','data-theme']});}catch{}
 
 for(const button of document.querySelectorAll('[data-workspace-href]'))button.onclick=()=>{location.href=button.dataset.workspaceHref;};
+// Inside the CAD app (a frame), its top bar switches workspaces; this page's own bar hides (studio.css).
+try{if(parent!==window)document.documentElement.classList.add('embedded');}catch{}

@@ -10,7 +10,7 @@ test('the five shading modes, in Blender\'s order, each with an icon', () => {
     assert.deepEqual(SHADING_MODES.map(m => m.id), ['wire', 'solid', 'material', 'rendered', 'traced']);
     const names = new Set(iconNames());
     for (const m of SHADING_MODES) assert.ok(names.has(`shade-${m.id}`), m.id);
-    for (const n of ['save-image', 'studio-snapshot', 'open-studio', 'ground-shadow']) assert.ok(names.has(n), n);
+    for (const n of ['save-image', 'studio-snapshot', 'open-studio', 'ground-shadow', 'ws-model', 'ws-studio', 'ws-render']) assert.ok(names.has(n), n);
 });
 
 test('setting a shading mode reads back as that mode', () => {
