@@ -819,3 +819,28 @@ dialog.xdialog[aria-busy="true"] > * { pointer-events: none; }
 .cmd-dialog :is(input[type="number"], input[data-unit]):not(:focus):not(:disabled), dialog.xdialog.live :is(input[type="number"], input[data-unit]):not(:focus):not(:disabled) { cursor: ew-resize; }
 input.scrubbing { border-color: var(--accent); }
 .prefs .pf-mcp .pf-title { padding: 8px 0 0; }
+
+/* Viewport shading strip: the empty top edge of the viewport, centred between the selection modes
+   and the navigation. Shading modes as one segmented group, then the image and Studio actions. */
+.vshade { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid rgba(239, 235, 224, 0.25); background: var(--ground); }
+.vshade button { width: 30px; height: 28px; display: grid; place-items: center; color: var(--muted); }
+.vshade button:hover { color: var(--ink); }
+.vshade button[aria-pressed="true"], .vshade button[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
+.vshade button:disabled { opacity: 0.4; }
+.vshade button[hidden] { display: none; }
+.vshade .ico { width: 18px; height: 18px; margin: 0; }
+.vshade .vs-seg { display: flex; }
+.vshade .vs-more { width: 20px; }
+.vshade .vs-more .ico { width: 12px; height: 12px; }
+.vshade .vs-samples { min-width: 58px; padding: 0 6px; font-size: 10px; color: var(--accent); font-variant-numeric: tabular-nums; text-align: center; }
+.vshade .vs-samples[hidden] { display: none; }
+.vshade .vs-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--rule); }
+.vpop.shade-pop { width: 260px; }
+.vpop.shade-pop .field select { flex: 1; }
+.studio-overlay { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; background: var(--ground); }
+.studio-overlay iframe { flex: 1; width: 100%; border: 0; }
+.studio-back { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: var(--raised); color: var(--ink); border: 0; text-align: left; }
+.studio-back .ico { width: 14px; height: 14px; transform: rotate(-90deg); }
+@media (max-width: 900px) { .vshade { left: auto; right: 10px; transform: none; top: 52px; } }
+.vpop.shade-pop .field { grid-template-columns: 100px 1fr auto; }
+.vpop.shade-pop .field .pick { justify-self: start; }

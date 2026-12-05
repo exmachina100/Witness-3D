@@ -109,6 +109,7 @@ import { P_MENU, RADIALS, mergeKeys, parseRadial, shortLabel, showKey, sliceAt, 
 import { formatLength, fromUnit, parseAngle, parseLength, showLength, showMass, showVolume, toUnit } from '../units.js';
 import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
+import { SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
 import { claude, describe, MODEL, reply, request } from './ai.js';
 import { icon } from './icons.js';
@@ -355,6 +356,22 @@ const SHELL = `
       <output data-id="squish-value">1.00</output>
     </div>
     <div class="nav" data-id="nav" aria-label="View navigation"></div>
+    <div class="vshade" data-id="vshade" role="toolbar" aria-label="Viewport shading">
+      <div class="vs-seg" role="group" aria-label="Shading mode">${SHADING_MODES.map(m => `<button data-shading="${m.id}" aria-pressed="${m.id === 'solid'}" aria-label="${m.name}" title="${m.name}: ${m.use}">${icon(`shade-${m.id}`)}</button>`).join('')}</div>
+      <button data-id="shade-more" class="vs-more" aria-expanded="false" aria-haspopup="dialog" aria-label="Shading options" title="Shading options: environment, ground shadow, reflections and path-tracing samples">${icon('unfold')}</button>
+      <output class="vs-samples" data-id="shade-samples" title="Path-tracing samples so far" hidden></output>
+      <span class="vs-sep" aria-hidden="true"></span>
+      <button data-id="save-image" aria-label="Save image" title="Save image: the viewport as shown, a PNG (Rendered and Path traced included)">${icon('save-image')}</button>
+      <button data-id="studio-snapshot" aria-label="Studio snapshot" title="Studio snapshot: save the visible solids with their materials as a GLB for Witness Studio or other renderers">${icon('studio-snapshot')}</button>
+      <button data-id="open-studio" aria-label="Open Studio" title="Open Studio: the visible solids in the Studio workspace (lighting rigs, material library, path-traced Render); the model stays open" hidden>${icon('open-studio')}</button>
+    </div>
+    <div class="vpop shade-pop" data-id="shade-pop" role="dialog" aria-label="Shading options" hidden>
+      <span class="label">ENVIRONMENT</span>
+      <div class="chips icons view-icons env-icons" role="group" aria-label="Environment">${ENVIRONMENTS.map(e => `<button data-env="${e.id}" aria-pressed="${e.id === 'studio'}" aria-label="${e.name}" title="${e.name}: ${e.use}">${icon(`env-${e.id}`)}</button>`).join('')}</div>
+      <div class="field"><label for="w3d-shade-int">INTENSITY</label><input id="w3d-shade-int" data-id="shade-int" type="range" min="0" max="10" step="0.1" value="1" title="Environment light strength (the same as Render options › Intensity)"></div>
+      <div class="field"><label>GROUND SHADOW</label><button class="pick" data-id="shade-ground" aria-pressed="true" aria-label="Ground shadow" title="Ground shadow: the solids cast a soft shadow on the ground (Rendered and Path traced)">${icon('ground-shadow')}</button></div>
+      <div class="field"><label for="w3d-shade-samples">SAMPLES</label><select id="w3d-shade-samples" data-id="shade-max" title="Path traced: how many samples to gather before stopping">${[64, 256, 1024, 4096].map(n => `<option value="${n}"${n === 256 ? ' selected' : ''}>${n}</option>`).join('')}</select><button class="pick" data-id="shade-restart" aria-label="Restart samples" title="Restart samples: throw the path-traced samples away and start again">${icon('refresh')}</button></div>
+    </div>
     <div class="modes" role="group" aria-label="Selection mode">
       ${[['point', 'POINTS', '1'], ['edge', 'EDGES', '2'], ['face', 'FACES', '3'], ['solid', 'SOLIDS', '4']].map(([m, name, k]) => `<button data-mode="${m}" aria-pressed="true" aria-label="Select ${name.toLowerCase()}" title="${name} (${k}${m === 'all' ? '' : ` · ⇧${k} toggles`})">${icon(`mode-${m}`)}</button>`).join('')}
     </div>
@@ -2060,7 +2077,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5 };
+  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material' };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -2321,6 +2338,22 @@ export async function mount(root, backend) {
     if (envMaps[id]) return envMaps[id];
     if (id === 'hdr') return environmentMap('studio');
     pmrem ??= new THREE.PMREMGenerator(renderer);
+    envMaps[id] = pmrem.fromScene(environmentRoom(id), 0.02).texture;
+    return envMaps[id];
+  }
+  // The path tracer lights by the environment itself rather than its blurred PMREM copy: the HDR
+  // image as loaded, or the built-in room drawn into a cube.
+  const traceEnvs = {};
+  let hdrSource = null;
+  function traceEnvironment(id) {
+    if (id === 'hdr' && hdrSource) return hdrSource;
+    if (id === 'hdr') id = 'studio';
+    if (traceEnvs[id]) return traceEnvs[id];
+    const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+    new THREE.CubeCamera(0.05, 100, target).update(renderer, environmentRoom(id));
+    return (traceEnvs[id] = target.texture);
+  }
+  function environmentRoom(id) {
     let room;
     if (id === 'studio') room = new RoomEnvironment();
     else {
@@ -2337,8 +2370,7 @@ export async function mount(root, backend) {
       else if (id === 'stripes') for (let i = -4; i <= 4; i++) light(0.6, 14, 6 * Math.sin(i * 0.35), 0, 6 * Math.cos(i * 0.35), 8);
       else { light(4, 4, -5, 4, 5, 9); light(6, 6, 6, 1, 4, 3); light(3, 6, 0, 3, -6, 7); }
     }
-    envMaps[id] = pmrem.fromScene(room, 0.02).texture;
-    return envMaps[id];
+    return room;
   }
   // Your own matcaps (kept for next time in this browser or app), each a swatch after the built-in
   // shaders as in Plasticity's list; the shader 'custom:<n>' shows the n-th. And the HDR environment
@@ -2422,7 +2454,10 @@ export async function mount(root, backend) {
       pmrem ??= new THREE.PMREMGenerator(renderer);
       envMaps.hdr?.dispose();
       envMaps.hdr = pmrem.fromEquirectangular(tex).texture;
-      tex.dispose();
+      // Kept for the path tracer, which samples the image itself.
+      hdrSource?.dispose();
+      hdrSource = tex;
+      viewRender?.restart();
       hdrName = file.name;
     } catch { throw new Error(`${file.name} could not be read as an ${exr ? 'EXR' : 'HDR'} image`); }
     finally { URL.revokeObjectURL(url); }
@@ -2430,35 +2465,34 @@ export async function mount(root, backend) {
   // Ambient occlusion: the view drawn into a linear buffer, darkened in creases by ground-truth AO,
   // then turned into screen colours.
   let composer = null, aoCamera = null, aoRadius = 0, aoFalloff = 0;
-  // Separate opt-in SSR composer. Ordinary view.ao and all modelling passes remain unchanged.
-  let studioSSR=null, studioSSRPass=null, studioSSRCamera=null, studioSSRButton=null, studioSSRActive=false, studioSSRClass=null, studioSSRPreviousRender=false;
-  function disposeStudioSSR(){
-    if(studioSSR){studioSSR.passes.forEach(p=>p.dispose?.());studioSSR.dispose();}
-    studioSSR=null;studioSSRPass=null;studioSSRCamera=null;
+  // Rendered and Path traced shading (viewportRender.js), drawn in this viewport.
+  let viewRender = null;
+  const lastSay = { text: '', at: 0 };
+  let imageWanted = false;
+  /** Draws Rendered or Path traced; false when the mode is drawn the usual way (or fell back). */
+  function drawShading() {
+    if (!viewRender) return false;
+    const mode = shadingOf(view);
+    const out = $('shade-samples');
+    if (mode !== 'traced' && out && !out.hidden) out.hidden = true;
+    if (mode === 'rendered') return viewRender.renderRendered(camera);
+    if (mode !== 'traced') return false;
+    const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation });
+    if (out) {
+      const text = viewRender.tracerState === 'ready' ? `${viewRender.samples ?? 0}/${viewRender.maxSamples}` : viewRender.tracerState === 'loading' ? '…' : '';
+      if (out.textContent !== text) out.textContent = text;
+      out.hidden = !text;
+    }
+    return drawn;
   }
-  function disableStudioSSR(restore=false){
-    studioSSRActive=false;disposeStudioSSR();
-    if(studioSSRButton){studioSSRButton.textContent='STUDIO SSR';studioSSRButton.setAttribute('aria-pressed','false');}
-    if(restore){view.render=studioSSRPreviousRender;applyView();}
-  }
-  function renderStudioSSR(){
-    if(!studioSSRActive||!view.render||cmd||!camera.isPerspectiveCamera)return false;
-    try{
-      const w=canvas.width,h=canvas.height;
-      if(w<1||h<1)return false;
-      if(studioSSR&&studioSSRCamera!==camera)disposeStudioSSR();
-      if(!studioSSR){
-        studioSSR=new EffectComposer(renderer,new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType}));
-        studioSSR.setPixelRatio(1);
-        studioSSRPass=new studioSSRClass({renderer,scene,camera,width:w,height:h});
-        studioSSR.addPass(studioSSRPass);studioSSR.addPass(new OutputPass());studioSSRCamera=camera;
-      }
-      if(studioSSR.renderTarget1.width!==w||studioSSR.renderTarget1.height!==h)studioSSR.setSize(w,h);
-      const across=Math.max(1,camera.position.distanceTo(controls.target));
-      studioSSRPass.maxDistance=across*1.5;
-      studioSSRPass.thickness=across*.002;
-      studioSSR.render();return true;
-    }catch(e){disableStudioSSR(false);toast('STUDIO SSR FALLBACK · '+String(e.message??e));return false;}
+  /** Save image: the frame just drawn, as a PNG. */
+  function saveFrame() {
+    imageWanted = false;
+    canvas.toBlob(async blob => {
+      if (!blob) { toast('THE VIEW COULD NOT BE SAVED AS AN IMAGE'); return; }
+      try { const msg = await backend.saveExport('witness-view.png', new Uint8Array(await blob.arrayBuffer())); if (msg) toast(msg); }
+      catch (err) { toast(String(err.message ?? err)); }
+    }, 'image/png');
   }
   function renderAO() {
     const w = canvas.width, h = canvas.height;
@@ -2508,6 +2542,10 @@ export async function mount(root, backend) {
       m.needsUpdate = true;
     }
     for (const b of $$('[data-toggle]')) b.setAttribute('aria-pressed', view[b.dataset.toggle]);
+    const shading = shadingOf(view);
+    for (const b of $$('[data-shading]')) b.setAttribute('aria-pressed', String(b.dataset.shading === shading));
+    viewRender?.setMode(shading);
+    if ($('shade-int') && +$('shade-int').value !== view.envIntensity) $('shade-int').value = view.envIntensity;
     $('vh-ortho')?.setAttribute('aria-pressed', String(camera.isOrthographicCamera));
     for (const b of $$('[data-shader]')) b.setAttribute('aria-pressed', !view.render && b.dataset.shader === sh.id);
     for (const b of $$('[data-env]')) b.setAttribute('aria-pressed', b.dataset.env === view.environment);
@@ -18514,7 +18552,8 @@ export async function mount(root, backend) {
     for (const g of [...Object.values(cmd?.dots ?? {}), ...(cmd?.extraGizmos?.() ?? [])]) if (g?.visible !== false) g.render(g.value);
     thickLines();
     placeMeasureLabels();
-    if (!renderStudioSSR()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
+    if (!drawShading()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
+    if (imageWanted) saveFrame();
   };
   renderer.setAnimationLoop(modelFrame);
   /** Edge and curve thickness (Preferences › Appearance): thick copies of the lines past 1 px. */
@@ -18940,6 +18979,10 @@ export async function mount(root, backend) {
     async saveStudioSnapshot() {
       return backend.saveExport('witness-studio.glb',api.studioSnapshot());
     },
+    /** The viewport shading mode (wire, solid, material, rendered, traced), and setting it. */
+    get shading() { return shadingOf(view) },
+    setShading(id) { setShading(view, id); applyView(); return shadingOf(view); },
+    get viewRender() { return viewRender },
     get bodies() { return current },
     get curves() { return curveList },
     get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve })) },
@@ -18949,41 +18992,56 @@ export async function mount(root, backend) {
     ask,
     get lastAsk() { return lastAsk },
   };
-  // Opt-in only: ordinary Plasticity parity UI is unchanged. No renderer is loaded here.
-  let studioEnabled=false;
-  try { studioEnabled=new URLSearchParams(location.search).get('studio')==='1'||localStorage.getItem('w3d-studio-experiment')==='1'; } catch {}
-  if(studioEnabled){
-    const button=document.createElement('button');
-    button.type='button';button.textContent='STUDIO SNAPSHOT';button.title='Export visible CAD geometry and current materials for Witness Studio';
-    Object.assign(button.style,{position:'absolute',right:'12px',bottom:'12px',zIndex:'3',padding:'7px 10px',background:'var(--accent)',color:'var(--on-accent)',border:'0',borderRadius:'5px',font:'inherit',cursor:'pointer'});
-    button.onclick=async()=>{button.disabled=true;try{const message=await api.saveStudioSnapshot();if(message)toast(message+' · OPEN GLB IN WITNESS STUDIO');}catch(e){toast(String(e.message??e));}finally{button.disabled=false;}};
-    studioSSRButton=document.createElement('button');
-    studioSSRButton.type='button';studioSSRButton.textContent='STUDIO SSR';studioSSRButton.setAttribute('aria-pressed','false');
-    studioSSRButton.title='Experimental real-time reflections; automatically bypassed during active CAD tools and orthographic views';
-    Object.assign(studioSSRButton.style,{...Object.fromEntries(['position','bottom','zIndex','padding','background','color','border','borderRadius','font','cursor'].map(k=>[k,button.style[k]])),right:'132px'});
-    studioSSRButton.onclick=async()=>{
-      if(studioSSRActive){disableStudioSSR(true);return;}
-      studioSSRButton.disabled=true;
-      try{studioSSRClass??=(await import('three/addons/postprocessing/SSRPass.js')).SSRPass;
-        studioSSRPreviousRender=view.render;view.render=true;applyView();
-        studioSSRActive=true;studioSSRButton.textContent='STUDIO SSR ON';studioSSRButton.setAttribute('aria-pressed','true');
-      }catch(e){disableStudioSSR(false);toast(String(e.message??e));}finally{studioSSRButton.disabled=false;}
-    };
-    const workspace=document.createElement('button');workspace.type='button';workspace.textContent='OPEN STUDIO';workspace.title='Open integrated Studio workspace without unloading the CAD document';Object.assign(workspace.style,{...Object.fromEntries(['position','bottom','zIndex','padding','background','color','border','borderRadius','font','cursor'].map(k=>[k,button.style[k]])),right:'265px'});
-    workspace.onclick=async()=>{workspace.disabled=true;try{
-      const bytes=api.studioSnapshot();
-      const {sendScene}=await import('../../studio-lab/scene-transfer.js');
-      const key=await sendScene({glb:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),fromCAD:true});
-      const overlay=document.createElement('div');Object.assign(overlay.style,{position:'fixed',inset:'0',background:'var(--ground)',zIndex:'10000',display:'flex',flexDirection:'column'});
-      const back=document.createElement('button');back.textContent='← MODEL';Object.assign(back.style,{background:'var(--raised)',color:'var(--ink)',padding:'10px',border:'0',textAlign:'left'});
-      const frame=document.createElement('iframe');frame.title='Witness Studio workspace';Object.assign(frame.style,{width:'100%',flex:'1',border:'0'});frame.src=(window.__TAURI__?'./studio/index.html':'./studio-lab/index.html')+'?scene='+encodeURIComponent(key)+'&embedded=1';
+  // Viewport shading in the top strip: Wireframe, Solid, Material preview, Rendered and Path traced,
+  // plus Save image, Studio snapshot (GLB) and Open Studio. The Render toggle and the shader
+  // swatches keep working: they set the same switches (shadingOf reads the mode back from them).
+  viewRender = new ViewportRender({ renderer, scene, solids: [bodies, instanceGroup], say: msg => { const now = performance.now(); if (msg !== lastSay.text || now - lastSay.at > 4000) { lastSay.text = msg; lastSay.at = now; toast(msg); } } });
+  for (const b of $$('[data-shading]')) b.onclick = () => { setShading(view, b.dataset.shading); applyView(); };
+  const shadePop = $('shade-pop'), shadeMore = $('shade-more');
+  const placeShadePop = () => {
+    const r = shadeMore.getBoundingClientRect(), v = viewEl.getBoundingClientRect();
+    shadePop.style.left = `${Math.max(8, Math.min(v.width - 268, r.left - v.left - 120))}px`;
+    shadePop.style.top = `${r.bottom - v.top + 6}px`;
+  };
+  shadeMore.onclick = () => { shadePop.hidden = !shadePop.hidden; shadeMore.setAttribute('aria-expanded', String(!shadePop.hidden)); if (!shadePop.hidden) placeShadePop(); };
+  addEventListener('pointerdown', e => { if (!shadePop.hidden && !e.target.closest('[data-id="shade-pop"], [data-id="shade-more"]')) { shadePop.hidden = true; shadeMore.setAttribute('aria-expanded', 'false'); } }, true);
+  $('shade-int').oninput = e => { view.envIntensity = +e.target.value; if ($('env-int')) $('env-int').value = e.target.value; applyView(); viewRender.restart(); };
+  $('shade-ground').onclick = e => { viewRender.groundShadow = !viewRender.groundShadow; e.currentTarget.setAttribute('aria-pressed', String(viewRender.groundShadow)); viewRender.restart(); };
+  $('shade-max').onchange = e => { viewRender.maxSamples = +e.target.value; };
+  $('shade-restart').onclick = () => viewRender.restart();
+  $('save-image').onclick = () => { imageWanted = true; };
+  $('studio-snapshot').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try { const message = await api.saveStudioSnapshot(); if (message) toast(`${message} · OPEN THE GLB IN WITNESS STUDIO`); }
+    catch (err) { toast(String(err.message ?? err)); } finally { b.disabled = false; }
+  };
+  // Open Studio needs the Studio build next to the app: packaged in the desktop app, or served with
+  // the browser build when ?studio=1 (or w3d-studio-experiment) says it is there.
+  let studioEnabled = !!window.__TAURI__;
+  try { studioEnabled ||= new URLSearchParams(location.search).get('studio') === '1' || localStorage.getItem('w3d-studio-experiment') === '1'; } catch {}
+  $('open-studio').hidden = !studioEnabled;
+  $('open-studio').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const bytes = api.studioSnapshot();
+      const { sendScene } = await import('../../studio-lab/scene-transfer.js');
+      const key = await sendScene({ glb: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), fromCAD: true });
+      const overlay = document.createElement('div');
+      overlay.className = 'studio-overlay';
+      const back = document.createElement('button');
+      back.className = 'studio-back';
+      back.title = 'Back to the model (the document stayed open)';
+      back.innerHTML = `${icon('fold')}<span>MODEL</span>`;
+      const frame = document.createElement('iframe');
+      frame.title = 'Witness Studio workspace';
+      frame.src = `${window.__TAURI__ ? './studio/index.html' : './studio-lab/index.html'}?scene=${encodeURIComponent(key)}&embedded=1`;
       renderer.setAnimationLoop(null);
-      // Keep the original CAD mount and document intact. A reload is not needed to return.
-      back.onclick=()=>{overlay.remove();renderer.setAnimationLoop(modelFrame);};
-      overlay.append(back,frame);document.body.append(overlay);
-    }catch(e){toast(String(e.message??e));}finally{workspace.disabled=false;}};
-    viewEl.append(button,studioSSRButton,workspace);
-  }
+      // The CAD mount and document stay as they are; coming back needs no reload.
+      back.onclick = () => { overlay.remove(); renderer.setAnimationLoop(modelFrame); };
+      overlay.append(back, frame);
+      document.body.append(overlay);
+    } catch (err) { toast(String(err.message ?? err)); } finally { b.disabled = false; }
+  };
   mcpReady = true;
   syncMcp();
   return api;

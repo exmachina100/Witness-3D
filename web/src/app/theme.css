@@ -193,3 +193,12 @@ html[data-theme="soft"] .prefs .pf-mcp pre { border-radius: var(--r-sm); font-si
 @media (max-width: 600px) {
   html[data-theme="soft"] .w3d, html[data-theme="soft"] .w3d.no-left { grid-template-columns: 0 minmax(0, 1fr) 0; grid-template-rows: 48px minmax(0, 1fr) auto 30px; }
 }
+
+/* Viewport shading strip (soft theme): a floating pill like the selection modes. */
+html[data-theme="soft"] .vshade { top: 14px; padding: 4px; gap: 2px; border: 0; border-radius: var(--r-lg); background: rgba(22, 22, 26, 0.92); box-shadow: var(--sh-float); backdrop-filter: blur(12px); }
+html[data-theme="soft"] .vshade button { width: 34px; height: 32px; border-radius: var(--r-md); }
+html[data-theme="soft"] .vshade .vs-more { width: 22px; }
+html[data-theme="soft"] .vshade button[aria-pressed="true"], html[data-theme="soft"] .vshade button[aria-expanded="true"] { background: var(--acc-soft); color: var(--accent); }
+html[data-theme="soft"] .vshade .vs-seg { gap: 2px; }
+html[data-theme="soft"] .vshade .vs-samples { font-size: 11px; }
+html[data-theme="soft"] .studio-back { background: var(--sf); font-size: 12px; }

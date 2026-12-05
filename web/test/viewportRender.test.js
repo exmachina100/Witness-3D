@@ -1,0 +1,54 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { SHADING_MODES, reflects, setShading, shadingOf, sunFrame } from '../src/app/viewportRender.js';
+import { iconNames } from '../src/app/icons.js';
+
+const view = () => ({ faces: true, edges: true, render: false, renderLevel: 'material' });
+
+test('the five shading modes, in Blender\'s order, each with an icon', () => {
+    assert.deepEqual(SHADING_MODES.map(m => m.id), ['wire', 'solid', 'material', 'rendered', 'traced']);
+    const names = new Set(iconNames());
+    for (const m of SHADING_MODES) assert.ok(names.has(`shade-${m.id}`), m.id);
+    for (const n of ['save-image', 'studio-snapshot', 'open-studio', 'ground-shadow']) assert.ok(names.has(n), n);
+});
+
+test('setting a shading mode reads back as that mode', () => {
+    for (const { id } of SHADING_MODES) assert.equal(shadingOf(setShading(view(), id)), id);
+});
+
+test('the old switches still say which mode is on', () => {
+    // The Render toggle on its own is Material preview (Plasticity's Render mode).
+    assert.equal(shadingOf({ ...view(), render: true }), 'material');
+    // Faces off is Wireframe, whatever else is on.
+    assert.equal(shadingOf({ ...view(), faces: false, render: true }), 'wire');
+    // Render off is Solid, even if Rendered was picked before.
+    assert.equal(shadingOf({ ...view(), render: false, renderLevel: 'traced' }), 'solid');
+    // Turning Render back on returns to the level picked before.
+    const v = setShading(view(), 'rendered');
+    v.render = false; v.render = true;
+    assert.equal(shadingOf(v), 'rendered');
+});
+
+test('wireframe keeps the edges on', () => {
+    const v = { ...view(), edges: false };
+    setShading(v, 'wire');
+    assert.equal(v.edges, true);
+    assert.equal(v.faces, false);
+});
+
+test('only glossy or metal faces reflect in Rendered', () => {
+    assert.equal(reflects({ metalness: 1, roughness: 0.5 }), true);
+    assert.equal(reflects({ metalness: 0, roughness: 0.2 }), true);
+    assert.equal(reflects({ metalness: 0, roughness: 0.85 }), false); // the default clay face
+    assert.equal(reflects({ metalness: 1, roughness: 0.1, visible: false }), false);
+    assert.equal(reflects(null), false);
+});
+
+test('the shadow light stands above the solids and the floor at their foot', () => {
+    const box = new THREE.Box3(new THREE.Vector3(-10, 5, -20), new THREE.Vector3(30, 25, 0));
+    const f = sunFrame(box);
+    assert.equal(f.floorY, 5);
+    assert.ok(f.position.y > box.max.y + f.radius);
+    assert.deepEqual(f.center.toArray(), [10, 15, -10]);
+});

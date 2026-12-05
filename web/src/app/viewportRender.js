@@ -1,0 +1,339 @@
+// Viewport shading modes, drawn in the model window itself (as Blender's viewport header offers
+// Wireframe, Solid, Material Preview and Rendered). Wireframe, Solid and Material preview are the
+// app's own drawing (edges only, the shader/matcap modes, and Plasticity's Render mode). The two
+// below are drawn here:
+//  - Rendered: the solids alone through screen-space reflections, with a soft shadow on the
+//    ground, then every overlay (grid, edges, curves, handles, previews) drawn on top, hidden
+//    where a solid is in front of it.
+//  - Path traced: three-gpu-pathtracer (MIT, vendored) accumulates samples of the solids while the
+//    view is still; while it moves, or while a command edits the model, Rendered shows instead.
+// Neither mode changes the model, the selection or the materials.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
+
+export const SHADING_MODES = [
+    { id: 'wire', name: 'Wireframe', key: 'Shift+Z', use: 'edges only, faces hidden' },
+    { id: 'solid', name: 'Solid', use: 'the shader and matcap colours, for modelling and surface checks' },
+    { id: 'material', name: 'Material preview', use: 'lit by the environment with the materials (Plasticity\'s Render mode)' },
+    { id: 'rendered', name: 'Rendered', use: 'material preview with reflections and a soft ground shadow, in real time' },
+    { id: 'traced', name: 'Path traced', use: 'path-traced light, shadows and reflections that fill in while the view is still' },
+];
+
+/** The shading mode the view's switches add up to. */
+export function shadingOf(view) {
+    if (!view.faces) return 'wire';
+    if (!view.render) return 'solid';
+    return view.renderLevel === 'rendered' || view.renderLevel === 'traced' ? view.renderLevel : 'material';
+}
+
+/** Sets the view's switches for a shading mode (the edge, face and render toggles keep working). */
+export function setShading(view, id) {
+    if (id === 'wire') { view.faces = false; view.edges = true; view.render = false; return view; }
+    view.faces = true;
+    if (id === 'solid') { view.render = false; return view; }
+    view.render = true;
+    view.renderLevel = id === 'rendered' || id === 'traced' ? id : 'material';
+    return view;
+}
+
+/** A material reflects in Rendered when it is glossy or metal; matte ones keep their own colour. */
+export const reflects = m => !!m && m.visible !== false && ((m.metalness ?? 0) > 0.4 || (m.roughness ?? 1) < 0.45);
+
+/** The shadow-casting light's box: wraps the solids' bounds, looking down the model's up (+y). */
+export function sunFrame(box) {
+    const c = box.getCenter(new THREE.Vector3()), r = Math.max(1e-3, box.getSize(new THREE.Vector3()).length() / 2);
+    return { center: c, radius: r, floorY: box.min.y, position: new THREE.Vector3(c.x - 0.9 * r, c.y + 3 * r, c.z - 0.6 * r) };
+}
+
+export class ViewportRender {
+    /**
+     * @param {object} o
+     * @param {THREE.WebGLRenderer} o.renderer
+     * @param {THREE.Scene} o.scene
+     * @param {THREE.Object3D[]} o.solids groups whose meshes are the model (bodies, instances)
+     * @param {(msg: string) => void} [o.say] short status messages (sample count, fallbacks)
+     * @param {() => Promise<object>} [o.loadTracer] imports the path tracer (for tests)
+     */
+    constructor({ renderer, scene, solids, say = () => {}, loadTracer }) {
+        Object.assign(this, { renderer, scene, solids, say });
+        this.loadTracer = loadTracer ?? (() => import('../vendor/pathtracer.js'));
+        this.floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.55, depthWrite: false }));
+        this.floor.rotation.x = -Math.PI / 2;
+        this.floor.receiveShadow = true;
+        this.floor.renderOrder = -1;
+        this.floor.visible = false;
+        this.floor.userData.viewportRender = true;
+        this.sun = new THREE.DirectionalLight(0xffffff, 0);
+        this.sun.castShadow = true;
+        this.sun.shadow.mapSize.set(1024, 1024);
+        this.sun.shadow.radius = 18;
+        this.sun.shadow.blurSamples = 24;
+        this.sun.visible = false;
+        this.sun.userData.viewportRender = true;
+        scene.add(this.floor, this.sun, this.sun.target);
+        this.groundShadow = true;
+        this.maxSamples = 256;
+        this.composer = null;
+        this.ssr = null;
+        this.ssrCamera = null;
+        this.tracer = null;
+        this.tracerState = 'none'; // none · loading · ready · failed
+        this.traceKey = '';
+        this.camKey = '';
+        this.lastMove = 0;
+        this.active = null;
+        this.depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
+    }
+
+    /** Meshes of the model as shown now. */
+    meshes() {
+        const out = [];
+        for (const g of this.solids) g?.traverseVisible(o => { if (o.isMesh && !o.userData.viewportRender) out.push(o); });
+        return out;
+    }
+
+    /** Turn the shadow light and floor on for Rendered and Path traced, off otherwise. */
+    setMode(mode) {
+        const on = mode === 'rendered' || mode === 'traced';
+        if (on === !!this.active) { this.active = on ? mode : null; return; }
+        this.active = on ? mode : null;
+        this.sun.visible = on;
+        this.renderer.shadowMap.enabled = on;
+        this.renderer.shadowMap.type = THREE.VSMShadowMap;
+        this.renderer.shadowMap.autoUpdate = false;
+        this.scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+        if (!on) { this.floor.visible = false; this.disposeComposer(); }
+    }
+
+    disposeComposer() {
+        if (!this.composer) return;
+        this.composer.passes.forEach(p => p.dispose?.());
+        this.composer.renderTarget1.dispose();
+        this.composer.renderTarget2.dispose();
+        this.composer = null; this.ssr = null; this.ssrCamera = null;
+    }
+
+    /** Hides everything but the solids (and the floor and lights) while fn runs. */
+    solidsOnly(fn, { floor = true } = {}) {
+        const hidden = [];
+        const hide = o => { if (o.visible) { o.visible = false; hidden.push(o); } };
+        for (const c of this.scene.children) if (!this.solids.includes(c) && !c.isLight && c !== this.floor && c !== this.sun.target) hide(c);
+        for (const g of this.solids) g?.traverse(o => { if ((o.isLine || o.isLineSegments || o.isPoints) && o.visible) hide(o); });
+        if (!floor) hide(this.floor);
+        try { return fn(); } finally { for (const o of hidden) o.visible = true; }
+    }
+
+    /** Fits the floor and the shadow light to the solids. */
+    fitShadow(meshes) {
+        const box = new THREE.Box3();
+        for (const m of meshes) box.expandByObject(m);
+        if (box.isEmpty()) { this.floor.visible = false; return null; }
+        const f = sunFrame(box);
+        this.floor.visible = this.groundShadow;
+        this.floor.position.set(f.center.x, f.floorY - 1e-3 * f.radius, f.center.z);
+        this.floor.scale.setScalar(f.radius * 8);
+        this.sun.position.copy(f.position);
+        this.sun.target.position.copy(f.center);
+        this.sun.target.updateMatrixWorld();
+        const cam = this.sun.shadow.camera;
+        cam.left = cam.bottom = -2 * f.radius; cam.right = cam.top = 2 * f.radius;
+        cam.near = 0.1 * f.radius; cam.far = 8 * f.radius;
+        cam.updateProjectionMatrix();
+        this.sun.shadow.bias = -1e-4;
+        this.sun.shadow.normalBias = 0.01 * f.radius;
+        return f;
+    }
+
+    /** Draws the overlays over a frame already drawn: hidden where the solids are in front. */
+    overlays(camera) {
+        const r = this.renderer, s = this.scene, bg = s.background, auto = r.autoClear;
+        r.autoClear = false;
+        try {
+            r.clearDepth();
+            // The solids' depth only, so the grid and edges behind them stay hidden.
+            this.solidsOnly(() => { s.overrideMaterial = this.depthOnly; s.background = null; r.render(s, camera); }, { floor: false });
+            s.overrideMaterial = null;
+            // Everything else in its own colours (the solids' faces turned off for this pass).
+            const faces = new Set();
+            for (const m of this.meshes()) for (const mat of [].concat(m.material)) if (mat.visible) faces.add(mat);
+            for (const mat of faces) mat.visible = false;
+            const floor = this.floor.visible;
+            this.floor.visible = false;
+            try { r.render(s, camera); } finally { for (const mat of faces) mat.visible = true; this.floor.visible = floor; }
+        } finally { s.overrideMaterial = null; s.background = bg; r.autoClear = auto; }
+    }
+
+    /** One Rendered frame of the solids (reflections and ground shadow), without the overlays. */
+    beauty(camera, meshes) {
+        const r = this.renderer;
+        this.fitShadow(meshes);
+        for (const m of meshes) m.castShadow = true;
+        r.shadowMap.needsUpdate = true;
+        const w = r.domElement.width, h = r.domElement.height;
+        if (!camera.isPerspectiveCamera) {
+            // Screen-space reflections are built for perspective views; an orthographic one keeps the shadow.
+            this.solidsOnly(() => r.render(this.scene, camera));
+            return;
+        }
+        if (this.composer && this.ssrCamera !== camera) this.disposeComposer();
+        if (!this.composer) {
+            this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }));
+            this.composer.setPixelRatio(1);
+            this.ssr = new SSRPass({ renderer: r, scene: this.scene, camera, width: w, height: h, selects: [] });
+            this.ssr.blur = true;
+            this.composer.addPass(this.ssr);
+            this.composer.addPass(new OutputPass());
+            this.ssrCamera = camera;
+        }
+        if (this.composer.renderTarget1.width !== w || this.composer.renderTarget1.height !== h) this.composer.setSize(w, h);
+        // Only glossy and metal faces reflect: matte ones were washed out by reflections of everything.
+        this.ssr.selects = meshes.filter(m => reflects(m.material));
+        const across = Math.max(1e-3, camera.position.length() + (this.fitShadow(meshes)?.radius ?? 1));
+        this.ssr.maxDistance = across;
+        this.ssr.thickness = across * 0.002;
+        this.ssr.opacity = 0.6;
+        this.ssr.depthRenderMaterial.uniforms.cameraNear.value = camera.near;
+        this.ssr.depthRenderMaterial.uniforms.cameraFar.value = camera.far;
+        this.solidsOnly(() => this.composer.render());
+    }
+
+    /** Draws a Rendered frame with overlays. Returns false when it couldn't (the caller draws as usual). */
+    renderRendered(camera) {
+        try {
+            const meshes = this.meshes();
+            this.beauty(camera, meshes);
+            this.overlays(camera);
+            return true;
+        } catch (e) {
+            this.disposeComposer();
+            this.say(`RENDERED FELL BACK TO MATERIAL PREVIEW · ${e.message ?? e}`);
+            this.active = null;
+            return false;
+        }
+    }
+
+    /** A key that changes when the traced scene must be built again (geometry, placement, floor, light). */
+    sceneKey(meshes, env) {
+        return meshes.map(m => `${m.uuid}:${m.geometry.uuid}:${m.matrixWorld.elements.map(v => v.toFixed(4)).join(',')}`).join('|') + `|${env?.uuid}|${this.groundShadow}`;
+    }
+
+    /** A key that changes when only the materials' looks change (no new BVH needed). */
+    materialKey(meshes) {
+        const look = x => `${x.uuid}:${x.color?.getHexString()}:${x.roughness}:${x.metalness}:${x.opacity}:${x.transmission}:${x.clearcoat}:${x.ior}:${x.map?.uuid}`;
+        return meshes.map(m => [].concat(m.material).map(look).join(',')).join('|');
+    }
+
+    async startTracer() {
+        this.tracerState = 'loading';
+        try {
+            const { WebGLPathTracer } = await this.loadTracer();
+            const t = new WebGLPathTracer(this.renderer);
+            t.tiles.set(2, 2);
+            t.minSamples = 1;
+            t.renderDelay = 0;
+            t.fadeDuration = 300;
+            t.bounces = 5;
+            t.filterGlossyFactor = 0.5;
+            t.renderToCanvas = true;
+            t.rasterizeScene = false;
+            this.tracer = t;
+            this.tracerState = 'ready';
+        } catch (e) {
+            this.tracerState = 'failed';
+            this.say(`PATH TRACER UNAVAILABLE · ${e.message ?? e} · SHOWING RENDERED`);
+        }
+    }
+
+    /** The scene the tracer sees: copies of the solids (sharing geometry and materials) and a floor. */
+    traceScene(meshes, env, envIntensity, envRotation) {
+        const s = new THREE.Scene();
+        for (const m of meshes) {
+            const c = new THREE.Mesh(m.geometry, m.material);
+            c.matrixAutoUpdate = false;
+            c.matrix.copy(m.matrixWorld);
+            c.matrixWorld.copy(m.matrixWorld);
+            s.add(c);
+        }
+        const f = this.fitShadow(meshes);
+        if (f && this.groundShadow) {
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(f.radius * 40, f.radius * 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: this.scene.background?.isColor ? this.scene.background.clone().multiplyScalar(0.35) : 0x141416, roughness: 1 }));
+            floor.position.set(f.center.x, f.floorY - 1e-3 * f.radius, f.center.z);
+            s.add(floor);
+        }
+        s.environment = env;
+        s.environmentIntensity = envIntensity;
+        s.environmentRotation.copy(envRotation);
+        s.background = this.scene.background;
+        s.updateMatrixWorld(true);
+        return s;
+    }
+
+    /**
+     * Draws a Path traced frame. moving: the camera or a command changed the view this frame.
+     * env: an equirectangular or cube texture to light by.
+     */
+    renderTraced(camera, { busy = false, env = null, envIntensity = 1, envRotation = new THREE.Euler() } = {}) {
+        if (this.tracerState === 'none') this.startTracer();
+        const meshes = this.meshes();
+        const camKey = camera.uuid + camera.matrixWorld.elements.concat(camera.projectionMatrix.elements).map(v => v.toFixed(5)).join(',');
+        const now = performance.now();
+        if (camKey !== this.camKey) { this.camKey = camKey; this.lastMove = now; }
+        const settled = !busy && now - this.lastMove > 150;
+        if (this.tracerState !== 'ready' || !settled || !meshes.length) {
+            if (this.tracer && this.tracer.samples) this.tracer.reset();
+            return this.renderRendered(camera);
+        }
+        try {
+            const t = this.tracer;
+            const key = this.sceneKey(meshes, env), looks = this.materialKey(meshes);
+            const lightKey = `${envIntensity}:${envRotation.y}`;
+            if (key !== this.traceKey || t.camera !== camera) {
+                this.traceKey = key; this.looksKey = looks; this.lightKey = lightKey;
+                t.setScene(this.traceScene(meshes, env, envIntensity, envRotation), camera);
+                this.traceCam = camKey;
+            } else if (looks !== this.looksKey) {
+                this.looksKey = looks;
+                t.updateMaterials();
+            } else if (lightKey !== this.lightKey) {
+                this.lightKey = lightKey;
+                t.scene.environmentIntensity = envIntensity;
+                t.scene.environmentRotation.copy(envRotation);
+                t.updateEnvironment();
+            } else if (this.traceCam !== camKey) {
+                this.traceCam = camKey;
+                t.updateCamera();
+            }
+            if (t.samples < this.maxSamples) {
+                if (t.samples < 1) this.renderRendered(camera);
+                t.renderSample();
+                // Show the overlays (grid, edges, handles) on top of the traced image.
+                this.overlays(camera);
+            } else {
+                // Done: the last image stays; only the overlays are drawn again over it.
+                t.pausePathTracing = true;
+                t.renderSample();
+                t.pausePathTracing = false;
+                this.overlays(camera);
+            }
+            this.samples = Math.floor(t.samples);
+            return true;
+        } catch (e) {
+            this.tracerState = 'failed';
+            this.say(`PATH TRACING STOPPED · ${e.message ?? e} · SHOWING RENDERED`);
+            return this.renderRendered(camera);
+        }
+    }
+
+    /** Start the samples again (materials, environment or quality changed). */
+    restart() { this.traceKey = ''; this.tracer?.reset(); }
+
+    dispose() {
+        this.disposeComposer();
+        this.tracer?.dispose();
+        this.scene.remove(this.floor, this.sun, this.sun.target);
+        this.floor.geometry.dispose(); this.floor.material.dispose();
+        this.sun.dispose();
+    }
+}
