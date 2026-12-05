@@ -3,8 +3,7 @@ import { WebGPUPathTracer } from 'three-gpu-pathtracer/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { MATERIAL_LIBRARY, newMaterial } from '../../src/app/shading.js';
-import { heightToNormal } from '../normal-map.js';
-import { procPixels, procKind, PROC_HOLES } from '../../src/app/materialTextures.js';
+import { materialFor } from '../studio-material.js';
 
 const status=document.querySelector('#status');
 const canvas=document.querySelector('#view');
@@ -44,22 +43,7 @@ try {
   }
   filter();$('search').oninput=filter;$('category').onchange=filter;
   let textures=[], imported=null, importSerial=0;
-  function makeMaterial(){
-    const p=newMaterial(1,MATERIAL_LIBRARY[Number(select.value)]);
-    const mat=new THREE.MeshPhysicalMaterial({color:p.color,metalness:p.metalness,roughness:p.roughness,ior:p.ior,opacity:p.opacity,transparent:p.opacity<1,clearcoat:p.clearcoat,clearcoatRoughness:p.clearcoatRoughness,sheen:p.sheen,sheenColor:p.sheenColor,sheenRoughness:p.sheenRoughness,iridescence:p.iridescence,transmission:p.transmission,thickness:p.thickness/1000,side:THREE.DoubleSide});
-    const maps=[];
-    for(const [field,slot,role] of [['texture','map','color'],['roughnessTexture','roughnessMap','data'],['bumpTexture','normalMap','data']]){
-      const spec=procKind(p[field]); if(!spec) continue;
-      const pixels=procPixels(spec.kind,{size:256,seed:spec.seed,role});
-      const tex=new THREE.DataTexture(slot==='normalMap'?heightToNormal(pixels,256,p.bumpStrength):pixels,256,256);
-      tex.colorSpace=role==='color'?THREE.SRGBColorSpace:THREE.NoColorSpace;
-      tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.repeat.setScalar(Math.max(1,Math.min(80,100/p.textureScale)));
-      tex.magFilter=tex.minFilter=THREE.LinearFilter; tex.needsUpdate=true;
-      mat[slot]=tex; maps.push(tex);
-      if(slot==='map'&&PROC_HOLES.has(spec.kind))mat.alphaTest=.5;
-    }
-    return {mat,maps};
-  }
+  function makeMaterial(){return materialFor(THREE,MATERIAL_LIBRARY[Number(select.value)]);}
   const first=makeMaterial(); mesh.material.dispose();mesh.material=first.mat;textures=first.maps;
   function resize(){
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);

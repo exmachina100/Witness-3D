@@ -9,7 +9,9 @@ import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { MATERIAL_LIBRARY, newMaterial } from '../src/app/shading.js';
-import { procPixels, procKind, PROC_HOLES } from '../src/app/materialTextures.js';
+import { materialFor,disposeMaterial } from './studio-material.js';
+import { boxProject } from './studio-material-data.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 const $=id=>document.getElementById(id);
 const status = $('status');
@@ -65,54 +67,25 @@ try {
   for(const cat of new Set(MATERIAL_LIBRARY.map(p=>p.category))) $('category').add(new Option(cat,cat));
   function filter(){const old=select.value,q=$('search').value.toLowerCase(),cat=$('category').value;select.replaceChildren();MATERIAL_LIBRARY.forEach((p,i)=>{if((!cat||cat===p.category)&&p.name.toLowerCase().includes(q))select.add(new Option(p.category+' / '+p.name,String(i)));});if([...select.options].some(o=>o.value===old))select.value=old;else if(select.options.length)select.selectedIndex=0;}
   filter();$('search').oninput=filter;$('category').onchange=filter;
-  let textures = [];
-  function apply() {
-    const p = newMaterial(1, MATERIAL_LIBRARY[Number(select.value)]);
-    mesh.material?.dispose();
-    textures.forEach(t=>t.dispose());
-    textures = [];
-    const mat = new THREE.MeshPhysicalMaterial({
-      color:p.color, metalness:p.metalness, roughness:p.roughness, ior:p.ior,
-      opacity:p.opacity, transparent:p.opacity<1, clearcoat:p.clearcoat,
-      clearcoatRoughness:p.clearcoatRoughness, sheen:p.sheen,
-      sheenColor:p.sheenColor, sheenRoughness:p.sheenRoughness,
-      iridescence:p.iridescence, transmission:p.transmission, thickness:p.thickness/1000,
-      side:THREE.DoubleSide
-    });
-    // Diagnostic UV approximation: the production app uses millimetre box mapping.
-    for(const [field,slot,role] of [['texture','map','color'],['roughnessTexture','roughnessMap','data'],['bumpTexture','bumpMap','data']]){
-      const spec=procKind(p[field]);
-      if(!spec) continue;
-      const {kind,seed}=spec;
-      const pixels=procPixels(kind,{size:256,seed,role});
-      const tex=new THREE.DataTexture(pixels,256,256);
-      tex.colorSpace=role==='color'?THREE.SRGBColorSpace:THREE.NoColorSpace;
-      tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-      tex.repeat.setScalar(Math.max(1,Math.min(80,100/p.textureScale)));
-      tex.magFilter=THREE.LinearFilter;
-      tex.minFilter=THREE.LinearFilter;
-      tex.needsUpdate=true;
-      mat[slot]=tex;
-      textures.push(tex);
-      if(slot==='map' && PROC_HOLES.has(kind)) mat.alphaTest=.5;
-    }
-    mat.bumpScale=p.bumpStrength*.01;
-    mesh.material=mat;
-    status.textContent=p.name+' | diagnostic UV mapping, not production parity | WebGL baseline';
-  }
-  select.onchange=()=>{try{apply()}catch(e){status.textContent=String(e)}};
-  apply();
+  let sampleBundle=null;
+  function preset(){return MATERIAL_LIBRARY[Number(select.value)]}
+  const overrides=()=>({color:$('mat-color').value,roughness:Number($('mat-rough').value),metalness:Number($('mat-metal').value),clearcoat:Number($('mat-coat').value),transmission:Number($('mat-trans').value)});
+  function syncEditor(){const p=newMaterial(1,preset());$('mat-color').value=p.color;$('mat-rough').value=p.roughness;$('mat-metal').value=p.metalness;$('mat-coat').value=p.clearcoat;$('mat-trans').value=p.transmission;}
+  function apply(){if(!preset())return;const item=liveBodies.get(Number($('body').value));if(item&&link){const q=boxProject(item.body.positions,item.body.indices,item.body.normals,preset().textureScale??100),g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(q.positions,3));g.setAttribute('uv',new THREE.BufferAttribute(q.uv,2));if(q.normals)g.setAttribute('normal',new THREE.BufferAttribute(q.normals,3));else g.computeVertexNormals();const next=materialFor(THREE,preset(),overrides(),{bakedUV:true});item.mesh.geometry.dispose();item.mesh.geometry=g;if(item.bundle)disposeMaterial(item.bundle);else item.mesh.material.dispose();item.mesh.material=next.mat;item.bundle=next;item.appearance={preset:preset(),overrides:overrides()};status.textContent='Local studio material assigned: '+item.mesh.name;return;}if(imported||link){status.textContent='Select a live body or return to sample to edit material';return;}const next=materialFor(THREE,preset(),overrides());if(sampleBundle)disposeMaterial(sampleBundle);else mesh.material.dispose();mesh.material=next.mat;sampleBundle=next;status.textContent=preset().name+' | Studio material';}
+  select.onchange=()=>{try{syncEditor();apply()}catch(e){status.textContent=String(e)}};
+  $('apply-material').onclick=()=>{try{apply()}catch(e){status.textContent=String(e)}};
   let imported=null,serial=0,composer=null,effect='none';
   function disposeModel(o){const geometries=new Set(),materials=new Set(),maps=new Set();o.traverse(n=>{if(n.geometry)geometries.add(n.geometry);for(const m of (Array.isArray(n.material)?n.material:[n.material]))if(m){materials.add(m);for(const v of Object.values(m))if(v?.isTexture)maps.add(v);}});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());maps.forEach(t=>t.dispose());}
   function removeModel(){if(imported){scene.remove(imported);disposeModel(imported);imported=null;}mesh.visible=true;}
   let link=null,liveRoot=null,liveBodies=new Map(),fitted=false;
-  function stopLink(){link?.close();link=null;for(const item of liveBodies.values()){item.mesh.geometry.dispose();item.mesh.material.dispose();}liveBodies.clear();if(liveRoot)scene.remove(liveRoot);liveRoot=null;fitted=false;$('connect').textContent='Connect desktop';}
+  function stopLink(){link?.close();link=null;for(const item of liveBodies.values()){item.mesh.geometry.dispose();if(item.bundle)disposeMaterial(item.bundle);else item.mesh.material.dispose();}liveBodies.clear();if(liveRoot)scene.remove(liveRoot);liveRoot=null;fitted=false;$('body').replaceChildren(new Option('Sample',''));$('connect').textContent='Connect desktop';}
   function syncBodies(bodies){
     const seen=new Set();
-    for(const b of bodies){seen.add(b.id);let item=liveBodies.get(b.id);if(!item||item.revision!==b.revision){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(b.positions,3));g.setIndex(new THREE.BufferAttribute(b.indices,1));if(b.normals)g.setAttribute('normal',new THREE.BufferAttribute(b.normals,3));else g.computeVertexNormals();if(item){item.mesh.geometry.dispose();item.mesh.geometry=g;item.revision=b.revision;}else{const obj=new THREE.Mesh(g,new THREE.MeshPhysicalMaterial({color:0xaeb3bb,roughness:.35,metalness:.2,side:THREE.DoubleSide}));obj.castShadow=obj.receiveShadow=true;liveRoot.add(obj);item={mesh:obj,revision:b.revision};liveBodies.set(b.id,item);}}item.mesh.name=b.name;item.mesh.visible=!b.hidden;}
-    for(const [id,item] of liveBodies)if(!seen.has(id)){liveRoot.remove(item.mesh);item.mesh.geometry.dispose();item.mesh.material.dispose();liveBodies.delete(id);}
+    for(const b of bodies){seen.add(b.id);let item=liveBodies.get(b.id);if(!item||item.revision!==b.revision){const g=new THREE.BufferGeometry();if(item?.appearance){const q=boxProject(b.positions,b.indices,b.normals,item.appearance.preset.textureScale??100);g.setAttribute('position',new THREE.BufferAttribute(q.positions,3));g.setAttribute('uv',new THREE.BufferAttribute(q.uv,2));if(q.normals)g.setAttribute('normal',new THREE.BufferAttribute(q.normals,3));else g.computeVertexNormals();}else{g.setAttribute('position',new THREE.BufferAttribute(b.positions,3));g.setIndex(new THREE.BufferAttribute(b.indices,1));if(b.normals)g.setAttribute('normal',new THREE.BufferAttribute(b.normals,3));else g.computeVertexNormals();}if(item){item.mesh.geometry.dispose();item.mesh.geometry=g;item.revision=b.revision;}else{const obj=new THREE.Mesh(g,new THREE.MeshPhysicalMaterial({color:0xaeb3bb,roughness:.35,metalness:.2,side:THREE.DoubleSide}));obj.castShadow=obj.receiveShadow=true;liveRoot.add(obj);item={mesh:obj,revision:b.revision};liveBodies.set(b.id,item);}}item.body=b;item.mesh.name=b.name;item.mesh.visible=!b.hidden;}
+    for(const [id,item] of liveBodies)if(!seen.has(id)){liveRoot.remove(item.mesh);item.mesh.geometry.dispose();if(item.bundle)disposeMaterial(item.bundle);else item.mesh.material.dispose();liveBodies.delete(id);}
     if(!fitted&&liveBodies.size){const box=new THREE.Box3().setFromObject(liveRoot),size=box.getSize(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z);if(max>0&&Number.isFinite(max)){const center=box.getCenter(new THREE.Vector3());liveRoot.scale.setScalar(2/max);liveRoot.position.set(-center.x*2/max,-box.min.y*2/max+.02,-center.z*2/max);fitted=true;}}
-    status.textContent='Live desktop geometry · '+liveBodies.size+' bodies · clay preview (bridge does not transmit materials)';
+    const old=$('body').value;$('body').replaceChildren(new Option('Select body',''));for(const [id,item] of liveBodies)$('body').add(new Option(item.mesh.name,String(id)));if([...$('body').options].some(o=>o.value===old))$('body').value=old;
+    status.textContent='Live desktop geometry · '+liveBodies.size+' bodies · local material overrides (not CAD material sync)';
   }
   $('connect').onclick=()=>{if(link){stopLink();mesh.visible=true;status.textContent='Desktop link stopped';return;}try{serial++;removeModel();mesh.visible=false;liveRoot=new THREE.Group();scene.add(liveRoot);link=connectDesktop({port:Number($('port').value),onSnapshot:syncBodies,onStatus:s=>{status.textContent=s;}});$('connect').textContent='Disconnect';}catch(e){stopLink();mesh.visible=true;status.textContent=String(e);}};
   $('sample').onclick=()=>{serial++;stopLink();removeModel();status.textContent='Sample mode';};
@@ -136,6 +109,8 @@ try {
     controls.update();
     try{if(composer)composer.render();else renderer.render(scene,camera);}catch(e){clearComposer();$('effect').value='none';status.textContent='Effect fallback: '+String(e);renderer.render(scene,camera);}
   }
+  syncEditor();apply();
+  $('hdri').onchange=async e=>{const file=e.target.files[0];if(!file)return;const url=URL.createObjectURL(file);try{const tex=await new HDRLoader().loadAsync(url);tex.mapping=THREE.EquirectangularReflectionMapping;const next=pmrem.fromEquirectangular(tex);tex.dispose();environment?.dispose();environment=next;scene.environment=next.texture;status.textContent='HDRI: '+file.name;}catch(err){status.textContent='HDRI load failed: '+String(err);}finally{URL.revokeObjectURL(url);e.target.value='';}};
   renderer.setAnimationLoop(frame);
   window.addEventListener('pagehide',()=>{stopLink();renderer.setAnimationLoop(null);},{once:true});
 } catch(e){status.textContent='Studio lab unavailable: '+String(e);console.error(e);}
