@@ -267,6 +267,11 @@ const SHELL = `
 <div class="w3d">
   <header class="bar">
     <div class="brand"><button class="pmenu-open" data-id="pmenu-open" aria-haspopup="menu" aria-expanded="false" title="File menu"><span class="logo" aria-hidden="true">W</span>WITNESS 3D <span class="caret">▾</span></button><button class="side-toggle" data-id="side-left" data-action="sidebar:left" aria-pressed="true" aria-label="Left panel" title="Show or hide the outliner and history panel (Ctrl+B)">${icon('panel-left')}</button></div>
+    <nav class="ws-tabs" data-id="ws-tabs" role="tablist" aria-label="Workspace" hidden>
+      <button role="tab" data-ws="model" aria-selected="true" title="Model: build and edit the geometry (this CAD view)">${icon('ws-model')}<span>MODEL</span></button>
+      <button role="tab" data-ws="studio" aria-selected="false" title="Studio: the visible solids under studio lighting, with the material library and real-time effects (the model stays open)">${icon('ws-studio')}<span>STUDIO</span></button>
+      <button role="tab" data-ws="render" aria-selected="false" title="Render: path-traced images of the visible solids (from Studio, with Studio's materials and camera)">${icon('ws-render')}<span>RENDER</span></button>
+    </nav>
     <nav class="ctx" data-id="ctx" aria-label="Suggested commands for the selection"></nav>
     <span class="spacer"></span>
     <button class="export" data-action="ask" title="Ask for a command in words (Ctrl+K)">${icon('ask')}ASK</button>
@@ -19071,27 +19076,57 @@ export async function mount(root, backend) {
   let studioEnabled = !!window.__TAURI__;
   try { studioEnabled ||= new URLSearchParams(location.search).get('studio') === '1' || localStorage.getItem('w3d-studio-experiment') === '1'; } catch {}
   $('open-studio').hidden = !studioEnabled;
+  // Workspaces (top bar, as Blender's workspace tabs): Model is this CAD view; Studio and Render are
+  // their own full surfaces (studio-lab), shown under the top bar with the model kept open behind.
+  const wsNav = $('ws-tabs');
+  wsNav.hidden = !studioEnabled;
+  let wsOverlay = null, wsFrame = null;
+  const markWorkspace = id => { for (const b of $$('[data-ws]')) b.setAttribute('aria-selected', String(b.dataset.ws === id)); };
+  const frameKind = () => { try { return /pathtrace/.test(wsFrame.contentWindow.location.pathname) ? 'render' : 'studio'; } catch { return null; } };
+  const placeOverlay = () => { if (wsOverlay) wsOverlay.style.top = `${Math.round(root.querySelector('.bar').getBoundingClientRect().bottom)}px`; };
+  addEventListener('resize', placeOverlay);
+  function closeWorkspace() {
+    if (!wsOverlay) return;
+    wsOverlay.remove();
+    wsOverlay = wsFrame = null;
+    renderer.setAnimationLoop(modelFrame);
+    markWorkspace('model');
+  }
+  async function openWorkspace(id) {
+    if (id === 'model') { closeWorkspace(); return; }
+    if (wsFrame && frameKind() === id) return;
+    // Studio to Render: Studio sends its own scene, with its materials, lights and camera.
+    if (id === 'render' && wsFrame && frameKind() === 'studio') {
+      const send = wsFrame.contentDocument?.getElementById('send-render');
+      if (send) { send.click(); markWorkspace('render'); return; }
+    }
+    const bytes = api.studioSnapshot();
+    const { sendScene } = await import('../../studio-lab/scene-transfer.js');
+    const key = await sendScene({ glb: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), fromCAD: true });
+    const base = window.__TAURI__ ? './studio/' : './studio-lab/';
+    if (!wsOverlay) {
+      wsOverlay = document.createElement('div');
+      wsOverlay.className = 'studio-overlay';
+      wsFrame = document.createElement('iframe');
+      wsFrame.title = 'Witness Studio workspace';
+      // Studio's own Send to Render moves the frame to Render: the top bar follows it.
+      wsFrame.onload = () => { const k = frameKind(); if (k) markWorkspace(k); };
+      wsOverlay.append(wsFrame);
+      root.append(wsOverlay);
+      placeOverlay();
+      // The CAD view rests while a workspace covers it; the document stays as it is.
+      renderer.setAnimationLoop(null);
+    }
+    wsFrame.src = `${base}${id === 'render' ? 'pathtrace/index.html' : 'index.html'}?scene=${encodeURIComponent(key)}&embedded=1`;
+    markWorkspace(id);
+  }
+  for (const b of $$('[data-ws]')) b.onclick = async () => {
+    b.disabled = true;
+    try { await openWorkspace(b.dataset.ws); } catch (err) { toast(String(err.message ?? err)); } finally { b.disabled = false; }
+  };
   $('open-studio').onclick = async e => {
     const b = e.currentTarget; b.disabled = true;
-    try {
-      const bytes = api.studioSnapshot();
-      const { sendScene } = await import('../../studio-lab/scene-transfer.js');
-      const key = await sendScene({ glb: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), fromCAD: true });
-      const overlay = document.createElement('div');
-      overlay.className = 'studio-overlay';
-      const back = document.createElement('button');
-      back.className = 'studio-back';
-      back.title = 'Back to the model (the document stayed open)';
-      back.innerHTML = `${icon('fold')}<span>MODEL</span>`;
-      const frame = document.createElement('iframe');
-      frame.title = 'Witness Studio workspace';
-      frame.src = `${window.__TAURI__ ? './studio/index.html' : './studio-lab/index.html'}?scene=${encodeURIComponent(key)}&embedded=1`;
-      renderer.setAnimationLoop(null);
-      // The CAD mount and document stay as they are; coming back needs no reload.
-      back.onclick = () => { overlay.remove(); renderer.setAnimationLoop(modelFrame); };
-      overlay.append(back, frame);
-      document.body.append(overlay);
-    } catch (err) { toast(String(err.message ?? err)); } finally { b.disabled = false; }
+    try { await openWorkspace('studio'); } catch (err) { toast(String(err.message ?? err)); } finally { b.disabled = false; }
   };
   mcpReady = true;
   syncMcp();

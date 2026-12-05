@@ -33,3 +33,6 @@
 .studio-shell .view::before{z-index:1;pointer-events:none}
 @media(max-width:850px){.studio-shell.w3d{grid-template-columns:180px minmax(0,1fr) 210px;grid-template-rows:42px minmax(0,1fr) 28px}.studio-shell .left{display:flex;grid-column:1;grid-row:2}.studio-shell .view{grid-column:2;grid-row:2}.studio-shell .right{grid-column:3;grid-row:2;max-height:none;border-top:0;border-left:1px solid var(--rule)}.studio-shell .status{grid-row:3}.studio-shell .brand{width:auto}.studio-shell .studio-toolbar{flex-wrap:wrap;justify-content:center}}
 @media(max-width:640px){body{overflow:auto}.studio-shell.w3d{height:auto;grid-template-columns:1fr 1fr;grid-template-rows:44px 52vh auto 30px}.studio-shell .view{grid-column:1/-1;grid-row:2}.studio-shell .left{grid-column:1;grid-row:3;max-height:65vh}.studio-shell .right{grid-column:2;grid-row:3;max-height:65vh}.studio-shell .status{grid-row:4}.studio-shell .bar small{display:none}}
+/* Inside the CAD app's Studio and Render workspaces the app's own top bar (Model, Studio, Render) leads; this page's bar would repeat it. */
+html.embedded .studio-shell{grid-template-rows:0 minmax(0,1fr) 28px}
+html.embedded .studio-shell>.bar{visibility:hidden;height:0;min-height:0;padding:0;border:0;overflow:hidden}

@@ -173,6 +173,12 @@ const ICONS = {
     // Shader: a ball half lit, half in shade.
     'view-shader': `<circle cx="12" cy="12" r="8"/><path ${A} d="M12 4a8 8 0 0 1 0 16"/><path d="M9 9.5a3.5 3.5 0 0 1 2.5-1.5"/>`,
     'view-render': `<circle cx="12" cy="13" r="7"/><path ${A} d="M8.5 10.5a4 4 0 0 1 3.5-2"/><path d="M12 3v1.5M5 6l1 1M19 6l-1 1"/>`,
+    // Workspaces (top bar). Model: a solid with its edges and a picked corner, the CAD view.
+    'ws-model': `<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/><path ${A} d="M12 12h0" stroke-width="3"/>`,
+    // Studio: a softbox lighting a ball on a cyclorama.
+    'ws-studio': `<path d="M3 20h18M3 20c0-6 2-9 5-9"/><circle cx="14" cy="15" r="4"/><path ${A} d="M15 3h6v4h-6zM18 7l-2 4"/>`,
+    // Render: a frame with light gathering into an image, the progress bar beneath.
+    'ws-render': `<rect x="3" y="4" width="18" height="13"/><path ${A} d="M3 20h11"/><path d="M7 13l3-3 3 3 2-2 3 3"/>`,
     // Viewport shading modes (top strip), each a ball drawn the way that mode draws it.
     // Wireframe: the ball's outline and meridians, no fill.
     'shade-wire': `<circle cx="12" cy="12" r="8"/><ellipse ${A} cx="12" cy="12" rx="3.5" ry="8"/><path ${A} d="M4 12h16"/>`,
