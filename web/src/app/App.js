@@ -18877,6 +18877,24 @@ export async function mount(root, backend) {
       const one = g => g && { visible: g.visible, knob: g.knob.getWorldPosition(new THREE.Vector3()).toArray(), dir: g.direction.toArray(), value: g.value };
       return { angle: one(cmd.angleDot), thickness: one(cmd.thickDot), degrees: cmd.angle, walls: cmd.thickness };
     },
+    // Experimental, explicitly invoked snapshot; never changes the CAD document or selection.
+    studioSnapshot() {
+      if (cmd) throw new Error('Finish or cancel the active modeling command before sending to Studio');
+      const look = id => { const m = materials.get(materialOf.get(id)); return m ? { color:m.color, roughness:m.roughness, metalness:m.metalness, opacity:m.opacity, mat:m } : {}; };
+      const meshes = current.filter(b => org.shows(b.id) && b.indices?.length).map(b => ({ name:label(b.id), sheet:!!b.sheet, positions:b.positions, indices:b.indices, ...look(b.id) }));
+      for (const n of instances.filter(n => !n.curve && !n.hidden && current.some(b => b.id === n.master))) {
+        const b=current.find(b=>b.id===n.master), at=matrixOf(n), p=new THREE.Vector3(), pos=[];
+        if(!b.indices?.length)continue;
+        for(let i=0;i<b.positions.length;i+=3)pos.push(...p.fromArray(b.positions,i).applyMatrix4(at).toArray());
+        const ix=at.determinant()<0?Array.from(b.indices,(_,i)=>b.indices[i-(i%3)+[0,2,1][i%3]]):b.indices;
+        meshes.push({name:instanceLabel(n.id),sheet:!!b.sheet,positions:pos,indices:ix,...look(n.master)});
+      }
+      if (!meshes.length) throw new Error('No visible solid geometry to render');
+      return toGlb(meshes);
+    },
+    async saveStudioSnapshot() {
+      return backend.saveExport('witness-studio.glb',api.studioSnapshot());
+    },
     get bodies() { return current },
     get curves() { return curveList },
     get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve })) },
@@ -18886,6 +18904,16 @@ export async function mount(root, backend) {
     ask,
     get lastAsk() { return lastAsk },
   };
+  // Opt-in only: ordinary Plasticity parity UI is unchanged. No renderer is loaded here.
+  let studioEnabled=false;
+  try { studioEnabled=new URLSearchParams(location.search).get('studio')==='1'||localStorage.getItem('w3d-studio-experiment')==='1'; } catch {}
+  if(studioEnabled){
+    const button=document.createElement('button');
+    button.type='button';button.textContent='STUDIO SNAPSHOT';button.title='Export visible CAD geometry and current materials for Witness Studio';
+    Object.assign(button.style,{position:'absolute',right:'12px',bottom:'12px',zIndex:'3',padding:'7px 10px',background:'#3458e8',color:'white',border:'0',borderRadius:'5px',font:'11px system-ui',cursor:'pointer'});
+    button.onclick=async()=>{button.disabled=true;try{const message=await api.saveStudioSnapshot();if(message)toast(message+' · OPEN GLB IN WITNESS STUDIO');}catch(e){toast(String(e.message??e));}finally{button.disabled=false;}};
+    viewEl.append(button);
+  }
   mcpReady = true;
   syncMcp();
   return api;
