@@ -32,11 +32,13 @@ jobs:
         working-directory: web/studio-lab
         run: npm run test:browser
       - name: Existing web CAD regression tests
+        if: always()
         working-directory: web
         run: |
           npm ci --no-audit --no-fund
           npm test
       - name: Existing desktop frontend build
+        if: always()
         working-directory: apps/desktop
         run: |
           npm ci --no-audit --no-fund

@@ -2430,6 +2430,36 @@ export async function mount(root, backend) {
   // Ambient occlusion: the view drawn into a linear buffer, darkened in creases by ground-truth AO,
   // then turned into screen colours.
   let composer = null, aoCamera = null, aoRadius = 0, aoFalloff = 0;
+  // Separate opt-in SSR composer. Ordinary view.ao and all modelling passes remain unchanged.
+  let studioSSR=null, studioSSRPass=null, studioSSRCamera=null, studioSSRButton=null, studioSSRActive=false, studioSSRClass=null, studioSSRPreviousRender=false;
+  function disposeStudioSSR(){
+    if(studioSSR){studioSSR.passes.forEach(p=>p.dispose?.());studioSSR.dispose();}
+    studioSSR=null;studioSSRPass=null;studioSSRCamera=null;
+  }
+  function disableStudioSSR(restore=false){
+    studioSSRActive=false;disposeStudioSSR();
+    if(studioSSRButton){studioSSRButton.textContent='STUDIO SSR';studioSSRButton.setAttribute('aria-pressed','false');}
+    if(restore){view.render=studioSSRPreviousRender;applyView();}
+  }
+  function renderStudioSSR(){
+    if(!studioSSRActive||!view.render||cmd||!camera.isPerspectiveCamera)return false;
+    try{
+      const w=canvas.width,h=canvas.height;
+      if(w<1||h<1)return false;
+      if(studioSSR&&studioSSRCamera!==camera)disposeStudioSSR();
+      if(!studioSSR){
+        studioSSR=new EffectComposer(renderer,new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType}));
+        studioSSR.setPixelRatio(1);
+        studioSSRPass=new studioSSRClass({renderer,scene,camera,width:w,height:h});
+        studioSSR.addPass(studioSSRPass);studioSSR.addPass(new OutputPass());studioSSRCamera=camera;
+      }
+      if(studioSSR.renderTarget1.width!==w||studioSSR.renderTarget1.height!==h)studioSSR.setSize(w,h);
+      const across=Math.max(1,camera.position.distanceTo(controls.target));
+      studioSSRPass.maxDistance=across*1.5;
+      studioSSRPass.thickness=across*.002;
+      studioSSR.render();return true;
+    }catch(e){disableStudioSSR(false);toast('STUDIO SSR FALLBACK · '+String(e.message??e));return false;}
+  }
   function renderAO() {
     const w = canvas.width, h = canvas.height;
     // GTAO is built for one kind of camera; switching between perspective and orthographic rebuilds it.
@@ -18484,7 +18514,7 @@ export async function mount(root, backend) {
     for (const g of [...Object.values(cmd?.dots ?? {}), ...(cmd?.extraGizmos?.() ?? [])]) if (g?.visible !== false) g.render(g.value);
     thickLines();
     placeMeasureLabels();
-    if (view.ao) renderAO(); else renderer.render(scene, camera);
+    if (!renderStudioSSR()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
   });
   /** Edge and curve thickness (Preferences › Appearance): thick copies of the lines past 1 px. */
   const drawSize = new THREE.Vector2();
@@ -18912,7 +18942,19 @@ export async function mount(root, backend) {
     button.type='button';button.textContent='STUDIO SNAPSHOT';button.title='Export visible CAD geometry and current materials for Witness Studio';
     Object.assign(button.style,{position:'absolute',right:'12px',bottom:'12px',zIndex:'3',padding:'7px 10px',background:'#3458e8',color:'white',border:'0',borderRadius:'5px',font:'11px system-ui',cursor:'pointer'});
     button.onclick=async()=>{button.disabled=true;try{const message=await api.saveStudioSnapshot();if(message)toast(message+' · OPEN GLB IN WITNESS STUDIO');}catch(e){toast(String(e.message??e));}finally{button.disabled=false;}};
-    viewEl.append(button);
+    studioSSRButton=document.createElement('button');
+    studioSSRButton.type='button';studioSSRButton.textContent='STUDIO SSR';studioSSRButton.setAttribute('aria-pressed','false');
+    studioSSRButton.title='Experimental real-time reflections; automatically bypassed during active CAD tools and orthographic views';
+    Object.assign(studioSSRButton.style,{...Object.fromEntries(['position','bottom','zIndex','padding','background','color','border','borderRadius','font','cursor'].map(k=>[k,button.style[k]])),right:'132px'});
+    studioSSRButton.onclick=async()=>{
+      if(studioSSRActive){disableStudioSSR(true);return;}
+      studioSSRButton.disabled=true;
+      try{studioSSRClass??=(await import('three/addons/postprocessing/SSRPass.js')).SSRPass;
+        studioSSRPreviousRender=view.render;view.render=true;applyView();
+        studioSSRActive=true;studioSSRButton.textContent='STUDIO SSR ON';studioSSRButton.setAttribute('aria-pressed','true');
+      }catch(e){disableStudioSSR(false);toast(String(e.message??e));}finally{studioSSRButton.disabled=false;}
+    };
+    viewEl.append(button,studioSSRButton);
   }
   mcpReady = true;
   syncMcp();
