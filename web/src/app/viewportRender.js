@@ -5,6 +5,10 @@
 //  - Rendered: the solids alone through screen-space reflections, with a soft shadow on the
 //    ground, then every overlay (grid, edges, curves, handles, previews) drawn on top, hidden
 //    where a solid is in front of it.
+//    As other WebGL viewers do (Sketchfab, Speckle, model-viewer), the costly parts run only when
+//    they must: the ground shadow is drawn again only when the solids change; while the view moves
+//    the reflections wait (the frame is the material preview with the shadow), and once it is
+//    still the reflected frame is drawn once and kept, only the overlays being drawn over it again.
 //  - Path traced: three-gpu-pathtracer (MIT, vendored) accumulates samples of the solids while the
 //    view is still; while it moves, or while a command edits the model, Rendered shows instead.
 // Neither mode changes the model, the selection or the materials.
@@ -12,6 +16,24 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+
+/** How long the view must be still before the reflections are drawn (ms). */
+export const SETTLE_MS = 150;
+/** A kept Rendered frame is drawn again at least this often, in case something unseen changed (ms). */
+export const KEEP_MS = 1000;
+
+/** A key that changes when the ground shadow must be drawn again: the solids' shapes and places. */
+export function shadowKey(meshes, groundShadow = true) {
+    let k = groundShadow ? 'g' : 'n';
+    for (const m of meshes) k += `|${m.uuid}:${m.geometry?.uuid}:${m.geometry?.attributes?.position?.version ?? 0}:${m.matrixWorld.elements.join(',')}`;
+    return k;
+}
+
+/** A key of what the camera sees from: changes when the view moves, turns, zooms or resizes. */
+export function cameraKey(camera, width = 0, height = 0) {
+    return `${camera.uuid}:${width}x${height}:${camera.matrixWorld.elements.join(',')}:${camera.projectionMatrix.elements.join(',')}`;
+}
 
 export const SHADING_MODES = [
     { id: 'wire', name: 'Wireframe', key: 'Shift+Z', use: 'edges only, faces hidden' },
@@ -67,7 +89,7 @@ export class ViewportRender {
         this.floor.userData.viewportRender = true;
         this.sun = new THREE.DirectionalLight(0xffffff, 0);
         this.sun.castShadow = true;
-        this.sun.shadow.mapSize.set(1024, 1024);
+        this.sun.shadow.mapSize.set(2048, 2048); // drawn only when the solids change, so it can be sharp
         this.sun.shadow.radius = 18;
         this.sun.shadow.blurSamples = 24;
         this.sun.visible = false;
@@ -85,6 +107,44 @@ export class ViewportRender {
         this.lastMove = 0;
         this.active = null;
         this.depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
+        this.shadowState = '';
+        this.frame = null;
+        this.kept = { key: '', at: 0 };
+        // Copies a kept frame to the canvas as it is (already in screen colours).
+        this.blit = new FullScreenQuad(new THREE.ShaderMaterial({
+            uniforms: { tDiffuse: { value: null } },
+            vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+            fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { gl_FragColor = texture2D(tDiffuse, vUv); }',
+            depthTest: false, depthWrite: false,
+        }));
+    }
+
+    /** True while the view moves (or a command or drag edits the model), and for a moment after. */
+    moving(camera, busy = false) {
+        const w = this.renderer.domElement.width, h = this.renderer.domElement.height;
+        const key = cameraKey(camera, w, h), now = performance.now();
+        if (key !== this.camKey) { this.camKey = key; this.lastMove = now; }
+        if (busy) this.lastMove = now;
+        return now - this.lastMove <= SETTLE_MS;
+    }
+
+    /** Draws the ground shadow again only when the solids changed (it doesn't depend on the view). */
+    updateShadow(meshes) {
+        const key = shadowKey(meshes, this.groundShadow);
+        if (key === this.shadowState) return this.frame;
+        this.shadowState = key;
+        this.frame = this.fitShadow(meshes);
+        for (const m of meshes) m.castShadow = true;
+        this.renderer.shadowMap.needsUpdate = true;
+        return this.frame;
+    }
+
+    /** What a kept Rendered frame depends on besides the view: the looks, lights and surroundings. */
+    looksKey(meshes) {
+        const s = this.scene, bg = s.background;
+        const look = x => `${x.uuid}:${x.version}:${x.visible}:${x.color?.getHexString()}:${x.emissive?.getHexString()}:${x.roughness}:${x.metalness}:${x.opacity}`;
+        return meshes.map(m => `${m.visible}:${[].concat(m.material).map(look).join(',')}`).join('|')
+            + `|${s.environment?.uuid}:${s.environmentIntensity}:${s.environmentRotation.y}:${bg?.isColor ? bg.getHexString() : bg?.uuid}`;
     }
 
     /** Meshes of the model as shown now. */
@@ -103,6 +163,8 @@ export class ViewportRender {
         this.renderer.shadowMap.enabled = on;
         this.renderer.shadowMap.type = THREE.VSMShadowMap;
         this.renderer.shadowMap.autoUpdate = false;
+        this.shadowState = '';
+        this.kept.key = '';
         this.scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
         if (!on) { this.floor.visible = false; this.disposeComposer(); }
     }
@@ -165,15 +227,17 @@ export class ViewportRender {
         } finally { s.overrideMaterial = null; s.background = bg; r.autoClear = auto; }
     }
 
-    /** One Rendered frame of the solids (reflections and ground shadow), without the overlays. */
-    beauty(camera, meshes) {
+    /**
+     * One Rendered frame of the solids (reflections and ground shadow), without the overlays.
+     * fast: the view is moving, so the reflections wait (the shadow is kept from before).
+     */
+    beauty(camera, meshes, { fast = false } = {}) {
         const r = this.renderer;
-        this.fitShadow(meshes);
-        for (const m of meshes) m.castShadow = true;
-        r.shadowMap.needsUpdate = true;
+        const f = this.updateShadow(meshes);
         const w = r.domElement.width, h = r.domElement.height;
-        if (!camera.isPerspectiveCamera) {
-            // Screen-space reflections are built for perspective views; an orthographic one keeps the shadow.
+        if (fast || !camera.isPerspectiveCamera) {
+            // Moving, or orthographic (screen-space reflections are built for perspective views).
+            this.kept.key = '';
             this.solidsOnly(() => r.render(this.scene, camera));
             return;
         }
@@ -181,28 +245,49 @@ export class ViewportRender {
         if (!this.composer) {
             this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }));
             this.composer.setPixelRatio(1);
+            // Left in the composer's buffer and copied to the canvas, so a still view draws it once.
+            this.composer.renderToScreen = false;
             this.ssr = new SSRPass({ renderer: r, scene: this.scene, camera, width: w, height: h, selects: [] });
             this.ssr.blur = true;
             this.composer.addPass(this.ssr);
             this.composer.addPass(new OutputPass());
             this.ssrCamera = camera;
+            this.kept.key = '';
         }
-        if (this.composer.renderTarget1.width !== w || this.composer.renderTarget1.height !== h) this.composer.setSize(w, h);
-        // Only glossy and metal faces reflect: matte ones were washed out by reflections of everything.
-        this.ssr.selects = meshes.filter(m => reflects(m.material));
-        const across = Math.max(1e-3, camera.position.length() + (this.fitShadow(meshes)?.radius ?? 1));
-        this.ssr.maxDistance = across;
-        this.ssr.thickness = across * 0.002;
-        this.ssr.opacity = 0.6;
-        this.ssr.depthRenderMaterial.uniforms.cameraNear.value = camera.near;
-        this.ssr.depthRenderMaterial.uniforms.cameraFar.value = camera.far;
-        this.solidsOnly(() => this.composer.render());
+        if (this.composer.renderTarget1.width !== w || this.composer.renderTarget1.height !== h) { this.composer.setSize(w, h); this.kept.key = ''; }
+        const now = performance.now();
+        const key = `${this.camKey}#${this.shadowState.length}:${this.shadowState === this.kept.shadow}#${this.looksKey(meshes)}`;
+        if (key !== this.kept.key || this.kept.shadow !== this.shadowState || now - this.kept.at > KEEP_MS) {
+            // Only glossy and metal faces reflect: matte ones were washed out by reflections of everything.
+            this.ssr.selects = meshes.filter(m => reflects(m.material));
+            const across = Math.max(1e-3, camera.position.length() + (f?.radius ?? 1));
+            this.ssr.maxDistance = across;
+            this.ssr.thickness = across * 0.002;
+            this.ssr.opacity = 0.6;
+            this.ssr.depthRenderMaterial.uniforms.cameraNear.value = camera.near;
+            this.ssr.depthRenderMaterial.uniforms.cameraFar.value = camera.far;
+            this.solidsOnly(() => this.composer.render());
+            this.kept = { key, shadow: this.shadowState, at: now };
+        }
+        // The kept frame to the canvas.
+        this.blit.material.uniforms.tDiffuse.value = this.composer.readBuffer.texture;
+        const target = r.getRenderTarget();
+        r.setRenderTarget(null);
+        this.blit.render(r);
+        r.setRenderTarget(target);
     }
 
     /** Draws a Rendered frame with overlays. Returns false when it couldn't (the caller draws as usual). */
-    renderRendered(camera) {
+    renderRendered(camera, { busy = false } = {}) {
         try {
             const meshes = this.meshes();
+            if (this.moving(camera, busy)) {
+                // Moving: no reflections, so the solids and overlays go in one pass with the kept shadow.
+                this.kept.key = '';
+                this.updateShadow(meshes);
+                this.renderer.render(this.scene, camera);
+                return true;
+            }
             this.beauty(camera, meshes);
             this.overlays(camera);
             return true;
@@ -277,13 +362,11 @@ export class ViewportRender {
     renderTraced(camera, { busy = false, env = null, envIntensity = 1, envRotation = new THREE.Euler() } = {}) {
         if (this.tracerState === 'none') this.startTracer();
         const meshes = this.meshes();
-        const camKey = camera.uuid + camera.matrixWorld.elements.concat(camera.projectionMatrix.elements).map(v => v.toFixed(5)).join(',');
-        const now = performance.now();
-        if (camKey !== this.camKey) { this.camKey = camKey; this.lastMove = now; }
-        const settled = !busy && now - this.lastMove > 150;
+        const settled = !this.moving(camera, busy) && !busy;
+        const camKey = this.camKey;
         if (this.tracerState !== 'ready' || !settled || !meshes.length) {
             if (this.tracer && this.tracer.samples) this.tracer.reset();
-            return this.renderRendered(camera);
+            return this.renderRendered(camera, { busy });
         }
         try {
             const t = this.tracer;
@@ -306,7 +389,7 @@ export class ViewportRender {
                 t.updateCamera();
             }
             if (t.samples < this.maxSamples) {
-                if (t.samples < 1) this.renderRendered(camera);
+                if (t.samples < 1) this.renderRendered(camera, { busy: true });
                 t.renderSample();
                 // Show the overlays (grid, edges, handles) on top of the traced image.
                 this.overlays(camera);
@@ -331,6 +414,7 @@ export class ViewportRender {
 
     dispose() {
         this.disposeComposer();
+        this.blit.dispose(); this.blit.material.dispose();
         this.tracer?.dispose();
         this.scene.remove(this.floor, this.sun, this.sun.target);
         this.floor.geometry.dispose(); this.floor.material.dispose();
