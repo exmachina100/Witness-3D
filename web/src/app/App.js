@@ -310,6 +310,7 @@ const SHELL = `
     <canvas aria-label="3D modeling viewport"></canvas>
     <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
     <nav class="tools rail" data-id="tools" aria-label="Tools" aria-orientation="vertical"></nav>
+    <div class="fail-banner" data-id="fail-banner" role="alert" hidden>${icon('fail')}<span></span><button data-id="fail-close" aria-label="Close" title="Close">×</button></div>
     <section class="cmd-dialog" data-id="cmd-dialog" aria-label="Command options" hidden>
       <div class="cd-head"><span data-id="cd-name">—</span><span class="cd-tools"><button data-id="cd-help" aria-expanded="false" aria-label="Help" title="What this command does, and how to finish it">${icon('info')}</button><button data-id="cd-fold" aria-expanded="true" aria-label="Fold" title="Fold the options away (the command keeps running)">${icon('fold')}</button></span></div>
       <p class="cd-help" data-id="cd-help-text" hidden></p>
@@ -4912,17 +4913,37 @@ export async function mount(root, backend) {
     failed: thickness(new THREE.LineBasicMaterial({ color: DANGER, depthTest: false }), 'edge'),
     hoverFace: new THREE.MeshBasicMaterial({ color: COLORS.ink, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     face: new THREE.MeshBasicMaterial({ color: COLORS.accent, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-    failedFace: new THREE.MeshBasicMaterial({ color: DANGER, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    // Plasticity 2026.2's failure diagnostics: the face at fault in magenta, the faces it meets in
+    // yellow, a red dot where it goes wrong.
+    failedFace: new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    failedNear: new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    failedBody: thickness(new THREE.LineBasicMaterial({ color: 0xff2bd6, depthTest: false }), 'edge'),
+    failedDot: new THREE.PointsMaterial({ color: DANGER, size: 12, sizeAttenuation: false, depthTest: false }),
   };
   let hover = null, failedEdges = [];
   // Plasticity 2026.2: when Boolean or Hollow fails, the problem geometry shows in red. Whole
   // bodies ({ body }) or some of their faces ({ body, faces }); cleared by the next good preview.
+  // With `message`, a red banner above the command dialog says what went wrong (× closes it).
   let failedParts = [];
-  function showFailed(parts) {
+  function showFailed(parts, message = null) {
+    failBanner(parts.length ? message : null);
     const key = JSON.stringify(parts);
     if (key === JSON.stringify(failedParts)) return;
     failedParts = parts;
     drawOverlays();
+  }
+  function failBanner(message) {
+    const el = $('fail-banner'), dialog = $('cmd-dialog');
+    el.hidden = !message;
+    if (el.hidden) return;
+    el.querySelector('span').textContent = message;
+    // Over the dialog; where the dialog is still out of sight (a quiet command), where it will be.
+    el.style.left = el.style.width = el.style.bottom = '';
+    if (!dialog || dialog.hidden) return;
+    const v = root.querySelector('main.view').getBoundingClientRect(), d = dialog.getBoundingClientRect();
+    el.style.left = `${d.left - v.left}px`;
+    el.style.width = `${d.width}px`;
+    el.style.bottom = `${v.bottom - d.top + 6}px`;
   }
   // What the box being dragged would take, lit as hover while it is dragged.
   let boxHover = [];
@@ -4962,8 +4983,18 @@ export async function mount(root, backend) {
       if (edges.length) put(id, edgeLines(b, edges.filter(n => !failedEdges.includes(n)), overlayMat.selected));
       if (failedEdges.length && edges.length) put(id, edgeLines(b, failedEdges, overlayMat.failed));
       for (const f of failedParts.filter(f => f.body === id)) {
-        if (f.faces) put(id, faceMesh(b, f.faces, overlayMat.failedFace));
-        else put(id, edgeLines(b, b.edges.map((_, n) => n), overlayMat.failed));
+        if (f.faces) {
+          put(id, faceMesh(b, f.faces, overlayMat.failedFace));
+          const near = [...new Set(f.faces.flatMap(n => faceRim(b, n).map(x => x.face)))].filter(n => n !== null && !f.faces.includes(n));
+          if (near.length) put(id, faceMesh(b, near, overlayMat.failedNear));
+        } else put(id, edgeLines(b, b.edges.map((_, n) => n), overlayMat.failedBody));
+        const dot = f.dot ?? (f.faces?.length ? faceCentre(b, f.faces[0])?.toArray() : null);
+        if (dot) {
+          const pt = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(dot, 3)), overlayMat.failedDot);
+          pt.renderOrder = 13;
+          pt.userData.overlay = true;
+          put(id, pt);
+        }
       }
     }
     paintCurves();
@@ -5393,6 +5424,8 @@ export async function mount(root, backend) {
     const c = cmd;
     cmd = null;
     c?.cleanup?.();
+    if (failedParts.length) showFailed([]);
+    failBanner(null);
     if (c?.then) setTimeout(() => { if (!cmd) c.then(); });
     showTool(null);
     setTarget(null);
@@ -8324,8 +8357,14 @@ export async function mount(root, backend) {
       if (cmd !== c || n !== c.sent) return;
       clearPreview();
       setState('failed');
-      // The tools that would not combine, in red (the kernel names no faces, so the whole tool).
-      showFailed(c.tools.filter(t => bodyOf(t)).map(body => ({ body })));
+      // The tools that would not combine (the kernel names no faces, so the whole tool), and a dot
+      // in the middle of where each meets a target (inferred: the kernel gives no point either).
+      const boxOf = id => { const m = bodyMesh(id); return m ? new THREE.Box3().setFromObject(m) : new THREE.Box3(); };
+      const targets = c.targets.reduce((b, t) => b.union(boxOf(t)), new THREE.Box3());
+      showFailed(c.tools.filter(t => bodyOf(t)).map(body => {
+        const meet = boxOf(body).intersect(targets);
+        return { body, ...(meet.isEmpty() ? {} : { dot: meet.getCenter(new THREE.Vector3()).toArray() }) };
+      }), `The boolean failed. ${say(e)}`);
       return setHud(say(e));
     }
     if (!bodies.every(Boolean) || cmd !== c || n < c.shown) return;
@@ -8502,10 +8541,13 @@ export async function mount(root, backend) {
       clearPreview();
       setState('failed');
       $('off-hint').textContent = say(e);
+      // The offset faces at fault, the faces they would have to meet in yellow.
+      showFailed(bodyOf(c.body) ? [{ body: c.body, faces: c.faces }] : [], `Offset failed. ${say(e)}`);
       return setHud('OFFSET FAILED');
     }
     if (!body || cmd !== c || n < c.shown) return;
     c.shown = n;
+    showFailed([]);
     $('ms').textContent = Math.round(performance.now() - t0);
     clearPreview();
     showPreviewBody(body);
@@ -11592,7 +11634,7 @@ export async function mount(root, backend) {
       try { const b = await backend.previewThicken(c.request()); showFailed([]); return b; }
       catch (e) {
         const r = c.request(), t = Math.max(r.front, r.back);
-        if (cmd === c) shellCulprits(c.body, t, { only: c.faces, eitherSide: true }).then(parts => { if (cmd === c) showFailed(parts); });
+        if (cmd === c) shellCulprits(c.body, t, { only: c.faces, eitherSide: true }).then(parts => { if (cmd === c) showFailed(parts, `Thicken failed. ${say(e)}`); });
         throw e;
       }
     }, b => {
@@ -14882,7 +14924,7 @@ export async function mount(root, backend) {
     c.setLocal = on => { c.local = on; $('shell-local').setAttribute('aria-pressed', String(on)); c.onSelection(); };
     c.preview = () => livePreview(c, async () => {
       try { const b = await backend.previewShell(c.request()); showFailed([]); return b; }
-      catch (e) { if (cmd === c) shellCulprits(c.body, num('shell-t')).then(parts => { if (cmd === c) showFailed(parts); }); throw e; }
+      catch (e) { if (cmd === c) shellCulprits(c.body, num('shell-t')).then(parts => { if (cmd === c) showFailed(parts, `Hollow failed. ${say(e)}`); }); throw e; }
     }, b => { showPreviewBody(b); setHud(`HOLLOW ${len(num('shell-t'))} ${U()}`); }, 'shell-hint');
     // Plasticity's yellow dot for the wall: on the first open face (or the solid's first face),
     // dragged inward, D grabbing it from the cursor.
@@ -18501,6 +18543,7 @@ export async function mount(root, backend) {
   $('fov').value = prefs.navigation.fov; $('fov-value').textContent = `${prefs.navigation.fov}°`;
   $('fov').oninput = () => { prefs = setPref(prefs, 'navigation', 'fov', $('fov').value); keepPrefs('navigation'); $('fov-value').textContent = `${prefs.navigation.fov}°`; };
   $('vh-overlays').onclick = () => doAction('overlays:toggle');
+  $('fail-close').onclick = () => failBanner(null);
   $('pl-flip').onclick = () => cmd?.id === 'place' && cmd.key('flip');
   $('pl-instance').onclick = () => cmd?.id === 'place' && cmd.key('instance');
   for (const id of ['pl-scale', 'pl-angle', 'pl-d']) $(id).oninput = () => cmd?.id === 'place' && cmd.preview();
