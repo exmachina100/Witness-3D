@@ -173,7 +173,7 @@ const KEYS = {
   'offset-vertex': [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['⏎ / RMB', 'OK']],
   slide: [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['U', 'POSITIVE U'], ['⇧U', 'NEGATIVE U'], ['V', 'POSITIVE V (SURFACE)'], ['⇧V', 'NEGATIVE V (SURFACE)'], ['N', 'NORMAL'], ['⏎ / RMB', 'OK']],
   'align-vertex': [['X / Y / Z', 'AXIS'], ['V', 'VALUE'], ['⏎ / RMB', 'OK']],
-  'align-curve': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['C', 'CONSTRAIN'], ['P', 'PARTIAL'], ['⏎ / RMB', 'OK']],
+  'align-curve': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['C', 'CREATE CONSTRAINTS'], ['P', 'PARTIAL'], ['⏎ / RMB', 'OK']],
   rebuild: [['C', 'CONTROL POINTS'], ['D', 'DEGREE'], ['⏎ / RMB', 'OK']],
   'match-face': [['CLICK', 'TARGET FACE'], ['⇧ CLICK', 'FACES'], ['TAB', 'GROW'], ['⏎ / RMB', 'OK']],
   image: [['G R S', 'MOVE ROTATE SCALE'], ['⇧D', 'DUPLICATE'], ['DEL', 'REMOVE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
@@ -210,12 +210,12 @@ const KEYS = {
   'export-drawing': [['VIEW', 'AS THE CAMERA SEES IT'], ['H', 'HIDDEN LINES'], ['C', 'CURVES'], ['⏎ / RMB', 'SAVE'], ['ESC', 'CANCEL']],
   'tangent-circle': [['CLICK', 'FIRST · SECOND CURVE · SIZE OR THIRD CURVE'], ['F', 'FREEZE'], ['TAB', 'RADIUS'], ['ESC', 'CANCEL']],
   extend: [['CLICK', 'NEAR AN END'], ['D / DRAG DOT', 'LENGTH'], ['CLICK CURVE / SOLID', 'EXTEND TO IT'], ['S', 'SHAPE NATURAL · LINEAR · ARC · SOFT · REFL'], ['⏎', 'OK'], ['ESC', 'CANCEL']],
-  bridge: [['T / D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['Q', 'TRIM'], ['CHIP', 'CONSTRAIN'], ['⏎ / RMB', 'OK']],
+  bridge: [['T / D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['Q', 'TRIM'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
   'bridge-edge': [['D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['⏎ / RMB', 'OK']],
-  'align-surface': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['B', 'BOUNDARY ALIGNMENT'], ['P', 'PARTIAL ALIGNMENT'], ['⏎ / RMB', 'OK']],
+  'align-surface': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['B', 'BOUNDARY ALIGNMENT'], ['P', 'PARTIAL ALIGNMENT'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
   'project-align': [['TAB', 'CONTINUITY G0 G1 G2 PERP'], ['N X Y Z S', 'PROJECTION'], ['D', 'TENSION'], ['⏎ / RMB', 'OK']],
   xnurbs: [['CLICK', 'SIDES: CURVES OR EDGES'], ['⇧ CLICK', 'GUIDES: CURVES INSIDE'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['⏎ / RMB', 'OK']],
-  square: [['⇧ CLICK', 'SIDES: CURVES OR EDGES'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['D', 'DEGREE'], ['⏎ / RMB', 'OK']],
+  square: [['⇧ CLICK', 'SIDES: CURVES OR EDGES'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['D', 'DEGREE'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
   polysplines: [['⏎ / RMB', 'OK']],
   'constrained-surface': [['CLICK', 'ADD A POINT'], ['CTRL Z', 'REMOVE THE LAST'], ['TAB', 'PERFORMANCE / SMOOTHNESS'], ['⏎ / RMB', 'OK']],
   trim: [['CLICK', 'PIECE TO CUT AWAY'], ['CTRL Z', 'UNDO ONE'], ['ESC / ⏎ / RMB', 'DONE']],
@@ -631,7 +631,7 @@ const SHELL = `
       <div class="seg" role="group" aria-label="Continuity with the reference"><button data-accont="G0" aria-pressed="false" title="Meet the reference point (G0)">G0</button><button data-accont="G1" aria-pressed="true" title="Meet it and carry its direction on (G1)">G1</button><button data-accont="G2" aria-pressed="false" title="Carry its curvature on too (G2)">G2</button></div>
       <div class="field" title="Where along the reference curve to meet it, 0 its start to 1 its end, by length"><label for="w3d-ac-p">PARAMETER</label><input id="w3d-ac-p" data-id="ac-p" type="number" step="0.05" min="0" max="1" value="1"></div>
       <div class="field" title="How fast the curve leaves the point, against how fast it does now (D)"><label for="w3d-ac-t">TENSION</label><input id="w3d-ac-t" data-id="ac-t" type="number" step="0.1" min="0.05" value="1"></div>
-      <div class="chips"><button data-id="ac-comb" aria-pressed="true" title="Show the curvature of both curves">CURVATURE</button><button data-id="ac-constrain" aria-pressed="false" title="Create constraints: the aligned end keeps meeting the other curve, made again with the same continuity when that curve is edited (for this session)">CONSTRAIN</button></div>
+      <div class="chips"><button data-id="ac-comb" aria-pressed="true" title="Show the curvature of both curves">CURVATURE</button><button data-id="ac-constrain" aria-pressed="true" title="Create constraints (C): the aligned end keeps meeting the other curve, made again with the same continuity when that curve is edited (for this session)">CONSTRAIN</button></div>
     </div>
     <div class="sec" data-panel="square" hidden>
       <span class="hint" data-id="sq-hint">—</span>
@@ -648,7 +648,7 @@ const SHELL = `
       <div class="seg" data-id="sq-qrow" role="group" aria-label="Quality: how closely the fit follows the sides" hidden><button data-sqquality="auto" aria-pressed="true" title="Auto: within 0.01 mm of the sides">AUTO</button><button data-sqquality="high" aria-pressed="false" title="High: within 0.001 mm">HIGH</button><button data-sqquality="max" aria-pressed="false" title="Max: within 0.0001 mm">MAX</button></div>
       <span class="label">BOUNDARY</span>
       <div class="seg" role="group" aria-label="How the isocurves leave the free sides"><button data-sqbound="natural" aria-pressed="true" title="Natural: the isocurves leave the sides as the fit has them">NATURAL</button><button data-sqbound="normal" aria-pressed="false" title="Normal: the isocurves leave the sides square to them">NORMAL</button><button data-sqbound="next" aria-pressed="false" title="Next: square to the sides that are nearly flat">NEXT</button><button data-sqbound="adjacent" aria-pressed="false" title="Adjacent: the isocurves lean from one neighbouring side's direction to the other's">ADJ.</button></div>
-      <div class="chips"><button data-id="sq-analysis" aria-pressed="false" title="Analysis: check how the sheet meets its sides (G0 gap) and the faces along edge sides (G1 angle, G2 curvature) against the tolerances">ANALYSIS</button><button data-id="sq-constrain" aria-pressed="false" title="Create constraints: a sheet on curves stays on them, fitted again with the same options when they are edited (for this session)">CONSTRAIN</button></div>
+      <div class="chips"><button data-id="sq-analysis" aria-pressed="false" title="Analysis: check how the sheet meets its sides (G0 gap) and the faces along edge sides (G1 angle, G2 curvature) against the tolerances">ANALYSIS</button><button data-id="sq-constrain" aria-pressed="true" title="Create constraints (C): a sheet on curves stays on them, fitted again with the same options when they are edited (for this session)">CONSTRAIN</button></div>
       <div data-id="sq-analysis-row" hidden>
         <div class="field two" title="Analysis tolerances: the largest gap (mm) and angle out of a face (°) that still pass"><label for="w3d-sq-tg0">G0 MM · G1 °</label><input id="w3d-sq-tg0" data-id="sq-tg0" type="number" step="0.01" min="0" value="0.01" aria-label="G0 tolerance"><input data-id="sq-tg1" type="number" step="0.1" min="0" value="0.5" aria-label="G1 tolerance"></div>
         <div class="field" title="Analysis tolerance: the largest difference in curvature across an edge side that still passes, per mm"><label for="w3d-sq-tg2">G2 /MM</label><input id="w3d-sq-tg2" data-id="sq-tg2" type="number" step="0.0005" min="0" value="0.001"></div>
@@ -952,7 +952,7 @@ const SHELL = `
       <div class="chips"><button data-id="br-start" title="Continuity at the start (click to cycle)">START G1</button><button data-id="br-end" title="Continuity at the end (click to cycle)">END G1</button></div>
       <span class="label">AXIS</span>
       <div class="seg" role="group" aria-label="Constrain the bridge to an axis"><button data-braxis="" aria-pressed="true" title="The bridge leaves along the curves themselves">NONE</button><button data-braxis="x" aria-pressed="false" title="The bridge leaves both ends along X"><kbd>X</kbd>X</button><button data-braxis="y" aria-pressed="false" title="The bridge leaves both ends along Y"><kbd>Y</kbd>Y</button><button data-braxis="z" aria-pressed="false" title="The bridge leaves both ends along Z"><kbd>Z</kbd>Z</button></div>
-      <div class="chips"><button data-id="br-trim" aria-pressed="false" title="Trim the curves where they run on past the bridge"><kbd>Q</kbd>TRIM</button><button data-id="br-comb" aria-pressed="false" title="Show the curvature of the bridge and the curves it joins">CURVATURE</button><button data-id="br-constrain" aria-pressed="false" title="Create constraints: the bridge stays joined to the curves it bridges, remade with the same continuity when they are edited (for this session)">CONSTRAIN</button></div>
+      <div class="chips"><button data-id="br-trim" aria-pressed="false" title="Trim the curves where they run on past the bridge"><kbd>Q</kbd>TRIM</button><button data-id="br-comb" aria-pressed="false" title="Show the curvature of the bridge and the curves it joins">CURVATURE</button><button data-id="br-constrain" aria-pressed="true" title="Create constraints (C): the bridge stays joined to the curves it bridges, remade with the same continuity when they are edited (for this session)">CONSTRAIN</button></div>
     </div>
     </div>
     <div class="sec" data-panel="bridge-edge" hidden>
@@ -981,7 +981,7 @@ const SHELL = `
       <span class="label">BOUNDARY</span>
       <div class="seg" role="group" aria-label="How the sheet leaves the aligned side at its ends"><button data-asbound="natural" aria-pressed="true" title="Natural: the sheet leaves the side's ends as the fit has it">NATURAL</button><button data-asbound="normal" aria-pressed="false" title="Normal: the sheet leaves the side's ends square to the side">NORMAL</button><button data-asbound="next" aria-pressed="false" title="Next: square where the neighbouring side is nearly flat">NEXT</button><button data-asbound="adjacent" aria-pressed="false" title="Adjacent: along the sheet's own neighbouring sides, as they ran before">ADJ.</button><button data-asbound="skew" aria-pressed="false" title="Skew: the sheet leaves the side's ends tilted by the start and end angles from square (G1 or G2)">SKEW</button></div>
       <div class="field two" data-id="as-skew-row" hidden title="Skew: how far each end of the side tilts from square, outward positive (degrees)"><label for="w3d-as-k0">SKEW START · END °</label><input id="w3d-as-k0" data-id="as-k0" type="number" step="5" min="-85" max="85" value="0" aria-label="Skew start"><input data-id="as-k1" type="number" step="5" min="-85" max="85" value="0" aria-label="Skew end"></div>
-      <div class="chips"><button data-id="as-symmetric" aria-pressed="false" title="Symmetric: both sheets move, meeting halfway between their edges (G0 or G1)">SYMMETRIC</button><button data-id="as-analysis" aria-pressed="false" title="Analysis: check how the sheets meet along the edge (G0 gap, G1 angle, G2 curvature) against the tolerances">ANALYSIS</button><button data-id="as-ratio" aria-pressed="false" title="Match tangent length ratio: along the side, the sheet leaves it faster or slower as the reference face does across its edge (G1 and G2)">MATCH RATIO</button><button data-id="as-constrain" aria-pressed="false" title="Create constraints: the sheet stays aligned to the reference, aligned again with the same options when the reference is edited (for this session)">CONSTRAIN</button></div>
+      <div class="chips"><button data-id="as-symmetric" aria-pressed="false" title="Symmetric: both sheets move, meeting halfway between their edges (G0 or G1)">SYMMETRIC</button><button data-id="as-analysis" aria-pressed="false" title="Analysis: check how the sheets meet along the edge (G0 gap, G1 angle, G2 curvature) against the tolerances">ANALYSIS</button><button data-id="as-ratio" aria-pressed="false" title="Match tangent length ratio: along the side, the sheet leaves it faster or slower as the reference face does across its edge (G1 and G2)">MATCH RATIO</button><button data-id="as-constrain" aria-pressed="true" title="Create constraints (C): the sheet stays aligned to the reference, aligned again with the same options when the reference is edited (for this session)">CONSTRAIN</button></div>
       <div data-id="as-analysis-row" hidden>
         <div class="field two" title="Analysis tolerances: the largest gap (mm) and angle between the faces (°) that still pass"><label for="w3d-as-tg0">G0 MM · G1 °</label><input id="w3d-as-tg0" data-id="as-tg0" type="number" step="0.01" min="0" value="0.01" aria-label="G0 tolerance"><input data-id="as-tg1" type="number" step="0.1" min="0" value="0.5" aria-label="G1 tolerance"></div>
         <div class="field" title="Analysis tolerance: the largest difference in curvature across the edge that still passes, in percent"><label for="w3d-as-tg2">G2 %</label><input id="w3d-as-tg2" data-id="as-tg2" type="number" step="1" min="0" value="5"></div>
@@ -1777,10 +1777,12 @@ export async function mount(root, backend) {
   // Plasticity's Constraint System (constraints.js): every curve replacement also remakes the
   // constrained bridges hanging on the replaced curves, in the same undo step.
   const constraints = new Constraints();
-  let bridgeConstrain = false;   // Create Constraints, remembered between bridges as in Plasticity
-  let alignConstrain = false;    // and between Vertex Aligns
-  let squareConstrain = false;   // and between Squares
-  let surfaceConstrain = false;  // and between Align Surfaces
+  // Create Constraints: on at first (Plasticity 2026.2 shows it on in every dialog that has it),
+  // then remembered between commands of each kind.
+  let bridgeConstrain = true;    // between bridges
+  let alignConstrain = true;     // between Vertex Aligns
+  let squareConstrain = true;    // between Squares
+  let surfaceConstrain = true;   // between Align Surfaces
   let realigning = Promise.resolve();   // aligned sheets following their references, one at a time
   if (backend.replaceCurves) {
     const rawReplace = backend.replaceCurves.bind(backend);
@@ -1853,32 +1855,103 @@ export async function mount(root, backend) {
     return { curves: [...new Set(curves)], bodies: [...new Set(bodies)] };
   }
   /**
-   * Toggle Constraints: a mark on each constrained curve (its middle) and sheet (the middle of its
-   * box, or of the aligned edge). How Plasticity draws them isn't documented; ours is inferred.
+   * Toggle Constraints: Plasticity 2026.2 puts a green badge (a chain and the continuity, "G2") at
+   * each join a constraint holds: both ends of a constrained bridge, the aligned end of a Vertex
+   * Align, the aligned edge of an Align Surface, and (ours, inferred) the middle of a Square sheet.
+   * Clicking a badge edits the constraint (EDIT SURFACE CONSTRAINT, editConstraint below).
    */
-  function drawConstraintMarks() {
-    for (const o of [...constraintMarks.children]) dispose(o);
-    constraintMarks.visible = view.constraints;
-    if (!view.constraints || !constraints.count) return;
-    const pts = [];
-    const held = constrainedObjects();
-    for (const id of held.curves) {
+  let constraintBadges = [];
+  function constraintJoins() {
+    const exists = id => !!curveById(id), out = [];
+    const ends = id => {
       const c = curveById(id);
-      if (!c) continue;
-      try { const { points } = curveSamples(c, 64), f = curveFrame(c), m = points[Math.floor(points.length / 2)]; pts.push(lift(f, { x: m[0], y: m[1], z: m[2] ?? 0 })); } catch { /* no mark */ }
+      if (!c) return null;
+      try { const { points } = curveSamples(c, 64), f = curveFrame(c), at = q => lift(f, { x: q[0], y: q[1], z: q[2] ?? 0 }); return [at(points[0]), at(points[points.length - 1]), points.map(at)]; } catch { return null; }
+    };
+    for (const r of constraints.live(exists)) {
+      const e = ends(r.out);
+      if (!e) continue;
+      if (r.k.kind === 'bridge') e.slice(0, 2).forEach((at, end) => out.push({ k: r.k, r, end, at, g: r.k.options.continuity?.[end] ?? 'G1' }));
+      else {
+        // The aligned end is the one that meets the reference curve.
+        const ref = ends(r.ins[0])?.[2] ?? [], near = p => Math.min(...ref.map(q => q.distanceTo(p)));
+        out.push({ k: r.k, r, at: ref.length && near(e[1]) < near(e[0]) ? e[1] : e[0], g: r.k.options.continuity ?? 'G1' });
+      }
     }
     for (const k of constraints.sheets) {
       const b = bodyOf(k.sheet);
-      if (!b?.positions?.length) continue;
-      const box = new THREE.Box3().setFromArray(b.positions);
-      pts.push(box.getCenter(new THREE.Vector3()));
+      if (b?.positions?.length) out.push({ k, at: new THREE.Box3().setFromArray(b.positions).getCenter(new THREE.Vector3()), g: k.options?.continuity ?? 'G0' });
     }
-    for (const k of constraints.surfaces) if (bodyOf(k.target)) pts.push(new THREE.Vector3(...edgeMiddle(k.target, edgeNear(k.target, k.tMark))));
-    if (!pts.length) return;
-    const marks = new THREE.Points(new THREE.BufferGeometry().setFromPoints(pts), new THREE.PointsMaterial({ color: COLORS.accent, size: 10, sizeAttenuation: false, depthTest: false }));
-    marks.renderOrder = 14;
-    constraintMarks.add(marks);
+    for (const k of constraints.surfaces) if (bodyOf(k.target)) out.push({ k, at: new THREE.Vector3(...edgeMiddle(k.target, edgeNear(k.target, k.tMark))), g: k.options.continuity ?? 'G1' });
+    return out;
   }
+  function drawConstraintMarks() {
+    for (const o of [...constraintMarks.children]) dispose(o);
+    for (const b of constraintBadges) b.el.remove();
+    constraintBadges = [];
+    if (!view.constraints || !constraints.count) return;
+    const host = root.querySelector('main.view');
+    for (const j of constraintJoins()) {
+      const el = document.createElement('button');
+      el.className = 'cbadge';
+      el.dataset.id = 'constraint-badge';
+      el.innerHTML = `${icon('link')}<span>${j.g === 'FREE' ? 'FREE' : j.g}</span>`;
+      el.title = `Constraint ${j.g}: click to edit`;
+      el.setAttribute('aria-label', `Constraint ${j.g}`);
+      el.onpointerdown = e => e.stopPropagation();
+      el.onclick = e => { e.stopPropagation(); editConstraintMenu(e, j); };
+      host.appendChild(el);
+      constraintBadges.push({ el, at: j.at });
+    }
+    placeConstraintBadges();
+  }
+  function placeConstraintBadges() {
+    if (!constraintBadges.length) return;
+    const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
+    for (const { el, at } of constraintBadges) {
+      const s = screenOf(at);
+      el.hidden = s.behind || !view.constraints;
+      el.style.left = `${s.x + r.left - v.left}px`;
+      el.style.top = `${s.y + r.top - v.top}px`;
+    }
+  }
+  /** EDIT SURFACE CONSTRAINT (Plasticity 2026.2, 10:52): the continuity it holds, or let it go. */
+  function editConstraintMenu(e, j) {
+    const k = j.k, kinds = k.kind === 'bridge' ? ['G0', 'G1', 'G2', 'G3'] : k.kind === 'square' ? ['FREE', 'G0', 'G1', 'G2'] : ['G0', 'G1', 'G2'];
+    const what = { bridge: `BRIDGE ${j.end ? 'END' : 'START'}`, align: 'ALIGN CURVE', square: 'SQUARE', 'align-surface': 'EDGE ALIGN' }[k.kind] ?? 'CONSTRAINT';
+    openOMenu(e, [
+      [`EDIT CONSTRAINT · ${what}`, () => {}, true],
+      null,
+      ...kinds.map(g => [`${g === j.g ? '✓ ' : ''}CONTINUITY ${g}`, () => editConstraint(j, g), g === j.g]),
+      null,
+      ['REMOVE CONSTRAINT', () => editConstraint(j, null)],
+    ]);
+  }
+  /** Hold the constraint of join `j` at continuity `g` (remade now, as one undo step), or drop it (`g` null). */
+  async function editConstraint(j, g) {
+    const k = j.k;
+    try {
+      if (k.kind === 'bridge' || k.kind === 'align') {
+        if (g === null) { constraints.list = constraints.list.filter(x => x !== k); toast('CONSTRAINT REMOVED'); return; }
+        if (k.kind === 'bridge') { k.options.continuity = [...k.options.continuity]; k.options.continuity[j.end] = g; }
+        else k.options.continuity = g;
+        // Replacing an input curve with itself remakes the constrained curve from it (constraints.plan).
+        const head = j.r.ins[0], { id: _, ...src } = curveById(head);
+        const { ids } = await backend.replaceCurves([head], [src]);
+        record(`CONSTRAINT ${g}`, ids[0], `${constraintWhat(k)} HELD AT ${g}`);
+        await curvesChanged(ids);
+      } else if (k.kind === 'square') {
+        if (g === null) { constraints.dropSheet(k); toast('CONSTRAINT REMOVED'); return; }
+        k.options = { ...k.options, continuity: g };
+        await refitSheets([{ k, curves: k.ins.map(c => Constraints.head(c, id => !!curveById(id))) }]);
+      } else {
+        if (g === null) { constraints.dropSurface(k); toast('CONSTRAINT REMOVED'); return; }
+        k.options = { ...k.options, continuity: g };
+        await realignSurfaces([k]);
+      }
+    } catch (err) { toast(say(err)); } finally { drawConstraintMarks(); }
+  }
+  const constraintWhat = k => ({ bridge: 'BRIDGE', align: 'ALIGNED END', square: 'SQUARE', 'align-surface': 'EDGE ALIGN' })[k.kind] ?? 'CONSTRAINT';
 
   // --- viewport and navigation ---------------------------------------------
   // Plasticity's mouse: middle-drag orbits, right-drag pans, the wheel zooms in steps and
@@ -9292,6 +9365,7 @@ export async function mount(root, backend) {
       c.preview();
     };
     c.key = action => {
+      if (action === 'constrain') { squareConstrain = !squareConstrain; c.analyse(); return true; }
       if (action === 'continuity') { c.setContinuity({ FREE: 'G0', G0: 'G1', G1: 'G2', G2: 'FREE' }[c.continuity]); return true; }
       if (action === 'tension') {
         c.entry = { label: 'TENSION', text: '', apply: v => { if (v > 0) { $('sq-t').value = v; c.preview(); } else toast('THE TENSION MUST BE GREATER THAN ZERO'); } };
@@ -13780,6 +13854,7 @@ export async function mount(root, backend) {
     c.setAnalysis = on => { c.analysis = on; buttons(); analyse(c.req); };
     c.analyse = () => analyse(c.req);
     c.key = action => {
+      if (action === 'constrain') { surfaceConstrain = !surfaceConstrain; c.preview(); return true; }
       if (action === 'continuity') return c.setContinuity(ALIGN_CONTINUITY[(ALIGN_CONTINUITY.indexOf(c.continuity) + 1) % ALIGN_CONTINUITY.length]), true;
       // Edge Align's B: boundary alignment off (Natural) or back to the last one chosen (Normal at first).
       if (action === 'boundary') {
@@ -18751,6 +18826,7 @@ export async function mount(root, backend) {
     for (const g of [...Object.values(cmd?.dots ?? {}), ...(cmd?.extraGizmos?.() ?? [])]) if (g?.visible !== false) g.render(g.value);
     thickLines();
     placeMeasureLabels();
+    placeConstraintBadges();
     if (!drawShading()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
     if (imageWanted) saveFrame();
   };
