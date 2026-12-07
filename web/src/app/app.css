@@ -916,3 +916,7 @@ input.scrubbing { border-color: var(--accent); }
 [data-id="palette-list"] li:hover .pl-more, [data-id="palette-list"] li[aria-selected="true"] .pl-more { visibility: visible; }
 [data-id="palette-list"] li .pl-more:hover { color: var(--ink); }
 .palette li[aria-selected="true"] .pl-more { color: inherit; }
+/* Per-side continuity chips (Square, xNURBS): Plasticity 2026.2 draws a small black G0/G1 chip on each edge side. */
+.vchip { position: absolute; z-index: 6; transform: translate(-50%, -50%); padding: 1px 6px; background: #0b0b0c; color: #fff; border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 3px; font-size: 10px; line-height: 14px; cursor: pointer; }
+.vchip:hover { border-color: var(--accent); color: var(--accent); }
+.vchip[hidden] { display: none; }

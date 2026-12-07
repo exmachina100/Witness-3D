@@ -1948,6 +1948,31 @@ export async function mount(root, backend) {
     }
     placeConstraintBadges();
   }
+  // Small chips in the viewport that a command puts on its geometry (Square's per-side continuity).
+  let viewChips = [];
+  function addViewChip(at, text, title, onclick) {
+    const el = document.createElement('button');
+    el.className = 'vchip';
+    el.dataset.id = 'view-chip';
+    el.textContent = text;
+    el.title = title;
+    el.onpointerdown = e => e.stopPropagation();
+    el.onclick = e => { e.stopPropagation(); onclick(); };
+    root.querySelector('main.view').appendChild(el);
+    viewChips.push({ el, at });
+    placeViewChips();
+  }
+  function clearViewChips() { for (const c of viewChips) c.el.remove(); viewChips = []; }
+  function placeViewChips() {
+    if (!viewChips.length) return;
+    const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
+    for (const { el, at } of viewChips) {
+      const s = screenOf(at);
+      el.hidden = s.behind;
+      el.style.left = `${s.x + r.left - v.left}px`;
+      el.style.top = `${s.y + r.top - v.top}px`;
+    }
+  }
   function placeConstraintBadges() {
     if (!constraintBadges.length) return;
     const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
@@ -9460,11 +9485,34 @@ export async function mount(root, backend) {
         let sides = await Promise.all(items.map(sideOf));
         // The faces along edge sides: for any continuity but G0, and for Analysis whatever the fit.
         let faced = null;
-        if (c.continuity !== 'G0' || c.analysis) {
+        // Per-side continuity (Plasticity 2026.2's G0/G1 chips on each edge side, A 0:43): a side's
+        // own choice, else the dialog's. G0 sides take no face; G1 sides the face's direction only.
+        if (c.sideCont?.length !== items.length || c.sideKeys !== items.map(it => `${it.kind}:${it.body ?? ''}:${it.n ?? it.id}`).join()) {
+          c.sideCont = items.map(() => null);
+          c.sideKeys = items.map(it => `${it.kind}:${it.body ?? ''}:${it.n ?? it.id}`).join();
+        }
+        const own = i => c.sideCont[i] ?? (c.continuity === 'FREE' ? 'G0' : c.continuity);
+        const perSide = c.sideCont.some(g => g);
+        c.fitCont = c.continuity;
+        if (c.continuity !== 'G0' || c.analysis || perSide) {
           const all = sides.flat(), centre = [0, 1, 2].map(k => all.reduce((t, p) => t + p[k], 0) / all.length);
           faced = await Promise.all(sides.map((pts, i) => items[i].kind === 'edge' ? withOut(items[i], pts, centre) : pts));
-          if (c.continuity !== 'G0') sides = faced;
+          if (perSide) {
+            sides = sides.map((pts, i) => {
+              const g = own(i), f = faced[i];
+              if (items[i].kind !== 'edge' || g === 'G0' || !f?.out) return pts;
+              if (g === 'G1') { const one = [...f]; one.out = f.out; return one; }
+              return f;
+            });
+            const most = Math.max(...items.map((it, i) => it.kind === 'edge' ? ['G0', 'G1', 'G2'].indexOf(own(i)) : 0));
+            c.fitCont = c.continuity === 'FREE' && most === 0 ? 'FREE' : ['G0', 'G1', 'G2'][Math.max(0, most)];
+          } else if (c.continuity !== 'G0') sides = faced;
         }
+        c.sideMids = items.map((it, i) => {
+          if (it.kind !== 'edge') return null;
+          const pts = faced?.[i] ?? sides[i];
+          return pts?.length ? pts[Math.floor(pts.length / 2)] : null;
+        });
         if (cmd !== c) return;
         // Quad sided is for a four-edged boundary (manual): a loop with more corners than four is
         // filled as patches round a centre, each light, rather than forced into four sides.
@@ -9527,7 +9575,7 @@ export async function mount(root, backend) {
           return;
         }
         c.more = [];
-        c.opts = { degree: Math.round(num('sq-d')), spans: su ? [su, sv] : 0, tolerance: { auto: 0.01, high: 0.001, max: 0.0001 }[c.quality], continuity: c.continuity, tension, flatness: Math.min(1, Math.max(0, num('sq-flat') || 0)), boundary: xnurbsBoundary(c), weight: c.xnurbs ? (c.satisfy ? 1 : XNURBS_LOOSE) : Math.min(1, Math.max(0.05, num('sq-w') || 1)) };
+        c.opts = { degree: Math.round(num('sq-d')), spans: su ? [su, sv] : 0, tolerance: { auto: 0.01, high: 0.001, max: 0.0001 }[c.quality], continuity: c.fitCont ?? c.continuity, tension, flatness: Math.min(1, Math.max(0, num('sq-flat') || 0)), boundary: xnurbsBoundary(c), weight: c.xnurbs ? (c.satisfy ? 1 : XNURBS_LOOSE) : Math.min(1, Math.max(0.05, num('sq-w') || 1)) };
         // Create Constraints holds a sheet on curves only, in the order fitted.
         c.onCurves = !c.refit && !c.quad && items.every(it => it.kind === 'curve') ? items.map(it => it.id) : null;
         // XNURBS profile guides: the sheet's inner control points bent so it passes through them,
@@ -9585,8 +9633,23 @@ export async function mount(root, backend) {
       selectionChanged();
       return true;
     };
+    const fitPreview = c.preview;
+    c.preview = async () => {
+      await fitPreview();
+      if (cmd !== c) return;
+      clearViewChips();
+      (c.sideMids ?? []).forEach((at, i) => {
+        if (!at) return;
+        const g = c.sideCont?.[i] ?? (c.continuity === 'FREE' ? 'G0' : c.continuity);
+        addViewChip(new THREE.Vector3(...at), g, `This edge side: ${g} · click for the next (G0, G1, G2)`, () => {
+          c.sideCont[i] = { G0: 'G1', G1: 'G2', G2: 'G0' }[g];
+          c.preview();
+        });
+      });
+    };
     c.setContinuity = g => {
       c.continuity = g;
+      c.sideCont = null;   // the dialog's choice goes to every side
       for (const b of $$('[data-sqcont]')) b.setAttribute('aria-pressed', String(b.dataset.sqcont === g));
       c.preview();
     };
@@ -9620,7 +9683,7 @@ export async function mount(root, backend) {
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
-    c.cleanup = () => clearPreview();
+    c.cleanup = () => { clearPreview(); clearViewChips(); };
     for (const b of $$('[data-sqcont]')) b.setAttribute('aria-pressed', String(b.dataset.sqcont === 'G0'));
     c.preview();
   }
@@ -19096,6 +19159,7 @@ export async function mount(root, backend) {
     thickLines();
     placeMeasureLabels();
     placeConstraintBadges();
+    placeViewChips();
     if (!drawShading()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
     if (imageWanted) saveFrame();
   };
