@@ -55,6 +55,9 @@ export const PREF_FIELDS = {
         // Plasticity shows suggested commands only in the Shift+F window; the strip of them in the
         // top bar is ours, off unless asked for.
         { key: 'ctxStrip', label: 'SUGGESTED COMMANDS IN THE TOP BAR', type: 'bool', value: false },
+        // Plasticity 2026.2: constraints shown all the time, or only on the highlighted (hovered or
+        // selected) curve or sheet that holds them.
+        { key: 'constraintDisplay', label: 'SHOW CONSTRAINTS', type: 'choice', value: 'always', options: ['always', 'highlighted'] },
     ],
     commands: [
         { key: 'autoInvoke', label: 'AUTO-INVOKE COMMANDS', type: 'bool', value: true },
