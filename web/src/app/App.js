@@ -5258,7 +5258,7 @@ export async function mount(root, backend) {
   function placeTag() {
     const t = $('gizmo-tag');
     if (!t || !lastPointer) return;
-    const busy = liveGizmo()?.busy || cmd?.tc?.dragging;
+    const busy = liveGizmo()?.busy || cmd?.tc?.dragging || (cmd?.follow && ['move', 'rotate', 'scale'].includes(cmd.id));
     t.hidden = !busy || $('hud').dataset.idle !== undefined;
     if (t.hidden) return;
     const v = root.querySelector('main.view').getBoundingClientRect();
@@ -6292,7 +6292,7 @@ export async function mount(root, backend) {
     // unless another command was started meanwhile.
     if (then) c.then = then;
     c.cleanup = () => {
-      if (c.turnArc) { for (const o of [c.turnArc, c.turnArc.children[0]]) { o.geometry.dispose(); o.material.dispose(); } c.turnArc.removeFromParent(); c.turnArc = null; }
+      if (c.turnArc) { for (const o of [c.turnArc, ...c.turnArc.children]) { o.geometry.dispose(); o.material.dispose(); } c.turnArc.removeFromParent(); c.turnArc = null; }
       if (c.guide) { c.guide.geometry.dispose(); c.guide.material.dispose(); c.guide.removeFromParent(); c.guide = null; c.tc.lockedAxis = null; }
       if (c.free) { c.free.line.removeFromParent(); c.free = null; }
       for (const id of ids) { const m = bodyMesh(id); if (m) { m.matrixAutoUpdate = true; m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); m.updateMatrix(); } }
@@ -6410,8 +6410,10 @@ export async function mount(root, backend) {
     c.turnArc ??= (() => {
       const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: COLORS.accent, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthTest: false }));
       const edge = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: COLORS.accent, depthTest: false }));
-      m.renderOrder = edge.renderOrder = 19;
-      m.add(edge);
+      // Plasticity 2026.2 [What's new 12:08]: a whole ring round the pivot in the turn axis's colour.
+      const ring = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: COLORS.accent, transparent: true, opacity: 0.9, depthTest: false }));
+      m.renderOrder = edge.renderOrder = ring.renderOrder = 19;
+      m.add(edge, ring);
       scene.add(m);
       return m;
     })();
@@ -6422,6 +6424,7 @@ export async function mount(root, backend) {
     if (!arc.visible) return;
     const axis = vec.normalize();
     const centre = c.pivot.clone().add(c.offset), r = unitsPerPixel(centre) * 70;
+    arc.material.color.setHex(turnColour(c, axis));
     // Start square to the axis, towards the camera's right where it can.
     let u = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
     u.addScaledVector(axis, -u.dot(axis));
@@ -6437,7 +6440,19 @@ export async function mount(root, backend) {
     const edge = arc.children[0];
     edge.geometry.dispose();
     edge.geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), ...rim, new THREE.Vector3()]);
+    const ring = arc.children[1];
+    ring.geometry.dispose();
+    ring.geometry = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 96 }, (_, i) => {
+      const t = (i / 96) * Math.PI * 2;
+      return u.clone().multiplyScalar(Math.cos(t) * r).addScaledVector(v, Math.sin(t) * r);
+    }));
+    for (const o of [edge, ring]) o.material.color.copy(arc.material.color);
     arc.position.copy(centre);
+  }
+  /** The turn's axis colour (X red, Y green, Z blue, in the gizmo's frame); the accent for any other axis. */
+  function turnColour(c, axis) {
+    for (const user of ['x', 'y', 'z']) if (Math.abs(frameAxis(c, user).dot(axis)) > 0.999) return AXIS_COLORS[user];
+    return COLORS.accent;
   }
   /**
    * While an axis is locked (X, Y or Z, or dragging an axis handle) a long line in that axis's
