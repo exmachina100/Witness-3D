@@ -37,13 +37,8 @@ export const SHADER_OPTIONS = {
     radius: { label: 'RADIUS', value: 10, min: 1, max: 200, step: 1 },
 };
 
-/** Render mode lighting, built in the viewport from simple scenes (no HDR files). */
-export const ENVIRONMENTS = [
-    { id: 'studio', name: 'Studio', use: 'Default appearance' },
-    { id: 'three-point', name: 'Three point', use: 'Key, fill and rim lights' },
-    { id: 'stripes', name: 'Vertical stripes', use: 'Highlight checker' },
-    { id: 'sky', name: 'Sky', use: 'Ambient gradient, outdoors' },
-];
+/** Render mode lighting presets, built in the viewport from simple scenes (no HDR files): lighting.js. */
+export { LIGHTING_PRESETS as ENVIRONMENTS } from './lighting.js';
 
 /**
  * A new material with Plasticity's base parameters, and its advanced ones (clearcoat, sheen,

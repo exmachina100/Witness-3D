@@ -875,3 +875,7 @@ input.scrubbing { border-color: var(--accent); }
 .inspector-section .field > .pick { justify-self: start; }
 .inspector-section .field[data-shade-for="traced"] { grid-template-columns: 86px 1fr auto auto; }
 .inspector-section .field[data-shade-for="traced"] .vs-samples { grid-column: auto; min-width: 54px; text-align: right; }
+
+/* Render options › Background gradient: two small colour wells side by side. */
+.w3d .bg-cols { display: flex; gap: 6px; }
+.w3d .bg-cols input[type="color"] { width: 36px; height: 22px; padding: 0; border: 1px solid var(--line, #333); background: none; cursor: pointer; }

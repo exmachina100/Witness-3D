@@ -55,7 +55,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
 import { paintSwatch } from './materialSwatch.js';
 import { PROC_TEXTURES, procKind, procPixels } from './materialTextures.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
@@ -350,6 +350,9 @@ const SHELL = `
         <input type="file" data-id="hdr-file" accept="${HDR_ACCEPT}" hidden>
         <div class="field"><label for="w3d-env-rot">ROTATION</label><input id="w3d-env-rot" data-id="env-rot" type="range" min="-180" max="180" step="1" value="0"></div>
         <div class="field"><label for="w3d-env-int">INTENSITY</label><input id="w3d-env-int" data-id="env-int" type="range" min="0" max="10" step="0.1" value="1"></div>
+        <div class="field"><label for="w3d-bg-select">BACKGROUND</label><select id="w3d-bg-select" data-id="bg-select" title="Background: what shows behind the model in Material preview, Rendered and Path traced">${BACKGROUNDS.map(b => `<option value="${b.id}" title="${b.name}: ${b.use}">${b.name.toUpperCase()}</option>`).join('')}</select></div>
+        <div class="field" data-bg-for="gradient" hidden><label for="w3d-bg-top">TOP / BOTTOM</label><span class="bg-cols"><input id="w3d-bg-top" data-id="bg-top" type="color" value="#3a3d44" title="Gradient top colour"><input data-id="bg-bottom" type="color" value="#121315" title="Gradient bottom colour" aria-label="Gradient bottom colour"></span></div>
+        <div class="field" data-bg-for="environment" hidden><label for="w3d-bg-blur">BACKGROUND BLUR</label><input id="w3d-bg-blur" data-id="bg-blur" type="range" min="0" max="1" step="0.05" value="0.3" title="How soft the environment looks behind the model (lighting is unchanged)"></div>
         <div class="field"><label for="w3d-ao-radius">AO RADIUS</label><input id="w3d-ao-radius" data-id="ao-radius" type="range" min="1" max="60" step="1" value="15" title="How far ambient occlusion reaches out of creases and corners"></div>
         <div class="field"><label for="w3d-ao-falloff">AO FALLOFF</label><input id="w3d-ao-falloff" data-id="ao-falloff" type="range" min="0.05" max="1" step="0.05" value="0.5" title="How quickly ambient occlusion fades with distance: lower is a tighter shadow"></div>
         <button data-id="render-reset" class="wide" title="Rotation, intensity, AO radius and AO falloff back to their defaults">RESET TO DEFAULT</button>
@@ -1901,7 +1904,8 @@ export async function mount(root, backend) {
   document.documentElement.style.setProperty('--accent', prefs.appearance.accent);
   setCasing(prefs.appearance.theme === 'soft');
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(COLORS.ground);
+  const plainBackground = new THREE.Color(COLORS.ground);
+  scene.background = plainBackground;
   const persp = new THREE.PerspectiveCamera(35, 1, 1, 4000);
   // Plasticity's Camera Squish (Camera Settings: "controls optical distortion by compressing the
   // camera view", 1.0 by default). Our reading (inferred): the perspective is squeezed along the view
@@ -2166,7 +2170,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material' };
+  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3 };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -2443,23 +2447,15 @@ export async function mount(root, backend) {
     return (traceEnvs[id] = target.texture);
   }
   function environmentRoom(id) {
-    let room;
-    if (id === 'studio') room = new RoomEnvironment();
-    else {
-      room = new THREE.Scene();
-      const sky = id === 'sky';
-      room.background = new THREE.Color(sky ? 0x8fb4d9 : 0x101012);
-      const light = (w, h, x, y, z, k = 6) => {
-        const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k), side: THREE.DoubleSide }));
-        p.position.set(x, y, z);
-        p.lookAt(0, 0, 0);
-        room.add(p);
-      };
-      if (sky) { light(40, 40, 0, 12, 0, 3); light(60, 6, 0, -8, 0, 0.4); }
-      else if (id === 'stripes') for (let i = -4; i <= 4; i++) light(0.6, 14, 6 * Math.sin(i * 0.35), 0, 6 * Math.cos(i * 0.35), 8);
-      else { light(4, 4, -5, 4, 5, 9); light(6, 6, 6, 1, 4, 3); light(3, 6, 0, 3, -6, 7); }
-    }
-    return room;
+    return lightingScene(id);
+  }
+  // What shows behind the model in the lit modes: the viewport colour, a gradient, or the
+  // environment itself (blurred). The plain colour object is kept so the theme can recolour it.
+  let gradientBg = null;
+  function litBackground(traced = false) {
+    if (view.background === 'gradient') return (gradientBg = gradientTexture(view.bgTop, view.bgBottom, gradientBg));
+    if (view.background === 'environment') return traced ? traceEnvironment(view.environment) : environmentMap(view.environment);
+    return plainBackground;
   }
   // Your own matcaps (kept for next time in this browser or app), each a swatch after the built-in
   // shaders as in Plasticity's list; the shader 'custom:<n>' shows the n-th. And the HDR environment
@@ -2561,7 +2557,7 @@ export async function mount(root, backend) {
     if (mode !== 'traced' && out && !out.hidden) out.hidden = true;
     if (mode === 'rendered') return viewRender.renderRendered(camera);
     if (mode !== 'traced') return false;
-    const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation });
+    const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness });
     if (out) {
       const text = viewRender.tracerState === 'ready' ? `${viewRender.samples ?? 0}/${viewRender.maxSamples}` : viewRender.tracerState === 'loading' ? '…' : '';
       if (out.textContent !== text) out.textContent = text;
@@ -2616,6 +2612,11 @@ export async function mount(root, backend) {
     scene.environment = view.render ? environmentMap(view.environment) : null;
     scene.environmentIntensity = view.envIntensity;
     scene.environmentRotation.set(0, view.envRotation * DEG, 0);
+    scene.background = view.render ? litBackground() : plainBackground;
+    scene.backgroundBlurriness = view.background === 'environment' ? view.bgBlur : 0;
+    scene.backgroundRotation.copy(scene.environmentRotation);
+    for (const el of $$('[data-bg-for]')) el.hidden = !el.dataset.bgFor.split(' ').includes(view.background);
+    if ($('bg-select') && $('bg-select').value !== view.background) $('bg-select').value = view.background;
     for (const m of faceMats()) {
       // Transparent materials show at half strength outside render mode, as Plasticity does.
       const own = m.userData.opacity ?? 1, opacity = view.xray ? 0.25 : own < 1 ? (view.render ? own : 0.5) : 1;
@@ -17001,7 +17002,7 @@ export async function mount(root, backend) {
     buildGrid(gs, prefs.units.lineEvery, prefs.units.gridExtent);
     if ($('units-length')) { $('units-length').value = prefs.units.length; $('units-mass').value = prefs.units.mass; $('units-line-every').value = prefs.units.lineEvery; $('units-grid-size').value = prefs.units.gridExtent; }
     $('fov').value = prefs.navigation.fov; $('fov-value').textContent = `${prefs.navigation.fov}°`;
-    scene.background.setHex(c.ground);
+    plainBackground.setHex(c.ground);
     COLORS.ground = c.ground;
     paintGrid(c.gridMajor, c.grid);
     edgeMat.color.set(look.edge);
@@ -18323,12 +18324,16 @@ export async function mount(root, backend) {
   $('comb-auto').onclick = () => { $('comb-scale').value = 1; drawCombs(); };
   $('env-rot').addEventListener('input', e => { view.envRotation = parseFloat(e.target.value); applyView(); viewRender?.restart(); });
   $('env-int').addEventListener('input', e => { view.envIntensity = parseFloat(e.target.value); if ($('shade-int')) $('shade-int').value = e.target.value; applyView(); viewRender?.restart(); });
+  $('bg-select').addEventListener('change', e => { view.background = e.target.value; applyView(); viewRender?.restart(); });
+  $('bg-top').addEventListener('input', e => { view.bgTop = e.target.value; applyView(); viewRender?.restart(); });
+  $('bg-bottom').addEventListener('input', e => { view.bgBottom = e.target.value; applyView(); viewRender?.restart(); });
+  $('bg-blur').addEventListener('input', e => { view.bgBlur = parseFloat(e.target.value); applyView(); viewRender?.restart(); });
   $('ao-radius').addEventListener('input', e => { view.aoRadius = parseFloat(e.target.value); applyView(); });
   $('ao-falloff').addEventListener('input', e => { view.aoFalloff = parseFloat(e.target.value); applyView(); });
   // Plasticity's OPTIONS Reset to default: the environment's rotation and intensity and the AO settings.
   $('render-reset').onclick = () => {
-    Object.assign(view, { envRotation: 0, envIntensity: 1, aoRadius: 15, aoFalloff: 0.5 });
-    for (const [id, v] of [['env-rot', 0], ['env-int', 1], ['ao-radius', 15], ['ao-falloff', 0.5]]) $(id).value = v;
+    Object.assign(view, { envRotation: 0, envIntensity: 1, aoRadius: 15, aoFalloff: 0.5, background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3 });
+    for (const [id, v] of [['env-rot', 0], ['env-int', 1], ['ao-radius', 15], ['ao-falloff', 0.5], ['bg-select', 'plain'], ['bg-top', '#3a3d44'], ['bg-bottom', '#121315'], ['bg-blur', 0.3]]) $(id).value = v;
     applyView();
   };
   for (const [id, dir] of [['shader-option-dec', -1], ['shader-option-inc', 1]]) $(id).onclick = () => {

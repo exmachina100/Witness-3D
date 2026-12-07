@@ -144,7 +144,7 @@ export class ViewportRender {
         const s = this.scene, bg = s.background;
         const look = x => `${x.uuid}:${x.version}:${x.visible}:${x.color?.getHexString()}:${x.emissive?.getHexString()}:${x.roughness}:${x.metalness}:${x.opacity}`;
         return meshes.map(m => `${m.visible}:${[].concat(m.material).map(look).join(',')}`).join('|')
-            + `|${s.environment?.uuid}:${s.environmentIntensity}:${s.environmentRotation.y}:${bg?.isColor ? bg.getHexString() : bg?.uuid}`;
+            + `|${s.environment?.uuid}:${s.environmentIntensity}:${s.environmentRotation.y}:${bg?.isColor ? bg.getHexString() : `${bg?.uuid}:${bg?.version}`}:${s.backgroundBlurriness}`;
     }
 
     /** Meshes of the model as shown now. */
@@ -332,7 +332,7 @@ export class ViewportRender {
     }
 
     /** The scene the tracer sees: copies of the solids (sharing geometry and materials) and a floor. */
-    traceScene(meshes, env, envIntensity, envRotation) {
+    traceScene(meshes, env, envIntensity, envRotation, background = this.scene.background, backgroundBlur = 0) {
         const s = new THREE.Scene();
         for (const m of meshes) {
             const c = new THREE.Mesh(m.geometry, m.material);
@@ -350,7 +350,9 @@ export class ViewportRender {
         s.environment = env;
         s.environmentIntensity = envIntensity;
         s.environmentRotation.copy(envRotation);
-        s.background = this.scene.background;
+        s.background = background;
+        s.backgroundBlurriness = backgroundBlur;
+        s.backgroundRotation.copy(envRotation);
         s.updateMatrixWorld(true);
         return s;
     }
@@ -359,7 +361,7 @@ export class ViewportRender {
      * Draws a Path traced frame. moving: the camera or a command changed the view this frame.
      * env: an equirectangular or cube texture to light by.
      */
-    renderTraced(camera, { busy = false, env = null, envIntensity = 1, envRotation = new THREE.Euler() } = {}) {
+    renderTraced(camera, { busy = false, env = null, envIntensity = 1, envRotation = new THREE.Euler(), background = this.scene.background, backgroundBlur = 0 } = {}) {
         if (this.tracerState === 'none') this.startTracer();
         const meshes = this.meshes();
         const settled = !this.moving(camera, busy) && !busy;
@@ -371,10 +373,10 @@ export class ViewportRender {
         try {
             const t = this.tracer;
             const key = this.sceneKey(meshes, env), looks = this.materialKey(meshes);
-            const lightKey = `${envIntensity}:${envRotation.y}`;
+            const lightKey = `${envIntensity}:${envRotation.y}:${background?.isColor ? background.getHexString() : `${background?.uuid}:${background?.version}`}:${backgroundBlur}`;
             if (key !== this.traceKey || t.camera !== camera) {
                 this.traceKey = key; this.looksKey = looks; this.lightKey = lightKey;
-                t.setScene(this.traceScene(meshes, env, envIntensity, envRotation), camera);
+                t.setScene(this.traceScene(meshes, env, envIntensity, envRotation, background, backgroundBlur), camera);
                 this.traceCam = camKey;
             } else if (looks !== this.looksKey) {
                 this.looksKey = looks;
@@ -383,6 +385,9 @@ export class ViewportRender {
                 this.lightKey = lightKey;
                 t.scene.environmentIntensity = envIntensity;
                 t.scene.environmentRotation.copy(envRotation);
+                t.scene.background = background;
+                t.scene.backgroundBlurriness = backgroundBlur;
+                t.scene.backgroundRotation.copy(envRotation);
                 t.updateEnvironment();
             } else if (this.traceCam !== camKey) {
                 this.traceCam = camKey;
