@@ -123,6 +123,7 @@ import { pipePath, untrimmed } from '../pipePath.js';
 import { conicTension } from '../conicTension.js';
 import { ALIGN_CURVE_CONTINUITY, curvePart, mirrorCurve, alignCurveEnd, BRIDGE_CONTINUITY, bridgeContinuous, bridgeEnd, continuity, curvatureComb, curveVertices, deleteVertices, explode, EXTEND_SHAPES, extendCurve, extendStart, filletCurve, nearestEnd, OFFSET_CORNERS, offsetCurve, offsetSlot, offsetThrough, unionLoops, moveVertices, alignedInPlane, offsetVertex, rebuildCurve, rebuildCurveExplicit, refitCurve, subdivideCurve, completeCurve, convertVertices, insertKnotAt, raiseDegree, reverseCurve, transformCurve, moveVerticesTo, slideCurveCVs, splitCurve, tangentCircle, tangentCircle3, trim, cutCurve, cuttersFor, samples as curveSamples } from '../curveEdit.js';
 import { ViewGizmo, quarterTurn } from './ViewGizmo.js';
+import { PACK_EXT, makePack, readPack, rememberPack } from './assetPacks.js';
 import { createLabs, LABS_KEYS, LABS_NAMES, LABS_PANELS } from './labs.js';
 import { Toolbar } from './Toolbar.js';
 import { arcballAbout, dragAngles, orbitAbout } from './orbit.js';
@@ -289,10 +290,19 @@ const SHELL = `
       <button role="tab" data-id="tab-outliner" aria-selected="true" title="Outliner">${icon('tab-outliner')}<span class="sr-only">OUTLINER</span></button>
       <button role="tab" data-id="tab-history" aria-selected="false" title="History">${icon('tab-history')}<span class="sr-only">HISTORY</span><span data-id="history-count">00</span></button>
       <button role="tab" data-id="tab-materials" aria-selected="false" title="Materials: the ones in use, and the library to drag onto a body">${icon('tab-materials')}<span class="sr-only">MATERIALS</span></button>
+      <button role="tab" data-id="tab-assets" aria-selected="false" title="Assets: bodies kept to use in any file, and asset packs to load or share; click one to insert it, or drag it into the view">${icon('tab-assets')}<span class="sr-only">ASSETS</span></button>
     </div>
     <input class="outliner-search" data-id="outliner-search" type="search" placeholder="SEARCH" aria-label="Search the outliner" title="Show only the rows whose name has this (Ctrl+F over the outliner; Escape clears)" hidden>
     <div class="list" data-id="outliner"></div>
     <div class="list" data-id="history" hidden></div>
+    <div class="list assets-tab" data-id="assets-tab" hidden>
+      <div class="asset-bar"><button data-id="asset-load" title="Load an asset pack (${'.w3dpack'}): its assets join the library">${icon('pack-load')}<span>LOAD PACK</span></button><button data-id="asset-export" title="Export asset pack: every asset in the library to one file to use elsewhere or share">${icon('pack-export')}<span>EXPORT PACK</span></button></div>
+      <input type="file" data-id="asset-file" accept=".w3dpack,application/json" hidden>
+      <span class="label">RECENT ASSET PACKS</span>
+      <div data-id="asset-packs"></div>
+      <span class="label">ASSETS</span>
+      <div class="mats-grid asset-grid" data-id="asset-grid"></div>
+    </div>
     <div class="list mats-tab" data-id="materials-tab" hidden>
       <span class="label">USED MATERIALS</span>
       <div data-id="mats-used"></div>
@@ -3581,7 +3591,140 @@ export async function mount(root, backend) {
     try {
       const name = assetName(label(id)) || `BODY ${id}`;
       await backend.markAsset({ id, name });
-      toast(`${name} KEPT AS AN ASSET; INSERT ASSET (COMMAND PALETTE) PUTS IT IN ANY FILE`);
+      const thumb = assetThumb(id);
+      if (thumb) assetThumbs({ ...assetThumbs(), [name]: thumb });
+      toast(`${name} KEPT AS AN ASSET; THE ASSETS TAB (OR INSERT ASSET) PUTS IT IN ANY FILE`);
+      if (!$('assets-tab').hidden) renderAssetsTab();
+    } catch (err) { toast(say(err)); }
+  }
+  // Plasticity 2026.2's Assets tab (left drawer): Recent asset packs, then a tile per asset. Click a
+  // tile to insert it, drag it into the view to drop it there; hovering one lights its copies in the
+  // scene. The pictures are kept by the app (w3d-asset-thumbs), the shapes by the backend's library.
+  const assetThumbs = write => {
+    if (write) { try { localStorage.setItem('w3d-asset-thumbs', JSON.stringify(write)); } catch { /* storage full: no pictures */ } return write; }
+    try { return JSON.parse(localStorage.getItem('w3d-asset-thumbs')) ?? {}; } catch { return {}; }
+  };
+  const recentPacks = write => {
+    if (write) { try { localStorage.setItem('w3d-asset-packs', JSON.stringify(write)); } catch { /* storage off */ } return write; }
+    try { return JSON.parse(localStorage.getItem('w3d-asset-packs')) ?? []; } catch { return []; }
+  };
+  const assetCopies = new Map();   // asset name → the bodies inserted from it this session
+  /** A small picture of body `id` alone, from the iso direction, as a PNG data URL (null if it can't be drawn). */
+  function assetThumb(id, size = 128) {
+    const src = bodyMesh(id);
+    if (!src || !renderer) return null;
+    const box = new THREE.Box3().setFromObject(src);
+    if (box.isEmpty()) return null;
+    const sphere = box.getBoundingSphere(new THREE.Sphere()), r = sphere.radius || 1;
+    const s = new THREE.Scene();
+    s.background = new THREE.Color(0x1b1b1e);
+    s.add(new THREE.HemisphereLight(0xffffff, 0x303034, 2.2));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    sun.position.set(1, 2, 1.5);
+    s.add(sun);
+    const copy = new THREE.Mesh(src.geometry, new THREE.MeshStandardMaterial({ color: 0xb9b6ae, roughness: 0.5, metalness: 0.05 }));
+    copy.matrixAutoUpdate = false;
+    copy.matrix.copy(src.matrixWorld);
+    s.add(copy);
+    const cam = new THREE.OrthographicCamera(-r, r, r, -r, 0.01, r * 10);
+    cam.position.copy(sphere.center).add(new THREE.Vector3(1, 0.8, 1).normalize().multiplyScalar(r * 4));
+    cam.lookAt(sphere.center);
+    const rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
+    const was = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(rt);
+      renderer.render(s, cam);
+      const px = new Uint8Array(size * size * 4);
+      renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = size;
+      const g = cv.getContext('2d'), img = g.createImageData(size, size);
+      for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+      g.putImageData(img, 0, 0);
+      return cv.toDataURL('image/png');
+    } catch { return null; } finally {
+      renderer.setRenderTarget(was);
+      rt.dispose();
+      copy.material.dispose();
+    }
+  }
+  /** Insert asset `name` as a new body; with `at` (a point on the construction plane), standing there. */
+  async function insertAsset(name, at = null) {
+    if (cmd) return toast('FINISH THE COMMAND FIRST');
+    await fileAction(async () => {
+      let r = await backend.insertAsset({ name });
+      sel.clear();
+      record(`INSERT ASSET ${name}`, r.id);
+      await showScene(r.scene);
+      if (at) {
+        // Its box's middle comes to the point, resting on the plane (inferred: Plasticity drops it under the pointer).
+        const box = new THREE.Box3().setFromObject(bodyMesh(r.id)), n = cplane.normal.clone().normalize();
+        const centre = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiply(n).length() / 2;
+        const offset = at.clone().addScaledVector(n, half).sub(centre);
+        if (offset.length() > 1e-9) {
+          r = await backend.commitMotion({ bodies: [r.id], offset: offset.toArray() });
+          record(`PLACE ASSET ${name}`, r.id);
+          await showScene(r.scene);
+        }
+      }
+      if (!assetCopies.has(name)) assetCopies.set(name, new Set());
+      assetCopies.get(name).add(r.id);
+      sel.add({ kind: 'solid', body: r.id });
+      selectionChanged({ quiet: true });
+      toast(`INSERTED ${name}`);
+    });
+  }
+  async function renderAssetsTab() {
+    const grid = $('asset-grid'), packs = $('asset-packs');
+    if (!backend.listAssets) { grid.innerHTML = '<span class="pm-none">ASSETS ARE NOT IN THIS BUILD YET</span>'; return; }
+    let names = [];
+    try { names = await backend.listAssets(); } catch (err) { toast(say(err)); }
+    const thumbs = assetThumbs(), have = new Set(names);
+    const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+    packs.innerHTML = recentPacks().map((p, i) => `<details class="asset-pack"><summary>${icon('pack-load')}<span>${esc(p.name)}</span><span class="tag">${p.assets.filter(a => have.has(a)).length}</span></summary>${p.assets.filter(a => have.has(a)).map(a => `<button class="asset-row" data-asset="${esc(a)}" data-pack="${i}">${esc(a)}</button>`).join('') || '<span class="pm-none">ITS ASSETS ARE NO LONGER IN THE LIBRARY</span>'}</details>`).join('') || '<span class="pm-none">NONE YET: LOAD A PACK</span>';
+    grid.innerHTML = names.map(n => `<div class="mat-tile asset-tile" draggable="true" data-asset="${esc(n)}" title="${esc(n)}: click to insert it, or drag it into the view · right-click to delete">${thumbs[n] ? `<img class="sw" alt="" src="${thumbs[n]}">` : `<span class="sw asset-none">${icon('tab-assets')}</span>`}<span class="nm">${esc(n)}</span></div>`).join('')
+      || '<span class="pm-none">NO ASSETS YET: RIGHT-CLICK A SOLID IN THE OUTLINER › MARK AS ASSET, OR LOAD A PACK</span>';
+    for (const t of root.querySelectorAll('.assets-tab [data-asset]')) {
+      const name = t.dataset.asset;
+      t.onclick = () => insertAsset(name);
+      t.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-asset', name); e.dataTransfer.effectAllowed = 'copy'; };
+      t.onmouseenter = () => { boxHover = [...(assetCopies.get(name) ?? [])].filter(id => bodyOf(id)).map(body => ({ kind: 'solid', body })); drawOverlays(); };
+      t.onmouseleave = () => { boxHover = []; drawOverlays(); };
+      t.oncontextmenu = e => { e.preventDefault(); openOMenu(e, [['INSERT', () => insertAsset(name)], ['DELETE ASSET', () => backend.deleteAsset({ name }).then(() => { const th = assetThumbs(); delete th[name]; assetThumbs(th); toast(`ASSET ${name} DELETED`); renderAssetsTab(); }, err => toast(say(err)))]]); };
+    }
+  }
+  /** Export Asset Pack: every asset in the library, with its picture, to one .w3dpack file. */
+  async function exportAssetPack() {
+    if (!backend.assetData) return toast('ASSET PACKS ARE NOT IN THIS BUILD YET');
+    try {
+      const names = await backend.listAssets();
+      if (!names.length) return toast('NO ASSETS TO PACK: RIGHT-CLICK A SOLID IN THE OUTLINER › MARK AS ASSET');
+      const thumbs = assetThumbs();
+      const assets = [];
+      for (const name of names) assets.push({ name, step: await backend.assetData({ name }), thumb: thumbs[name] });
+      const packName = ($('file-name').textContent.replace(/\.W3D$/i, '').replace(/^UNTITLED$/i, '') || 'ASSETS').toUpperCase();
+      const msg = await backend.saveExport(`${packName.toLowerCase().replace(/[^a-z0-9_-]+/g, '-')}${PACK_EXT}`, makePack(packName, assets));
+      recentPacks(rememberPack(recentPacks(), { name: packName, assets }));
+      if (msg) toast(msg);
+      if (!$('assets-tab').hidden) renderAssetsTab();
+    } catch (err) { toast(say(err)); }
+  }
+  /** Load an asset pack: its assets join the library (one of the same name is replaced) and it heads Recent asset packs. */
+  async function loadAssetPack(file) {
+    if (!backend.putAssetData) return toast('ASSET PACKS ARE NOT IN THIS BUILD YET');
+    try {
+      const pack = readPack(await file.text());
+      const thumbs = assetThumbs();
+      for (const a of pack.assets) {
+        const name = assetName(a.name) || 'ASSET';
+        await backend.putAssetData({ name, text: a.step });
+        if (a.thumb && /^data:image\/png;base64,/.test(a.thumb)) thumbs[name] = a.thumb;
+        a.name = name;
+      }
+      assetThumbs(thumbs);
+      recentPacks(rememberPack(recentPacks(), pack));
+      toast(`${pack.name.toUpperCase()}: ${pack.assets.length} ASSET${pack.assets.length > 1 ? 'S' : ''} LOADED`);
+      tab('assets');
     } catch (err) { toast(say(err)); }
   }
   async function insertAssetMenu(e) {
@@ -3590,16 +3733,7 @@ export async function mount(root, backend) {
     try { names = await backend.listAssets(); } catch (err) { return toast(say(err)); }
     if (!names.length) return toast('NO ASSETS YET: RIGHT-CLICK A SOLID IN THE OUTLINER › MARK AS ASSET');
     const at = e ?? { clientX: innerWidth / 2, clientY: innerHeight / 3 };
-    const insert = name => fileAction(async () => {
-      const r = await backend.insertAsset({ name });
-      if (cmd) abort();
-      sel.clear();
-      record(`INSERT ASSET ${name}`, r.id);
-      await showScene(r.scene);
-      sel.add({ kind: 'solid', body: r.id });
-      selectionChanged({ quiet: true });
-      toast(`INSERTED ${name}`);
-    });
+    const insert = name => { if (cmd) abort(); insertAsset(name); };
     const remove = () => openOMenu(at, names.map(name => [`DELETE ${name}`, () => backend.deleteAsset({ name }).then(() => toast(`ASSET ${name} DELETED`), err => toast(say(err)))]));
     openOMenu(at, [...names.map(name => [name, () => insert(name)]), null, ['DELETE AN ASSET…', () => setTimeout(remove)]]);
   }
@@ -3969,14 +4103,21 @@ export async function mount(root, backend) {
     $('tab-outliner').setAttribute('aria-selected', name === 'outliner');
     $('tab-history').setAttribute('aria-selected', name === 'history');
     $('tab-materials').setAttribute('aria-selected', name === 'materials');
+    $('tab-assets').setAttribute('aria-selected', name === 'assets');
     $('outliner').hidden = name !== 'outliner';
     $('history').hidden = name !== 'history';
     $('materials-tab').hidden = name !== 'materials';
+    $('assets-tab').hidden = name !== 'assets';
     if (name === 'materials') renderMaterialsTab();
+    if (name === 'assets') renderAssetsTab();
   }
   $('tab-outliner').onclick = () => tab('outliner');
   $('tab-history').onclick = () => tab('history');
   $('tab-materials').onclick = () => tab('materials');
+  $('tab-assets').onclick = () => tab('assets');
+  $('asset-load').onclick = () => $('asset-file').click();
+  $('asset-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadAssetPack(f); };
+  $('asset-export').onclick = () => exportAssetPack();
 
   // --- construction plane ---------------------------------------------------
   // Where sketches go when they land on no face; the grid is drawn on it. Plasticity: Space takes
@@ -16999,6 +17140,8 @@ export async function mount(root, backend) {
       case 'lock': lockSelected(); return true;
       case 'unlock-all': orgOp('UNLOCK ALL', () => org.setLocked([...org.locked], false)); organised(); return true;
       case 'asset:insert': insertAssetMenu(); return true;
+      case 'asset:export-pack': exportAssetPack(); return true;
+      case 'asset:load-pack': $('asset-file').click(); return true;
       case 'spacemouse:connect': connectSpaceMouse(); return true;
       case 'delete-empty-groups': { const n = orgOp('DELETE EMPTY GROUPS', () => org.deleteEmptyGroups(allObjectKeys())); toast(n ? `${n} EMPTY GROUP${n > 1 ? 'S' : ''} DELETED` : 'NO EMPTY GROUPS'); renderOutliner(); return true; }
       case 'undo': await step('undo'); return true;
@@ -17472,8 +17615,16 @@ export async function mount(root, backend) {
     if (radial?.key && e.code === radial.key) { radial.key = null; if (radial.hot >= 0) runRadial(radial.hot); }
   });
   // A radial menu file (Plasticity's shape, this app's command names) dropped on the viewport.
-  canvas.addEventListener('dragover', e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file') || e.dataTransfer.types.includes('application/x-w3d-material')) e.preventDefault(); });
+  canvas.addEventListener('dragover', e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file') || e.dataTransfer.types.includes('application/x-w3d-material') || e.dataTransfer.types.includes('application/x-w3d-asset')) e.preventDefault(); });
   canvas.addEventListener('drop', async e => {
+    const asset = e.dataTransfer.getData('application/x-w3d-asset');
+    if (asset) {
+      e.preventDefault();
+      ray(e);
+      return insertAsset(asset, raycaster.ray.intersectPlane(planeOf(), new THREE.Vector3()));
+    }
+    const f0 = [...e.dataTransfer.files].find(f => f.name.toLowerCase().endsWith(PACK_EXT));
+    if (f0) { e.preventDefault(); return loadAssetPack(f0); }
     const mat = e.dataTransfer.getData('application/x-w3d-material');
     if (mat) { e.preventDefault(); return dropMaterial(e, JSON.parse(mat)); }
     const f = [...e.dataTransfer.files].find(f => /\.json$/i.test(f.name));

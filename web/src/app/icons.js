@@ -413,6 +413,10 @@ const ICONS = {
     // Left sidebar tabs, as Plasticity's icon tabs: a folder (Outliner), a clock (History), a pie (Materials).
     'tab-outliner': `<path d="M3 6h7l2 2h9v11H3z"/><path ${A} d="M7 12h10M7 15h6"/>`,
     'tab-history': `<circle cx="12" cy="12" r="8"/><path ${A} d="M12 7v5l3 3"/>`,
+    // Assets tab: a box on a shelf; packs: a box with an arrow in or out.
+    'tab-assets': `<path d="M5 8l7-4 7 4v8l-7 4-7-4z"/><path ${A} d="M5 8l7 4 7-4M12 12v8"/>`,
+    'pack-load': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 3v8M9 8l3 3 3-3"/>`,
+    'pack-export': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 12V3M9 6l3-3 3 3"/>`,
     'tab-materials': `<circle cx="12" cy="12" r="8"/><path ${A} d="M12 4v8h8"/>`,
     'fork-material': `<circle cx="8" cy="12" r="5"/><circle ${A} cx="16" cy="12" r="5"/>`,
     'remove-material': `<circle cx="12" cy="12" r="8"/><path ${A} d="M5 19L19 5"/>`,

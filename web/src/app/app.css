@@ -61,7 +61,7 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .rail .family .tool { justify-content: center; padding: 0; height: 34px; width: 34px; border-right: 0; }
 .rail .family .tool:hover { color: var(--ink); }
 .rail .family .tool[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-.tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--rule); }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--rule); }
 /* Plasticity's Materials tab: used materials as rows, the library as a two-column swatch grid. */
 .mats-tab { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
 .mats-tab[hidden] { display: none; }
@@ -893,3 +893,17 @@ input.scrubbing { border-color: var(--accent); }
 .fail-banner .ico .ac { stroke: #ff4d5e; }
 .fail-banner span { flex: 1; }
 .fail-banner button { flex: none; color: #ffd9dd; font-size: 14px; line-height: 1; padding: 0 2px; }
+/* Assets tab (Plasticity 2026.2): load/export pack, recent packs, a tile per asset. */
+.asset-bar { display: flex; gap: 6px; margin-bottom: 8px; }
+.asset-bar button { display: flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid var(--rule); color: var(--ink); font-size: 10px; }
+.asset-bar button:hover { border-color: var(--accent); }
+.asset-bar .ico, .asset-pack .ico { width: 14px; height: 14px; }
+.asset-pack summary { display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 4px 0; font-size: 11px; }
+.asset-pack summary .tag { margin-left: auto; color: var(--muted); }
+.asset-row { display: block; width: 100%; text-align: left; padding: 3px 0 3px 20px; color: var(--muted); font-size: 10px; }
+.asset-row:hover { color: var(--ink); }
+.asset-tile img.sw { object-fit: contain; background: #1b1b1e; }
+.asset-tile .asset-none { display: grid; place-items: center; background: #1b1b1e; color: var(--muted); }
+.asset-tile .asset-none .ico { width: 28px; height: 28px; }
+.assets-tab .pm-none { color: var(--muted); font-size: 10px; }
+.assets-tab { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }

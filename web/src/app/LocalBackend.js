@@ -628,6 +628,18 @@ export class LocalBackend {
         this.assetStore({ ...this.assetStore(), [name]: new TextDecoder().decode(exportSTEP(this.placedShape(id, null, null))) });
     }
     async listAssets() { return Object.keys(this.assetStore()).sort(); }
+    /** An asset's STEP text (for an asset pack). */
+    async assetData({ name }) {
+        const text = this.assetStore()[name];
+        if (!text) throw new Error('that asset is no longer in the library');
+        return text;
+    }
+    /** An asset from a pack put into the library under `name` (replacing one of that name). */
+    async putAssetData({ name, text }) {
+        if (!name) throw new Error('an asset needs a name');
+        if (typeof text !== 'string' || !text.length) throw new Error(`the asset ${name} has no shape`);
+        this.assetStore({ ...this.assetStore(), [name]: text });
+    }
     /** The asset as a new body, one undo step. */
     async insertAsset({ name }) {
         const text = this.assetStore()[name];
