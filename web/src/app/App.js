@@ -349,7 +349,7 @@ const SHELL = `
     </div>
     <div class="vpop" data-id="view-pop" role="dialog" aria-label="Shader and view settings" hidden>
 
-      <div class="field"><label for="w3d-comb-scale">COMB SCALE</label><input id="w3d-comb-scale" data-id="comb-scale" type="range" min="0.1" max="4" step="0.1" value="1" title="Length of the curvature combs on curves and edges"><button class="pick" data-id="comb-auto" aria-label="Autosize combs" title="Autosize: combs sized again to fit the curves shown (the longest tooth a quarter of their size)">${icon('comb-auto')}</button></div>
+      <div class="field"><label for="w3d-comb-scale">COMB SCALE</label><input id="w3d-comb-scale" data-id="comb-scale" type="range" min="0.1" max="4" step="0.1" value="1" title="Length of the curvature combs on curves and edges"><button class="pick" data-id="comb-auto" aria-label="Autosize combs" title="Autoscale: combs sized to the view as it is now (the longest tooth about 80 pixels)">${icon('comb-auto')}</button></div>
       <span class="label">SHADER <output data-id="shader-name">CERAMIC DARK</output></span>
       <div class="swatches" data-id="shader-swatches" role="group" aria-label="Shader mode">${SHADERS.map(s => `<button data-shader="${s.id}" aria-pressed="${s.id === 'ceramic-dark'}" aria-label="${s.name}" title="${s.name}: ${s.use}" style="background: ${s.swatch}"></button>`).join('')}</div>
       <div class="swatches matcaps" data-id="matcap-swatches" role="group" aria-label="All matcaps"></div>
@@ -2948,7 +2948,10 @@ export async function mount(root, backend) {
   // Plasticity's curvature combs (manual: Toggle Curve Curvature): white teeth, a red line through their tips.
   const combMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthTest: false });
   const combTipMat = new THREE.LineBasicMaterial({ color: 0xff3b3b, depthTest: false });
-  const combScale = () => Number($('comb-scale').value) || 1;
+  // Comb autoscale (Plasticity 2026.2, What's new 7:58): sized to the view as it is, the longest
+  // tooth about 80 pixels long at the curves' middle; the slider then scales from there.
+  let combFit = 1;
+  const combScale = () => (Number($('comb-scale').value) || 1) * combFit;
   function drawCombs() {
     drawSurfaceCombs();
     for (const o of [...combGroup.children]) dispose(o);
@@ -18761,7 +18764,14 @@ export async function mount(root, backend) {
   };
   $('cd-body').onscroll = () => { const b = $('cd-body'); $('cmd-dialog').classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 2); };
   // Plasticity 2026.2's Curvature panel: autosize the combs.
-  $('comb-auto').onclick = () => { $('comb-scale').value = 1; drawCombs(); };
+  $('comb-auto').onclick = () => {
+    $('comb-scale').value = 1;
+    const box = new THREE.Box3();
+    for (const o of curveGroup.children) box.expandByObject(o);
+    const diag = box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length();
+    combFit = diag > 1e-9 ? unitsPerPixel(box.getCenter(new THREE.Vector3())) * 80 / (0.25 * diag) : 1;
+    drawCombs();
+  };
   $('env-rot').addEventListener('input', e => { view.envRotation = parseFloat(e.target.value); applyView(); viewRender?.restart(); });
   $('env-int').addEventListener('input', e => { view.envIntensity = parseFloat(e.target.value); if ($('shade-int')) $('shade-int').value = e.target.value; applyView(); viewRender?.restart(); });
   $('bg-select').addEventListener('change', e => { view.background = e.target.value; applyView(); viewRender?.restart(); });
