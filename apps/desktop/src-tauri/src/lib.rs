@@ -957,6 +957,22 @@ async fn insert_asset(app: tauri::AppHandle, model: State<'_, Model>, name: Stri
     on_model(&model, move |m| api::import_step(m, path)).await?
 }
 
+/// An asset's STEP text, for an asset pack.
+#[tauri::command]
+fn asset_data(app: tauri::AppHandle, name: String) -> Result<String, String> {
+    let path = asset_path(&app, &name)?;
+    std::fs::read_to_string(&path).map_err(|_| "that asset is no longer in the library".to_string())
+}
+
+/// An asset from a pack put into the library under `name`, replacing one of that name.
+#[tauri::command]
+fn put_asset_data(app: tauri::AppHandle, name: String, text: String) -> Result<(), String> {
+    if text.is_empty() { return Err(format!("the asset {name} has no shape")) }
+    let path = asset_path(&app, &name)?;
+    if let Some(dir) = path.parent() { std::fs::create_dir_all(dir).map_err(|e| e.to_string())? }
+    std::fs::write(&path, text).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn delete_asset(app: tauri::AppHandle, name: String) -> Result<(), String> {
     let path = asset_path(&app, &name)?;
@@ -1454,6 +1470,8 @@ pub fn run() {
             read_font,
             reset_startup_scene,
             mark_asset,
+            asset_data,
+            put_asset_data,
             list_assets,
             insert_asset,
             delete_asset,
