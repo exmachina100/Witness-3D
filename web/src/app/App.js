@@ -10363,7 +10363,7 @@ export async function mount(root, backend) {
     const which = curves.length === 1 && sel.size === 1 ? { curve: curves[0] }
       : faces.length && faceBody() !== null ? { body: faceBody(), faces: faces.map(f => f.n) }
       : solids.length === 1 && sel.list().every(it => it.kind === 'solid') ? { solid: solids[0] } : null;
-    const ask = 'SELECT A CIRCLE, ARC OR RECTANGLE, A ROUND FACE, FILLET OR CHAMFER, TWO FLAT FACES, OR A BLOCK OR BALL';
+    const ask = 'SELECT A CIRCLE, ARC OR RECTANGLE, ROUND FACES (SEVERAL ARE SET EQUAL), A FILLET OR CHAMFER, TWO FLAT FACES, OR A BLOCK OR BALL';
     if (!which) return toast(ask);
     if (which.curve === undefined && !backend.faceSurfaces) return toast('DIMENSION IS NOT IN THIS BUILD YET');
     /** The sizes as they are now, measured afresh (an edit can renumber faces). */
@@ -10406,7 +10406,8 @@ export async function mount(root, backend) {
       show();
       clearPreview();
       const i = c.values.findIndex((v, k) => Math.abs(v - dims[k].value) > 1e-9);
-      const edit = i >= 0 && c.values[i] > 0 ? dims[i].edit(c.values[i]) : null;
+      let edit = i >= 0 && c.values[i] > 0 ? dims[i].edit(c.values[i]) : null;
+      if (edit?.op === 'offsets') edit = edit.list[0] ?? null;   // the preview draws the first size's move
       if (edit?.op === 'offset' && backend.previewOffset) livePreview(c, () => backend.previewOffset({ ...editRequest(edit) }), b => showPreviewBody(b), 'dm-hint');
       if (edit?.op === 'turn' && backend.previewMoveFaces) livePreview(c, () => backend.previewMoveFaces(edit), b => showPreviewBody(b), 'dm-hint');
       if (edit?.op === 'refillet' && backend.previewRefillet) livePreview(c, () => backend.previewRefillet({ body: edit.body, faces: edit.faces, radius: edit.radius }), b => showPreviewBody(b), 'dm-hint');
@@ -10437,6 +10438,7 @@ export async function mount(root, backend) {
           if (!now) throw new Error(`the ${name.toLowerCase()} is no longer there to set`);
           const edit = now.edit(v);
           if (edit.op === 'offset') ({ scene: made } = await backend.commitOffset(editRequest(edit)));
+          else if (edit.op === 'offsets') { for (const e of edit.list) ({ scene: made } = await backend.commitOffset(editRequest(e))); }
           else if (edit.op === 'turn') ({ scene: made } = await backend.commitMoveFaces(edit));
           else if (edit.op === 'refillet') ({ scene: made } = await backend.commitRefillet({ body: edit.body, faces: edit.faces, radius: edit.radius }));
           else if (edit.op === 'scale') ({ scene: made } = await backend.commitMotion({ bodies: [edit.body], pivot: edit.pivot, scale: edit.scale }));
