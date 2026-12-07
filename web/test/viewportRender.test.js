@@ -52,3 +52,31 @@ test('the shadow light stands above the solids and the floor at their foot', () 
     assert.ok(f.position.y > box.max.y + f.radius);
     assert.deepEqual(f.center.toArray(), [10, 15, -10]);
 });
+
+test('the ground shadow is drawn again only when a solid changes, not when the view moves', async () => {
+    const { shadowKey } = await import('../src/app/viewportRender.js');
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
+    m.updateMatrixWorld();
+    const k = shadowKey([m]);
+    assert.equal(shadowKey([m]), k);
+    m.position.x = 2; m.updateMatrixWorld();
+    assert.notEqual(shadowKey([m]), k);
+    const moved = shadowKey([m]);
+    m.geometry.attributes.position.needsUpdate = true; // bumps the version: the shape changed
+    assert.notEqual(shadowKey([m]), moved);
+    assert.notEqual(shadowKey([m], false), shadowKey([m], true));
+});
+
+test('the camera key follows orbiting, zooming and resizing', async () => {
+    const { cameraKey } = await import('../src/app/viewportRender.js');
+    const c = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+    c.updateMatrixWorld();
+    const k = cameraKey(c, 800, 600);
+    assert.equal(cameraKey(c, 800, 600), k);
+    assert.notEqual(cameraKey(c, 801, 600), k);
+    c.position.set(0, 0, 5); c.updateMatrixWorld();
+    const moved = cameraKey(c, 800, 600);
+    assert.notEqual(moved, k);
+    c.fov = 30; c.updateProjectionMatrix();
+    assert.notEqual(cameraKey(c, 800, 600), moved);
+});
