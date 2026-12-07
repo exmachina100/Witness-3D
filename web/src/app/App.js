@@ -405,6 +405,7 @@ const SHELL = `
     <div class="ag-strip" data-id="ag-strip" role="status" aria-live="polite" hidden></div>
     <span class="snap-tag" data-id="snap-tag" hidden></span>
     <span class="gizmo-tag" data-id="gizmo-tag" hidden></span>
+    <span class="dim-hover" data-id="dim-hover" hidden title="Its size: press = to type a new one"></span>
     <div class="radial" data-id="radial" hidden><div class="radial-hub" data-id="radial-hub"></div></div>
     <button class="isolated" data-id="isolated" hidden title="Unisolate (Alt+.)">${icon('isolate')}<span>0 ISOLATED</span></button>
     <div class="boxsel" data-id="boxsel" hidden></div>
@@ -17245,7 +17246,11 @@ export async function mount(root, backend) {
       case 'untrim': if (cmd) await finish(); startUntrim(); return true;
       case 'deform-curve': if (cmd) await finish(); startDeformCurve(); return true;
       case 'unwrap': if (cmd) await finish(); startUnwrap(); return true;
-      case 'dimension': if (cmd) await finish(); await startDimension(); return true;
+      case 'dimension':
+        if (cmd) await finish();
+        if (!sel.size && hoverDim?.dims?.length) { sel.add(hoverDim.item.kind === 'curve' ? { kind: 'curve', id: hoverDim.item.id } : { kind: 'face', body: hoverDim.item.body, n: hoverDim.item.n }); selectionChanged({ quiet: true }); }
+        hoverDimension(null);
+        await startDimension(); return true;
       case 'place': if (cmd) await finish(); startPlace(); return true;
       case 'copy-place': if (cmd) await finish(); startPlace({ mode: 'copy' }); return true;
       case 'paste-place': if (cmd) await finish(); await takeSharedClipboard(); startPlace({ mode: 'paste' }); return true;
@@ -18407,9 +18412,45 @@ export async function mount(root, backend) {
       const h = g?.state === 'hover' || g?.busy ? null : clickTarget(pickAt(ev), cmd?.id === 'fillet' ? 'add' : modOf(ev));
       const show = cmd?.id === 'fillet' && h && h.kind !== 'edge' ? null : h;
       if (JSON.stringify(show) !== JSON.stringify(hover)) { hover = show; drawOverlays(); }
+      hoverDimension(cmd && !cmd.auto ? null : show, ev);
     });
   }
-  canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; drawOverlays(); } });
+  /**
+   * Plasticity's Dimension shows sizes on hover: a round face or a circle, arc or rectangle under the
+   * pointer gets a tag with its sizes; = then edits them (the hovered item is taken when nothing is
+   * selected). Face sizes come from the body's surfaces, read once per body as it is now.
+   */
+  let hoverDim = null;
+  const surfaceCache = new WeakMap();
+  async function hoverDimension(item, ev) {
+    const tag = $('dim-hover');
+    const key = item ? JSON.stringify(item) : null;
+    if (hoverDim?.key !== key) hoverDim = key ? { key, item, dims: null } : null;
+    const at = hoverDim;
+    const place = () => {
+      if (hoverDim !== at || !at?.dims?.length) { tag.hidden = true; return; }
+      const v = root.querySelector('main.view').getBoundingClientRect();
+      tag.textContent = at.dims.map(d => `${d.label === 'DIAMETER' ? '⌀' : d.label} ${len(d.value)}`).join(' · ');
+      tag.style.left = `${ev.clientX - v.left + 16}px`;
+      tag.style.top = `${ev.clientY - v.top + 16}px`;
+      tag.hidden = false;
+    };
+    if (!at) return place();
+    if (at.dims) return place();
+    try {
+      if (item.kind === 'curve' && curveById(item.id)) at.dims = curveDimensions(curveById(item.id));
+      else if (item.kind === 'face' && backend.faceSurfaces) {
+        const mesh = bodyOf(item.body);
+        if (!mesh) return place();
+        if (!surfaceCache.has(mesh)) surfaceCache.set(mesh, backend.faceSurfaces({ body: item.body }).catch(() => []));
+        const surfaces = await surfaceCache.get(mesh);
+        const f = surfaces[item.n];
+        at.dims = f && f.kind !== 'plane' ? faceDimensions(item.body, [item.n], surfaces) : [];
+      } else at.dims = [];
+    } catch { at.dims = []; }
+    place();
+  }
+  canvas.addEventListener('pointerleave', () => { hoverDimension(null); if (hover) { hover = null; drawOverlays(); } });
   canvas.addEventListener('pointercancel', e => {
     if (down?.pointerId !== e.pointerId) return;
     down = null;
