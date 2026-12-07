@@ -886,3 +886,10 @@ input.scrubbing { border-color: var(--accent); }
 .cbadge:hover { background: #2fd35a; color: #0b0b0c; }
 .cbadge:hover .ico .ac { stroke: #0b0b0c; }
 .cbadge[hidden] { display: none; }
+/* Failure diagnostics (Plasticity 2026.2): a red banner above the command dialog. */
+.fail-banner { position: absolute; left: 62px; bottom: 34px; width: min(300px, calc(100% - 80px)); z-index: 7; display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; background: #3a0d12; border: 1px solid #ff4d5e; color: #ffd9dd; font-size: 11px; line-height: 1.35; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); box-sizing: border-box; }
+.fail-banner[hidden] { display: none; }
+.fail-banner .ico { flex: none; width: 16px; height: 16px; color: #ff4d5e; }
+.fail-banner .ico .ac { stroke: #ff4d5e; }
+.fail-banner span { flex: 1; }
+.fail-banner button { flex: none; color: #ffd9dd; font-size: 14px; line-height: 1; padding: 0 2px; }
