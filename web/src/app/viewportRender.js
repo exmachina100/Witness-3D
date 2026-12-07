@@ -69,6 +69,8 @@ export function sunFrame(box) {
     return { center: c, radius: r, floorY: box.min.y, position: new THREE.Vector3(c.x - 0.9 * r, c.y + 3 * r, c.z - 0.6 * r) };
 }
 
+const SIZE = new THREE.Vector2();
+
 export class ViewportRender {
     /**
      * @param {object} o
@@ -112,6 +114,16 @@ export class ViewportRender {
         this.kept = { key: '', at: 0 };
         // Exposure, tone curve, bloom and the rest on the way to the screen (finish.js).
         this.finish = new Finisher(renderer);
+        // Path traced noise is filtered while the picture builds up, guided by the surfaces' normals
+        // and depths from a quick raster pass (drawn again when the view or solids change).
+        this.denoise = true;
+        this.guide = null;
+        this.guideKey = '';
+        this.guideMat = new THREE.ShaderMaterial({
+            vertexShader: 'varying vec3 vN; varying float vD; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+            fragmentShader: 'varying vec3 vN; varying float vD; void main() { vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; gl_FragColor = vec4(n * 0.5 + 0.5, vD); }',
+            side: THREE.DoubleSide,
+        });
         // Copies a kept frame to the canvas as it is (already in screen colours).
         this.blit = new FullScreenQuad(new THREE.ShaderMaterial({
             uniforms: { tDiffuse: { value: null } },
@@ -329,7 +341,8 @@ export class ViewportRender {
             t.renderToCanvasCallback = (target, renderer, quad) => {
                 const auto = renderer.autoClear;
                 renderer.autoClear = false;
-                this.finish.render(target.texture, target.width, target.height, { opacity: quad.material.opacity });
+                const denoise = this.denoise && this.guide && t.samples < this.maxSamples * 4 ? { guide: this.guide.texture, samples: t.samples, key: this.guideKey } : null;
+                this.finish.render(target.texture, target.width, target.height, { opacity: quad.material.opacity, denoise });
                 renderer.autoClear = auto;
             };
             this.tracer = t;
@@ -419,6 +432,7 @@ export class ViewportRender {
                 this.traceCam = camKey;
                 t.updateCamera();
             }
+            if (this.denoise) this.drawGuide(view, meshes, `${camKey}#${key}`);
             if (t.samples < this.maxSamples) {
                 if (t.samples < 1) this.renderRendered(camera, { busy: true });
                 t.renderSample();
@@ -440,6 +454,29 @@ export class ViewportRender {
         }
     }
 
+    /** The denoiser's guide: view normal (rgb) and view depth (a) of the solids and floor, 0 where empty. */
+    drawGuide(camera, meshes, key) {
+        const r = this.renderer;
+        r.getDrawingBufferSize(SIZE);
+        const w = Math.max(1, Math.floor(SIZE.x)), h = Math.max(1, Math.floor(SIZE.y));
+        if (!this.guide || this.guide.width !== w || this.guide.height !== h) {
+            this.guide?.dispose();
+            this.guide = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+            this.guideKey = '';
+        }
+        if (key === this.guideKey) return;
+        this.guideKey = key;
+        const old = r.getRenderTarget(), clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha(), bg = this.scene.background;
+        r.setRenderTarget(this.guide);
+        r.setClearColor(0x000000, 0);
+        r.clear();
+        this.solidsOnly(() => { this.scene.overrideMaterial = this.guideMat; this.scene.background = null; r.render(this.scene, camera); });
+        this.scene.overrideMaterial = null;
+        this.scene.background = bg;
+        r.setClearColor(clear, alpha);
+        r.setRenderTarget(old);
+    }
+
     /** Start the samples again (materials, environment or quality changed). */
     restart() { this.traceKey = ''; this.tracer?.reset(); }
 
@@ -447,6 +484,7 @@ export class ViewportRender {
         this.disposeComposer();
         this.blit.dispose(); this.blit.material.dispose();
         this.finish.dispose();
+        this.guide?.dispose(); this.guideMat.dispose();
         this.tracer?.dispose();
         this.scene.remove(this.floor, this.sun, this.sun.target);
         this.floor.geometry.dispose(); this.floor.material.dispose();
