@@ -368,6 +368,9 @@ const SHELL = `
       <output data-id="fov-value">50°</output>
       <div class="field"><label for="w3d-squish">SQUISH</label><input id="w3d-squish" data-id="squish" type="range" min="0.25" max="4" step="0.05" value="1" title="Squish: compresses the perspective view along the depth (1 is none)"></div>
       <output data-id="squish-value">1.00</output>
+      <div class="field cam-saved"><label for="w3d-cam-select">SAVED VIEW</label><select id="w3d-cam-select" data-id="cam-select" title="Saved cameras: pick one to fly to it (kept in the file)"><option value="">NONE SAVED</option></select><button class="pick" data-id="cam-save" aria-label="Save camera" title="Save camera: this view, field of view and depth of field, kept in the file">${icon('cam-save')}</button><button class="pick" data-id="cam-delete" aria-label="Delete camera" title="Delete the chosen saved camera">${icon('cam-delete')}</button></div>
+      <div class="field dof-row"><label>DEPTH OF FIELD</label><button class="pick" data-id="dof" aria-pressed="false" aria-label="Depth of field" title="Depth of field (Path traced): what is nearer or farther than the focus point blurs, as through a real lens">${icon('dof')}</button><button class="pick" data-id="dof-focus" aria-pressed="false" aria-label="Pick focus point" title="Pick focus point: click a solid to focus on it (without one, the orbit pivot is in focus)">${icon('focus-pick')}</button></div>
+      <div class="field" data-dof-row hidden><label for="w3d-dof-fstop">F-STOP</label><select id="w3d-dof-fstop" data-id="dof-fstop" title="Aperture: a low f-number blurs more (at the model's real size)">${[1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22].map(f => `<option value="${f}"${f === 2.8 ? ' selected' : ''}>F/${f}</option>`).join('')}</select></div>
     </div>
     <div class="nav" data-id="nav" aria-label="View navigation"></div>
     <div class="vshade" data-id="vshade" role="toolbar" aria-label="Viewport shading">
@@ -1501,7 +1504,7 @@ export function plasticityInspector(root) {
   camReset.className = 'wide';
   camReset.title = 'Field of view and squish back to their defaults';
   camReset.textContent = 'RESET TO DEFAULT';
-  const camera = inspectorSection('CAMERA', q('[data-id="fov"]')?.parentElement, q('[data-id="fov-value"]'), q('[data-id="squish"]')?.parentElement, q('[data-id="squish-value"]'), camReset);
+  const camera = inspectorSection('CAMERA', q('[data-id="fov"]')?.parentElement, q('[data-id="fov-value"]'), q('[data-id="squish"]')?.parentElement, q('[data-id="squish-value"]'), q('[data-id="cam-select"]')?.parentElement, q('[data-id="dof"]')?.parentElement, q('[data-id="dof-fstop"]')?.parentElement, camReset);
   const gridStep = q('[data-id="grid"]')?.parentElement;
   // Snap to grid is an icon button, as the other snapping controls are (the user's choice).
   const gridSnap = document.createElement('div');
@@ -2176,7 +2179,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS } };
+  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null } };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -2577,7 +2580,7 @@ export async function mount(root, backend) {
     if (mode !== 'traced' && out && !out.hidden) out.hidden = true;
     if (mode === 'rendered') return viewRender.renderRendered(camera);
     if (mode !== 'traced') return false;
-    const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness });
+    const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness, dof: dofNow() });
     if (out) {
       const text = viewRender.tracerState === 'ready' ? `${viewRender.samples ?? 0}/${viewRender.maxSamples}` : viewRender.tracerState === 'loading' ? '…' : '';
       if (out.textContent !== text) out.textContent = text;
@@ -4520,6 +4523,47 @@ export async function mount(root, backend) {
     if (!at) return;
     setPlane({ origin: at.clone(), normal, name: 'VIEW' });
     toast('CONSTRUCTION PLANE FACING THE VIEW');
+  }
+  // Saved cameras (an idea from texture painters' saved views): the view, field of view and depth of
+  // field, kept in the file; picking one flies there.
+  let savedCameras = [];
+  const okCamera = c => typeof c?.name === 'string' && [c.position, c.target].every(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)) && Number.isFinite(c.fov);
+  function drawCameras() {
+    const sel = $('cam-select');
+    if (!sel) return;
+    sel.replaceChildren(new Option(savedCameras.length ? 'CHOOSE…' : 'NONE SAVED', ''), ...savedCameras.map((c, i) => new Option(c.name, String(i))));
+    $('cam-delete').disabled = true;
+  }
+  function saveCamera() {
+    let n = savedCameras.length + 1;
+    while (savedCameras.some(c => c.name === `CAMERA ${n}`)) n++;
+    savedCameras.push({ name: `CAMERA ${n}`, position: camera.position.toArray(), target: controls.target.toArray(), fov: persp.fov, dof: { ...view.dof } });
+    drawCameras();
+    $('cam-select').value = String(savedCameras.length - 1);
+    $('cam-delete').disabled = false;
+    keepAppState();
+    toast(`SAVED CAMERA ${n}`);
+  }
+  function useCamera(i) {
+    const c = savedCameras[i];
+    if (!c) return;
+    if (Math.abs(c.fov - persp.fov) > 1e-6) { prefs = setPref(prefs, 'navigation', 'fov', c.fov); keepPrefs('navigation'); }
+    if (c.dof) { Object.assign(view.dof, c.dof); syncDof(); }
+    turnTo(new THREE.Vector3(...c.target), new THREE.Vector3(...c.position));
+    viewRender?.restart();
+  }
+  // Depth of field for Path traced: focus on a picked point, or on the orbit pivot.
+  let pickingFocus = false;
+  function dofNow() {
+    if (!view.dof.on || !camera.isPerspectiveCamera) return null;
+    const at = view.dof.focus ? new THREE.Vector3(...view.dof.focus) : controls.target;
+    return { fStop: view.dof.fStop, focusDistance: Math.max(1e-3, camera.position.distanceTo(at)) };
+  }
+  function syncDof() {
+    $('dof')?.setAttribute('aria-pressed', String(view.dof.on));
+    $('dof-focus')?.setAttribute('aria-pressed', String(pickingFocus));
+    for (const el of $$('[data-dof-row]')) el.hidden = !view.dof.on;
+    if ($('dof-fstop')) $('dof-fstop').value = String(view.dof.fStop);
   }
   // Saved construction planes (Plasticity's Temporary construction plane, kept in a list).
   let savedPlanes = [];
@@ -17764,7 +17808,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, measures, nextMeasure, ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, measures, nextMeasure, ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -17794,6 +17838,8 @@ export async function mount(root, backend) {
     drawImages();
     savedPlanes = (Array.isArray(st?.planes) ? st.planes : []).filter(q => typeof q?.name === 'string' && [q.origin, q.normal].every(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)));
     drawSavedPlanes();
+    savedCameras = (Array.isArray(st?.cameras) ? st.cameras : []).filter(okCamera);
+    drawCameras();
     instances = (Array.isArray(st?.instances) ? st.instances : []).filter(m => !checkInstance(m).length);
     nextInstance = Math.max(Number.isInteger(st?.nextInstance) ? st.nextInstance : 1, ...instances.map(m => m.id + 1));
     drawInstances();
@@ -18162,7 +18208,38 @@ export async function mount(root, backend) {
   $('units-mass').onchange = () => { prefs = setPref(prefs, 'units', 'mass', $('units-mass').value); keepPrefs('units'); renderTotals(); selectionChanged?.({ quiet: true }); };
   $('units-line-every').onkeydown = $('units-grid-size').onkeydown = e => e.stopPropagation();
   $('units-grid-size').onchange = () => { prefs = setPref(prefs, 'units', 'gridExtent', parseFloat($('units-grid-size').value)); keepPrefs('units'); };
-  $('camera-reset').onclick = () => { prefs = setPref(prefs, 'navigation', 'fov', defaultPrefs().navigation.fov); prefs = setPref(prefs, 'navigation', 'squish', defaultPrefs().navigation.squish); keepPrefs('navigation'); };
+  $('cam-save').onclick = () => saveCamera();
+  $('cam-select').onchange = e => { const i = e.target.value === '' ? -1 : Number(e.target.value); $('cam-delete').disabled = i < 0; useCamera(i); };
+  $('cam-delete').onclick = () => {
+    const i = Number($('cam-select').value);
+    if (!savedCameras[i]) return;
+    const [gone] = savedCameras.splice(i, 1);
+    drawCameras();
+    keepAppState();
+    toast(`DELETED ${gone.name}`);
+  };
+  $('dof').onclick = () => {
+    view.dof.on = !view.dof.on;
+    if (view.dof.on && shadingOf(view) !== 'traced') toast('DEPTH OF FIELD SHOWS IN PATH TRACED');
+    syncDof();
+    viewRender?.restart();
+  };
+  $('dof-fstop').onchange = e => { view.dof.fStop = parseFloat(e.target.value); viewRender?.restart(); };
+  $('dof-focus').onclick = () => { pickingFocus = !pickingFocus; if (pickingFocus) toast('CLICK A SOLID TO FOCUS ON IT · ESC CANCELS'); syncDof(); };
+  // The focus pick takes the next click in the view before anything else sees it.
+  renderer.domElement.addEventListener('pointerdown', e => {
+    if (!pickingFocus || e.button !== 0) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    const r = renderer.domElement.getBoundingClientRect();
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+    const hit = rc.intersectObjects(viewRender?.meshes() ?? [], false)[0];
+    pickingFocus = false;
+    if (hit) { view.dof.focus = hit.point.toArray(); view.dof.on = true; toast('FOCUS SET'); viewRender?.restart(); } else toast('NO SOLID THERE · FOCUS UNCHANGED');
+    syncDof();
+  }, { capture: true });
+  addEventListener('keydown', e => { if (pickingFocus && e.key === 'Escape') { pickingFocus = false; syncDof(); } }, { capture: true });
+  $('camera-reset').onclick = () => { prefs = setPref(prefs, 'navigation', 'fov', defaultPrefs().navigation.fov); prefs = setPref(prefs, 'navigation', 'squish', defaultPrefs().navigation.squish); keepPrefs('navigation'); Object.assign(view.dof, { on: false, fStop: 2.8, focus: null }); syncDof(); viewRender?.restart(); };
   $('squish').oninput = () => { prefs = setPref(prefs, 'navigation', 'squish', $('squish').value); keepPrefs('navigation'); };
   $('units-line-every').onchange = () => { prefs = setPref(prefs, 'units', 'lineEvery', parseFloat($('units-line-every').value)); keepPrefs('units'); };
   $('units-reset').onclick = () => {

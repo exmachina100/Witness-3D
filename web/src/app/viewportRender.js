@@ -314,7 +314,8 @@ export class ViewportRender {
     async startTracer() {
         this.tracerState = 'loading';
         try {
-            const { WebGLPathTracer } = await this.loadTracer();
+            const { WebGLPathTracer, PhysicalCamera } = await this.loadTracer();
+            this.PhysicalCamera = PhysicalCamera ?? null;
             const t = new WebGLPathTracer(this.renderer);
             t.tiles.set(2, 2);
             t.minSamples = 1;
@@ -369,11 +370,28 @@ export class ViewportRender {
      * Draws a Path traced frame. moving: the camera or a command changed the view this frame.
      * env: an equirectangular or cube texture to light by.
      */
-    renderTraced(camera, { busy = false, env = null, envIntensity = 1, envRotation = new THREE.Euler(), background = this.scene.background, backgroundBlur = 0 } = {}) {
+    /**
+     * The camera the tracer sees: the view's own, or with depth of field (dof: { fStop, focusDistance },
+     * a real lens's f-number at the model's millimetre scale) a physical copy of it.
+     */
+    tracedCamera(camera, dof) {
+        if (!dof || !this.PhysicalCamera || !camera.isPerspectiveCamera) return camera;
+        const c = (this.physCam ??= new this.PhysicalCamera());
+        c.copy(camera);
+        // The tracer reads the aperture as millimetres in a scene of metres; ours is in millimetres.
+        c.fStop = dof.fStop / 1000;
+        c.focusDistance = dof.focusDistance;
+        c.apertureBlades = 6;
+        c.updateMatrixWorld();
+        return c;
+    }
+
+    renderTraced(camera, { busy = false, env = null, envIntensity = 1, envRotation = new THREE.Euler(), background = this.scene.background, backgroundBlur = 0, dof = null } = {}) {
         if (this.tracerState === 'none') this.startTracer();
         const meshes = this.meshes();
         const settled = !this.moving(camera, busy) && !busy;
-        const camKey = this.camKey;
+        const camKey = `${this.camKey}|${dof ? `${dof.fStop}:${dof.focusDistance.toFixed(3)}` : ''}`;
+        const view = this.tracedCamera(camera, dof);
         if (this.tracerState !== 'ready' || !settled || !meshes.length) {
             if (this.tracer && this.tracer.samples) this.tracer.reset();
             return this.renderRendered(camera, { busy });
@@ -382,9 +400,9 @@ export class ViewportRender {
             const t = this.tracer;
             const key = this.sceneKey(meshes, env), looks = this.materialKey(meshes);
             const lightKey = `${envIntensity}:${envRotation.y}:${background?.isColor ? background.getHexString() : `${background?.uuid}:${background?.version}`}:${backgroundBlur}`;
-            if (key !== this.traceKey || t.camera !== camera) {
+            if (key !== this.traceKey || t.camera !== view) {
                 this.traceKey = key; this.looksKey = looks; this.lightKey = lightKey;
-                t.setScene(this.traceScene(meshes, env, envIntensity, envRotation, background, backgroundBlur), camera);
+                t.setScene(this.traceScene(meshes, env, envIntensity, envRotation, background, backgroundBlur), view);
                 this.traceCam = camKey;
             } else if (looks !== this.looksKey) {
                 this.looksKey = looks;

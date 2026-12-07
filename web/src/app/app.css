@@ -879,3 +879,7 @@ input.scrubbing { border-color: var(--accent); }
 /* Render options › Background gradient: two small colour wells side by side. */
 .w3d .bg-cols { display: flex; gap: 6px; }
 .w3d .bg-cols input[type="color"] { width: 36px; height: 22px; padding: 0; border: 1px solid var(--line, #333); background: none; cursor: pointer; }
+/* Camera › Saved view (select + save + delete) and Depth of field (switch + focus pick) on one row each. */
+.inspector-section .cam-saved { grid-template-columns: 86px 1fr auto auto; gap: 4px; }
+.inspector-section .cam-saved select { min-width: 0; }
+.inspector-section .dof-row { grid-template-columns: 86px auto auto 1fr; gap: 4px; }
