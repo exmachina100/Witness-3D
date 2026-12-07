@@ -10955,8 +10955,8 @@ export async function mount(root, backend) {
   let placeClipboard = null;
 
   /**
-   * Plasticity's Unwrap Face: each selected face laid flat on the XY plane as a new sheet under where
-   * it was; the body stays. Planes, cylinders and cones keep their lengths; other faces are
+   * Plasticity's Unwrap Face: each selected face laid flat on the XY plane as a new sheet centred on
+   * the origin, selected and picked up by Move; the body stays. Planes, cylinders and cones keep their lengths; other faces are
    * flattened conformally, keeping their area.
    */
   function startUnwrap() {
@@ -10998,6 +10998,8 @@ export async function mount(root, backend) {
         sel.clear();
         for (const id of ids) sel.add({ kind: 'solid', body: id });
         selectionChanged({ quiet: true });
+        // As in Plasticity, the flat sheet is picked up at once to be put where it is wanted.
+        startTransform('move');
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
