@@ -103,7 +103,7 @@ import { CULLING, DEPTHS, checkImage, imageLook, newImage } from './images.js';
 import { newInstance, checkInstance, matrixOf, motionOf, instanceFromMotion, mirroredInstance } from './instances.js';
 import { arrayMotions, radialSpec, rectangularSpec } from '../arrayMotions.js';
 import { FREE_STEPS, freeMove as freeMove3, freeRotate, freeScale } from '../freestyle.js';
-import { Constraints } from './constraints.js';
+import { Constraints, bridgeGesture } from './constraints.js';
 import { OBJECT_SNAPS, SNAP_KINDS, allowed as snapAllowed, kindOf as snapKindOf, parseSnaps } from './snapKinds.js';
 import { Organise, curveKey } from './Organise.js';
 import { P_MENU, RADIALS, mergeKeys, parseRadial, shortLabel, showKey, sliceAt, slicePosition } from './menus.js';
@@ -1815,8 +1815,15 @@ export async function mount(root, backend) {
   if (backend.replaceCurves) {
     const rawReplace = backend.replaceCurves.bind(backend);
     backend.replaceCurves = async (ids, list) => {
-      const p = constraints.plan(ids, list, curveById, (ins, k, out) => k.kind === 'bridge' ? bridgeContinuous(ins[0], k.ea, ins[1], k.eb, k.options) : alignCurveEnd(out, k.endT, ins[0], k.endR, k.options));
+      // A constrained bridge's own points moved by hand: kept to its continuity (bridgeGesture).
+      const reshape = ({ k }, ins, edited) => {
+        if (k.kind !== 'bridge') return null;
+        const options = bridgeGesture(bridgeContinuous(ins[0], k.ea, ins[1], k.eb, k.options), edited, k.options);
+        return options && { options, curve: bridgeContinuous(ins[0], k.ea, ins[1], k.eb, options) };
+      };
+      const p = constraints.plan(ids, list, curveById, (ins, k, out) => k.kind === 'bridge' ? bridgeContinuous(ins[0], k.ea, ins[1], k.eb, k.options) : alignCurveEnd(out, k.endT, ins[0], k.endR, k.options), reshape);
       const sheets = constraints.sheetsOn(ids, id => !!curveById(id));
+      if (p.swaps.size) list = list.map((c, i) => p.swaps.get(i) ?? c);
       const r = await rawReplace([...ids, ...p.ids], [...list, ...p.list]);
       p.done(r.ids);
       const own = r.ids.slice(0, list.length);
