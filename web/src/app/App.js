@@ -1019,6 +1019,9 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="project-align" hidden>
       <span class="hint" data-id="pa-hint">—</span>
+      <div class="field"><button class="pick" data-id="pa-edge-step" aria-pressed="true" title="The edge of a B-spline sheet whose side moves">EDGE</button><output data-id="pa-edge">—</output></div>
+      <div class="field"><button class="pick" data-id="pa-face-step" aria-pressed="false" title="The face of another body the side drops onto">REFERENCE</button><output data-id="pa-face">—</output></div>
+      <div class="field"><button class="pick" data-id="pa-curve-step" aria-pressed="false" title="Optional: a curve on the reference surface for the side to meet">CURVE</button><output data-id="pa-curve">—</output></div>
       <span class="label">CONTINUITY</span>
       <div class="seg" role="group" aria-label="Continuity with the reference surface"><button data-pacont="G0" aria-pressed="false" title="Meet the reference surface (G0)">G0</button><button data-pacont="G1" aria-pressed="true" title="Meet it and its tangent plane (G1)">G1</button><button data-pacont="G2" aria-pressed="false" title="Meet it, its tangent plane and its curvature (G2)">G2</button><button data-pacont="PERP" aria-pressed="false" title="Meet it and leave it square (Perpendicular)">PERP</button></div>
       <span class="label">SOLVER</span>
@@ -1375,6 +1378,10 @@ const STEPS = {
   // Deform [Basics of Plasticity 04:03].
   'dc-ref-step': ['Select reference face', 'as a neutral plane'],
   'dc-target-step': ['Select target face', 'to deform with'],
+  // Project Align (inferred from its manual page: edge, reference surface, optional curve).
+  'pa-edge-step': ['Select edge', 'of a sheet to align', 'edge', 'edges'],
+  'pa-face-step': ['Select reference surface', 'to project onto', 'face', 'faces'],
+  'pa-curve-step': ['Select curve (optional)', 'on the surface to meet', 'curve', 'curves'],
 };
 
 /** The ••• list Plasticity shows above the Command Bar, in its order [T 08:39]; each row runs the
@@ -14123,13 +14130,31 @@ export async function mount(root, backend) {
    * body (the reference surface); the sheet's side drops onto the surface along its normal or a
    * vector (X/Y/Z or the view) and meets it in G0, G1, G2 or square (Tab).
    */
+  /** Project Align's step rows: how many of each it holds, and which one the next click fills. */
+  function paSteps(next) {
+    const n = kind => kind === 'curve' ? sel.list('curve').length + sel.list('region').length : sel.list(kind).length;
+    for (const k of ['edge', 'face', 'curve']) {
+      $('pa-' + k).textContent = n(k) ? String(n(k)) : '—';
+      $('pa-' + k + '-step').setAttribute('aria-pressed', String(next === k));
+    }
+  }
+  /** A click on a step row of Project Align: drop what it holds and pick it again. */
+  function paRepick(kind) {
+    if (cmd?.id !== 'project-align') return;
+    for (const it of [...sel.list(kind), ...(kind === 'curve' ? sel.list('region') : [])]) sel.remove(it);
+    endCmd(null);
+    pickProjectAlign(kind);
+    selectionChanged({ quiet: true });
+  }
+
   /** Project Align before its edge and face are both picked: clicks take them, then it starts. */
-  function pickProjectAlign() {
+  function pickProjectAlign(want = null) {
     const c = cmd = { id: 'project-align', picking: true };
     lastTool = 'project-align';
     showTool('project-align');
     setState('none');
     const ask = () => {
+      paSteps(!sel.list('edge').length ? 'edge' : 'face');
       const t = !sel.list('edge').length ? 'CLICK THE SHEET EDGE TO MOVE' : 'CLICK THE REFERENCE FACE (A CURVE TOO IF YOU LIKE)';
       $('pa-hint').textContent = t;
       setHud(t);
@@ -14141,23 +14166,28 @@ export async function mount(root, backend) {
       const only = kind => { for (const it of sel.list(kind)) sel.remove(it); };
       if (hit?.kind === 'edge') { only('edge'); sel.add({ kind: 'edge', body: hit.body, n: hit.n }); }
       else if (hit?.kind === 'face') { only('face'); sel.add({ kind: 'face', body: hit.body, n: hit.n }); }
-      else if ((hit?.kind === 'curve' || hit?.kind === 'region') && curveById(hit.id)) { only('curve'); only('region'); sel.add({ kind: 'curve', id: hit.id }); }
+      else if ((hit?.kind === 'curve' || hit?.kind === 'region') && curveById(hit.id)) { only('curve'); only('region'); sel.add({ kind: 'curve', id: hit.id }); want = null; }
       else return true;
       selectionChanged({ quiet: true });
       return true;
     };
     c.onSelection = () => {
       drawOverlays();
+      if (want === 'curve' && !sel.list('curve').length) { paSteps('curve'); return; }
       if (!ready()) return ask();
       endCmd(null);
       startProjectAlign();
     };
-    c.finish = async () => { setState('failed'); toast(sel.list('edge').length ? 'CLICK THE REFERENCE FACE FIRST' : 'CLICK THE SHEET EDGE TO MOVE FIRST'); };
+    c.finish = async () => {
+      if (want === 'curve' && ready()) { endCmd(null); return startProjectAlign(); }
+      setState('failed'); toast(sel.list('edge').length ? 'CLICK THE REFERENCE FACE FIRST' : 'CLICK THE SHEET EDGE TO MOVE FIRST');
+    };
     c.abort = () => endCmd('cancelled');
     // The panel's options wait until the command has its edge and face.
     c.setContinuity = c.setSolver = c.setDirection = () => toast('PICK THE EDGE AND THE FACE FIRST');
     c.preview = () => {};
-    ask();
+    if (want === 'curve' && ready()) { paSteps('curve'); const t = 'CLICK A CURVE ON THE REFERENCE SURFACE (ENTER: NONE)'; $('pa-hint').textContent = t; setHud(t); }
+    else ask();
   }
   async function startProjectAlign() {
     if (cmd) await finish();
@@ -14179,6 +14209,7 @@ export async function mount(root, backend) {
     showTool('project-align');
     setState('none');
     setTarget(`${label(target.body)} → ${label(reference.body)}`);
+    paSteps(null);
     const buttons = () => {
       for (const b of $$('[data-pacont]')) b.setAttribute('aria-pressed', String(b.dataset.pacont === c.continuity));
       for (const b of $$('[data-padir]')) b.setAttribute('aria-pressed', String(b.dataset.padir === c.dir));
@@ -18792,6 +18823,7 @@ export async function mount(root, backend) {
   $('as-ratio').onclick = () => { if (cmd?.id !== 'align-surface') return; cmd.matchRatio = !cmd.matchRatio; cmd.preview(); };
   $('as-constrain').onclick = () => { if (cmd?.id !== 'align-surface') return; surfaceConstrain = !surfaceConstrain; cmd.preview(); };
   for (const b of $$('[data-assolver]')) b.onclick = () => cmd?.id === 'align-surface' && cmd.setSolver(b.dataset.assolver);
+  for (const k of ['edge', 'face', 'curve']) $('pa-' + k + '-step').onclick = () => paRepick(k);
   for (const b of $$('[data-pasolver]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setSolver(b.dataset.pasolver);
   for (const b of $$('[data-asbound]')) b.onclick = () => { if (cmd?.id === 'align-surface') { cmd.boundary = b.dataset.asbound; cmd.preview(); } };
   $('as-analysis').onclick = () => cmd?.id === 'align-surface' && cmd.setAnalysis(!cmd.analysis);
