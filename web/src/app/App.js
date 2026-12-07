@@ -5515,10 +5515,30 @@ export async function mount(root, backend) {
     for (const b of $$('[data-snapkind]')) { b.setAttribute('aria-pressed', !next.off.includes(b.dataset.snapkind)); b.disabled = !next.on; }
     for (const b of $$('[data-snapon]')) { b.setAttribute('aria-pressed', !(next.objOff ?? []).includes(b.dataset.snapon)); b.disabled = !next.on; }
   }
+  // Plasticity 2026.2 (What's new 5:14): drawing on a mesh lights the triangle being snapped to.
+  // Ours lights the facet under the pointer when a point lands on a face.
+  const snapTri = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthTest: false }));
+  snapTri.add(new THREE.LineLoop(snapTri.geometry, new THREE.LineBasicMaterial({ color: 0xffd23f, depthTest: false })));
+  snapTri.renderOrder = snapTri.children[0].renderOrder = 15;
+  snapTri.visible = false;
+  snapTri.frustumCulled = snapTri.children[0].frustumCulled = false;
+  /** The triangle of a raycast hit, in world space ([x, y, z] × 3), or null. */
+  function hitTriangle(hit) {
+    const pos = hit.object.geometry?.attributes?.position;
+    if (!hit.face || !pos) return null;
+    return [hit.face.a, hit.face.b, hit.face.c].map(i => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(hit.object.matrixWorld).toArray());
+  }
   function showSnap(s, e) {
     shownSnap = s?.kind ?? null;
     snapDot.visible = !!s;
     if (s) snapDot.position.copy(s.point);
+    snapTri.visible = !!s?.tri;
+    if (s?.tri) {
+      if (!snapTri.parent) scene.add(snapTri);
+      snapTri.geometry.setAttribute('position', new THREE.Float32BufferAttribute(s.tri.flat(), 3));
+      snapTri.geometry.attributes.position.needsUpdate = true;
+      snapTri.geometry.computeBoundingSphere();
+    }
     const tag = $('snap-tag');
     tag.hidden = !s;
     if (s && e) { const c = local(e); tag.textContent = s.kind; tag.style.left = `${c.x + 12}px`; tag.style.top = `${c.y + 12}px`; }
@@ -7434,7 +7454,7 @@ export async function mount(root, backend) {
     if (!s && !e.altKey && snapSettings.on && !snapSettings.objOff?.includes('face')) {
       // A point on a face standing in front of the drawing plane (Plasticity snaps to faces too).
       const hit = raycaster.intersectObjects(shownMeshes(), false)[0];
-      if (hit && (!onPlane || hit.distance < raycaster.ray.origin.distanceTo(onPlane) - 1e-6)) s = { point: hit.point.clone(), kind: 'ON FACE' };
+      if (hit && (!onPlane || hit.distance < raycaster.ray.origin.distanceTo(onPlane) - 1e-6)) s = { point: hit.point.clone(), kind: 'ON FACE', tri: hitTriangle(hit) };
     }
     const P = s ? s.point : onPlane;
     if (!P) return null;
