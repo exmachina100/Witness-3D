@@ -349,7 +349,7 @@ const SHELL = `
     </div>
     <div class="vpop" data-id="view-pop" role="dialog" aria-label="Shader and view settings" hidden>
 
-      <div class="field"><label for="w3d-comb-scale">COMB SCALE</label><input id="w3d-comb-scale" data-id="comb-scale" type="range" min="0.1" max="4" step="0.1" value="1" title="Length of the curvature combs on curves and edges"><button class="pick" data-id="comb-auto" aria-label="Autosize combs" title="Autosize: combs sized again to fit the curves shown (the longest tooth a quarter of their size)">${icon('comb-auto')}</button></div>
+      <div class="field"><label for="w3d-comb-scale">COMB SCALE</label><input id="w3d-comb-scale" data-id="comb-scale" type="range" min="0.1" max="4" step="0.1" value="1" title="Length of the curvature combs on curves and edges"><button class="pick" data-id="comb-auto" aria-label="Autosize combs" title="Autoscale: combs sized to the view as it is now (the longest tooth about 80 pixels)">${icon('comb-auto')}</button></div>
       <span class="label">SHADER <output data-id="shader-name">CERAMIC DARK</output></span>
       <div class="swatches" data-id="shader-swatches" role="group" aria-label="Shader mode">${SHADERS.map(s => `<button data-shader="${s.id}" aria-pressed="${s.id === 'ceramic-dark'}" aria-label="${s.name}" title="${s.name}: ${s.use}" style="background: ${s.swatch}"></button>`).join('')}</div>
       <div class="swatches matcaps" data-id="matcap-swatches" role="group" aria-label="All matcaps"></div>
@@ -405,6 +405,7 @@ const SHELL = `
     <div class="ag-strip" data-id="ag-strip" role="status" aria-live="polite" hidden></div>
     <span class="snap-tag" data-id="snap-tag" hidden></span>
     <span class="gizmo-tag" data-id="gizmo-tag" hidden></span>
+    <span class="dim-hover" data-id="dim-hover" hidden title="Its size: press = to type a new one"></span>
     <div class="radial" data-id="radial" hidden><div class="radial-hub" data-id="radial-hub"></div></div>
     <button class="isolated" data-id="isolated" hidden title="Unisolate (Alt+.)">${icon('isolate')}<span>0 ISOLATED</span></button>
     <div class="boxsel" data-id="boxsel" hidden></div>
@@ -2948,7 +2949,10 @@ export async function mount(root, backend) {
   // Plasticity's curvature combs (manual: Toggle Curve Curvature): white teeth, a red line through their tips.
   const combMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthTest: false });
   const combTipMat = new THREE.LineBasicMaterial({ color: 0xff3b3b, depthTest: false });
-  const combScale = () => Number($('comb-scale').value) || 1;
+  // Comb autoscale (Plasticity 2026.2, What's new 7:58): sized to the view as it is, the longest
+  // tooth about 80 pixels long at the curves' middle; the slider then scales from there.
+  let combFit = 1;
+  const combScale = () => (Number($('comb-scale').value) || 1) * combFit;
   function drawCombs() {
     drawSurfaceCombs();
     for (const o of [...combGroup.children]) dispose(o);
@@ -5515,10 +5519,30 @@ export async function mount(root, backend) {
     for (const b of $$('[data-snapkind]')) { b.setAttribute('aria-pressed', !next.off.includes(b.dataset.snapkind)); b.disabled = !next.on; }
     for (const b of $$('[data-snapon]')) { b.setAttribute('aria-pressed', !(next.objOff ?? []).includes(b.dataset.snapon)); b.disabled = !next.on; }
   }
+  // Plasticity 2026.2 (What's new 5:14): drawing on a mesh lights the triangle being snapped to.
+  // Ours lights the facet under the pointer when a point lands on a face.
+  const snapTri = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthTest: false }));
+  snapTri.add(new THREE.LineLoop(snapTri.geometry, new THREE.LineBasicMaterial({ color: 0xffd23f, depthTest: false })));
+  snapTri.renderOrder = snapTri.children[0].renderOrder = 15;
+  snapTri.visible = false;
+  snapTri.frustumCulled = snapTri.children[0].frustumCulled = false;
+  /** The triangle of a raycast hit, in world space ([x, y, z] × 3), or null. */
+  function hitTriangle(hit) {
+    const pos = hit.object.geometry?.attributes?.position;
+    if (!hit.face || !pos) return null;
+    return [hit.face.a, hit.face.b, hit.face.c].map(i => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(hit.object.matrixWorld).toArray());
+  }
   function showSnap(s, e) {
     shownSnap = s?.kind ?? null;
     snapDot.visible = !!s;
     if (s) snapDot.position.copy(s.point);
+    snapTri.visible = !!s?.tri;
+    if (s?.tri) {
+      if (!snapTri.parent) scene.add(snapTri);
+      snapTri.geometry.setAttribute('position', new THREE.Float32BufferAttribute(s.tri.flat(), 3));
+      snapTri.geometry.attributes.position.needsUpdate = true;
+      snapTri.geometry.computeBoundingSphere();
+    }
     const tag = $('snap-tag');
     tag.hidden = !s;
     if (s && e) { const c = local(e); tag.textContent = s.kind; tag.style.left = `${c.x + 12}px`; tag.style.top = `${c.y + 12}px`; }
@@ -7434,7 +7458,7 @@ export async function mount(root, backend) {
     if (!s && !e.altKey && snapSettings.on && !snapSettings.objOff?.includes('face')) {
       // A point on a face standing in front of the drawing plane (Plasticity snaps to faces too).
       const hit = raycaster.intersectObjects(shownMeshes(), false)[0];
-      if (hit && (!onPlane || hit.distance < raycaster.ray.origin.distanceTo(onPlane) - 1e-6)) s = { point: hit.point.clone(), kind: 'ON FACE' };
+      if (hit && (!onPlane || hit.distance < raycaster.ray.origin.distanceTo(onPlane) - 1e-6)) s = { point: hit.point.clone(), kind: 'ON FACE', tri: hitTriangle(hit) };
     }
     const P = s ? s.point : onPlane;
     if (!P) return null;
@@ -17222,7 +17246,11 @@ export async function mount(root, backend) {
       case 'untrim': if (cmd) await finish(); startUntrim(); return true;
       case 'deform-curve': if (cmd) await finish(); startDeformCurve(); return true;
       case 'unwrap': if (cmd) await finish(); startUnwrap(); return true;
-      case 'dimension': if (cmd) await finish(); await startDimension(); return true;
+      case 'dimension':
+        if (cmd) await finish();
+        if (!sel.size && hoverDim?.dims?.length) { sel.add(hoverDim.item.kind === 'curve' ? { kind: 'curve', id: hoverDim.item.id } : { kind: 'face', body: hoverDim.item.body, n: hoverDim.item.n }); selectionChanged({ quiet: true }); }
+        hoverDimension(null);
+        await startDimension(); return true;
       case 'place': if (cmd) await finish(); startPlace(); return true;
       case 'copy-place': if (cmd) await finish(); startPlace({ mode: 'copy' }); return true;
       case 'paste-place': if (cmd) await finish(); await takeSharedClipboard(); startPlace({ mode: 'paste' }); return true;
@@ -18384,9 +18412,45 @@ export async function mount(root, backend) {
       const h = g?.state === 'hover' || g?.busy ? null : clickTarget(pickAt(ev), cmd?.id === 'fillet' ? 'add' : modOf(ev));
       const show = cmd?.id === 'fillet' && h && h.kind !== 'edge' ? null : h;
       if (JSON.stringify(show) !== JSON.stringify(hover)) { hover = show; drawOverlays(); }
+      hoverDimension(cmd && !cmd.auto ? null : show, ev);
     });
   }
-  canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; drawOverlays(); } });
+  /**
+   * Plasticity's Dimension shows sizes on hover: a round face or a circle, arc or rectangle under the
+   * pointer gets a tag with its sizes; = then edits them (the hovered item is taken when nothing is
+   * selected). Face sizes come from the body's surfaces, read once per body as it is now.
+   */
+  let hoverDim = null;
+  const surfaceCache = new WeakMap();
+  async function hoverDimension(item, ev) {
+    const tag = $('dim-hover');
+    const key = item ? JSON.stringify(item) : null;
+    if (hoverDim?.key !== key) hoverDim = key ? { key, item, dims: null } : null;
+    const at = hoverDim;
+    const place = () => {
+      if (hoverDim !== at || !at?.dims?.length) { tag.hidden = true; return; }
+      const v = root.querySelector('main.view').getBoundingClientRect();
+      tag.textContent = at.dims.map(d => `${d.label === 'DIAMETER' ? '⌀' : d.label} ${len(d.value)}`).join(' · ');
+      tag.style.left = `${ev.clientX - v.left + 16}px`;
+      tag.style.top = `${ev.clientY - v.top + 16}px`;
+      tag.hidden = false;
+    };
+    if (!at) return place();
+    if (at.dims) return place();
+    try {
+      if (item.kind === 'curve' && curveById(item.id)) at.dims = curveDimensions(curveById(item.id));
+      else if (item.kind === 'face' && backend.faceSurfaces) {
+        const mesh = bodyOf(item.body);
+        if (!mesh) return place();
+        if (!surfaceCache.has(mesh)) surfaceCache.set(mesh, backend.faceSurfaces({ body: item.body }).catch(() => []));
+        const surfaces = await surfaceCache.get(mesh);
+        const f = surfaces[item.n];
+        at.dims = f && f.kind !== 'plane' ? faceDimensions(item.body, [item.n], surfaces) : [];
+      } else at.dims = [];
+    } catch { at.dims = []; }
+    place();
+  }
+  canvas.addEventListener('pointerleave', () => { hoverDimension(null); if (hover) { hover = null; drawOverlays(); } });
   canvas.addEventListener('pointercancel', e => {
     if (down?.pointerId !== e.pointerId) return;
     down = null;
@@ -18741,7 +18805,14 @@ export async function mount(root, backend) {
   };
   $('cd-body').onscroll = () => { const b = $('cd-body'); $('cmd-dialog').classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 2); };
   // Plasticity 2026.2's Curvature panel: autosize the combs.
-  $('comb-auto').onclick = () => { $('comb-scale').value = 1; drawCombs(); };
+  $('comb-auto').onclick = () => {
+    $('comb-scale').value = 1;
+    const box = new THREE.Box3();
+    for (const o of curveGroup.children) box.expandByObject(o);
+    const diag = box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length();
+    combFit = diag > 1e-9 ? unitsPerPixel(box.getCenter(new THREE.Vector3())) * 80 / (0.25 * diag) : 1;
+    drawCombs();
+  };
   $('env-rot').addEventListener('input', e => { view.envRotation = parseFloat(e.target.value); applyView(); viewRender?.restart(); });
   $('env-int').addEventListener('input', e => { view.envIntensity = parseFloat(e.target.value); if ($('shade-int')) $('shade-int').value = e.target.value; applyView(); viewRender?.restart(); });
   $('bg-select').addEventListener('change', e => { view.background = e.target.value; applyView(); viewRender?.restart(); });
