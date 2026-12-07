@@ -56,6 +56,23 @@ export function faceDimensions(body, faces, surfaces) {
         const f = s[0], sign = f.outward ? 1 : -1;
         return [{ label: 'DIAMETER', value: 2 * f.radius, edit: d => ({ op: 'offset', body, faces, distance: sign * (d / 2 - f.radius) }) }];
     }
+    // Several round faces (Plasticity 2026.2: select several holes, Tab, type): one DIAMETER that
+    // sets them all equal. Faces of the same size and side move together in one Offset Face;
+    // sizes that differ each take their own ({ op: 'offsets', list }).
+    if (faces.length > 1 && s.every(f => f?.kind === 'cylinder' || f?.kind === 'sphere')) {
+        const groups = new Map();
+        faces.forEach((n, i) => {
+            const f = s[i], key = `${f.radius.toFixed(6)}:${f.outward ? 1 : 0}`;
+            if (!groups.has(key)) groups.set(key, { radius: f.radius, sign: f.outward ? 1 : -1, faces: [] });
+            groups.get(key).faces.push(n);
+        });
+        const list = [...groups.values()];
+        const edit = d => {
+            const all = list.map(g => ({ op: 'offset', body, faces: g.faces, distance: g.sign * (d / 2 - g.radius) })).filter(e => Math.abs(e.distance) > 1e-12);
+            return all.length === 1 ? all[0] : { op: 'offsets', list: all };
+        };
+        return [{ label: 'DIAMETER', value: 2 * s[0].radius, faces: faces.length, edit }];
+    }
     if (faces.length === 2 && s.every(f => f?.kind === 'plane')) {
         const [f1, f2] = s;
         if (Math.abs(Math.abs(dot(f1.normal, f2.normal)) - 1) > 1e-6) return [];

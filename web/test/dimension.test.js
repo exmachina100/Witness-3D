@@ -154,3 +154,19 @@ test("an unequal chamfer's two distances, each turning the face about its other 
     close(even[0].value, 4);
     close(volume(be.shapes.get(id)), volume(block) - 8 * 50, 1e-3);
 });
+
+test('several holes: one diameter sets them all equal', () => {
+    const r = (radius, outward) => ({ kind: 'cylinder', radius, outward });
+    const s = [r(5, false), r(5, false), r(4, false), { kind: 'plane' }];
+    const [dia] = faceDimensions(3, [0, 1, 2], s);
+    assert.equal(dia.label, 'DIAMETER');
+    assert.equal(dia.value, 10);
+    assert.deepEqual(dia.edit(12), { op: 'offsets', list: [
+        { op: 'offset', body: 3, faces: [0, 1], distance: -1 },
+        { op: 'offset', body: 3, faces: [2], distance: -2 },
+    ] });
+    // Already that size: only the other hole moves, as one offset.
+    assert.deepEqual(dia.edit(10), { op: 'offset', body: 3, faces: [2], distance: -1 });
+    // A flat face among them: no common diameter.
+    assert.deepEqual(faceDimensions(3, [0, 3], s), []);
+});
