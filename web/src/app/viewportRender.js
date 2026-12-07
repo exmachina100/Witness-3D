@@ -14,7 +14,7 @@
 // Neither mode changes the model, the selection or the materials.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Finisher } from './finish.js';
 import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
@@ -110,6 +110,8 @@ export class ViewportRender {
         this.shadowState = '';
         this.frame = null;
         this.kept = { key: '', at: 0 };
+        // Exposure, tone curve, bloom and the rest on the way to the screen (finish.js).
+        this.finish = new Finisher(renderer);
         // Copies a kept frame to the canvas as it is (already in screen colours).
         this.blit = new FullScreenQuad(new THREE.ShaderMaterial({
             uniforms: { tDiffuse: { value: null } },
@@ -250,7 +252,7 @@ export class ViewportRender {
             this.ssr = new SSRPass({ renderer: r, scene: this.scene, camera, width: w, height: h, selects: [] });
             this.ssr.blur = true;
             this.composer.addPass(this.ssr);
-            this.composer.addPass(new OutputPass());
+            // Left linear: the finish draws it to the screen.
             this.ssrCamera = camera;
             this.kept.key = '';
         }
@@ -269,11 +271,10 @@ export class ViewportRender {
             this.solidsOnly(() => this.composer.render());
             this.kept = { key, shadow: this.shadowState, at: now };
         }
-        // The kept frame to the canvas.
-        this.blit.material.uniforms.tDiffuse.value = this.composer.readBuffer.texture;
+        // The kept frame to the canvas, finished.
         const target = r.getRenderTarget();
         r.setRenderTarget(null);
-        this.blit.render(r);
+        this.finish.render(this.composer.readBuffer.texture, w, h);
         r.setRenderTarget(target);
     }
 
@@ -323,6 +324,13 @@ export class ViewportRender {
             t.filterGlossyFactor = 0.5;
             t.renderToCanvas = true;
             t.rasterizeScene = false;
+            // The traced sum (linear) goes to the screen through the finish, faded in as the tracer does.
+            t.renderToCanvasCallback = (target, renderer, quad) => {
+                const auto = renderer.autoClear;
+                renderer.autoClear = false;
+                this.finish.render(target.texture, target.width, target.height, { opacity: quad.material.opacity });
+                renderer.autoClear = auto;
+            };
             this.tracer = t;
             this.tracerState = 'ready';
         } catch (e) {
@@ -420,6 +428,7 @@ export class ViewportRender {
     dispose() {
         this.disposeComposer();
         this.blit.dispose(); this.blit.material.dispose();
+        this.finish.dispose();
         this.tracer?.dispose();
         this.scene.remove(this.floor, this.sun, this.sun.target);
         this.floor.geometry.dispose(); this.floor.material.dispose();

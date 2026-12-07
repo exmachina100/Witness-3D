@@ -56,6 +56,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
+import { FINISH_DEFAULTS, TONE_MAPS } from './finish.js';
 import { PROJECTIONS, projectionIndex } from '../texturePlacement.js';
 import { paintSwatch } from './materialSwatch.js';
 import { PROC_TEXTURES, procKind, procPixels } from './materialTextures.js';
@@ -354,6 +355,8 @@ const SHELL = `
         <div class="field"><label for="w3d-bg-select">BACKGROUND</label><select id="w3d-bg-select" data-id="bg-select" title="Background: what shows behind the model in Material preview, Rendered and Path traced">${BACKGROUNDS.map(b => `<option value="${b.id}" title="${b.name}: ${b.use}">${b.name.toUpperCase()}</option>`).join('')}</select></div>
         <div class="field" data-bg-for="gradient" hidden><label for="w3d-bg-top">TOP / BOTTOM</label><span class="bg-cols"><input id="w3d-bg-top" data-id="bg-top" type="color" value="#3a3d44" title="Gradient top colour"><input data-id="bg-bottom" type="color" value="#121315" title="Gradient bottom colour" aria-label="Gradient bottom colour"></span></div>
         <div class="field" data-bg-for="environment" hidden><label for="w3d-bg-blur">BACKGROUND BLUR</label><input id="w3d-bg-blur" data-id="bg-blur" type="range" min="0" max="1" step="0.05" value="0.3" title="How soft the environment looks behind the model (lighting is unchanged)"></div>
+        <div class="field" data-shade-for="rendered traced"><label for="w3d-fin-tone">TONE CURVE</label><select id="w3d-fin-tone" data-fin="toneMap" title="Tone curve: how bright light rolls off to white (Rendered and Path traced)">${TONE_MAPS.map(t => `<option value="${t.id}" title="${t.name}: ${t.use}">${t.name.toUpperCase()}</option>`).join('')}</select></div>
+        ${[['exposure', 'EXPOSURE', 0.1, 4, 0.05, 'Brightness of the whole picture before the tone curve'], ['bloom', 'BLOOM', 0, 1, 0.05, 'A soft glow around the brightest highlights'], ['sharpen', 'SHARPEN', 0, 1, 0.05, 'Crisper edges and texture'], ['vignette', 'VIGNETTE', 0, 1, 0.05, 'Darker corners that draw the eye to the middle'], ['grain', 'GRAIN', 0, 1, 0.05, 'Fine film grain']].map(([k, label, lo, hi, step, tip]) => `<div class="field" data-shade-for="rendered traced"><label for="w3d-fin-${k}">${label}</label><input id="w3d-fin-${k}" data-fin="${k}" type="range" min="${lo}" max="${hi}" step="${step}" value="${FINISH_DEFAULTS[k]}" title="${tip} (Rendered and Path traced)"></div>`).join('')}
         <div class="field"><label for="w3d-ao-radius">AO RADIUS</label><input id="w3d-ao-radius" data-id="ao-radius" type="range" min="1" max="60" step="1" value="15" title="How far ambient occlusion reaches out of creases and corners"></div>
         <div class="field"><label for="w3d-ao-falloff">AO FALLOFF</label><input id="w3d-ao-falloff" data-id="ao-falloff" type="range" min="0.05" max="1" step="0.05" value="0.5" title="How quickly ambient occlusion fades with distance: lower is a tighter shadow"></div>
         <button data-id="render-reset" class="wide" title="Rotation, intensity, AO radius and AO falloff back to their defaults">RESET TO DEFAULT</button>
@@ -2173,7 +2176,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3 };
+  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS } };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -2634,6 +2637,7 @@ export async function mount(root, backend) {
     scene.backgroundRotation.copy(scene.environmentRotation);
     for (const el of $$('[data-bg-for]')) el.hidden = !el.dataset.bgFor.split(' ').includes(view.background);
     if ($('bg-select') && $('bg-select').value !== view.background) $('bg-select').value = view.background;
+    viewRender?.finish.set(view.finish);
     for (const m of faceMats()) {
       // Transparent materials show at half strength outside render mode, as Plasticity does.
       const own = m.userData.opacity ?? 1, opacity = view.xray ? 0.25 : own < 1 ? (view.render ? own : 0.5) : 1;
@@ -18341,6 +18345,10 @@ export async function mount(root, backend) {
   $('comb-auto').onclick = () => { $('comb-scale').value = 1; drawCombs(); };
   $('env-rot').addEventListener('input', e => { view.envRotation = parseFloat(e.target.value); applyView(); viewRender?.restart(); });
   $('env-int').addEventListener('input', e => { view.envIntensity = parseFloat(e.target.value); if ($('shade-int')) $('shade-int').value = e.target.value; applyView(); viewRender?.restart(); });
+  for (const input of $$('[data-fin]')) input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', () => {
+    view.finish[input.dataset.fin] = input.tagName === 'SELECT' ? input.value : parseFloat(input.value);
+    applyView();
+  });
   $('bg-select').addEventListener('change', e => { view.background = e.target.value; applyView(); viewRender?.restart(); });
   $('bg-top').addEventListener('input', e => { view.bgTop = e.target.value; applyView(); viewRender?.restart(); });
   $('bg-bottom').addEventListener('input', e => { view.bgBottom = e.target.value; applyView(); viewRender?.restart(); });
@@ -18349,7 +18357,8 @@ export async function mount(root, backend) {
   $('ao-falloff').addEventListener('input', e => { view.aoFalloff = parseFloat(e.target.value); applyView(); });
   // Plasticity's OPTIONS Reset to default: the environment's rotation and intensity and the AO settings.
   $('render-reset').onclick = () => {
-    Object.assign(view, { envRotation: 0, envIntensity: 1, aoRadius: 15, aoFalloff: 0.5, background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3 });
+    Object.assign(view, { envRotation: 0, envIntensity: 1, aoRadius: 15, aoFalloff: 0.5, background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS } });
+    for (const input of $$('[data-fin]')) input.value = FINISH_DEFAULTS[input.dataset.fin];
     for (const [id, v] of [['env-rot', 0], ['env-int', 1], ['ao-radius', 15], ['ao-falloff', 0.5], ['bg-select', 'plain'], ['bg-top', '#3a3d44'], ['bg-bottom', '#121315'], ['bg-blur', 0.3]]) $(id).value = v;
     applyView();
   };
