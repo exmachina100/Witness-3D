@@ -1929,16 +1929,19 @@ export async function mount(root, backend) {
       el.onpointerdown = e => e.stopPropagation();
       el.onclick = e => { e.stopPropagation(); editConstraintMenu(e, j); };
       host.appendChild(el);
-      constraintBadges.push({ el, at: j.at });
+      constraintBadges.push({ el, at: j.at, owner: j.r ? { kind: 'curve', id: j.r.out } : { kind: 'solid', body: j.k.sheet ?? j.k.target } });
     }
     placeConstraintBadges();
   }
   function placeConstraintBadges() {
     if (!constraintBadges.length) return;
     const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
-    for (const { el, at } of constraintBadges) {
+    const onlyLit = prefs.appearance.constraintDisplay === 'highlighted';
+    const lit = o => (hover && (o.kind === 'curve' ? hover.kind === 'curve' && hover.id === o.id : hover.body === o.body))
+      || (o.kind === 'curve' ? sel.has({ kind: 'curve', id: o.id }) : sel.has({ kind: 'solid', body: o.body }) || sel.list().some(it => it.body === o.body));
+    for (const { el, at, owner } of constraintBadges) {
       const s = screenOf(at);
-      el.hidden = s.behind || !view.constraints;
+      el.hidden = s.behind || !view.constraints || (onlyLit && !lit(owner) && !el.matches(':hover'));
       el.style.left = `${s.x + r.left - v.left}px`;
       el.style.top = `${s.y + r.top - v.top}px`;
     }
