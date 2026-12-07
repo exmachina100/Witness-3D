@@ -419,6 +419,11 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .nav-buttons .ico { width: 16px; height: 16px; }
 .nav-buttons [data-nav="zoom"], .nav-buttons [data-nav="pan"] { cursor: ns-resize; }
 .nav-buttons [data-nav="pan"] { cursor: move; }
+.nav-menu { width: 230px; z-index: 30; }
+.nav-pad { display: grid; grid-template-columns: repeat(3, 34px); gap: 2px; justify-content: center; padding: 6px 0 4px; }
+.nav-menu .nav-pad button { width: 34px; height: 30px; padding: 0; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--rule-soft); }
+.nav-menu .nav-pad button:hover { color: var(--on-accent); }
+.nav-pad .ico { width: 16px; height: 16px; }
 .seg[aria-label="Boolean with the body underneath"], .seg[aria-label="Boolean with the body at the destination"] { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .seg[aria-label="Place axis"] { grid-auto-flow: row; grid-template-columns: 2fr repeat(3, minmax(0, 1fr)); }
 .seg[aria-label="Slide direction"] { grid-auto-columns: minmax(0, 1fr); }

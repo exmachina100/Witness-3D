@@ -89,6 +89,14 @@ const ICONS = {
     'panel-right': `<path d="M4 5h16v14H4z"/><path ${A} d="M15 5v14"/><path d="M17 9h1M17 12h1"/>`,
     'nav-ortho': `<path d="M5 6h14v12H5z"/><path ${A} d="M12 6v12"/>`,
     'nav-focus': `<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path ${A} d="M9 9h6v6H9z"/>`,
+    // The view cube's right-click pad (Plasticity 2026.2): a cube outline and the turn in accent.
+    'nav-turn-up': `<path d="M7 11h10v9H7z"/><path ${A} d="M12 9V3M9 6l3-3 3 3"/>`,
+    'nav-turn-down': `<path d="M7 4h10v9H7z"/><path ${A} d="M12 15v6M9 18l3 3 3-3"/>`,
+    'nav-turn-left': `<path d="M11 7h9v10h-9z"/><path ${A} d="M9 12H3M6 9l-3 3 3 3"/>`,
+    'nav-turn-right': `<path d="M4 7h9v10H4z"/><path ${A} d="M15 12h6M18 9l3 3-3 3"/>`,
+    'nav-roll-cw': `<path d="M9 9h6v6H9z"/><path ${A} d="M5 9a8 8 0 0 1 14 0M19 4v5h-5"/>`,
+    'nav-roll-ccw': `<path d="M9 9h6v6H9z"/><path ${A} d="M19 9A8 8 0 0 0 5 9M5 4v5h5"/>`,
+    'nav-flip': `<path d="M9 9h6v6H9z"/><path ${A} d="M4 12a8 8 0 0 0 16 0M20 17v-5h-5"/>`,
     'nav-home': `<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path ${A} d="M10 20v-6h4v6"/>`,
     // Round 7 curve editing: the accent is the curve made, or the piece cut away.
     'offset-curve': `<path d="M4 18V9a5 5 0 0 1 5-5h11"/><path ${A} d="M8 20v-9a3 3 0 0 1 3-3h9"/>`,
@@ -272,7 +280,7 @@ const ICONS = {
     'remove-nominal': `<path d="M4 17L20 17" stroke-dasharray="2 2"/><path ${A} d="M4 13C9 9 15 9 20 13"/><circle ${A} cx="4" cy="13" r="1.4"/><circle ${A} cx="12" cy="10" r="1.4"/><circle ${A} cx="20" cy="13" r="1.4"/>`,
     'raise-degree': `<path d="M3 18C8 6 14 6 21 18"/><path ${A} d="M3 14C8 2 14 2 21 14" stroke-dasharray="2 2"/><path ${A} d="M12 9V5M10 7l2-2 2 2"/>`,
     // Reverse Sheet: a sheet with its normal flipped over.
-    'reverse-sheet': `<path d="M4 14l8-4 8 4"/><path ${A} d="M12 10V3M9.5 5.5L12 3l2.5 2.5M12 12v8M9.5 17.5L12 20l2.5-2.5" stroke-dasharray="0"/>`,
+    'reverse-sheet': `<path d="M4 14l8-4 8 4"/><path ${A} d="M12 10V3M9.5 5.5L12 3l2.5 2.5M12 12v8M9.5 17.5L12 20l2.5-2.5"/>`,
     // Find Boundary Edges: a sheet with its open sides lit.
     isoparam: `<path d="M4 18c3-8 13-12 16-12M4 18h16M20 6v12"/><path ${A} d="M4 12c5-4 11-6 16-6M10 18c1-6 4-10 10-12" stroke-dasharray="2 2"/>`,
     'iso-u': `<path d="M4 6h16v12H4z"/><path ${A} d="M4 12h16M16 9l4 3-4 3"/>`,

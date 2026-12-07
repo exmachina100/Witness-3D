@@ -122,7 +122,7 @@ import { distanceToFace } from '../dependentOffset.js';
 import { pipePath, untrimmed } from '../pipePath.js';
 import { conicTension } from '../conicTension.js';
 import { ALIGN_CURVE_CONTINUITY, curvePart, mirrorCurve, alignCurveEnd, BRIDGE_CONTINUITY, bridgeContinuous, bridgeEnd, continuity, curvatureComb, curveVertices, deleteVertices, explode, EXTEND_SHAPES, extendCurve, extendStart, filletCurve, nearestEnd, OFFSET_CORNERS, offsetCurve, offsetSlot, offsetThrough, unionLoops, moveVertices, alignedInPlane, offsetVertex, rebuildCurve, rebuildCurveExplicit, refitCurve, subdivideCurve, completeCurve, convertVertices, insertKnotAt, raiseDegree, reverseCurve, transformCurve, moveVerticesTo, slideCurveCVs, splitCurve, tangentCircle, tangentCircle3, trim, cutCurve, cuttersFor, samples as curveSamples } from '../curveEdit.js';
-import { ViewGizmo } from './ViewGizmo.js';
+import { ViewGizmo, quarterTurn } from './ViewGizmo.js';
 import { createLabs, LABS_KEYS, LABS_NAMES, LABS_PANELS } from './labs.js';
 import { Toolbar } from './Toolbar.js';
 import { arcballAbout, dragAngles, orbitAbout } from './orbit.js';
@@ -2049,6 +2049,15 @@ export async function mount(root, backend) {
     const t = turning;
     if (!t) return;
     const k = Math.min(1, (now - t.t0) / t.ms), e = k * k * (3 - 2 * k);
+    if (t.axis) {
+      // A pad turn: offset and up swing together about one of the camera's own axes.
+      const q = new THREE.Quaternion().setFromAxisAngle(t.axis, t.angle * e);
+      camera.up.copy(t.up).applyQuaternion(q);
+      camera.position.copy(controls.target).add(t.offset.clone().applyQuaternion(q));
+      camera.lookAt(controls.target);
+      if (k >= 1) turning = null;
+      return;
+    }
     // Swing the direction on the sphere and blend the distance, so the view never passes through the target.
     const a = t.from.offset.clone().normalize(), b = t.to.offset.clone().normalize();
     const q = new THREE.Quaternion().setFromUnitVectors(a, b);
@@ -2058,6 +2067,18 @@ export async function mount(root, backend) {
     camera.position.copy(controls.target).addScaledVector(dir, len);
     camera.lookAt(controls.target);
     if (k >= 1) turning = null;
+  }
+  /** The view cube pad (Plasticity 2026.2): turn 90° (or 180°) about the camera's own axes, from any view. */
+  function turnQuarter(kind) {
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+    const back = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 2);
+    const turn = quarterTurn(kind, { right, up, back });
+    if (!turn) return;
+    const offset = camera.position.clone().sub(controls.target);
+    const t = { axis: turn.axis.normalize(), angle: turn.angle, offset, up: up.clone(), t0: performance.now(), ms: VIEW_MS };
+    if (reducedMotion.matches) { turning = t; stepTurn(t.t0 + t.ms); return; }
+    turning = t;
   }
   function setView(name, { animate = true, closest = false } = {}) {
     const v = VIEWS[name];
@@ -18079,7 +18100,10 @@ export async function mount(root, backend) {
   for (const b of $$('[data-axis]')) b.onclick = () => setAxis(b.dataset.axis);
   const nav = new ViewGizmo($('nav'), {
     // Plasticity 2026.2: a face of the view cube turns the view to the closest matching orientation.
-    view: name => setView(name, { closest: true }),
+    // The right-click menu's named views are exact, as the numpad keys are.
+    view: (name, o) => setView(name, { closest: !o?.exact }),
+    turn: kind => turnQuarter(kind),
+    planeFromView: () => doAction('plane:view'),
     orbit: (dx, dy) => orbitBy(dx, dy),
     pan: (dx, dy) => panBy(dx, dy),
     zoom: dy => zoomBy(dy),
