@@ -970,26 +970,42 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="align-surface" hidden>
       <span class="hint" data-id="as-hint">—</span>
+      <!-- Plasticity 2026.2 Edge Align: solver tabs, continuity, then collapsible sections. -->
+      <div class="seg" role="group" aria-label="Solver" data-id="as-solver"><button data-assolver="constrained" aria-pressed="true" title="Constrained: the side is fitted to the reference edge and face">CONSTRAINED</button><button data-assolver="collinear" aria-pressed="false" title="Collinear: the control points line up one for one across the edge, the hulls running straight on (G0 or G1; Symmetric moves both sheets)">COLLINEAR</button></div>
       <span class="label">CONTINUITY</span>
       <div class="seg" role="group" aria-label="Continuity with the reference"><button data-ascont="G0" aria-pressed="false" title="Meet the reference edge (G0)">G0</button><button data-ascont="G1" aria-pressed="true" title="Meet it and its tangent plane (G1)">G1</button><button data-ascont="G2" aria-pressed="false" title="Meet it, its tangent plane and its curvature (G2)">G2</button></div>
-      <div class="field" title="How fast the sheet leaves its side, against how fast it does now (D)"><label for="w3d-as-t">TENSION</label><input id="w3d-as-t" data-id="as-t" type="number" step="0.1" min="0.05" value="1"></div>
-      <div class="field" title="How many more rows of control points follow the aligned ones, less and less (0: none)"><label for="w3d-as-blend">BLEND EXTRA ROWS</label><input id="w3d-as-blend" data-id="as-blend" type="number" step="1" min="0" value="0"></div>
-      <div class="field" title="How much the sheet's own shape holds the blended rows back (0 to 1)"><label for="w3d-as-infl">INPUT SHAPE INFLUENCE</label><input id="w3d-as-infl" data-id="as-infl" type="number" step="0.1" min="0" max="1" value="0"></div>
-      <div class="field two" title="Rebuild the sheet to this degree and number of spans each way before aligning (0: keep it as it is)"><label for="w3d-as-deg">DEGREE · SPANS</label><input id="w3d-as-deg" data-id="as-deg" type="number" step="1" min="0" max="7" value="0" aria-label="Degree"><input data-id="as-spans" type="number" step="1" min="0" value="0" aria-label="Spans"></div>
-      <div class="field two" title="Align in full only between these fractions along the side, easing out to the side's ends"><label for="w3d-as-p0">PARTIAL START · END</label><input id="w3d-as-p0" data-id="as-p0" type="number" step="0.05" min="0" max="1" value="0" aria-label="Partial start"><input data-id="as-p1" type="number" step="0.05" min="0" max="1" value="1" aria-label="Partial end"></div>
-      <span class="label">SOLVER</span>
-      <div class="seg" role="group" aria-label="Solver"><button data-assolver="constrained" aria-pressed="true" title="Constrained: the side is fitted to the reference edge and face">CONSTRAINED</button><button data-assolver="collinear" aria-pressed="false" title="Collinear: the control points line up one for one across the edge, the hulls running straight on (G0 or G1; Symmetric moves both sheets)">COLLINEAR</button></div>
-      <span class="label">BOUNDARY</span>
-      <div class="seg" role="group" aria-label="How the sheet leaves the aligned side at its ends"><button data-asbound="natural" aria-pressed="true" title="Natural: the sheet leaves the side's ends as the fit has it">NATURAL</button><button data-asbound="normal" aria-pressed="false" title="Normal: the sheet leaves the side's ends square to the side">NORMAL</button><button data-asbound="next" aria-pressed="false" title="Next: square where the neighbouring side is nearly flat">NEXT</button><button data-asbound="adjacent" aria-pressed="false" title="Adjacent: along the sheet's own neighbouring sides, as they ran before">ADJ.</button><button data-asbound="skew" aria-pressed="false" title="Skew: the sheet leaves the side's ends tilted by the start and end angles from square (G1 or G2)">SKEW</button></div>
-      <div class="field two" data-id="as-skew-row" hidden title="Skew: how far each end of the side tilts from square, outward positive (degrees)"><label for="w3d-as-k0">SKEW START · END °</label><input id="w3d-as-k0" data-id="as-k0" type="number" step="5" min="-85" max="85" value="0" aria-label="Skew start"><input data-id="as-k1" type="number" step="5" min="-85" max="85" value="0" aria-label="Skew end"></div>
-      <div class="chips"><button data-id="as-symmetric" aria-pressed="false" title="Symmetric: both sheets move, meeting halfway between their edges (G0 or G1)">SYMMETRIC</button><button data-id="as-analysis" aria-pressed="false" title="Analysis: check how the sheets meet along the edge (G0 gap, G1 angle, G2 curvature) against the tolerances">ANALYSIS</button><button data-id="as-ratio" aria-pressed="false" title="Match tangent length ratio: along the side, the sheet leaves it faster or slower as the reference face does across its edge (G1 and G2)">MATCH RATIO</button><button data-id="as-constrain" aria-pressed="true" title="Create constraints (C): the sheet stays aligned to the reference, aligned again with the same options when the reference is edited (for this session)">CONSTRAIN</button></div>
-      <div data-id="as-analysis-row" hidden>
+      <details class="advanced as-sec"><summary>BLENDING</summary>
+        <div class="field" title="How many more rows of control points follow the aligned ones, less and less (0: none)"><label for="w3d-as-blend">BLEND EXTRA ROWS</label><input id="w3d-as-blend" data-id="as-blend" type="number" step="1" min="0" value="0"></div>
+        <div class="field" title="How much the sheet's own shape holds the blended rows back (0 to 1)"><label for="w3d-as-infl">INPUT SHAPE INFLUENCE</label><input id="w3d-as-infl" data-id="as-infl" type="number" step="0.1" min="0" max="1" value="0"></div>
+      </details>
+      <details class="advanced as-sec"><summary>TENSION</summary>
+        <div class="field" title="How fast the sheet leaves its side, against how fast it does now (D)"><label for="w3d-as-t">TENSION</label><input id="w3d-as-t" data-id="as-t" type="number" step="0.1" min="0.05" value="1"></div>
+      </details>
+      <details class="advanced as-sec"><summary>PARTIAL ALIGNMENT</summary>
+        <div class="field two" title="Align in full only between these fractions along the side, easing out to the side's ends"><label for="w3d-as-p0">PARTIAL START · END</label><input id="w3d-as-p0" data-id="as-p0" type="number" step="0.05" min="0" max="1" value="0" aria-label="Partial start"><input data-id="as-p1" type="number" step="0.05" min="0" max="1" value="1" aria-label="Partial end"></div>
+      </details>
+      <details class="advanced as-sec"><summary>BOUNDARY</summary>
+        <div class="seg" role="group" aria-label="How the sheet leaves the aligned side at its ends"><button data-asbound="natural" aria-pressed="true" title="Natural: the sheet leaves the side's ends as the fit has it">NATURAL</button><button data-asbound="normal" aria-pressed="false" title="Normal: the sheet leaves the side's ends square to the side">NORMAL</button><button data-asbound="next" aria-pressed="false" title="Next: square where the neighbouring side is nearly flat">NEXT</button><button data-asbound="adjacent" aria-pressed="false" title="Adjacent: along the sheet's own neighbouring sides, as they ran before">ADJ.</button><button data-asbound="skew" aria-pressed="false" title="Skew: the sheet leaves the side's ends tilted by the start and end angles from square (G1 or G2)">SKEW</button></div>
+        <div class="field two" data-id="as-skew-row" hidden title="Skew: how far each end of the side tilts from square, outward positive (degrees)"><label for="w3d-as-k0">SKEW START · END °</label><input id="w3d-as-k0" data-id="as-k0" type="number" step="5" min="-85" max="85" value="0" aria-label="Skew start"><input data-id="as-k1" type="number" step="5" min="-85" max="85" value="0" aria-label="Skew end"></div>
+      </details>
+      <details class="advanced as-sec"><summary>SURFACE REBUILD</summary>
+        <div class="field two" title="Rebuild the sheet to this degree and number of spans each way before aligning (0: keep it as it is)"><label for="w3d-as-deg">DEGREE · SPANS</label><input id="w3d-as-deg" data-id="as-deg" type="number" step="1" min="0" max="7" value="0" aria-label="Degree"><input data-id="as-spans" type="number" step="1" min="0" value="0" aria-label="Spans"></div>
+      </details>
+      <details class="advanced as-sec" open><summary>SYMMETRY</summary>
+        <div class="seg" role="group" aria-label="Symmetry"><button data-id="as-symmetric" aria-pressed="false" title="Symmetric: both sheets move, meeting halfway between their edges (G0 or G1)">SYMMETRIC</button><button data-id="as-asymmetric" aria-pressed="true" title="Asymmetric: only the sheet being aligned moves; the reference stays">ASYMMETRIC</button></div>
+        <div class="chips"><button data-id="as-ratio" aria-pressed="false" title="Match tangent length ratio: along the side, the sheet leaves it faster or slower as the reference face does across its edge (G1 and G2)">MATCH TARGET LENGTH RATIO</button></div>
+      </details>
+      <details class="advanced as-sec" open><summary>ANALYSIS</summary>
+        <div class="chips"><button data-id="as-analysis" aria-pressed="false" title="Analysis: check how the sheets meet along the edge (G0 gap, G1 angle, G2 curvature) against the tolerances">ANALYSIS</button></div>
+        <div data-id="as-analysis-row" hidden>
         <div class="field two" title="Analysis tolerances: the largest gap (mm) and angle between the faces (°) that still pass"><label for="w3d-as-tg0">G0 MM · G1 °</label><input id="w3d-as-tg0" data-id="as-tg0" type="number" step="0.01" min="0" value="0.01" aria-label="G0 tolerance"><input data-id="as-tg1" type="number" step="0.1" min="0" value="0.5" aria-label="G1 tolerance"></div>
         <div class="field" title="Analysis tolerance: the largest difference in curvature across the edge that still passes, in percent"><label for="w3d-as-tg2">G2 %</label><input id="w3d-as-tg2" data-id="as-tg2" type="number" step="1" min="0" value="5"></div>
         <div class="field"><label>G0</label><output data-id="as-r0">—</output></div>
         <div class="field"><label>G1</label><output data-id="as-r1">—</output></div>
         <div class="field"><label>G2</label><output data-id="as-r2">—</output></div>
-      </div>
+        </div>
+      </details>
+      <div class="chips"><button data-id="as-constrain" aria-pressed="true" title="Create constraints (C): the sheet stays aligned to the reference, aligned again with the same options when the reference is edited (for this session)">CREATE CONSTRAINTS</button></div>
     </div>
     <div class="sec" data-panel="project-align" hidden>
       <span class="hint" data-id="pa-hint">—</span>
@@ -13706,6 +13722,7 @@ export async function mount(root, backend) {
     const buttons = () => {
       for (const b of $$('[data-ascont]')) b.setAttribute('aria-pressed', String(b.dataset.ascont === c.continuity));
       $('as-symmetric').setAttribute('aria-pressed', String(c.symmetric));
+      $('as-asymmetric').setAttribute('aria-pressed', String(!c.symmetric));
       $('as-ratio').setAttribute('aria-pressed', String(!!c.matchRatio));
       $('as-constrain').setAttribute('aria-pressed', String(surfaceConstrain));
       $('as-analysis').setAttribute('aria-pressed', String(c.analysis));
@@ -18607,7 +18624,8 @@ export async function mount(root, backend) {
   for (const b of $$('[data-padir]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setDirection(b.dataset.padir);
   for (const id of ['pa-t', 'pa-blend']) $(id).addEventListener('input', () => cmd?.id === 'project-align' && num('pa-t') > 0 && cmd.preview());
   for (const b of $$('[data-ascont]')) b.onclick = () => cmd?.id === 'align-surface' && cmd.setContinuity(b.dataset.ascont);
-  $('as-symmetric').onclick = () => cmd?.id === 'align-surface' && cmd.setSymmetric(!cmd.symmetric);
+  $('as-symmetric').onclick = () => cmd?.id === 'align-surface' && cmd.setSymmetric(true);
+  $('as-asymmetric').onclick = () => cmd?.id === 'align-surface' && cmd.setSymmetric(false);
   $('as-ratio').onclick = () => { if (cmd?.id !== 'align-surface') return; cmd.matchRatio = !cmd.matchRatio; cmd.preview(); };
   $('as-constrain').onclick = () => { if (cmd?.id !== 'align-surface') return; surfaceConstrain = !surfaceConstrain; cmd.preview(); };
   for (const b of $$('[data-assolver]')) b.onclick = () => cmd?.id === 'align-surface' && cmd.setSolver(b.dataset.assolver);
