@@ -38,25 +38,29 @@ export function polyhedronData({ vertices, faces }) {
  * `existing` says whether a body id is still in the model.
  */
 export function outboxRequest(put, existing = () => false) {
-    const items = [], made = [], failed = [];
+    const items = [], made = [], failed = [], cages = [];
     for (const item of put?.items ?? []) {
         try {
             if (!item.sizes?.length) throw new Error('the object has no faces');
             const mesh = meshOf(item);
             const replace = item.existing_id && existing(item.existing_id) ? item.existing_id : null;
+            let cage = null;
             if (item.kind === 'subd') {
-                const patches = polySplines(weld(mesh), { exact: !!item.interpolate_boundary, merge: item.merge_patches !== false });
+                const welded = weld(mesh), exact = !!item.interpolate_boundary, merge = item.merge_patches !== false;
+                const patches = polySplines(welded, { exact, merge });
                 const [data, ...more] = patches.map(splineSheetData);
                 items.push({ data, more, replace });
+                cage = { mesh: welded, exact, merge };
             } else {
                 items.push({ mesh: polyhedronData(weld(mesh)), replace });
             }
             made.push(item);
+            cages.push(cage);
         } catch (e) {
             failed.push({ blender_id: item.blender_id, error: e.message ?? String(e) });
         }
     }
-    return { items, made, failed };
+    return { items, made, failed, cages };
 }
 
 /**
