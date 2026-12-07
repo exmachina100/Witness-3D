@@ -218,6 +218,7 @@ const KEYS = {
   xnurbs: [['CLICK', 'SIDES: CURVES OR EDGES'], ['⇧ CLICK', 'GUIDES: CURVES INSIDE'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['⏎ / RMB', 'OK']],
   square: [['⇧ CLICK', 'SIDES: CURVES OR EDGES'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['D', 'DEGREE'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
   polysplines: [['⏎ / RMB', 'OK']],
+  'edit-cage': [['CLICK / ⇧ CLICK', 'POINTS'], ['G', 'MOVE'], ['A', 'ALL'], ['CTRL D', 'NEW SURFACE'], ['⏎ / RMB', 'OK']],
   'constrained-surface': [['CLICK', 'ADD A POINT'], ['CTRL Z', 'REMOVE THE LAST'], ['TAB', 'PERFORMANCE / SMOOTHNESS'], ['⏎ / RMB', 'OK']],
   trim: [['CLICK', 'PIECE TO CUT AWAY'], ['CTRL Z', 'UNDO ONE'], ['ESC / ⏎ / RMB', 'DONE']],
   'cut-curve': [['CLICK', 'CURVES TO CUT, THEN CUTTERS · FACES'], ['TAB', 'EXTEND'], ['S', 'SCREEN SPACE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
@@ -257,7 +258,7 @@ const CLICKS = { rect: 2, 'center-rect': 2, rect3: 3, circle: 2, circle2: 2, cir
 const FORMS = { revolve: true, loft: true, sweep: true };
 const PRIMS = { box: true, 'center-box': true, box3: true, cylinder: true, sphere: true };
 // Commands that aren't tools in the registry (they act on a click, not on settings).
-const EDITS = { 'remove-fillets': 'REMOVE FILLETS', isoparam: 'ISOPARAM', 'offset-vertex': 'OFFSET VERTEX', slide: 'SLIDE CURVE CV', 'fillet-vertex': 'FILLET VERTEX', 'align-vertex': 'ALIGN VERTEX', 'align-curve': 'ALIGN CURVE', rebuild: 'REBUILD CURVE', 'rebuild-face': 'REBUILD FACE', 'match-face': 'MATCH FACE', 'deform-curve': 'DEFORM', image: 'REFERENCE IMAGE', instance: 'INSTANCE', untrim: 'UNTRIM', unwrap: 'UNWRAP FACE', section: 'SECTION ANALYSIS', place: 'PLACE', dimension: 'DIMENSION', text: 'TEXT', 'insert-knot': 'INSERT KNOT', 'offset-edge': 'OFFSET EDGE', material: 'SET MATERIAL', export: 'EXPORT', 'export-mesh': 'EXPORT MESH', 'export-drawing': 'EXPORT DRAWING', 'measure-continuity': 'MEASURE CONTINUITY', trim: 'TRIM', 'cut-curve': 'CUT CURVE', 'bridge-edge': 'BRIDGE EDGE', 'align-surface': 'ALIGN SURFACE', 'project-align': 'PROJECT ALIGN', 'constrained-surface': 'CONSTRAINED SURFACE', polysplines: 'POLYSPLINES', square: 'SQUARE', extend: 'EXTEND CURVE', 'tangent-circle': 'TANGENT CIRCLE', split: 'SPLIT CURVE', 'measure-distance': 'MEASURE DISTANCE', 'measure-radius': 'MEASURE RADIUS', 'move-measure': 'MOVE MEASUREMENT' };
+const EDITS = { 'remove-fillets': 'REMOVE FILLETS', isoparam: 'ISOPARAM', 'offset-vertex': 'OFFSET VERTEX', slide: 'SLIDE CURVE CV', 'fillet-vertex': 'FILLET VERTEX', 'align-vertex': 'ALIGN VERTEX', 'align-curve': 'ALIGN CURVE', rebuild: 'REBUILD CURVE', 'rebuild-face': 'REBUILD FACE', 'match-face': 'MATCH FACE', 'deform-curve': 'DEFORM', image: 'REFERENCE IMAGE', instance: 'INSTANCE', untrim: 'UNTRIM', unwrap: 'UNWRAP FACE', section: 'SECTION ANALYSIS', place: 'PLACE', dimension: 'DIMENSION', text: 'TEXT', 'insert-knot': 'INSERT KNOT', 'offset-edge': 'OFFSET EDGE', material: 'SET MATERIAL', export: 'EXPORT', 'export-mesh': 'EXPORT MESH', 'export-drawing': 'EXPORT DRAWING', 'measure-continuity': 'MEASURE CONTINUITY', trim: 'TRIM', 'cut-curve': 'CUT CURVE', 'bridge-edge': 'BRIDGE EDGE', 'align-surface': 'ALIGN SURFACE', 'project-align': 'PROJECT ALIGN', 'constrained-surface': 'CONSTRAINED SURFACE', polysplines: 'POLYSPLINES', 'edit-cage': 'EDIT CAGE', square: 'SQUARE', extend: 'EXTEND CURVE', 'tangent-circle': 'TANGENT CIRCLE', split: 'SPLIT CURVE', 'measure-distance': 'MEASURE DISTANCE', 'measure-radius': 'MEASURE RADIUS', 'move-measure': 'MOVE MEASUREMENT' };
 // The LABS commands (labs.js) share the command dialog's titles and the key strip.
 Object.assign(EDITS, LABS_NAMES);
 Object.assign(KEYS, LABS_KEYS);
@@ -674,6 +675,11 @@ const SHELL = `
       <span class="hint" data-id="ps-hint">—</span>
       <div class="chips"><button data-id="ps-load" title="Load mesh: an OBJ file whose faces become the patches (quads are best; triangles and n-gons are subdivided once first)">LOAD MESH</button><button data-id="ps-merge" aria-pressed="true" title="Merge Patches: patches laid out as a grid become one surface with a clean grid of control points; off, every patch keeps its own">MERGE PATCHES</button><button data-id="ps-exact" aria-pressed="false" title="Interpolate Boundary Exactly: the surface's open edges run through the mesh's boundary vertices, so two open bodies made from meshes that share a boundary meet">INTERPOLATE BOUNDARY EXACTLY</button></div>
       <input type="file" data-id="ps-file" accept=".obj" hidden>
+    </div>
+    <div class="sec" data-panel="edit-cage" hidden>
+      <span class="hint" data-id="cg-hint">—</span>
+      <div class="field"><label>POINTS</label><output data-id="cg-count">0</output></div>
+      <div class="chips"><button data-id="cg-grab" title="Move the picked cage points (G): they follow the pointer across the view, click to drop them">${icon('move')}<span>MOVE</span></button><button data-id="cg-all" title="Pick every cage point (A)">${icon('pick-all')}<span>ALL</span></button><button data-id="cg-extract" title="New surface from the cage faces whose corners are all picked (Ctrl+D)">${icon('duplicate')}<span>NEW SURFACE</span></button></div>
     </div>
     <div class="sec" data-panel="constrained-surface" hidden>
       <span class="hint" data-id="cs-hint">—</span>
@@ -3365,6 +3371,7 @@ export async function mount(root, backend) {
     paintShownPoints();
   }
   async function togglePoints() {
+    if (sel.size === 1 && sel.solids.length === 1 && cages.has(sel.solids[0])) return startCageEdit(sel.solids[0]);
     const curves = [...new Set([...sel.curves, ...sel.list('vertex').map(v => v.id)])].filter(curveById);
     const faces = sel.list('face'), solids = sel.solids.filter(b => org.shows(b));
     if (!curves.length && !faces.length && !solids.length) return toast('SELECT CURVES, FACES OR SOLIDS TO SHOW OR HIDE THEIR POINTS');
@@ -9755,6 +9762,7 @@ export async function mount(root, backend) {
       if (!c.data) return endCmd('cancelled');
       try {
         const { ids, scene: list } = await backend.commitSplineSheet({ data: c.data, more: c.more });
+        cages.set(ids[0], { mesh: c.mesh, exact: c.exact, merge: c.merge });
         endCmd('committed');
         record('POLYSPLINES', ids[0], `${c.patches} ${c.merge ? 'SURFACE' : 'PATCH'}${c.patches === 1 ? '' : c.merge ? 'S' : 'ES'}${c.exact ? ' · EXACT BOUNDARY' : ''}`);
         await showScene(list);
@@ -9767,6 +9775,150 @@ export async function mount(root, backend) {
     c.cleanup = () => clearPreview();
     c.preview();
     if (!c.mesh) $('ps-file').click();
+  }
+
+  /**
+   * The SubD cage each PolySplines body was made from (PolySplines, or a Blender Outbox upload), by
+   * body id, for the session. Plasticity shows a PolySpline body's cage in point mode: its points
+   * move without changing the topology, and Ctrl+D on some of them makes a new surface of that part.
+   */
+  const cages = new Map();
+  /** The cage faces whose corners are all in `picked`, as a mesh of their own. */
+  function cagePart(mesh, picked) {
+    const faces = mesh.faces.filter(f => f.every(v => picked.has(v)));
+    const keep = [...new Set(faces.flat())], at = new Map(keep.map((v, i) => [v, i]));
+    return { vertices: keep.map(v => [...mesh.vertices[v]]), faces: faces.map(f => f.map(v => at.get(v))) };
+  }
+  function startCageEdit(body) {
+    const cage = cages.get(body);
+    if (!cage || !bodyOf(body)) return toast('THIS BODY HAS NO CAGE: ONLY POLYSPLINES BODIES DO');
+    if (!backend.previewSplineSheet) return toast('EDIT CAGE IS NOT IN THIS BUILD YET');
+    const c = cmd = { id: 'edit-cage', body, mesh: { vertices: cage.mesh.vertices.map(v => [...v]), faces: cage.mesh.faces.map(f => [...f]) }, picked: new Set(), grab: null, data: null, more: [], sent: 0, shown: 0 };
+    lastTool = 'edit-cage';
+    showTool('edit-cage');
+    setState('none');
+    setTarget(label(body));
+    const group = new THREE.Group();
+    group.renderOrder = 14;
+    scene.add(group);
+    const was = bodyOf(body).visible;
+    const edges = (() => {
+      const seen = new Set(), out = [];
+      for (const f of c.mesh.faces) f.forEach((v, j) => { const w = f[(j + 1) % f.length], k = v < w ? `${v}:${w}` : `${w}:${v}`; if (!seen.has(k)) { seen.add(k); out.push([v, w]); } });
+      return out;
+    })();
+    const draw = () => {
+      for (const o of [...group.children]) { o.geometry.dispose(); o.material.dispose(); group.remove(o); }
+      const V = c.mesh.vertices, ink = new THREE.Color(0xf2f2f2), hot = new THREE.Color(COLORS.accent);
+      const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(edges.flatMap(([a, b]) => [new THREE.Vector3(...V[a]), new THREE.Vector3(...V[b])])), new THREE.LineBasicMaterial({ color: COLORS.accent, transparent: true, opacity: 0.55, depthTest: false }));
+      const dots = new THREE.Points(new THREE.BufferGeometry().setFromPoints(V.map(v => new THREE.Vector3(...v))), new THREE.PointsMaterial({ size: 8, sizeAttenuation: false, vertexColors: true, depthTest: false }));
+      dots.geometry.setAttribute('color', new THREE.Float32BufferAttribute(V.flatMap((_, i) => (c.picked.has(i) ? hot : ink).toArray()), 3));
+      lines.renderOrder = dots.renderOrder = 14;
+      group.add(lines, dots);
+      $('cg-count').textContent = c.picked.size ? `${c.picked.size} OF ${V.length}` : `${V.length}`;
+      const t = c.grab ? 'MOVE THE POINTER, CLICK TO DROP THE POINTS' : c.picked.size ? 'G MOVES THE PICKED POINTS · CTRL+D MAKES A SURFACE OF THEIR FACES' : 'CLICK CAGE POINTS (SHIFT ADDS) · A PICKS ALL';
+      $('cg-hint').textContent = t;
+      setHud(`EDIT CAGE · ${t}`);
+    };
+    c.preview = () => {
+      draw();
+      let patches;
+      try { patches = polySplines(c.mesh, { exact: cage.exact, merge: cage.merge }); }
+      catch (e) { c.data = null; clearPreview(); $('cg-hint').textContent = say(e); return setState('failed'); }
+      [c.data, ...c.more] = patches.map(splineSheetData);
+      bodyOf(body).visible = false;
+      livePreview(c, () => backend.previewSplineSheet({ data: c.data, more: c.more }), b => showPreviewBody(b), 'cg-hint');
+    };
+    const pointAt = e => {
+      const p = local(e);
+      let best = null, bestD = 9;
+      c.mesh.vertices.forEach((v, i) => {
+        const q = screenOf(new THREE.Vector3(...v));
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (!q.behind && d < bestD) { bestD = d; best = i; }
+      });
+      return best;
+    };
+    c.click = e => {
+      if (c.grab) { c.grab = null; c.preview(); return true; }
+      const i = pointAt(e);
+      if (i === null) { if (!e.shiftKey) c.picked.clear(); }
+      else if (e.shiftKey) c.picked.has(i) ? c.picked.delete(i) : c.picked.add(i);
+      else { c.picked.clear(); c.picked.add(i); }
+      draw();
+      return true;
+    };
+    let queued = false;
+    c.move = e => {
+      if (!c.grab) return;
+      ray(e);
+      const at = raycaster.ray.intersectPlane(c.grab.plane, new THREE.Vector3());
+      if (!at) return;
+      const d = at.sub(c.grab.from).toArray();
+      for (const [i, v] of c.grab.start) c.mesh.vertices[i] = v.map((x, k) => x + d[k]);
+      draw();
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; if (cmd === c) c.preview(); });
+    };
+    c.grabStart = () => {
+      if (!c.picked.size) return toast('PICK CAGE POINTS TO MOVE FIRST');
+      const mid = new THREE.Vector3();
+      for (const i of c.picked) mid.add(new THREE.Vector3(...c.mesh.vertices[i]));
+      mid.divideScalar(c.picked.size);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), mid);
+      if (lastPointer) ray(lastPointer);
+      const from = raycaster.ray.intersectPlane(plane, new THREE.Vector3()) ?? mid.clone();
+      c.grab = { plane, from, start: [...c.picked].map(i => [i, [...c.mesh.vertices[i]]]) };
+      draw();
+    };
+    c.pickAll = () => { c.mesh.vertices.forEach((_, i) => c.picked.add(i)); draw(); };
+    c.extract = async () => {
+      const part = cagePart(c.mesh, c.picked);
+      if (!part.faces.length) return toast('PICK ALL THE CORNERS OF AT LEAST ONE CAGE FACE');
+      try {
+        const [data, ...more] = polySplines(part, { exact: cage.exact, merge: cage.merge }).map(splineSheetData);
+        const { ids, scene: list } = await backend.commitSplineSheet({ data, more });
+        cages.set(ids[0], { mesh: part, exact: cage.exact, merge: cage.merge });
+        endCmd(null);
+        record('NEW SURFACE FROM CAGE', ids[0], `${part.faces.length} FACE${part.faces.length === 1 ? '' : 'S'}`);
+        await showScene(list);
+        sel.clear();
+        sel.add({ kind: 'solid', body: ids[0] });
+        selectionChanged({ quiet: true });
+      } catch (e) { setState('failed'); toast(say(e)); }
+    };
+    c.key = action => {
+      if (action === 'grab') { c.grabStart(); return true; }
+      if (action === 'all') { c.pickAll(); return true; }
+      if (action === 'extract') { c.extract(); return true; }
+      return false;
+    };
+    c.finish = async () => {
+      if (c.grab) { c.grab = null; c.preview(); }
+      const moved = c.mesh.vertices.some((v, i) => v.some((x, k) => Math.abs(x - cage.mesh.vertices[i][k]) > 1e-12));
+      if (!moved || !c.data) return endCmd(null);
+      try {
+        const { ids, scene: list } = await backend.commitSplineSheet({ data: c.data, more: c.more, replace: body });
+        cages.delete(body);
+        cages.set(ids[0], { mesh: c.mesh, exact: cage.exact, merge: cage.merge });
+        endCmd('committed');
+        record('EDIT CAGE', ids[0], `${c.picked.size} POINT${c.picked.size === 1 ? '' : 'S'}`);
+        await showScene(list);
+        sel.clear();
+        sel.add({ kind: 'solid', body: ids[0] });
+        selectionChanged({ quiet: true });
+      } catch (e) { setState('failed'); toast(say(e)); }
+    };
+    c.abort = () => endCmd('cancelled');
+    c.cleanup = () => {
+      clearPreview();
+      for (const o of [...group.children]) { o.geometry.dispose(); o.material.dispose(); }
+      scene.remove(group);
+      const m = bodyOf(body);
+      if (m) m.visible = was;
+    };
+    draw();
   }
 
   function startConstrainedSurface() {
@@ -10955,8 +11107,8 @@ export async function mount(root, backend) {
   let placeClipboard = null;
 
   /**
-   * Plasticity's Unwrap Face: each selected face laid flat on the XY plane as a new sheet under where
-   * it was; the body stays. Planes, cylinders and cones keep their lengths; other faces are
+   * Plasticity's Unwrap Face: each selected face laid flat on the XY plane as a new sheet centred on
+   * the origin, selected and picked up by Move; the body stays. Planes, cylinders and cones keep their lengths; other faces are
    * flattened conformally, keeping their area.
    */
   function startUnwrap() {
@@ -10998,6 +11150,8 @@ export async function mount(root, backend) {
         sel.clear();
         for (const id of ids) sel.add({ kind: 'solid', body: id });
         selectionChanged({ quiet: true });
+        // As in Plasticity, the flat sheet is picked up at once to be put where it is wanted.
+        startTransform('move');
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
@@ -16870,7 +17024,7 @@ export async function mount(root, backend) {
    */
   async function receiveOutbox({ request = null, put } = {}) {
     const answer = result => request != null && backend.bridgePutDone?.(request, result).catch(() => {});
-    const { items, made, failed } = outboxRequest(put, id => current.some(b => b.id === id));
+    const { items, made, failed, cages: madeCages = [] } = outboxRequest(put, id => current.some(b => b.id === id));
     if (!items.length || !backend.commitOutbox) {
       answer({ items: failed.length ? failed : (put?.items ?? []).map(i => ({ blender_id: i.blender_id, error: 'this build cannot take objects from Blender' })), groups: [] });
       if (failed.length) toast(`FROM BLENDER: ${say(failed[0].error)}`);
@@ -16893,6 +17047,7 @@ export async function mount(root, backend) {
       const id = res.ids[i];
       if (id == null) return replies.push({ blender_id: item.blender_id, error: res.errors[i] ?? 'it could not be made' });
       ids.push(id);
+      if (madeCages[i]) cages.set(id, madeCages[i]); else cages.delete(id);
       replies.push({ blender_id: item.blender_id, id });
       if (item.name) org.renameObject(id, item.name);
       const gid = groupOf.get(item.group);
@@ -17220,6 +17375,11 @@ export async function mount(root, backend) {
       case 'project-align': await startProjectAlign(); return true;
       case 'constrained-surface': if (cmd) await finish(); startConstrainedSurface(); return true;
       case 'polysplines': if (cmd) await finish(); startPolySplines(); return true;
+      case 'edit-cage': {
+        if (cmd) await finish();
+        const b = sel.solids.find(id => cages.has(id)) ?? [...cages.keys()].find(id => bodyOf(id));
+        return b == null ? (toast('NO POLYSPLINES BODY WITH A CAGE: MAKE ONE WITH POLYSPLINES OR FROM BLENDER'), true) : (startCageEdit(b), true);
+      }
       case 'square': await startSquare(); return true;
       case 'xnurbs': await startSquare({ xnurbs: true }); return true;
       case 'realize-instance': if (cmd?.id === 'instance') await cmd.realize(); else toast('CLICK AN INSTANCE, THEN REALIZE IT'); return true;
@@ -18950,6 +19110,9 @@ export async function mount(root, backend) {
   for (const b of $$('[data-sqquality]')) b.onclick = () => { if (cmd?.id === 'square') { cmd.quality = b.dataset.sqquality; cmd.preview(); } };
   for (const b of $$('[data-sqbound]')) b.onclick = () => { if (cmd?.id === 'square') { cmd.boundary = b.dataset.sqbound; cmd.preview(); } };
   $('ps-load').onclick = () => cmd?.id === 'polysplines' && $('ps-file').click();
+  $('cg-grab').onclick = () => cmd?.id === 'edit-cage' && cmd.grabStart();
+  $('cg-all').onclick = () => cmd?.id === 'edit-cage' && cmd.pickAll();
+  $('cg-extract').onclick = () => cmd?.id === 'edit-cage' && cmd.extract();
   $('ps-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f && cmd?.id === 'polysplines') cmd.load(f); };
   $('ps-exact').onclick = () => cmd?.id === 'polysplines' && cmd.setExact(!cmd.exact);
   $('ps-merge').onclick = () => cmd?.id === 'polysplines' && cmd.setMerge(!cmd.merge);
