@@ -412,6 +412,7 @@ const SHELL = `
     <div class="palette" data-id="palette" hidden>
       <div class="palette-title" data-id="palette-title">SEARCH COMMANDS</div>
       <div class="palette-search"><input data-id="palette-input" placeholder="SEARCH" autocomplete="off" spellcheck="false"><kbd class="palette-use" data-id="palette-use" hidden title="Enter runs the highlighted command">USE ↵</kbd></div>
+      <div class="palette-tabs" role="tablist" aria-label="Which commands"><button role="tab" data-pltab="all" aria-selected="true" title="All commands">${icon('search')}</button><button role="tab" data-pltab="fav" aria-selected="false" title="Favourites only (right-click a command, or its … button, to add it)">${icon('star')}</button></div>
       <div class="palette-favs" data-id="palette-favs"></div>
       <ul data-id="palette-list" role="listbox"></ul>
       <div class="palette-foot">RIGHT-CLICK A COMMAND TO SET ITS KEY</div>
@@ -17825,7 +17826,10 @@ export async function mount(root, backend) {
   function closePalette() { palette = null; $('palette').hidden = true; $('palette-input').blur(); }
   function renderPalette() {
     const q = $('palette-input').value.toUpperCase().replace(/\s+/g, '');
-    const pool = palette.suggest ? suggestions() : ENTRIES;
+    // Plasticity 2026.2's palette has two tabs under Search (B 2:20; their meaning inferred): every
+    // command, or the favourites.
+    for (const b of $$('[data-pltab]')) b.setAttribute('aria-selected', String(b.dataset.pltab === (palette.tab ?? 'all')));
+    const pool = palette.suggest ? suggestions() : palette.tab === 'fav' ? favourites.map(a => ENTRIES.find(x => x.action === a)).filter(Boolean) : ENTRIES;
     // Whole-word starts first, then anywhere in the name, then letters in order.
     const rank = e => {
       const l = e.label.replace(/[^A-Z0-9 ]/g, '');
@@ -17842,9 +17846,11 @@ export async function mount(root, backend) {
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', i === palette.index);
       const clash = palette.binding === e && palette.clash;
-      li.innerHTML = `<span>${iconFor(e.action)}${e.label}</span><kbd class="${clash ? 'clash' : ''}">${palette.binding !== e ? keyLabel(e.action) : clash ? `${showKey(clash)} IS ${labelOf(keys[clash])} · AGAIN TAKES IT` : 'PRESS A KEY'}</kbd>`;
-      li.onmousedown = ev => { ev.preventDefault(); if (ev.button === 0) runPalette(i); };
-      // Plasticity (manual: Command Palette): right-click a command for Assign Shortcut, Remove Shortcut and favourites.
+      li.innerHTML = `<span>${iconFor(e.action)}${e.label}</span><button class="pl-more" aria-label="More for ${e.label}" title="Shortcut and favourites">…</button><kbd class="${clash ? 'clash' : ''}">${palette.binding !== e ? keyLabel(e.action) : clash ? `${showKey(clash)} IS ${labelOf(keys[clash])} · AGAIN TAKES IT` : 'PRESS A KEY'}</kbd>`;
+      li.onmousedown = ev => { ev.preventDefault(); if (ev.button === 0 && !ev.target.closest('.pl-more')) runPalette(i); };
+      // Plasticity (manual: Command Palette): right-click a command for Assign Shortcut, Remove Shortcut
+      // and favourites; 2026.2 also puts a "…" on each row for the same menu.
+      li.querySelector('.pl-more').onclick = ev => { ev.stopPropagation(); li.oncontextmenu(ev); };
       li.oncontextmenu = ev => {
         ev.preventDefault();
         palette.index = i;
@@ -17857,7 +17863,7 @@ export async function mount(root, backend) {
       };
       ul.append(li);
     });
-    if (!palette.items.length) ul.innerHTML = '<li class="none">NOTHING MATCHES</li>';
+    if (!palette.items.length) ul.innerHTML = `<li class="none">${palette.tab === 'fav' && !palette.suggest ? 'NO FAVOURITES YET: RIGHT-CLICK A COMMAND' : 'NOTHING MATCHES'}</li>`;
     // Favourites: buttons under the field (manual: Command Palette); a click runs one.
     const favs = $('palette-favs');
     favs.innerHTML = '';
@@ -17885,6 +17891,7 @@ export async function mount(root, backend) {
     closePalette();
     if (e) doAction(e.action);
   }
+  for (const b of $$('[data-pltab]')) { b.onmousedown = ev => ev.preventDefault(); b.onclick = () => { palette.tab = b.dataset.pltab; palette.index = 0; renderPalette(); }; }
   $('palette-input').addEventListener('input', () => { palette.index = 0; renderPalette(); $('palette-use').hidden = !$('palette-input').value; });
   $('palette-input').addEventListener('keydown', e => {
     if (palette.binding) {

@@ -907,3 +907,12 @@ input.scrubbing { border-color: var(--accent); }
 .asset-tile .asset-none .ico { width: 28px; height: 28px; }
 .assets-tab .pm-none { color: var(--muted); font-size: 10px; }
 .assets-tab { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+/* Command palette tabs and the per-row "…" (Plasticity 2026.2). */
+.palette-tabs { display: flex; gap: 2px; padding: 4px 8px 0; }
+.palette-tabs button { flex: 1; display: grid; place-items: center; height: 26px; color: var(--muted); border-bottom: 2px solid transparent; }
+.palette-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.palette-tabs .ico { width: 15px; height: 15px; }
+[data-id="palette-list"] li .pl-more { margin-left: auto; margin-right: 6px; padding: 0 6px; color: var(--muted); visibility: hidden; }
+[data-id="palette-list"] li:hover .pl-more, [data-id="palette-list"] li[aria-selected="true"] .pl-more { visibility: visible; }
+[data-id="palette-list"] li .pl-more:hover { color: var(--ink); }
+.palette li[aria-selected="true"] .pl-more { color: inherit; }
