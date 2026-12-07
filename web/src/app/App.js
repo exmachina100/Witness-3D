@@ -56,6 +56,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
+import { PROJECTIONS, projectionIndex } from '../texturePlacement.js';
 import { paintSwatch } from './materialSwatch.js';
 import { PROC_TEXTURES, procKind, procPixels } from './materialTextures.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
@@ -112,7 +113,7 @@ import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
 import { SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
-import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
+import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
 import { claude, describe, MODEL, reply, request } from './ai.js';
 import { icon } from './icons.js';
 import { limitEdges, mergeShortEdges, polygonize, removeSmallParts, to3mf, toGlb, toObj, toStl } from '../meshExport.js';
@@ -1054,6 +1055,8 @@ const SHELL = `
         ${MAP_SLOTS.map(([k, label]) => `<div class="field mat-map"><label>${label}</label><select data-mapname="${k}" aria-label="${label} map" title="One of our own textures, or an image you load"><option value="">NONE</option>${PROC_TEXTURES.map(([p, name]) => `<option value="proc:${p}">${name}</option>`).join('')}<option value="image" disabled>IMAGE</option></select><button data-mapload="${k}" title="Load an image (PNG, JPEG) as the ${label.toLowerCase()} map">${icon('matcap-load')}</button><button data-mapclear="${k}" title="Take the ${label.toLowerCase()} map off">${icon('delete')}</button></div>`).join('')}
         <input data-id="mat-tex-file" type="file" accept="image/*" hidden>
         ${TEXTURE_FIELDS.map(([k, label, lo, hi, step]) => `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="number" step="${step}" min="${lo}" max="${hi}" value="0"></div>`).join('')}
+        <div class="field"><label for="w3d-mat-proj">PROJECTION</label><select id="w3d-mat-proj" data-mat="textureProjection" title="How the maps are laid on: Box (tri-planar), Planar, Cylindrical or Spherical, along the turned axes">${PROJECTIONS.map(p => `<option value="${p.id}" title="${p.use}">${p.name.toUpperCase()}</option>`).join('')}</select></div>
+        <div class="field three" title="Move the mapping along its X, Y and Z, in millimetres"><label>OFFSET MM</label><input data-mat="textureOffsetX" aria-label="Offset X" type="number" step="1" value="0"><input data-mat="textureOffsetY" aria-label="Offset Y" type="number" step="1" value="0"><input data-mat="textureOffsetZ" aria-label="Offset Z" type="number" step="1" value="0"></div>
         <div class="field three" title="Turn the mapping about X, Y and Z, in degrees"><label>ROTATE</label><input data-mat="textureRotX" aria-label="Rotate X" type="number" step="5" value="0"><input data-mat="textureRotY" aria-label="Rotate Y" type="number" step="5" value="0"><input data-mat="textureRotZ" aria-label="Rotate Z" type="number" step="5" value="0"></div>
       </details>
       <div class="seg" role="group" aria-label="Material"><button data-id="mat-fork" title="Fork material: these bodies get their own copy">${icon('fork-material')}FORK</button><button data-id="mat-remove" title="Remove material">${icon('remove-material')}REMOVE</button></div>
@@ -2193,17 +2196,29 @@ export async function mount(root, backend) {
   // break where faces only touch (G0). In render mode the faces keep the lit physical material.
   const shade = (own = false) => shader => {
     if (own) {
-      shader.fragmentShader = 'uniform bool texOn;\nuniform sampler2D texMap;\nuniform bool roughOn;\nuniform sampler2D roughMap;\nuniform bool bumpOn;\nuniform sampler2D bumpMap2;\nuniform float bumpStrength;\nuniform float texScale;\nuniform float texBlend;\nuniform mat3 texRot;\n' + shader.fragmentShader
+      shader.fragmentShader = 'uniform bool texOn;\nuniform sampler2D texMap;\nuniform bool roughOn;\nuniform sampler2D roughMap;\nuniform bool bumpOn;\nuniform sampler2D bumpMap2;\nuniform float bumpStrength;\nuniform float texScale;\nuniform float texBlend;\nuniform mat3 texRot;\nuniform vec3 texOff;\nuniform int texProj;\n' + shader.fragmentShader
         .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>
       // Box mapping: each map projected along each world axis of the turned frame, mixed by how
       // squarely the face looks along it.
-      vec3 boxAt() { return texRot * (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz / texScale; }
+      // Offset moves the map along the turned axes (mm); Projection picks box, planar, cylindrical
+      // or spherical (texturePlacement.js does the same for exports).
+      vec3 boxAt() { return (texRot * (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz + texOff) / texScale; }
       vec3 boxWeights() {
         vec3 tn = abs(texRot * normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz));
         vec3 wt = pow(tn, vec3(1.0 + 15.0 * (1.0 - texBlend)));
         return wt / max(wt.x + wt.y + wt.z, 1e-5);
       }
-      vec4 boxSample(sampler2D m, vec3 tw, vec3 wt) { return texture2D(m, tw.zy) * wt.x + texture2D(m, tw.xz) * wt.y + texture2D(m, tw.xy) * wt.z; }
+      vec4 boxSample(sampler2D m, vec3 tw, vec3 wt) {
+        if (texProj == 0) return texture2D(m, tw.zy) * wt.x + texture2D(m, tw.xz) * wt.y + texture2D(m, tw.xy) * wt.z;
+        if (texProj == 1) return texture2D(m, tw.xy);
+        float r = texProj == 2 ? length(tw.xy) : max(length(tw), 1e-5);
+        vec2 uv = texProj == 2 ? vec2(atan(tw.y, tw.x) * r, tw.z) : vec2(atan(tw.y, tw.x) * r, asin(clamp(tw.z / r, -1.0, 1.0)) * r);
+        // Slopes taken across the wrap seam would pick the smallest mip there: fold them back.
+        vec2 dx = dFdx(uv), dy = dFdy(uv);
+        float turn = 6.2831853 * max(r, 1e-5);
+        dx.x -= turn * floor(dx.x / turn + 0.5); dy.x -= turn * floor(dy.x / turn + 0.5);
+        return textureGrad(m, uv, dx, dy);
+      }
       // A height's screen-space slope turned into a tilted normal (the usual bump mapping).
       vec3 bumpNormal(vec3 surf, vec3 n, vec2 dH, float faceDir) {
         vec3 sx = dFdx(surf), sy = dFdy(surf);
@@ -2226,7 +2241,7 @@ export async function mount(root, backend) {
         float h = boxSample(bumpMap2, boxAt(), boxWeights()).r * bumpStrength;
         normal = bumpNormal(-vViewPosition, normal, vec2(dFdx(h), dFdy(h)), faceDirection);
       }`);
-      for (const k of ['texOn', 'texMap', 'roughOn', 'roughMap', 'bumpOn', 'bumpMap2', 'bumpStrength', 'texScale', 'texBlend', 'texRot']) shader.uniforms[k] = { value: null };
+      for (const k of ['texOn', 'texMap', 'roughOn', 'roughMap', 'bumpOn', 'bumpMap2', 'bumpStrength', 'texScale', 'texBlend', 'texRot', 'texOff', 'texProj']) shader.uniforms[k] = { value: null };
     }
     Object.assign(shader.uniforms, { ownColor: { value: own }, sectioned: shadeU.sectioned, shadeMode: shadeU.mode, pull: shadeU.pull, stripes: shadeU.stripes, draftSin: shadeU.draftSin, spacing: shadeU.spacing, bend: shadeU.bend, matcap: shadeU.matcap });
     shader.fragmentShader = 'uniform bool ownColor;\nuniform bool sectioned;\nuniform int shadeMode;\nuniform vec3 pull;\nuniform float stripes;\nuniform float draftSin;\nuniform float spacing;\nuniform float bend;\nuniform sampler2D matcap;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `
@@ -2373,7 +2388,7 @@ export async function mount(root, backend) {
       mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
       const own = shade(true);
       // Its texture's uniforms are the material's own; the program is shared.
-      mat.userData.tex = { texOn: { value: false }, texMap: { value: null }, roughOn: { value: false }, roughMap: { value: null }, bumpOn: { value: false }, bumpMap2: { value: null }, bumpStrength: { value: 1 }, texScale: { value: 100 }, texBlend: { value: 0.5 }, texRot: { value: new THREE.Matrix3() } };
+      mat.userData.tex = { texOn: { value: false }, texMap: { value: null }, roughOn: { value: false }, roughMap: { value: null }, bumpOn: { value: false }, bumpMap2: { value: null }, bumpStrength: { value: 1 }, texScale: { value: 100 }, texBlend: { value: 0.5 }, texRot: { value: new THREE.Matrix3() }, texOff: { value: new THREE.Vector3() }, texProj: { value: 0 } };
       mat.onBeforeCompile = shader => { own(shader); Object.assign(shader.uniforms, mat.userData.tex); };
       mat.customProgramCacheKey = () => 'own';
       mat.clippingPlanes = section.plane ? [section.plane] : null;
@@ -2394,6 +2409,8 @@ export async function mount(root, backend) {
     t.texScale.value = m.textureScale ?? 100;
     t.texBlend.value = m.textureBlend ?? 0.5;
     t.texRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((m.textureRotX ?? 0) * DEG, (m.textureRotY ?? 0) * DEG, (m.textureRotZ ?? 0) * DEG)));
+    t.texOff.value.set(m.textureOffsetX ?? 0, m.textureOffsetY ?? 0, m.textureOffsetZ ?? 0);
+    t.texProj.value = projectionIndex(m.textureProjection);
     return mat;
   }
   // Material textures, one three.js texture per image, repeating.
@@ -12674,13 +12691,13 @@ export async function mount(root, backend) {
         pick.value = !c.mat[k] ? '' : procKind(c.mat[k]) ? c.mat[k] : 'image';
         root.querySelector(`[data-mapclear="${k}"]`).disabled = !c.mat[k];
       }
-      for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat];
+      for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat] ?? TEXTURE_DEFAULTS[input.dataset.mat];
       const g = ids.reduce((sum, id) => sum + massOf(bodyOf(id)?.volume ?? 0, c.mat.density), 0);
       $('mat-mass').textContent = showMass(g, prefs.units.mass);
       materialsChanged();
     };
     c.edit = (key, value) => {
-      const next = { ...c.mat, [key]: isColorKey(key) ? value : parseFloat(value) };
+      const next = { ...c.mat, [key]: isColorKey(key) || key === 'textureProjection' ? value : parseFloat(value) };
       if (checkMaterial(next).length) return false;
       Object.assign(c.mat, next);
       sync();

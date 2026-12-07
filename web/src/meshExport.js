@@ -1,3 +1,4 @@
+import { placeTriangle, textureTurn } from './texturePlacement.js';
 // Mesh export (Plasticity's Export OBJ, and STL, glTF and 3MF): text OBJ, binary STL, binary glTF
 // (.glb) and 3MF from triangle meshes, shared by the browser and desktop builds. Meshes come from the backend at the chosen tolerance; this
 // file only splits long edges (the "max width" option) and writes the bytes. Units are millimetres,
@@ -286,17 +287,6 @@ export function normalFromHeight(px, size, strength = 1) {
     return out;
 }
 
-/** The rotation the TEXTURE section's Rotate X/Y/Z give (three.js's XYZ Euler order), as rows. */
-function textureTurn(m) {
-    const [a, b, c] = [m.textureRotX ?? 0, m.textureRotY ?? 0, m.textureRotZ ?? 0].map(d => d * Math.PI / 180);
-    const [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)];
-    return [
-        [cb * cc, -cb * sc, sb],
-        [ca * sc + sa * sb * cc, ca * cc - sa * sb * sc, -sa * cb],
-        [sa * sc - ca * sb * cc, sa * cc + ca * sb * sc, ca * cb],
-    ];
-}
-
 /** A data picture with blue at full, so glTF's metallicRoughness reading (metal in blue) keeps the factor. */
 const withBlue = px => { const out = px.slice(); for (let i = 2; i < out.length; i += 4) out[i] = 255; return out; };
 /** The size of a generated texture exported in a file. */
@@ -371,17 +361,14 @@ export function toGlb(meshes, { smoothNormals = false } = {}) {
         const roughTex = mat.roughnessTexture ? texture(mat.roughnessTexture, 'rough') : null;
         const normalTex = mat.bumpTexture ? texture(mat.bumpTexture, 'normal') : null;
         if (colorTex || roughTex || normalTex) {
-            // Box-mapped UVs: one repeat per Texture scale mm, projected along the turned axis the
-            // face looks along most (the viewport blends near the seams; a file can't).
-            const R = textureTurn(mat), s = 1000 / (mat.textureScale ?? 100), uv = new Float32Array(2 * n);
+            // The viewport's mapping (texturePlacement.js): one repeat per Texture scale mm, turned,
+            // offset and projected as the TEXTURE section says (box picks one axis per triangle; the
+            // viewport blends near the seams, a file can't).
+            const R = textureTurn(mat), uv = new Float32Array(2 * n);
             for (let t = 0; t < n; t += 3) {
-                const nt = [0, 1, 2].map(i => Math.abs(R[i][0] * nor[3 * t] + R[i][1] * nor[3 * t + 1] + R[i][2] * nor[3 * t + 2]));
-                const axis = nt[0] >= nt[1] && nt[0] >= nt[2] ? 0 : nt[1] >= nt[2] ? 1 : 2;
-                for (let k = t; k < t + 3; k++) {
-                    const p = [0, 1, 2].map(i => (R[i][0] * pos[3 * k] + R[i][1] * pos[3 * k + 1] + R[i][2] * pos[3 * k + 2]) * s);
-                    const [u, v] = axis === 0 ? [p[2], p[1]] : axis === 1 ? [p[0], p[2]] : [p[0], p[1]];
-                    uv[2 * k] = u; uv[2 * k + 1] = 1 - v;
-                }
+                const corners = [0, 1, 2].map(k => [0, 1, 2].map(i => pos[3 * (t + k) + i] * 1000));
+                const tri = placeTriangle(corners, [nor[3 * t], nor[3 * t + 1], nor[3 * t + 2]], mat, R);
+                for (let k = 0; k < 3; k++) { uv[2 * (t + k)] = tri[k][0]; uv[2 * (t + k) + 1] = 1 - tri[k][1]; }
             }
             attributes.TEXCOORD_0 = accessors.push({ bufferView: view(new Uint8Array(uv.buffer), 34962), componentType: 5126, count: n, type: 'VEC2' }) - 1;
         }
