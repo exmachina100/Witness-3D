@@ -949,8 +949,8 @@ const SHELL = `
       <div class="field two" title="How far the bridge holds each end's direction (D sets both)"><label for="w3d-br-t1a">G1 TENSION</label><input id="w3d-br-t1a" data-id="br-t1a" type="number" step="0.1" min="0.05" value="1" aria-label="G1 TENSION at the start"><input data-id="br-t1b" type="number" step="0.1" min="0.05" value="1" aria-label="G1 TENSION at the end"></div>
       <div class="field two" title="Moves the second and third control points along each end; the curvature is kept"><label for="w3d-br-t2a">G2 TENSION</label><input id="w3d-br-t2a" data-id="br-t2a" type="number" step="0.1" min="0.05" value="1" aria-label="G2 TENSION at the start"><input data-id="br-t2b" type="number" step="0.1" min="0.05" value="1" aria-label="G2 TENSION at the end"></div>
       <div class="field two" title="Moves only the third control point; G3 is kept"><label for="w3d-br-t3a">G3 TENSION</label><input id="w3d-br-t3a" data-id="br-t3a" type="number" step="0.1" min="0.05" value="1" aria-label="G3 TENSION at the start"><input data-id="br-t3b" type="number" step="0.1" min="0.05" value="1" aria-label="G3 TENSION at the end"></div>
-      <span class="label">CONTINUITY</span>
-      <div class="chips"><button data-id="br-start" title="Continuity at the start (click to cycle)">START G1</button><button data-id="br-end" title="Continuity at the end (click to cycle)">END G1</button></div>
+      ${['START', 'END'].map((w, i) => `<span class="label">${w} CURVATURE</span>
+      <div class="seg" role="group" aria-label="Continuity at the ${w.toLowerCase()}">${['G0', 'G1', 'G2', 'G3'].map(g => `<button data-brcont="${i}" data-g="${g}" aria-pressed="${g === 'G1'}" title="${g} at the ${w.toLowerCase()} (Tab cycles both)">${g}</button>`).join('')}</div>`).join('')}
       <span class="label">AXIS</span>
       <div class="seg" role="group" aria-label="Constrain the bridge to an axis"><button data-braxis="" aria-pressed="true" title="The bridge leaves along the curves themselves">NONE</button><button data-braxis="x" aria-pressed="false" title="The bridge leaves both ends along X"><kbd>X</kbd>X</button><button data-braxis="y" aria-pressed="false" title="The bridge leaves both ends along Y"><kbd>Y</kbd>Y</button><button data-braxis="z" aria-pressed="false" title="The bridge leaves both ends along Z"><kbd>Z</kbd>Z</button></div>
       <div class="chips"><button data-id="br-trim" aria-pressed="false" title="Trim the curves where they run on past the bridge"><kbd>Q</kbd>TRIM</button><button data-id="br-comb" aria-pressed="false" title="Show the curvature of the bridge and the curves it joins">CURVATURE</button><button data-id="br-constrain" aria-pressed="true" title="Create constraints (C): the bridge stays joined to the curves it bridges, remade with the same continuity when they are edited (for this session)">CONSTRAIN</button></div>
@@ -1781,6 +1781,7 @@ export async function mount(root, backend) {
   // Create Constraints: on at first (Plasticity 2026.2 shows it on in every dialog that has it),
   // then remembered between commands of each kind.
   let bridgeConstrain = true;    // between bridges
+  let bridgeTrim = true;         // Bridge Curve's Trim: on at first (2026.2 dialog), then remembered
   let alignConstrain = true;     // between Vertex Aligns
   let squareConstrain = true;    // between Squares
   let surfaceConstrain = true;   // between Align Surfaces
@@ -2145,6 +2146,14 @@ export async function mount(root, backend) {
     camera.position.copy(controls.target).addScaledVector(dir, len);
     camera.lookAt(controls.target);
     if (k >= 1) turning = null;
+  }
+  /** Bridge Curve's Start/End curvature rows: the continuity held at each end; a face end holds G0 or G1 only. */
+  function showBridgeContinuity(g, faceEnd = [false, false]) {
+    for (const btn of $$('[data-brcont]')) {
+      const i = +btn.dataset.brcont;
+      btn.setAttribute('aria-pressed', String(btn.dataset.g === g[i]));
+      btn.disabled = faceEnd[i] && !['G0', 'G1'].includes(btn.dataset.g);
+    }
   }
   /** The view cube pad (Plasticity 2026.2): turn 90° (or 180°) about the camera's own axes, from any view. */
   function turnQuarter(kind) {
@@ -13431,8 +13440,7 @@ export async function mount(root, backend) {
       try {
         // A face end holds position and direction only.
         const g = c.continuity.map((x, i) => ends[i].curve || x === 'G0' ? x : 'G1');
-        $('br-start').textContent = `START ${g[0]}`;
-        $('br-end').textContent = `END ${g[1]}`;
+        showBridgeContinuity(g, ends.map(e => !e.curve));
         $('br-trim').setAttribute('aria-pressed', 'false');
         $('br-comb').setAttribute('aria-pressed', String(c.comb));
         for (const b2 of $$('[data-braxis]')) b2.setAttribute('aria-pressed', String(b2.dataset.braxis === c.axis));
@@ -13490,7 +13498,7 @@ export async function mount(root, backend) {
   function bridgeWith(a, b, pick, at = [pick.ea, pick.eb]) {
     // The Sense handles turn the ends round, so the command keeps its own copy.
     pick = { ...pick };
-    const c = cmd = { id: 'bridge', out: null, continuity: ['G1', 'G1'], axis: '', trim: false, comb: false };
+    const c = cmd = { id: 'bridge', out: null, continuity: ['G1', 'G1'], axis: '', trim: bridgeTrim, comb: false };
     $('br-p1').value = +at[0].toFixed(4);
     $('br-p2').value = +at[1].toFixed(4);
     const cycle = g => BRIDGE_CONTINUITY[(BRIDGE_CONTINUITY.indexOf(g) + 1) % BRIDGE_CONTINUITY.length];
@@ -13503,8 +13511,7 @@ export async function mount(root, backend) {
       clearPreview();
       c.placeHandles?.();
       try {
-        $('br-start').textContent = `START ${c.continuity[0]}`;
-        $('br-end').textContent = `END ${c.continuity[1]}`;
+        showBridgeContinuity(c.continuity);
         $('br-trim').setAttribute('aria-pressed', String(c.trim));
         $('br-comb').setAttribute('aria-pressed', String(c.comb));
         $('br-constrain').setAttribute('aria-pressed', String(bridgeConstrain));
@@ -13558,7 +13565,7 @@ export async function mount(root, backend) {
         c.preview();
         return true;
       }
-      if (action === 'trim') { c.trim = !c.trim; c.preview(); return true; }
+      if (action === 'trim') { c.trim = bridgeTrim = !c.trim; c.preview(); return true; }
       if (action === 'comb') { c.comb = !c.comb; c.preview(); return true; }
       if (action === 'constrain') { bridgeConstrain = !bridgeConstrain; c.preview(); return true; }
       // X, Y and Z constrain the bridge to that axis; the same key again lets it go.
@@ -18572,7 +18579,7 @@ export async function mount(root, backend) {
   for (const b of $$('[data-avaxis]')) b.onclick = () => cmd?.id === 'align-vertex' && cmd.setAxis(b.dataset.avaxis);
   for (const id of ['oc-d', 'fc-r', 'ov-d', 'fv-r', 'sl-d']) $(id).addEventListener('input', () => ['offset-curve', 'fillet-curve', 'offset-vertex', 'fillet-vertex', 'slide'].includes(cmd?.id) && cmd.preview());
   for (const b of $$('[data-sldir]')) b.onclick = () => cmd?.id === 'slide' && cmd.setDir(b.dataset.sldir);
-  $('br-start').onclick = () => cmd?.id === 'bridge' && cmd.cycleEnd?.(0);
+  for (const btn of $$('[data-brcont]')) btn.onclick = () => { if (cmd?.id !== 'bridge' || btn.disabled) return; cmd.continuity[+btn.dataset.brcont] = btn.dataset.g; cmd.preview(); };
   for (const id of ['br-p1', 'br-p2']) $(id).addEventListener('input', () => cmd?.id === 'bridge' && cmd.preview?.());
   $('br-trim').onclick = () => cmd?.id === 'bridge' && cmd.key?.('trim');
   $('br-constrain').onclick = () => cmd?.id === 'bridge' && cmd.key('constrain');
@@ -18611,7 +18618,6 @@ export async function mount(root, backend) {
   $('as-t').addEventListener('input', () => cmd?.id === 'align-surface' && num('as-t') > 0 && cmd.preview());
   for (const id of ['as-blend', 'as-infl', 'as-p0', 'as-p1', 'as-k0', 'as-k1', 'as-deg', 'as-spans']) $(id).addEventListener('input', () => cmd?.id === 'align-surface' && cmd.preview());
   $('be-end').onclick = () => cmd?.id === 'bridge-edge' && cmd.cycleEnd(1);
-  $('br-end').onclick = () => cmd?.id === 'bridge' && cmd.cycleEnd?.(1);
   $('oc-lock').onclick = () => cmd?.id === 'offset-curve' && cmd.key('lock');
   for (const b of $$('[data-extshape]')) b.onclick = () => { setExtShape(b.dataset.extshape); if (cmd?.id === 'extend') (cmd.target ? cmd.meet() : cmd.preview()); };
   $('ext-len').addEventListener('input', () => { if (cmd?.id !== 'extend' || !cmd.gizmo) return; cmd.gizmo.value = num('ext-len'); cmd.gizmo.render(num('ext-len')); cmd.preview(); });
