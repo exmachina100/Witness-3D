@@ -412,6 +412,7 @@ const SHELL = `
     <div class="palette" data-id="palette" hidden>
       <div class="palette-title" data-id="palette-title">SEARCH COMMANDS</div>
       <div class="palette-search"><input data-id="palette-input" placeholder="SEARCH" autocomplete="off" spellcheck="false"><kbd class="palette-use" data-id="palette-use" hidden title="Enter runs the highlighted command">USE ↵</kbd></div>
+      <div class="palette-tabs" role="tablist" aria-label="Which commands"><button role="tab" data-pltab="all" aria-selected="true" title="All commands">${icon('search')}</button><button role="tab" data-pltab="fav" aria-selected="false" title="Favourites only (right-click a command, or its … button, to add it)">${icon('star')}</button></div>
       <div class="palette-favs" data-id="palette-favs"></div>
       <ul data-id="palette-list" role="listbox"></ul>
       <div class="palette-foot">RIGHT-CLICK A COMMAND TO SET ITS KEY</div>
@@ -1019,6 +1020,9 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="project-align" hidden>
       <span class="hint" data-id="pa-hint">—</span>
+      <div class="field"><button class="pick" data-id="pa-edge-step" aria-pressed="true" title="The edge of a B-spline sheet whose side moves">EDGE</button><output data-id="pa-edge">—</output></div>
+      <div class="field"><button class="pick" data-id="pa-face-step" aria-pressed="false" title="The face of another body the side drops onto">REFERENCE</button><output data-id="pa-face">—</output></div>
+      <div class="field"><button class="pick" data-id="pa-curve-step" aria-pressed="false" title="Optional: a curve on the reference surface for the side to meet">CURVE</button><output data-id="pa-curve">—</output></div>
       <span class="label">CONTINUITY</span>
       <div class="seg" role="group" aria-label="Continuity with the reference surface"><button data-pacont="G0" aria-pressed="false" title="Meet the reference surface (G0)">G0</button><button data-pacont="G1" aria-pressed="true" title="Meet it and its tangent plane (G1)">G1</button><button data-pacont="G2" aria-pressed="false" title="Meet it, its tangent plane and its curvature (G2)">G2</button><button data-pacont="PERP" aria-pressed="false" title="Meet it and leave it square (Perpendicular)">PERP</button></div>
       <span class="label">SOLVER</span>
@@ -1375,6 +1379,10 @@ const STEPS = {
   // Deform [Basics of Plasticity 04:03].
   'dc-ref-step': ['Select reference face', 'as a neutral plane'],
   'dc-target-step': ['Select target face', 'to deform with'],
+  // Project Align (inferred from its manual page: edge, reference surface, optional curve).
+  'pa-edge-step': ['Select edge', 'of a sheet to align', 'edge', 'edges'],
+  'pa-face-step': ['Select reference surface', 'to project onto', 'face', 'faces'],
+  'pa-curve-step': ['Select curve (optional)', 'on the surface to meet', 'curve', 'curves'],
 };
 
 /** The ••• list Plasticity shows above the Command Bar, in its order [T 08:39]; each row runs the
@@ -1939,6 +1947,31 @@ export async function mount(root, backend) {
       constraintBadges.push({ el, at: j.at, owner: j.r ? { kind: 'curve', id: j.r.out } : { kind: 'solid', body: j.k.sheet ?? j.k.target } });
     }
     placeConstraintBadges();
+  }
+  // Small chips in the viewport that a command puts on its geometry (Square's per-side continuity).
+  let viewChips = [];
+  function addViewChip(at, text, title, onclick) {
+    const el = document.createElement('button');
+    el.className = 'vchip';
+    el.dataset.id = 'view-chip';
+    el.textContent = text;
+    el.title = title;
+    el.onpointerdown = e => e.stopPropagation();
+    el.onclick = e => { e.stopPropagation(); onclick(); };
+    root.querySelector('main.view').appendChild(el);
+    viewChips.push({ el, at });
+    placeViewChips();
+  }
+  function clearViewChips() { for (const c of viewChips) c.el.remove(); viewChips = []; }
+  function placeViewChips() {
+    if (!viewChips.length) return;
+    const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
+    for (const { el, at } of viewChips) {
+      const s = screenOf(at);
+      el.hidden = s.behind;
+      el.style.left = `${s.x + r.left - v.left}px`;
+      el.style.top = `${s.y + r.top - v.top}px`;
+    }
   }
   function placeConstraintBadges() {
     if (!constraintBadges.length) return;
@@ -9452,11 +9485,34 @@ export async function mount(root, backend) {
         let sides = await Promise.all(items.map(sideOf));
         // The faces along edge sides: for any continuity but G0, and for Analysis whatever the fit.
         let faced = null;
-        if (c.continuity !== 'G0' || c.analysis) {
+        // Per-side continuity (Plasticity 2026.2's G0/G1 chips on each edge side, A 0:43): a side's
+        // own choice, else the dialog's. G0 sides take no face; G1 sides the face's direction only.
+        if (c.sideCont?.length !== items.length || c.sideKeys !== items.map(it => `${it.kind}:${it.body ?? ''}:${it.n ?? it.id}`).join()) {
+          c.sideCont = items.map(() => null);
+          c.sideKeys = items.map(it => `${it.kind}:${it.body ?? ''}:${it.n ?? it.id}`).join();
+        }
+        const own = i => c.sideCont[i] ?? (c.continuity === 'FREE' ? 'G0' : c.continuity);
+        const perSide = c.sideCont.some(g => g);
+        c.fitCont = c.continuity;
+        if (c.continuity !== 'G0' || c.analysis || perSide) {
           const all = sides.flat(), centre = [0, 1, 2].map(k => all.reduce((t, p) => t + p[k], 0) / all.length);
           faced = await Promise.all(sides.map((pts, i) => items[i].kind === 'edge' ? withOut(items[i], pts, centre) : pts));
-          if (c.continuity !== 'G0') sides = faced;
+          if (perSide) {
+            sides = sides.map((pts, i) => {
+              const g = own(i), f = faced[i];
+              if (items[i].kind !== 'edge' || g === 'G0' || !f?.out) return pts;
+              if (g === 'G1') { const one = [...f]; one.out = f.out; return one; }
+              return f;
+            });
+            const most = Math.max(...items.map((it, i) => it.kind === 'edge' ? ['G0', 'G1', 'G2'].indexOf(own(i)) : 0));
+            c.fitCont = c.continuity === 'FREE' && most === 0 ? 'FREE' : ['G0', 'G1', 'G2'][Math.max(0, most)];
+          } else if (c.continuity !== 'G0') sides = faced;
         }
+        c.sideMids = items.map((it, i) => {
+          if (it.kind !== 'edge') return null;
+          const pts = faced?.[i] ?? sides[i];
+          return pts?.length ? pts[Math.floor(pts.length / 2)] : null;
+        });
         if (cmd !== c) return;
         // Quad sided is for a four-edged boundary (manual): a loop with more corners than four is
         // filled as patches round a centre, each light, rather than forced into four sides.
@@ -9519,7 +9575,7 @@ export async function mount(root, backend) {
           return;
         }
         c.more = [];
-        c.opts = { degree: Math.round(num('sq-d')), spans: su ? [su, sv] : 0, tolerance: { auto: 0.01, high: 0.001, max: 0.0001 }[c.quality], continuity: c.continuity, tension, flatness: Math.min(1, Math.max(0, num('sq-flat') || 0)), boundary: xnurbsBoundary(c), weight: c.xnurbs ? (c.satisfy ? 1 : XNURBS_LOOSE) : Math.min(1, Math.max(0.05, num('sq-w') || 1)) };
+        c.opts = { degree: Math.round(num('sq-d')), spans: su ? [su, sv] : 0, tolerance: { auto: 0.01, high: 0.001, max: 0.0001 }[c.quality], continuity: c.fitCont ?? c.continuity, tension, flatness: Math.min(1, Math.max(0, num('sq-flat') || 0)), boundary: xnurbsBoundary(c), weight: c.xnurbs ? (c.satisfy ? 1 : XNURBS_LOOSE) : Math.min(1, Math.max(0.05, num('sq-w') || 1)) };
         // Create Constraints holds a sheet on curves only, in the order fitted.
         c.onCurves = !c.refit && !c.quad && items.every(it => it.kind === 'curve') ? items.map(it => it.id) : null;
         // XNURBS profile guides: the sheet's inner control points bent so it passes through them,
@@ -9577,8 +9633,23 @@ export async function mount(root, backend) {
       selectionChanged();
       return true;
     };
+    const fitPreview = c.preview;
+    c.preview = async () => {
+      await fitPreview();
+      if (cmd !== c) return;
+      clearViewChips();
+      (c.sideMids ?? []).forEach((at, i) => {
+        if (!at) return;
+        const g = c.sideCont?.[i] ?? (c.continuity === 'FREE' ? 'G0' : c.continuity);
+        addViewChip(new THREE.Vector3(...at), g, `This edge side: ${g} · click for the next (G0, G1, G2)`, () => {
+          c.sideCont[i] = { G0: 'G1', G1: 'G2', G2: 'G0' }[g];
+          c.preview();
+        });
+      });
+    };
     c.setContinuity = g => {
       c.continuity = g;
+      c.sideCont = null;   // the dialog's choice goes to every side
       for (const b of $$('[data-sqcont]')) b.setAttribute('aria-pressed', String(b.dataset.sqcont === g));
       c.preview();
     };
@@ -9612,7 +9683,7 @@ export async function mount(root, backend) {
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
-    c.cleanup = () => clearPreview();
+    c.cleanup = () => { clearPreview(); clearViewChips(); };
     for (const b of $$('[data-sqcont]')) b.setAttribute('aria-pressed', String(b.dataset.sqcont === 'G0'));
     c.preview();
   }
@@ -14123,13 +14194,31 @@ export async function mount(root, backend) {
    * body (the reference surface); the sheet's side drops onto the surface along its normal or a
    * vector (X/Y/Z or the view) and meets it in G0, G1, G2 or square (Tab).
    */
+  /** Project Align's step rows: how many of each it holds, and which one the next click fills. */
+  function paSteps(next) {
+    const n = kind => kind === 'curve' ? sel.list('curve').length + sel.list('region').length : sel.list(kind).length;
+    for (const k of ['edge', 'face', 'curve']) {
+      $('pa-' + k).textContent = n(k) ? String(n(k)) : '—';
+      $('pa-' + k + '-step').setAttribute('aria-pressed', String(next === k));
+    }
+  }
+  /** A click on a step row of Project Align: drop what it holds and pick it again. */
+  function paRepick(kind) {
+    if (cmd?.id !== 'project-align') return;
+    for (const it of [...sel.list(kind), ...(kind === 'curve' ? sel.list('region') : [])]) sel.remove(it);
+    endCmd(null);
+    pickProjectAlign(kind);
+    selectionChanged({ quiet: true });
+  }
+
   /** Project Align before its edge and face are both picked: clicks take them, then it starts. */
-  function pickProjectAlign() {
+  function pickProjectAlign(want = null) {
     const c = cmd = { id: 'project-align', picking: true };
     lastTool = 'project-align';
     showTool('project-align');
     setState('none');
     const ask = () => {
+      paSteps(!sel.list('edge').length ? 'edge' : 'face');
       const t = !sel.list('edge').length ? 'CLICK THE SHEET EDGE TO MOVE' : 'CLICK THE REFERENCE FACE (A CURVE TOO IF YOU LIKE)';
       $('pa-hint').textContent = t;
       setHud(t);
@@ -14141,23 +14230,28 @@ export async function mount(root, backend) {
       const only = kind => { for (const it of sel.list(kind)) sel.remove(it); };
       if (hit?.kind === 'edge') { only('edge'); sel.add({ kind: 'edge', body: hit.body, n: hit.n }); }
       else if (hit?.kind === 'face') { only('face'); sel.add({ kind: 'face', body: hit.body, n: hit.n }); }
-      else if ((hit?.kind === 'curve' || hit?.kind === 'region') && curveById(hit.id)) { only('curve'); only('region'); sel.add({ kind: 'curve', id: hit.id }); }
+      else if ((hit?.kind === 'curve' || hit?.kind === 'region') && curveById(hit.id)) { only('curve'); only('region'); sel.add({ kind: 'curve', id: hit.id }); want = null; }
       else return true;
       selectionChanged({ quiet: true });
       return true;
     };
     c.onSelection = () => {
       drawOverlays();
+      if (want === 'curve' && !sel.list('curve').length) { paSteps('curve'); return; }
       if (!ready()) return ask();
       endCmd(null);
       startProjectAlign();
     };
-    c.finish = async () => { setState('failed'); toast(sel.list('edge').length ? 'CLICK THE REFERENCE FACE FIRST' : 'CLICK THE SHEET EDGE TO MOVE FIRST'); };
+    c.finish = async () => {
+      if (want === 'curve' && ready()) { endCmd(null); return startProjectAlign(); }
+      setState('failed'); toast(sel.list('edge').length ? 'CLICK THE REFERENCE FACE FIRST' : 'CLICK THE SHEET EDGE TO MOVE FIRST');
+    };
     c.abort = () => endCmd('cancelled');
     // The panel's options wait until the command has its edge and face.
     c.setContinuity = c.setSolver = c.setDirection = () => toast('PICK THE EDGE AND THE FACE FIRST');
     c.preview = () => {};
-    ask();
+    if (want === 'curve' && ready()) { paSteps('curve'); const t = 'CLICK A CURVE ON THE REFERENCE SURFACE (ENTER: NONE)'; $('pa-hint').textContent = t; setHud(t); }
+    else ask();
   }
   async function startProjectAlign() {
     if (cmd) await finish();
@@ -14179,6 +14273,7 @@ export async function mount(root, backend) {
     showTool('project-align');
     setState('none');
     setTarget(`${label(target.body)} → ${label(reference.body)}`);
+    paSteps(null);
     const buttons = () => {
       for (const b of $$('[data-pacont]')) b.setAttribute('aria-pressed', String(b.dataset.pacont === c.continuity));
       for (const b of $$('[data-padir]')) b.setAttribute('aria-pressed', String(b.dataset.padir === c.dir));
@@ -17794,7 +17889,10 @@ export async function mount(root, backend) {
   function closePalette() { palette = null; $('palette').hidden = true; $('palette-input').blur(); }
   function renderPalette() {
     const q = $('palette-input').value.toUpperCase().replace(/\s+/g, '');
-    const pool = palette.suggest ? suggestions() : ENTRIES;
+    // Plasticity 2026.2's palette has two tabs under Search (B 2:20; their meaning inferred): every
+    // command, or the favourites.
+    for (const b of $$('[data-pltab]')) b.setAttribute('aria-selected', String(b.dataset.pltab === (palette.tab ?? 'all')));
+    const pool = palette.suggest ? suggestions() : palette.tab === 'fav' ? favourites.map(a => ENTRIES.find(x => x.action === a)).filter(Boolean) : ENTRIES;
     // Whole-word starts first, then anywhere in the name, then letters in order.
     const rank = e => {
       const l = e.label.replace(/[^A-Z0-9 ]/g, '');
@@ -17811,9 +17909,11 @@ export async function mount(root, backend) {
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', i === palette.index);
       const clash = palette.binding === e && palette.clash;
-      li.innerHTML = `<span>${iconFor(e.action)}${e.label}</span><kbd class="${clash ? 'clash' : ''}">${palette.binding !== e ? keyLabel(e.action) : clash ? `${showKey(clash)} IS ${labelOf(keys[clash])} · AGAIN TAKES IT` : 'PRESS A KEY'}</kbd>`;
-      li.onmousedown = ev => { ev.preventDefault(); if (ev.button === 0) runPalette(i); };
-      // Plasticity (manual: Command Palette): right-click a command for Assign Shortcut, Remove Shortcut and favourites.
+      li.innerHTML = `<span>${iconFor(e.action)}${e.label}</span><button class="pl-more" aria-label="More for ${e.label}" title="Shortcut and favourites">…</button><kbd class="${clash ? 'clash' : ''}">${palette.binding !== e ? keyLabel(e.action) : clash ? `${showKey(clash)} IS ${labelOf(keys[clash])} · AGAIN TAKES IT` : 'PRESS A KEY'}</kbd>`;
+      li.onmousedown = ev => { ev.preventDefault(); if (ev.button === 0 && !ev.target.closest('.pl-more')) runPalette(i); };
+      // Plasticity (manual: Command Palette): right-click a command for Assign Shortcut, Remove Shortcut
+      // and favourites; 2026.2 also puts a "…" on each row for the same menu.
+      li.querySelector('.pl-more').onclick = ev => { ev.stopPropagation(); li.oncontextmenu(ev); };
       li.oncontextmenu = ev => {
         ev.preventDefault();
         palette.index = i;
@@ -17826,7 +17926,7 @@ export async function mount(root, backend) {
       };
       ul.append(li);
     });
-    if (!palette.items.length) ul.innerHTML = '<li class="none">NOTHING MATCHES</li>';
+    if (!palette.items.length) ul.innerHTML = `<li class="none">${palette.tab === 'fav' && !palette.suggest ? 'NO FAVOURITES YET: RIGHT-CLICK A COMMAND' : 'NOTHING MATCHES'}</li>`;
     // Favourites: buttons under the field (manual: Command Palette); a click runs one.
     const favs = $('palette-favs');
     favs.innerHTML = '';
@@ -17854,6 +17954,7 @@ export async function mount(root, backend) {
     closePalette();
     if (e) doAction(e.action);
   }
+  for (const b of $$('[data-pltab]')) { b.onmousedown = ev => ev.preventDefault(); b.onclick = () => { palette.tab = b.dataset.pltab; palette.index = 0; renderPalette(); }; }
   $('palette-input').addEventListener('input', () => { palette.index = 0; renderPalette(); $('palette-use').hidden = !$('palette-input').value; });
   $('palette-input').addEventListener('keydown', e => {
     if (palette.binding) {
@@ -18792,6 +18893,7 @@ export async function mount(root, backend) {
   $('as-ratio').onclick = () => { if (cmd?.id !== 'align-surface') return; cmd.matchRatio = !cmd.matchRatio; cmd.preview(); };
   $('as-constrain').onclick = () => { if (cmd?.id !== 'align-surface') return; surfaceConstrain = !surfaceConstrain; cmd.preview(); };
   for (const b of $$('[data-assolver]')) b.onclick = () => cmd?.id === 'align-surface' && cmd.setSolver(b.dataset.assolver);
+  for (const k of ['edge', 'face', 'curve']) $('pa-' + k + '-step').onclick = () => paRepick(k);
   for (const b of $$('[data-pasolver]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setSolver(b.dataset.pasolver);
   for (const b of $$('[data-asbound]')) b.onclick = () => { if (cmd?.id === 'align-surface') { cmd.boundary = b.dataset.asbound; cmd.preview(); } };
   $('as-analysis').onclick = () => cmd?.id === 'align-surface' && cmd.setAnalysis(!cmd.analysis);
@@ -19057,6 +19159,7 @@ export async function mount(root, backend) {
     thickLines();
     placeMeasureLabels();
     placeConstraintBadges();
+    placeViewChips();
     if (!drawShading()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
     if (imageWanted) saveFrame();
   };
