@@ -36,3 +36,6 @@
 /* Inside the CAD app's Studio and Render workspaces the app's own top bar (Model, Studio, Render) leads; this page's bar would repeat it. */
 html.embedded .studio-shell{grid-template-rows:0 minmax(0,1fr) 28px}
 html.embedded .studio-shell>.bar{visibility:hidden;height:0;min-height:0;padding:0;border:0;overflow:hidden}
+
+/* Rows shown only for one background choice. */
+.studio-field[hidden] { display: none !important; }

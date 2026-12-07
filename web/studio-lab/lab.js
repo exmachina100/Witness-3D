@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { frameObject } from './frame.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { fillBackgroundSelect, fillPresetSelect, gradientTexture, lightingScene } from '../src/app/lighting.js';
 import { readEmbeddedCAD,recordKey,validateRecord } from './embedded-cad.js';
 import { connectDesktop } from './live-link.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -40,20 +40,23 @@ try {
   controls.enableDamping = true;
   const pmrem = new THREE.PMREMGenerator(renderer);
   let environment;
+  const plainBg = scene.background?.isColor ? scene.background : new THREE.Color(0x35373d);
+  let gradientBg = null;
   function studioRig() {
-    const mode = document.querySelector('#rig').value;
-    const room = new RoomEnvironment();
-    if (mode !== 'neutral') {
-      const panels = mode === 'strip' ? [[0,4,1,6,.55],[0,2,-4,5,.4]] : [[-3,3,2,3,2],[3,2,-2,2,3]];
-      for (const [x,y,z,w,h] of panels) {
-        const panel = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({color:new THREE.Color(4,4,4),side:THREE.DoubleSide}));
-        panel.position.set(x,y,z); panel.lookAt(0,1,0); room.add(panel);
-      }
-    }
+    const room = lightingScene(document.querySelector('#rig').value);
     const next=pmrem.fromScene(room);
-    room.dispose();
+    room.dispose?.();
     environment?.dispose(); environment=next; scene.environment=next.texture;
+    studioBackground();
   }
+  function studioBackground() {
+    const mode = $('bg')?.value ?? 'plain';
+    scene.background = mode === 'gradient' ? (gradientBg = gradientTexture($('bg-top').value, $('bg-bottom').value, gradientBg)) : mode === 'environment' ? scene.environment : plainBg;
+    scene.backgroundBlurriness = mode === 'environment' ? Number($('bg-blur').value) : 0;
+    for (const el of document.querySelectorAll('[data-bg-for]')) el.hidden = el.dataset.bgFor !== mode;
+  }
+  fillPresetSelect(document.querySelector('#rig'));
+  if ($('bg')) { fillBackgroundSelect($('bg')); for (const id of ['bg', 'bg-top', 'bg-bottom', 'bg-blur']) $(id).oninput = $(id).onchange = studioBackground; }
   studioRig();
   document.querySelector('#rig').onchange=studioRig;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(100,100), new THREE.MeshStandardMaterial({color:0x55575c, roughness:.45}));
@@ -158,12 +161,12 @@ try {
     }
     renderer.toneMappingExposure=Number(document.querySelector('#exposure').value);
     controls.autoRotate=document.querySelector('#rotate').checked;
-    scene.environmentRotation.y=Number(document.querySelector('#rotation').value)*Math.PI/180;
+    scene.environmentRotation.y=Number(document.querySelector('#rotation').value)*Math.PI/180;scene.backgroundRotation.y=scene.environmentRotation.y;
     controls.update();
     try{if(composer)composer.render();else renderer.render(scene,camera);}catch(e){clearComposer();$('effect').value='none';status.textContent='Effect fallback: '+String(e);renderer.render(scene,camera);}
   }
   syncEditor();apply();
-  $('hdri').accept=HDR_ACCEPT;$('hdri').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const tex=await loadEnvironmentImage(file,{HDRLoader,EXRLoader});tex.mapping=THREE.EquirectangularReflectionMapping;const next=pmrem.fromEquirectangular(tex);tex.dispose();environment?.dispose();environment=next;scene.environment=next.texture;status.textContent='HDRI: '+file.name;}catch(err){status.textContent='HDRI load failed: '+(err.message??err);}finally{e.target.value='';}};
+  $('hdri').accept=HDR_ACCEPT;$('hdri').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const tex=await loadEnvironmentImage(file,{HDRLoader,EXRLoader});tex.mapping=THREE.EquirectangularReflectionMapping;const next=pmrem.fromEquirectangular(tex);tex.dispose();environment?.dispose();environment=next;scene.environment=next.texture;studioBackground();status.textContent='HDRI: '+file.name;}catch(err){status.textContent='HDRI load failed: '+(err.message??err);}finally{e.target.value='';}};
   async function receiveCAD(){if(new URLSearchParams(location.search).get('embedded')==='1'&&startEmbedded()){const k=new URLSearchParams(location.search).get('scene');if(k)await takeScene(k);return;}const key=new URLSearchParams(location.search).get('scene');if(!key)return;const data=await takeScene(key);if(!data)throw Error('CAD snapshot missing or expired');const {scene:model}=await new GLTFLoader().parseAsync(data.glb,'');const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z);if(!(max>0))throw Error('Empty CAD snapshot');const wrapper=new THREE.Group();wrapper.add(model);model.position.sub(bounds.getCenter(new THREE.Vector3()));wrapper.scale.setScalar(2/max);wrapper.position.y=size.y/max+.02;wrapper.traverse(n=>{if(n.isMesh){n.castShadow=n.receiveShadow=true;}});scene.add(wrapper);imported=wrapper;mesh.visible=false;frameView();status.textContent='CAD snapshot · existing materials preserved';}
   receiveCAD().catch(e=>{status.textContent=String(e);});
   renderer.setAnimationLoop(frame);

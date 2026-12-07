@@ -10,6 +10,7 @@ import { MATERIAL_LIBRARY } from '../../src/app/shading.js';
 import { materialFor } from '../studio-material.js';
 import { frameObject } from '../frame.js';
 import { bodyPicking } from '../studio-pick.js';
+import { fillBackgroundSelect, fillPresetSelect, gradientTexture, lightingScene, presetId } from '../../src/app/lighting.js';
 
 const status = document.querySelector('#status');
 const $ = id => document.getElementById(id);
@@ -204,7 +205,7 @@ async function start(gpu) {
       $('fov').value = camera.fov;
       tracer.updateCamera();
     } else frame();
-    if (data.rig) { $('rig').value = data.rig; rig(); }
+    if (data.rig) { $('rig').value = presetId(data.rig); rig(); }
     if (Number.isFinite(data.exposure)) { $('exposure').value = data.exposure; renderer.toneMappingExposure = data.exposure; tracer.reset(); }
     if (data.floor === false) { $('floor').checked = false; scene.remove(floor); tracer.setScene(scene, camera); }
     history.replaceState(null, '', location.pathname);
@@ -233,15 +234,40 @@ async function start(gpu) {
     updateTiles();
     say('Material sample mode');
   });
+  // The rig: the shared lighting preset as the environment (WebGL tracer; the WebGPU one keeps the
+  // area lights alone), plus area lights shaped for the three rigs Render started with.
+  const plainBg = scene.background;
+  let gradientBg = null, envTarget = null;
+  fillPresetSelect($('rig'));
+  fillBackgroundSelect($('bg'));
   function rig() {
-    const mode = $('rig').value, k = Number($('intensity').value);
+    const mode = presetId($('rig').value), k = Number($('intensity').value);
+    const shaped = { strip: [[6, 0.5, 10], [5, 0.35, 12], [2, 2, 3]], studio: [[3, 3, 4], [3, 3, 4], [3, 3, 4]], softbox: [[4, 2, 7], [5, 0.65, 12], [2, 3, 4]] }[mode];
     lights.forEach((l, i) => {
-      const p = mode === 'strip' ? [[6, 0.5, 10], [5, 0.35, 12], [2, 2, 3]] : mode === 'neutral' ? [[3, 3, 4], [3, 3, 4], [3, 3, 4]] : [[4, 2, 7], [5, 0.65, 12], [2, 3, 4]];
-      [l.width, l.height] = p[i];
-      l.intensity = p[i][2] * k;
+      const p = shaped?.[i] ?? [1, 1, 0];
+      [l.width, l.height] = p;
+      l.intensity = p[2] * k;
     });
+    if (b.kind === 'WebGL') {
+      envTarget?.dispose();
+      envTarget = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+      new THREE.CubeCamera(0.05, 100, envTarget).update(renderer, lightingScene(mode));
+      scene.environment = envTarget.texture;
+      scene.environmentIntensity = shaped ? 0.35 * k : k;
+    }
+    background();
     tracer.updateLights();
   }
+  function background() {
+    const mode = $('bg').value;
+    scene.background = mode === 'gradient' ? (gradientBg = gradientTexture($('bg-top').value, $('bg-bottom').value, gradientBg)) : mode === 'environment' && scene.environment ? scene.environment : plainBg;
+    scene.backgroundBlurriness = mode === 'environment' ? Number($('bg-blur').value) : 0;
+    for (const el of document.querySelectorAll('[data-bg-for]')) el.hidden = el.dataset.bgFor !== mode;
+    tracer.updateEnvironment?.();
+    tracer.reset?.();
+  }
+  for (const id of ['bg', 'bg-top', 'bg-bottom', 'bg-blur']) $(id).oninput = $(id).onchange = safe(background);
+  safe(rig)();
   $('rig').onchange = safe(rig);
   $('intensity').oninput = safe(rig);
   $('exposure').oninput = () => { renderer.toneMappingExposure = Number($('exposure').value); tracer.reset(); };

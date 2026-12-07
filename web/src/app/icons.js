@@ -288,6 +288,11 @@ const ICONS = {
     'env-studio': `<path d="M3 20h18"/><path d="M5 20c0-6 3-10 7-10s7 4 7 10"/><path ${A} d="M8 4h8M12 4v3"/>`,
     'env-three-point': `<circle cx="12" cy="15" r="3"/><path ${A} d="M4 5l3 3M20 5l-3 3M12 3v4"/><circle ${A} cx="4" cy="5" r="1.2"/><circle ${A} cx="20" cy="5" r="1.2"/><circle ${A} cx="12" cy="3" r="1.2"/>`,
     'env-stripes': `<rect x="3" y="4" width="18" height="16" rx="1"/><path ${A} d="M8 4v16M13 4v16M18 4v16"/>`,
+    'env-softbox': `<rect ${A} x="3" y="4" width="7" height="7" rx="1"/><rect ${A} x="14" y="5" width="7" height="6" rx="1"/><circle cx="12" cy="17" r="3"/><path d="M3 21h18"/>`,
+    'env-strip': `<path ${A} d="M5 3v12M19 3v12"/><circle cx="12" cy="16" r="3.5"/><path d="M3 21h18"/>`,
+    'env-rim': `<path ${A} d="M4 3v9M20 3v9"/><circle cx="12" cy="15" r="5"/><path ${A} d="M7.5 12.5a5 5 0 0 1 9 0"/>`,
+    'env-overcast': `<path d="M6.5 16h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.4-1A4 4 0 0 0 6.5 16z"/><path ${A} d="M3 20h18"/>`,
+    'env-sunset': `<path d="M3 17h18M7 21h10"/><path ${A} d="M7 17a5 5 0 0 1 10 0"/><path ${A} d="M12 6v3M5 9.5l2 2M19 9.5l-2 2"/>`,
     'env-sky': `<path d="M3 18h18"/><circle ${A} cx="12" cy="18" r="4"/><path d="M4 10c3-2 13-2 16 0M6 6c3-1.5 9-1.5 12 0"/>`,
     // Autosize the curvature combs: a target.
     'comb-auto': `<circle cx="12" cy="12" r="7"/><circle ${A} cx="12" cy="12" r="2.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>`,
