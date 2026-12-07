@@ -148,7 +148,7 @@ export const COMMAND = {
     'align-curve': { tab: 'continuity', d: 'tension', c: 'constrain', p: 'partial' },
     // Constrained Surface (manual: Ctrl+Z takes the last point off).
     'constrained-surface': { 'ctrl-z': 'back', tab: 'optimize' },
-    square: { d: 'degree', tab: 'continuity', t: 'tension', q: 'quad' },
+    square: { d: 'degree', tab: 'continuity', t: 'tension', q: 'quad', c: 'constrain' },
     extend: { s: 'shape', d: 'length' },
     rebuild: { c: 'count', d: 'degree', m: 'method', k: 'corners', s: 'spans', w: 'weight', t: 'tolerance' },
     // Rebuild Face: M method, T tolerance, D degree, S spans, E extend, H shrink.
@@ -164,7 +164,7 @@ export const COMMAND = {
     // Bridge Edge (manual: Tab continuity, D tension)
     'bridge-edge': { d: 'tension', tab: 'continuity', x: 'axis-x', y: 'axis-y', z: 'axis-z' },
     // Edge Align (2026.2): B toggles boundary alignment, P partial alignment
-    'align-surface': { d: 'tension', tab: 'continuity', b: 'boundary', p: 'partial' },
+    'align-surface': { d: 'tension', tab: 'continuity', b: 'boundary', p: 'partial', c: 'constrain' },
     // LABS Seam Solver (not Plasticity's): Tab cycles G0 to G3.
     'seam-solver': { tab: 'continuity' },
     'g3-blend': { tab: 'continuity' },
@@ -174,7 +174,7 @@ export const COMMAND = {
     'rebuild-face': { m: 'method', t: 'tolerance', d: 'degree', s: 'spans', e: 'extend', h: 'shrink' },
     'fillet-curve': { d: 'radius', c: 'chamfer' },
     // Bridge Curve / Bridge Vertex (manual: Tab continuity, D tension)
-    bridge: { t: 'tension', d: 'tension', tab: 'continuity', q: 'trim', x: 'axis-x', y: 'axis-y', z: 'axis-z' },
+    bridge: { t: 'tension', d: 'tension', tab: 'continuity', q: 'trim', x: 'axis-x', y: 'axis-y', z: 'axis-z', c: 'constrain' },
     hole: { t: 'through' },
     // Cut: P cuts with the construction plane as well; S sweeps the curves along the view, E extends them.
     cut: { p: 'plane', c: 'curve', s: 'screen', e: 'extend' },
