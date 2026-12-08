@@ -817,6 +817,9 @@ dialog.xdialog[aria-busy="true"] > * { pointer-events: none; }
 .field.mat-map select { padding: 5px 6px; text-overflow: ellipsis; }
 .field.mat-map button { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; background: none; border: 1px solid var(--rule-soft); color: var(--ink); }
 .field.mat-map button:disabled { opacity: 0.35; }
+.cmd-dialog .field.decal-row, .field.decal-row { display: grid; grid-template-columns: 1fr 64px 52px 26px; align-items: center; gap: 6px; }
+.field.decal-row label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field.decal-row button { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; background: none; border: 1px solid var(--rule-soft); color: var(--ink); }
 .field.mat-map button .ico { width: 14px; height: 14px; }
 
 /* Number fields in a command's dialog scrub when dragged (scrub.js): the cursor says so until the

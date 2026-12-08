@@ -59,6 +59,8 @@ import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
 import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
 import { PROJECTIONS, projectionIndex } from '../texturePlacement.js';
 import { wearGeometry } from '../wearMask.js';
+import { checkDecal, decalBox, decalSize, facingTriangles } from '../decals.js';
+import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { paintSwatch } from './materialSwatch.js';
 import { PROC_TEXTURES, procKind, procPixels } from './materialTextures.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
@@ -1111,6 +1113,12 @@ const SHELL = `
         ${WEAR_FIELDS.map(([k, label, lo, hi, step]) => lo === null
           ? `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="color" value="${WEAR_DEFAULTS[k]}"></div>`
           : `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="number" step="${step}" min="${lo}" max="${hi}" value="${WEAR_DEFAULTS[k]}"></div>`).join('')}
+      </details>
+      <details class="advanced" data-id="mat-decals">
+        <summary title="Logos and labels laid on the body, seen in Material preview, Rendered and Path traced">DECALS</summary>
+        <div class="chips"><button data-id="decal-add" aria-label="Add decal" title="Add decal: load an image (a PNG keeps its transparency), then click the body where it goes">${icon('decal')}</button></div>
+        <input data-id="decal-file" type="file" accept="image/*" hidden>
+        <div data-id="decal-list"></div>
       </details>
       <div class="seg" role="group" aria-label="Material"><button data-id="mat-fork" title="Fork material: these bodies get their own copy">${icon('fork-material')}FORK</button><button data-id="mat-remove" title="Remove material">${icon('remove-material')}REMOVE</button></div>
     </div>
@@ -2651,6 +2659,112 @@ export async function mount(root, backend) {
     g0.dispose();
     return mesh;
   }
+  // Logo and label decals (decals.js): images laid on bodies, drawn as children of the body's
+  // mesh so the renderers and Path traced take them, picking (not recursive) ignores them.
+  let decals = [], nextDecal = 1, placingDecal = null;
+  const decalTextures = new Map();
+  function decalTexture(url) {
+    let t = decalTextures.get(url);
+    if (!t) { t = new THREE.TextureLoader().load(url, () => viewRender?.restart()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; decalTextures.set(url, t); }
+    return t;
+  }
+  function drawDecals() {
+    for (const m of bodies.children) for (const o of [...m.children]) if (o.userData.decal) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
+    for (const d of decals) {
+      const mesh = bodyMesh(d.body);
+      if (!mesh) continue;
+      const n = new THREE.Vector3(...d.normal).normalize(), at = new THREE.Vector3(...d.point);
+      const aim = new THREE.Object3D();
+      aim.position.copy(at);
+      aim.lookAt(at.clone().add(n));
+      aim.rotateZ((d.angle ?? 0) * DEG);
+      let g;
+      try { g = new DecalGeometry(mesh, at, aim.rotation, new THREE.Vector3(...decalBox(d))); } catch { continue; }
+      const f = facingTriangles({ positions: g.getAttribute('position').array, normals: g.getAttribute('normal').array, uvs: g.getAttribute('uv').array }, d.normal);
+      g.dispose();
+      if (!f.positions.length) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(f.positions, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(f.normals, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(f.uvs, 2));
+      const mat = new THREE.MeshStandardMaterial({ map: decalTexture(d.image), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, roughness: d.roughness ?? 0.45, metalness: 0 });
+      const o = new THREE.Mesh(geo, mat);
+      o.userData.decal = d.id;
+      o.renderOrder = 2;
+      mesh.add(o);
+    }
+    showDecals();
+    viewRender?.restart();
+  }
+  // Decals belong to the rendered look: shown in Material preview, Rendered and Path traced.
+  function showDecals() {
+    for (const m of bodies.children) for (const o of m.children) if (o.userData.decal) o.visible = !!view.render && view.faces !== false;
+  }
+  /** A decal from an image file: read, then placed by the next click on a body. */
+  async function loadDecal(file) {
+    const url = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(file); });
+    const img = await createImageBitmap(file);
+    let image = url;
+    // Big images are made no wider than 2048 px (PNG keeps the transparency).
+    if (Math.max(img.width, img.height) > 2048) {
+      const k = 2048 / Math.max(img.width, img.height), cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      image = cv.toDataURL('image/png');
+    }
+    placingDecal = { image, name: file.name.toUpperCase(), aspect: img.height / img.width };
+    toast('CLICK THE BODY WHERE THE DECAL GOES · ESC CANCELS');
+  }
+  /** Adds a decal; returns it, or throws with what is wrong. */
+  function addDecal(body, { image, name = 'DECAL', aspect = 1, point, normal, size, angle = 0, depth }) {
+    const b = bodyOf(body);
+    const span = b ? (() => { const p = b.positions, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < p.length; i++) { lo[i % 3] = Math.min(lo[i % 3], p[i]); hi[i % 3] = Math.max(hi[i % 3], p[i]); } return Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]); })() : 30;
+    const d = { id: nextDecal, body, image, name, aspect, point, normal, size: size ?? decalSize(span), angle, ...(depth !== undefined && { depth }) };
+    const bad = checkDecal(d);
+    if (!b) bad.push('no body with that id');
+    if (bad.length) throw new Error(bad.join('; '));
+    nextDecal++;
+    decals.push(d);
+    drawDecals();
+    keepAppState();
+    drawDecalList();
+    if (!view.render) toast('DECALS SHOW IN MATERIAL PREVIEW, RENDERED AND PATH TRACED');
+    return d;
+  }
+  function editDecal(id, key, value) {
+    const d = decals.find(x => x.id === id);
+    if (!d) return false;
+    const next = { ...d, [key]: value };
+    if (checkDecal(next).length) return false;
+    Object.assign(d, next);
+    drawDecals();
+    keepAppState();
+    return true;
+  }
+  function removeDecal(id) {
+    decals = decals.filter(d => d.id !== id);
+    drawDecals();
+    keepAppState();
+    drawDecalList();
+  }
+  /** The DECALS list in Set Material: the decals on the bodies being set. */
+  function drawDecalList() {
+    const list = $('decal-list');
+    if (!list) return;
+    const ids = cmd?.id === 'material' ? cmd.ids : sel.solids;
+    const mine = decals.filter(d => ids.includes(d.body));
+    list.replaceChildren(...mine.map(d => {
+      const row = document.createElement('div');
+      row.className = 'field decal-row';
+      row.innerHTML = `<label title="${d.name}">${d.name.length > 14 ? d.name.slice(0, 13) + '…' : d.name}</label><input type="number" aria-label="Decal width mm" title="Width in mm" step="1" min="0.1" value="${+d.size.toFixed(3)}"><input type="number" aria-label="Decal turn degrees" title="Turn about the face normal, degrees" step="5" value="${d.angle ?? 0}"><button title="Delete decal">${icon('delete')}</button>`;
+      const [w, a] = row.querySelectorAll('input');
+      w.onchange = () => { if (!editDecal(d.id, 'size', parseFloat(w.value))) w.value = d.size; };
+      a.onchange = () => { if (!editDecal(d.id, 'angle', parseFloat(a.value))) a.value = d.angle; };
+      row.querySelector('button').onclick = () => removeDecal(d.id);
+      return row;
+    }));
+    if (!mine.length) list.innerHTML = '<span class="hint">NO DECALS · ADD ONE, THEN CLICK THE BODY</span>';
+  }
   // Material textures, one three.js texture per image, repeating.
   const matTextures = new Map();
   // `color` false for data maps (roughness, bump), which are read as plain numbers.
@@ -2883,6 +2997,7 @@ export async function mount(root, backend) {
     // The Studio stage shows the model on its floor without the drawing grid (Alt+Shift+Z still rules).
     studioLook = studioStage;
     syncGrid?.();
+    showDecals();
     if (viewRender && viewRender.stage !== view.stage) { viewRender.stage = view.stage; viewRender.restart(); }
     for (const m of faceMats()) {
       // Transparent materials show at half strength outside render mode, as Plasticity does.
@@ -2984,6 +3099,8 @@ export async function mount(root, backend) {
     bridgeOutline();
     if (section.plane) showInterference();
     if (shownPoints.faces.size || facePoleCache.size) refreshShownPoints(list);
+    decals = decals.filter(d => list.some(b => b.id === d.body));
+    drawDecals();
     drawInstances();
     return loadCurves();
   }
@@ -13394,6 +13511,7 @@ export async function mount(root, backend) {
       for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat] ?? TEXTURE_DEFAULTS[input.dataset.mat] ?? WEAR_DEFAULTS[input.dataset.mat];
       const g = ids.reduce((sum, id) => sum + massOf(bodyOf(id)?.volume ?? 0, c.mat.density), 0);
       $('mat-mass').textContent = showMass(g, prefs.units.mass);
+      drawDecalList();
       materialsChanged();
     };
     c.edit = (key, value) => {
@@ -18510,7 +18628,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, measures, nextMeasure, ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, decals, nextDecal, measures, nextMeasure, ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -18542,6 +18660,9 @@ export async function mount(root, backend) {
     drawSavedPlanes();
     savedCameras = (Array.isArray(st?.cameras) ? st.cameras : []).filter(okCamera);
     drawCameras();
+    decals = (Array.isArray(st?.decals) ? st.decals : []).filter(d => !checkDecal(d).length);
+    nextDecal = Math.max(Number.isInteger(st?.nextDecal) ? st.nextDecal : 1, ...decals.map(d => d.id + 1));
+    drawDecals();
     instances = (Array.isArray(st?.instances) ? st.instances : []).filter(m => !checkInstance(m).length);
     nextInstance = Math.max(Number.isInteger(st?.nextInstance) ? st.nextInstance : 1, ...instances.map(m => m.id + 1));
     drawInstances();
@@ -19065,6 +19186,22 @@ export async function mount(root, backend) {
   for (const s of $$('select[data-mapname]')) s.onchange = () => cmd?.id === 'material' && cmd.setTexture(s.dataset.mapname, s.value);
   for (const input of $$('[data-mat]')) input.addEventListener('input', () => { if (cmd?.id === 'material' && !cmd.edit(input.dataset.mat, input.value)) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); });
   $('mat-fork').onclick = () => cmd?.id === 'material' && cmd.fork();
+  $('decal-add').onclick = () => $('decal-file').click();
+  $('decal-file').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { try { await loadDecal(f); } catch { toast('THAT IMAGE COULD NOT BE READ'); } } };
+  // Placing a decal takes the next click on a body before anything else sees it.
+  renderer.domElement.addEventListener('pointerdown', e => {
+    if (!placingDecal || e.button !== 0) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    const r = renderer.domElement.getBoundingClientRect();
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+    const hit = rc.intersectObjects(shownMeshes(), false)[0];
+    if (!hit?.face) { toast('NO BODY THERE · CLICK A BODY OR ESC'); return; }
+    const p = placingDecal;
+    placingDecal = null;
+    try { addDecal(hit.object.userData.id, { ...p, point: hit.point.toArray(), normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld).toArray() }); toast(`PLACED ${p.name}`); } catch (err) { toast(err.message.toUpperCase()); }
+  }, { capture: true });
+  addEventListener('keydown', e => { if (placingDecal && e.key === 'Escape') { placingDecal = null; toast('DECAL CANCELLED'); } }, { capture: true });
   $('mat-remove').onclick = () => cmd?.id === 'material' && cmd.remove();
   for (const b of $$('[data-shader]')) b.onclick = () => { view.shader = b.dataset.shader; view.render = false; applyView(); };
   for (const b of $$('[data-env]')) b.onclick = () => { view.environment = b.dataset.env; applyView(); };
@@ -20033,6 +20170,10 @@ export async function mount(root, backend) {
     get viewRender() { return viewRender },
     /** Give body `id` the library material `library` (an index into MATERIAL_LIBRARY), with optional changes. */
     setBodyMaterial(id, library, overrides) { return giveMaterial(id, library, overrides); },
+    /** Lays an image on a body: { image: data URL, point, normal, size mm, angle deg, aspect h/w }. */
+    addDecal(body, d) { return { ...addDecal(body, d), image: undefined }; },
+    get decals() { return decals.map(d => ({ ...d, image: undefined })); },
+    removeDecal(id) { removeDecal(id); },
     get bodies() { return current },
     get curves() { return curveList },
     get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve })) },
