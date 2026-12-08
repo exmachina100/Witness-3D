@@ -63,3 +63,8 @@ G with one open edge of a B-spline sheet picked starts **Drag Edge** (instead of
 
 - With Preferences › Commands › Live links on (beyond Plasticity), dragging a sheet's control points so a side nearly meets a neighbour's side in G1 (angle ≤ 1.5°, gap ≤ 0.01 mm) holds it in G1: the next row of points is turned into the neighbour's tangent plane (web/src/poleDetent.js `g1Detent`), the readout shows "DETENT · G1 …" and a toast says to pull further; it lets go once the unheld angle passes 3°. What is kept on release is the held position. Sheets a seam link already holds (live cascade) skip the detent.
 - E2E: lowering a row 0.5 → 1.9 mm read 3.43°, 2.29°, then "Detent · G1 · 0.000 mm · 0.00°".
+
+## Extend Sheet gap readout
+
+- While Extend Sheet previews, a chip at the nearest open edge of another shown sheet says how far the extended sheet's edges still are from it ("GAP 3.70 MM TO B-03"), green "MEETS B-03" within 0.01 mm. The other sheets' open edges are read once per command (backend.boundaryEdges). Beyond Plasticity.
+- Seen while testing (not changed here): in the browser, Natural extension of a flat 80 mm sheet by 12 / 20 mm reached about 13 / 24 mm.

@@ -12797,6 +12797,46 @@ export async function mount(root, backend) {
    * more, of one sheet), following its curvature (Natural) or straight on from its face (Linear);
    * Tab cycles them, D types the distance. The sheet keeps its body; one undo step.
    */
+  /**
+   * Extend Sheet's gap readout (live system S2, beyond Plasticity): how far the extended side
+   * still is from the nearest open edge of another shown sheet, on a chip at that edge, green
+   * once it reaches it (within G0's 0.01 mm). The other sheets' open edges are read once.
+   */
+  function extendGap(c, preview) {
+    const body = c.edge?.body;
+    if (body == null) return hideReadout();
+    if (!c.gapEdges || c.gapBody !== body) {
+      c.gapBody = body;
+      c.gapEdges = openEdgesBut(body).then(list => (c.gapList = list)).catch(() => (c.gapList = []));
+      return;
+    }
+    const cands = c.gapList ?? [];
+    if (!cands.length) return hideReadout();
+    const lines = preview.edges ?? [];
+    if (!lines.length) return hideReadout();
+    // From point m to the nearest point of any preview edge (its segments, not just its points).
+    const toEdges = m => {
+      let d = Infinity;
+      for (const e of lines) for (let i = 0; i + 5 < e.length; i += 3) {
+        const a = [e[i], e[i + 1], e[i + 2]], ab = [e[i + 3] - a[0], e[i + 4] - a[1], e[i + 5] - a[2]], am = [m[0] - a[0], m[1] - a[1], m[2] - a[2]];
+        const ll = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2], t = ll > 0 ? Math.min(1, Math.max(0, (am[0] * ab[0] + am[1] * ab[1] + am[2] * ab[2]) / ll)) : 0;
+        d = Math.min(d, Math.hypot(am[0] - ab[0] * t, am[1] - ab[1] * t, am[2] - ab[2] * t));
+      }
+      return d;
+    };
+    let best = null;
+    for (const cand of cands) {
+      const m = edgeMark(cand.points);
+      if (!m) continue;
+      const d = toEdges(m.mid);
+      if (!best || d < best.d) best = { d, at: m.mid, body: cand.body };
+    }
+    const size = boxOfBody(bodyOf(body)).getSize(new THREE.Vector3()).length();
+    if (!best || best.d > size) return hideReadout();
+    showReadout({ gap: best.d, angle: 0, bend: 0, at: best.at, level: best.d <= 0.01 ? 'G0' : null });
+    readout.el.textContent = best.d <= 0.01 ? `MEETS ${label(best.body)}` : `GAP ${len(best.d, 2)} ${U()} TO ${label(best.body)}`;
+    readout.el.dataset.level = best.d <= 0.01 ? 'held' : 'open';
+  }
   function startExtendSheet({ auto = false } = {}) {
     if (!backend.previewExtendSheet) return toast('EXTEND SHEET IS NOT IN THIS BUILD YET');
     const isSheetBody = id => !!current.find(b => b.id === id)?.sheet;
@@ -12877,6 +12917,7 @@ export async function mount(root, backend) {
       $('es-hint').textContent = `${label(c.edge.body)}${edgesText()} · ${c.limit != null ? how : `${how} PAST THE EDGE${more().length ? 'S' : ''}`}${c.modify ? '' : ' · AS A SHEET OF ITS OWN'}`;
       setHud(`EXTEND SHEET ${how} · ${c.shape.toUpperCase()}`);
       c.gizmo?.render(num('es-d'));
+      extendGap(c, b);
     }, 'es-hint');
     c.onSelection = () => {
       drawOverlays();
@@ -12917,8 +12958,7 @@ export async function mount(root, backend) {
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
-    c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); };
-    c.onSelection();
+    c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); hideReadout(); };
   }
 
   /**
