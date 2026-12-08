@@ -143,6 +143,7 @@ import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
 import { cascadeBackend, edgeSide } from '../liveCascade.js';
+import { DETENT, g1Detent } from '../poleDetent.js';
 import { LinkGraph, edgeMark, faceMark, findEdge, findFace, headOf, keyOf as linkKey } from '../links.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
@@ -2184,19 +2185,21 @@ export async function mount(root, backend) {
    * The seam readout for sheet `id` whose faces are now `moved` (face -> spline): the side of a
    * moved face nearest a side of a nearby sheet, within a twentieth of the sheet's size, measured.
    */
-  function liveReadout(id, moved) {
+  function liveReadout(id, moved, show = true) {
     let best = null;
     const b = bodyOf(id), size = b ? boxOfBody(b).getSize(new THREE.Vector3()).length() : 0;
     for (const other of nearBodies(id)) {
       const theirs = fastNow(other);
       if (!theirs) { warmFast(other); continue; }
-      for (const s of moved.values()) for (const t of theirs.values()) {
+      for (const [face, s] of moved) for (const t of theirs.values()) {
         const n = nearestSides(s, t);
-        if (!best || n.gap < best.n.gap) best = { s, t, n };
+        if (!best || n.gap < best.n.gap) best = { face, s, t, n };
       }
     }
-    if (!best || best.n.gap > size * 0.05) return hideReadout();
-    showReadout(seamReadout(best.s, best.t, { ka: best.n.ka, kb: best.n.kb }));
+    if (!best || best.n.gap > size * 0.05) { if (show) hideReadout(); return null; }
+    best.r = seamReadout(best.s, best.t, { ka: best.n.ka, kb: best.n.kb });
+    if (show) showReadout(best.r);
+    return best;
   }
 
   /**
@@ -7546,15 +7549,34 @@ export async function mount(root, backend) {
     if (!fast) return livePreview(c, () => backend.previewMoveFacePoles({ body, moves }), b => showPreviewBody(b));
     // Drawn from the points now; the kernel's exact preview once the pointer rests.
     const stamp = c.fastStamp = (c.fastStamp ?? 0) + 1;
+    // G1 detent (with Live links on): a side dragged nearly into G1 with a neighbour is held there.
+    let shownFast = fast;
+    const followers = links.links.some(l => SEAM_KINDS.has(l.kind) && l.ins[0].body === body);
+    if (prefs.commands.liveLinks && !followers) {
+      const hit = liveReadout(body, fast.moved, false);
+      const r = hit?.r, hold = r && (c.detent ? r.angle <= DETENT.releaseAngle : r.angle <= DETENT.catchAngle && r.angle > 0.01) && r.gap <= DETENT.gap;
+      if (hold) {
+        const sum = new Map(moves.map(([f, n, d]) => [`${f}:${n}`, [f, n, [...d]]]));
+        for (const [n, d] of g1Detent(hit.s, hit.n.ka, hit.t, hit.n.kb)) {
+          const k = `${hit.face}:${n}`, m = sum.get(k) ?? [hit.face, n, [0, 0, 0]];
+          for (let i = 0; i < 3; i++) m[2][i] += d[i];
+          sum.set(k, m);
+        }
+        const snapped = [...sum.values()], f2 = fastBody(bodyOf(body), splines, snapped);
+        if (f2) { c.poleMoves = snapped; shownFast = f2; c.poleRows = movedNets(body, snapped); paintShownPoints(); }
+      }
+      if (!!hold !== !!c.detent) { c.detent = !!hold; if (hold) toast('G1 DETENT · PULL FURTHER TO LET GO'); }
+    }
     clearPreview();
-    showPreviewBody(fast.body);
+    showPreviewBody(shownFast.body);
     for (const b of c.cascadeShown ?? []) showPreviewBody(b);
     // With sheets linked to it, the readout measures the seam they keep as they follow.
-    if (!liveCascade(c, body, fast.moved, stamp)) liveReadout(body, fast.moved);
+    if (!liveCascade(c, body, shownFast.moved, stamp)) { const h = liveReadout(body, shownFast.moved); if (h && c.detent) readout.el.textContent = `DETENT · ${readout.el.textContent}`; }
+    const exactMoves = c.poleMoves;
     clearTimeout(c.exactTimer);
     c.exactTimer = setTimeout(() => {
       if (cmd !== c || c.fastStamp !== stamp) return;
-      livePreview(c, () => backend.previewMoveFacePoles({ body, moves }), b => { if (c.fastStamp === stamp) { showPreviewBody(b); for (const x of c.cascadeShown ?? []) showPreviewBody(x); } });
+      livePreview(c, () => backend.previewMoveFacePoles({ body, moves: exactMoves }), b => { if (c.fastStamp === stamp) { showPreviewBody(b); for (const x of c.cascadeShown ?? []) showPreviewBody(x); } });
     }, 180);
   }
   /**
@@ -12775,6 +12797,46 @@ export async function mount(root, backend) {
    * more, of one sheet), following its curvature (Natural) or straight on from its face (Linear);
    * Tab cycles them, D types the distance. The sheet keeps its body; one undo step.
    */
+  /**
+   * Extend Sheet's gap readout (live system S2, beyond Plasticity): how far the extended side
+   * still is from the nearest open edge of another shown sheet, on a chip at that edge, green
+   * once it reaches it (within G0's 0.01 mm). The other sheets' open edges are read once.
+   */
+  function extendGap(c, preview) {
+    const body = c.edge?.body;
+    if (body == null) return hideReadout();
+    if (!c.gapEdges || c.gapBody !== body) {
+      c.gapBody = body;
+      c.gapEdges = openEdgesBut(body).then(list => (c.gapList = list)).catch(() => (c.gapList = []));
+      return;
+    }
+    const cands = c.gapList ?? [];
+    if (!cands.length) return hideReadout();
+    const lines = preview.edges ?? [];
+    if (!lines.length) return hideReadout();
+    // From point m to the nearest point of any preview edge (its segments, not just its points).
+    const toEdges = m => {
+      let d = Infinity;
+      for (const e of lines) for (let i = 0; i + 5 < e.length; i += 3) {
+        const a = [e[i], e[i + 1], e[i + 2]], ab = [e[i + 3] - a[0], e[i + 4] - a[1], e[i + 5] - a[2]], am = [m[0] - a[0], m[1] - a[1], m[2] - a[2]];
+        const ll = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2], t = ll > 0 ? Math.min(1, Math.max(0, (am[0] * ab[0] + am[1] * ab[1] + am[2] * ab[2]) / ll)) : 0;
+        d = Math.min(d, Math.hypot(am[0] - ab[0] * t, am[1] - ab[1] * t, am[2] - ab[2] * t));
+      }
+      return d;
+    };
+    let best = null;
+    for (const cand of cands) {
+      const m = edgeMark(cand.points);
+      if (!m) continue;
+      const d = toEdges(m.mid);
+      if (!best || d < best.d) best = { d, at: m.mid, body: cand.body };
+    }
+    const size = boxOfBody(bodyOf(body)).getSize(new THREE.Vector3()).length();
+    if (!best || best.d > size) return hideReadout();
+    showReadout({ gap: best.d, angle: 0, bend: 0, at: best.at, level: best.d <= 0.01 ? 'G0' : null });
+    readout.el.textContent = best.d <= 0.01 ? `MEETS ${label(best.body)}` : `GAP ${len(best.d, 2)} ${U()} TO ${label(best.body)}`;
+    readout.el.dataset.level = best.d <= 0.01 ? 'held' : 'open';
+  }
   function startExtendSheet({ auto = false } = {}) {
     if (!backend.previewExtendSheet) return toast('EXTEND SHEET IS NOT IN THIS BUILD YET');
     const isSheetBody = id => !!current.find(b => b.id === id)?.sheet;
@@ -12855,6 +12917,7 @@ export async function mount(root, backend) {
       $('es-hint').textContent = `${label(c.edge.body)}${edgesText()} · ${c.limit != null ? how : `${how} PAST THE EDGE${more().length ? 'S' : ''}`}${c.modify ? '' : ' · AS A SHEET OF ITS OWN'}`;
       setHud(`EXTEND SHEET ${how} · ${c.shape.toUpperCase()}`);
       c.gizmo?.render(num('es-d'));
+      extendGap(c, b);
     }, 'es-hint');
     c.onSelection = () => {
       drawOverlays();
@@ -12895,8 +12958,7 @@ export async function mount(root, backend) {
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
-    c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); };
-    c.onSelection();
+    c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); hideReadout(); };
   }
 
   /**
