@@ -52,6 +52,16 @@ export function unjoinFaces(shape, picked) {
     return [...sewTouching(rest), ...sewTouching(away)];
 }
 
+/** Delete Face where the gap can't heal: `shape` without the `picked` faces, left open (touching faces sewn). */
+export function dropFaces(shape, picked) {
+    if (!picked?.length) throw new Error('select the faces to delete');
+    const faces = unjoin(shape, true);
+    if (picked.some(n => n < 0 || n >= faces.length)) throw new Error('that face no longer exists');
+    const rest = faces.filter((_, i) => !picked.includes(i));
+    if (!rest.length) throw new Error('that would delete every face; delete the body instead');
+    return sewTouching(rest);
+}
+
 /** Plasticity's Duplicate of faces: copies of the `picked` faces of `shape` as sheets, touching ones sewn together. */
 export function copyFaces(shape, picked) {
     if (!picked?.length) throw new Error('select the faces to duplicate');

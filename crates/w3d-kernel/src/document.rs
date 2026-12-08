@@ -2018,6 +2018,20 @@ impl<K: Kernel> Document<K> {
         self.commit_pieces(body, pieces)
     }
 
+    /// Delete Face where the gap can't heal: the `picked` faces of `body` taken away and the rest
+    /// left open, as one sheet (or one per piece that no longer touches). One undoable step; the
+    /// body keeps its id for the first sheet.
+    pub fn commit_delete_faces_open(&mut self, body: BodyId, picked: &[u32]) -> Result<Vec<BodyId>, KernelError> {
+        let s = self.get(body).ok_or(KernelError::Invalid("that body no longer exists"))?;
+        if picked.is_empty() { return Err(KernelError::Invalid("select the faces to delete")) }
+        let faces = self.kernel.unjoin(s, true)?;
+        if picked.iter().any(|&f| f as usize >= faces.len()) { return Err(KernelError::Invalid("that face no longer exists")) }
+        let rest: Vec<_> = faces.into_iter().enumerate().filter(|(i, _)| !picked.contains(&(*i as u32))).map(|(_, f)| f).collect();
+        if rest.is_empty() { return Err(KernelError::Invalid("that would delete every face; delete the body instead")) }
+        let pieces = self.sew_touching(rest);
+        self.commit_pieces(body, pieces)
+    }
+
     /// Plasticity's Duplicate of faces: the `picked` faces of `body` copied as new sheets (faces that
     /// touch sewn together), the body left as it is. One undoable step; returns the new bodies.
     pub fn commit_copy_faces(&mut self, body: BodyId, picked: &[u32]) -> Result<Vec<BodyId>, KernelError> {
