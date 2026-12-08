@@ -58,7 +58,7 @@ function edgeThrough(shape, p) {
     return out;
 }
 import { edgeFaces } from '../edgeFaces.js';
-import { copyFaces, joinSheets, unjoin, unjoinFaces } from '../Join.js';
+import { copyFaces, dropFaces, joinSheets, unjoin, unjoinFaces } from '../Join.js';
 import { hiddenLines } from '../Drawing.js';
 
 const v3 = a => new THREE.Vector3(...a);
@@ -1712,6 +1712,16 @@ export class LocalBackend {
             const copies = copyFaces(s, req.picked);
             this.checkpoint();
             const ids = copies.map(p => { const id = this.nextId++; this.put(id, p); return id; });
+            return { ids, scene: this.bodies() };
+        }
+        if (req.drop) {
+            const s = this.shapes.get(req.body);
+            if (!s) throw new Error('that body no longer exists');
+            const [first, ...rest] = dropFaces(s, req.picked);
+            this.checkpoint();
+            this.put(req.body, first);
+            const ids = [req.body];
+            for (const p of rest) { const id = this.nextId++; this.put(id, p); ids.push(id); }
             return { ids, scene: this.bodies() };
         }
         const [first, ...rest] = this.unjoinResult(req);

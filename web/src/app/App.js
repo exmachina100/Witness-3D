@@ -17436,8 +17436,15 @@ export async function mount(root, backend) {
         let chain = null;
         try { chain = backend.filletFaces ? await backend.filletFaces({ body, faces }) : null; } catch { chain = null; }
         const wider = chain && chain.some(n => !faces.includes(n));
-        if (!wider) { toast(`${label(body)}: ${say(e)}`); continue; }
-        try { ({ scene: list } = await backend.commitRemoveFaces({ body, faces: chain })); } catch (e2) { toast(`${label(body)}: ${say(e2)}`); continue; }
+        let healed = false;
+        if (wider) { try { ({ scene: list } = await backend.commitRemoveFaces({ body, faces: chain })); healed = true; } catch { healed = false; } }
+        if (!healed) {
+          // The gap can't heal (a box's face has no neighbours to grow over it): the faces go and the
+          // rest stays as an open sheet (inferred from how Plasticity is used; the manual doesn't say).
+          try { ({ scene: list } = await backend.commitUnjoin({ body, faces: true, picked: faces, drop: true })); }
+          catch (e2) { toast(`${label(body)}: ${say(e2)}`); continue; }
+          toast(`${label(body)}: LEFT OPEN AS A SHEET`);
+        }
       }
       done.push(body);
       record(`DELETE ${faces.length} FACE${faces.length > 1 ? 'S' : ''}`, body, label(body));
@@ -17492,7 +17499,15 @@ export async function mount(root, backend) {
     if (!backend.commitUnjoin) return toast('UNJOIN IS NOT IN THIS BUILD YET');
     try {
       const req = { body: ids[0], faces, ...(picked.length ? { picked: picked.map(f => f.n) } : {}) };
-      const { ids: pieces, scene: list } = await backend.commitUnjoin(req);
+      let res;
+      try { res = await backend.commitUnjoin(req); }
+      catch (e) {
+        // Plasticity's Unjoin Shells on a body of one piece: every face comes away as its own sheet.
+        if (faces || !/one piece/i.test(say(e))) throw e;
+        faces = true;
+        res = await backend.commitUnjoin({ ...req, faces: true });
+      }
+      const { ids: pieces, scene: list } = res;
       record(`UNJOIN ${faces ? 'FACES' : 'SHELLS'} ${label(ids[0])} ×${pieces.length}`, pieces[0]);
       await showScene(list);
       sel.clear();
@@ -18125,7 +18140,13 @@ export async function mount(root, backend) {
       // curves they were joined from (as Explode does here: a contour's pieces, a polyline's lines).
       case 'unjoin':
         // Alt+J: Unjoin Faces with faces selected, else Unjoin Curve.
-        if (arg === 'key') { if (sel.list('face').length && !sel.curves.length) await unjoinSelected(true); else await explodeSelected('UNJOIN'); return true; }
+        // With a whole solid or sheet selected it is Unjoin Shells (each face a sheet when the body is one piece).
+        if (arg === 'key') {
+          if (sel.list('face').length && !sel.curves.length) await unjoinSelected(true);
+          else if (!sel.curves.some(curveById) && targetBodies().length) await unjoinSelected(false);
+          else await explodeSelected('UNJOIN');
+          return true;
+        }
         // Unjoin from the palette runs by the selection (manual /solid/unjoin): curves, faces, or a
         // body's separate shells.
         if (arg === 'curves' || (!targetBodies().length && !sel.list('face').length && sel.curves.some(curveById))) { await explodeSelected('UNJOIN'); return true; }

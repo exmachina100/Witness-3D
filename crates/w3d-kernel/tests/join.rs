@@ -165,3 +165,17 @@ fn duplicate_faces_copies_them_as_sheets_and_leaves_the_body() {
     assert_eq!(copy.len(), 1);
     assert_eq!(doc.kernel.face_count(doc.get(copy[0]).unwrap()), 1);
 }
+
+#[test]
+fn a_face_deleted_where_it_cant_heal_leaves_an_open_sheet() {
+    let mut doc = w3d_kernel::document::Document::new(w3d_kernel::occt::Occt);
+    let b = doc.add(doc.kernel.box_from_corners(glam::DVec3::ZERO, glam::DVec3::splat(10.0)));
+    let ids = doc.commit_delete_faces_open(b, &[0]).unwrap();
+    assert_eq!(ids, vec![b]);
+    let s = doc.get(b).unwrap();
+    assert!(doc.kernel.is_sheet(s));
+    assert_eq!(doc.kernel.face_count(s), 5);
+    doc.undo();
+    assert!(!doc.kernel.is_sheet(doc.get(b).unwrap()));
+    assert!(doc.commit_delete_faces_open(b, &[0, 1, 2, 3, 4, 5]).is_err());
+}
