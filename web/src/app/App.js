@@ -58,6 +58,7 @@ import { plasticityGizmo } from './gizmoLook.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
 import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
 import { PROJECTIONS, projectionIndex } from '../texturePlacement.js';
+import { wearGeometry } from '../wearMask.js';
 import { paintSwatch } from './materialSwatch.js';
 import { PROC_TEXTURES, procKind, procPixels } from './materialTextures.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
@@ -114,7 +115,7 @@ import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
 import { SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
-import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
+import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, WEAR_DEFAULTS, WEAR_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
 import { claude, describe, MODEL, reply, request } from './ai.js';
 import { icon } from './icons.js';
 import { limitEdges, mergeShortEdges, polygonize, removeSmallParts, to3mf, toGlb, toObj, toStl } from '../meshExport.js';
@@ -1105,6 +1106,12 @@ const SHELL = `
         <div class="field three" title="Move the mapping along its X, Y and Z, in millimetres"><label>OFFSET MM</label><input data-mat="textureOffsetX" aria-label="Offset X" type="number" step="1" value="0"><input data-mat="textureOffsetY" aria-label="Offset Y" type="number" step="1" value="0"><input data-mat="textureOffsetZ" aria-label="Offset Z" type="number" step="1" value="0"></div>
         <div class="field three" title="Turn the mapping about X, Y and Z, in degrees"><label>ROTATE</label><input data-mat="textureRotX" aria-label="Rotate X" type="number" step="5" value="0"><input data-mat="textureRotY" aria-label="Rotate Y" type="number" step="5" value="0"><input data-mat="textureRotZ" aria-label="Rotate Z" type="number" step="5" value="0"></div>
       </details>
+      <details class="advanced" data-id="mat-wear">
+        <summary title="Edge wear on sharp edges and tight fillets, dirt in inside corners, seen in Material preview and Rendered">WEAR</summary>
+        ${WEAR_FIELDS.map(([k, label, lo, hi, step]) => lo === null
+          ? `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="color" value="${WEAR_DEFAULTS[k]}"></div>`
+          : `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="number" step="${step}" min="${lo}" max="${hi}" value="${WEAR_DEFAULTS[k]}"></div>`).join('')}
+      </details>
       <div class="seg" role="group" aria-label="Material"><button data-id="mat-fork" title="Fork material: these bodies get their own copy">${icon('fork-material')}FORK</button><button data-id="mat-remove" title="Remove material">${icon('remove-material')}REMOVE</button></div>
     </div>
     <div class="sec" data-panel="shell" hidden>
@@ -1779,6 +1786,7 @@ export function closestViewDir(name, offset) {
   const along = Math.abs(x) > Math.abs(z) ? [Math.sign(x), 0] : [0, Math.sign(z)];
   return [along[0] * 0.0001, v.dir[1], along[1] * 0.0001];
 }
+const WEAR_UNIFORMS = ['wearAmt', 'wearWidth', 'wearColor', 'dirtAmt', 'dirtWidth', 'dirtColor'];
 const VIEWS = {
   top: { dir: [0, 1, 0.0001], plane: 'XY' }, bottom: { dir: [0, -1, 0.0001], plane: 'XY' },
   front: { dir: [0, 0, 1], plane: 'XZ' }, back: { dir: [0, 0, -1], plane: 'XZ' },
@@ -2368,7 +2376,7 @@ export async function mount(root, backend) {
   // break where faces only touch (G0). In render mode the faces keep the lit physical material.
   const shade = (own = false) => shader => {
     if (own) {
-      shader.fragmentShader = 'uniform bool texOn;\nuniform sampler2D texMap;\nuniform bool roughOn;\nuniform sampler2D roughMap;\nuniform bool bumpOn;\nuniform sampler2D bumpMap2;\nuniform float bumpStrength;\nuniform float texScale;\nuniform float texBlend;\nuniform mat3 texRot;\nuniform vec3 texOff;\nuniform int texProj;\n' + shader.fragmentShader
+      shader.fragmentShader = 'uniform bool texOn;\nuniform sampler2D texMap;\nuniform bool roughOn;\nuniform sampler2D roughMap;\nuniform bool bumpOn;\nuniform sampler2D bumpMap2;\nuniform float bumpStrength;\nuniform float texScale;\nuniform float texBlend;\nuniform mat3 texRot;\nuniform vec3 texOff;\nuniform int texProj;\nuniform float wearAmt;\nuniform float wearWidth;\nuniform vec3 wearColor;\nuniform float dirtAmt;\nuniform float dirtWidth;\nuniform vec3 dirtColor;\nvarying vec3 vCrease;\nvarying vec3 vCavity;\nvarying vec2 vBend;\n' + shader.fragmentShader
         .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>
       // Box mapping: each map projected along each world axis of the turned frame, mixed by how
       // squarely the face looks along it.
@@ -2398,6 +2406,20 @@ export async function mount(root, backend) {
         float det = dot(sx, r1) * faceDir;
         vec3 grad = sign(det) * (dH.x * r1 + dH.y * r2);
         return normalize(abs(det) * n - grad);
+      }
+      // Edge wear and dirt (wearMask.js): distance in mm to the nearest crease side, or the bend,
+      // broken up by value noise in model space.
+      float wearMix = 0.0, dirtMix = 0.0;
+      float wHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float wNoise(vec3 x) {
+        vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(wHash(i), wHash(i + vec3(1, 0, 0)), f.x), mix(wHash(i + vec3(0, 1, 0)), wHash(i + vec3(1, 1, 0)), f.x), f.y),
+                   mix(mix(wHash(i + vec3(0, 0, 1)), wHash(i + vec3(1, 0, 1)), f.x), mix(wHash(i + vec3(0, 1, 1)), wHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+      }
+      const float BEND_REACH = 0.35;
+      float wReach(vec3 d3, float bend, float width) {
+        float d = min(min(d3.x, d3.y), d3.z);
+        return clamp(max(1.0 - d / width, BEND_REACH * bend * width), 0.0, 1.0);
       }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
       if (texOn) {
@@ -2405,15 +2427,35 @@ export async function mount(root, backend) {
         diffuseColor.rgb *= tc.rgb;
         // Grilles and meshes: their holes are cut out.
         if (tc.a < 0.5) discard;
+      }
+      if (wearAmt > 0.0 || dirtAmt > 0.0) {
+        vec3 wp = (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz;
+        if (wearAmt > 0.0) {
+          float n = wNoise(wp / (wearWidth * 1.2)) * 0.65 + wNoise(wp / (wearWidth * 0.35)) * 0.35;
+          float t = 1.0 - 0.9 * wearAmt;
+          wearMix = smoothstep(t, t + 0.12, wReach(vCrease, vBend.x, wearWidth) * (0.55 + 0.9 * n));
+        }
+        if (dirtAmt > 0.0) {
+          float n = wNoise(wp / (dirtWidth * 0.8)) * 0.6 + wNoise(wp / (dirtWidth * 0.2)) * 0.4;
+          float e = wReach(vCavity, vBend.y, dirtWidth);
+          dirtMix = dirtAmt * smoothstep(0.05, 0.7, e * (0.4 + 1.2 * n));
+        }
+        diffuseColor.rgb = mix(mix(diffuseColor.rgb, dirtColor, dirtMix * 0.9), wearColor, wearMix);
       }`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-      if (roughOn) roughnessFactor *= boxSample(roughMap, boxAt(), boxWeights()).g;`)
+      if (roughOn) roughnessFactor *= boxSample(roughMap, boxAt(), boxWeights()).g;
+      roughnessFactor = mix(mix(roughnessFactor, 1.0, dirtMix), 0.35, wearMix);`)
+        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      // Worn through the coat to bare metal.
+      metalnessFactor = mix(metalnessFactor, 1.0, wearMix);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (bumpOn) {
         float h = boxSample(bumpMap2, boxAt(), boxWeights()).r * bumpStrength;
         normal = bumpNormal(-vViewPosition, normal, vec2(dFdx(h), dFdy(h)), faceDirection);
       }`);
-      for (const k of ['texOn', 'texMap', 'roughOn', 'roughMap', 'bumpOn', 'bumpMap2', 'bumpStrength', 'texScale', 'texBlend', 'texRot', 'texOff', 'texProj']) shader.uniforms[k] = { value: null };
+      shader.vertexShader = 'attribute vec3 crease;\nattribute vec3 cavity;\nattribute vec2 bend;\nvarying vec3 vCrease;\nvarying vec3 vCavity;\nvarying vec2 vBend;\n' + shader.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n      vCrease = crease; vCavity = cavity; vBend = bend;');
+      for (const k of ['texOn', 'texMap', 'roughOn', 'roughMap', 'bumpOn', 'bumpMap2', 'bumpStrength', 'texScale', 'texBlend', 'texRot', 'texOff', 'texProj', ...WEAR_UNIFORMS]) shader.uniforms[k] = { value: null };
     }
     Object.assign(shader.uniforms, { ownColor: { value: own }, sectioned: shadeU.sectioned, shadeMode: shadeU.mode, pull: shadeU.pull, stripes: shadeU.stripes, draftSin: shadeU.draftSin, spacing: shadeU.spacing, bend: shadeU.bend, matcap: shadeU.matcap });
     shader.fragmentShader = 'uniform bool ownColor;\nuniform bool sectioned;\nuniform int shadeMode;\nuniform vec3 pull;\nuniform float stripes;\nuniform float draftSin;\nuniform float spacing;\nuniform float bend;\nuniform sampler2D matcap;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `
@@ -2560,7 +2602,8 @@ export async function mount(root, backend) {
       mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
       const own = shade(true);
       // Its texture's uniforms are the material's own; the program is shared.
-      mat.userData.tex = { texOn: { value: false }, texMap: { value: null }, roughOn: { value: false }, roughMap: { value: null }, bumpOn: { value: false }, bumpMap2: { value: null }, bumpStrength: { value: 1 }, texScale: { value: 100 }, texBlend: { value: 0.5 }, texRot: { value: new THREE.Matrix3() }, texOff: { value: new THREE.Vector3() }, texProj: { value: 0 } };
+      mat.userData.tex = { texOn: { value: false }, texMap: { value: null }, roughOn: { value: false }, roughMap: { value: null }, bumpOn: { value: false }, bumpMap2: { value: null }, bumpStrength: { value: 1 }, texScale: { value: 100 }, texBlend: { value: 0.5 }, texRot: { value: new THREE.Matrix3() }, texOff: { value: new THREE.Vector3() }, texProj: { value: 0 },
+        wearAmt: { value: 0 }, wearWidth: { value: 1 }, wearColor: { value: new THREE.Color() }, dirtAmt: { value: 0 }, dirtWidth: { value: 1 }, dirtColor: { value: new THREE.Color() } };
       mat.onBeforeCompile = shader => { own(shader); Object.assign(shader.uniforms, mat.userData.tex); };
       mat.customProgramCacheKey = () => 'own';
       mat.clippingPlanes = section.plane ? [section.plane] : null;
@@ -2583,7 +2626,30 @@ export async function mount(root, backend) {
     t.texRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((m.textureRotX ?? 0) * DEG, (m.textureRotY ?? 0) * DEG, (m.textureRotZ ?? 0) * DEG)));
     t.texOff.value.set(m.textureOffsetX ?? 0, m.textureOffsetY ?? 0, m.textureOffsetZ ?? 0);
     t.texProj.value = projectionIndex(m.textureProjection);
+    const w = { ...WEAR_DEFAULTS, ...m };
+    t.wearAmt.value = w.wear; t.wearWidth.value = w.wearWidth; t.wearColor.value.set(w.wearColor);
+    t.dirtAmt.value = w.dirt; t.dirtWidth.value = w.dirtWidth; t.dirtColor.value.set(w.dirtColor);
     return mat;
+  }
+  /**
+   * A body whose material wears or gathers dirt gets its mesh with the crease distances and bend
+   * (wearMask.js); same triangles in the same order, so picking is unchanged.
+   */
+  function wearUp(mesh) {
+    const m = materials.get(materialOf.get(mesh.userData.id));
+    const g0 = mesh.geometry;
+    if (!m || !(m.wear > 0 || m.dirt > 0) || g0.getAttribute('crease') || !g0.getIndex()) return mesh;
+    const w = wearGeometry(g0.getAttribute('position').array, g0.getIndex().array, g0.getAttribute('normal').array);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(w.position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(w.normal, 3));
+    g.setAttribute('crease', new THREE.BufferAttribute(w.crease, 3));
+    g.setAttribute('cavity', new THREE.BufferAttribute(w.cavity, 3));
+    g.setAttribute('bend', new THREE.BufferAttribute(w.bend, 2));
+    g.setIndex(new THREE.BufferAttribute(w.index, 1));
+    mesh.geometry = g;
+    g0.dispose();
+    return mesh;
   }
   // Material textures, one three.js texture per image, repeating.
   const matTextures = new Map();
@@ -2908,7 +2974,7 @@ export async function mount(root, backend) {
     for (const m of [...bodies.children]) dispose(m);
     for (const id of [...materialOf.keys()]) if (typeof id === 'number' && !list.some(b => b.id === id)) { materialOf.delete(id); bodyMats.get(id)?.dispose(); bodyMats.delete(id); }
     for (const b of list) {
-      const m = meshOf(b, faceMatFor(b.id));
+      const m = wearUp(meshOf(b, faceMatFor(b.id)));
       m.visible = org.shows(b.id);
       bodies.add(m);
     }
@@ -13170,7 +13236,7 @@ export async function mount(root, backend) {
   }
   /** Bodies that use the material changed: their faces take the new values. */
   function materialsChanged() {
-    for (const m of bodies.children) m.material = faceMatFor(m.userData.id);
+    for (const m of bodies.children) { m.material = faceMatFor(m.userData.id); wearUp(m); }
     paintCurves();
     drawInstances();
     applyView();
@@ -13325,7 +13391,7 @@ export async function mount(root, backend) {
         pick.value = !c.mat[k] ? '' : procKind(c.mat[k]) ? c.mat[k] : 'image';
         root.querySelector(`[data-mapclear="${k}"]`).disabled = !c.mat[k];
       }
-      for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat] ?? TEXTURE_DEFAULTS[input.dataset.mat];
+      for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat] ?? TEXTURE_DEFAULTS[input.dataset.mat] ?? WEAR_DEFAULTS[input.dataset.mat];
       const g = ids.reduce((sum, id) => sum + massOf(bodyOf(id)?.volume ?? 0, c.mat.density), 0);
       $('mat-mass').textContent = showMass(g, prefs.units.mass);
       materialsChanged();

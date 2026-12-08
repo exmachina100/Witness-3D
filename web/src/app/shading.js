@@ -48,7 +48,7 @@ export function newMaterial(n, base = {}) {
     return {
         id: n, name: `MATERIAL ${n}`, color: '#9a968c', roughness: 0.5, metalness: 0, ior: 1.5, opacity: 1, density: 1,
         clearcoat: 0, clearcoatRoughness: 0, sheen: 0, sheenRoughness: 1, sheenColor: '#ffffff', iridescence: 0, transmission: 0, thickness: 0,
-        ...TEXTURE_DEFAULTS,
+        ...TEXTURE_DEFAULTS, ...WEAR_DEFAULTS,
         ...base,
     };
 }
@@ -63,7 +63,7 @@ const maps = (kind, scale, bump = 1, only = ['texture', 'roughnessTexture', 'bum
     ...Object.fromEntries(only.map(k => [k, `proc:${kind}`])), textureScale: scale, bumpStrength: bump,
 });
 /** Library categories, in the order the Materials tab lists them. */
-export const MATERIAL_CATEGORIES = ['AUTOMOTIVE', 'METAL', 'PLASTIC', 'RUBBER', 'GLASS', 'PAINT', 'WOOD', 'FABRIC', 'STONE', 'MESH'];
+export const MATERIAL_CATEGORIES = ['AUTOMOTIVE', 'METAL', 'PLASTIC', 'RUBBER', 'GLASS', 'PAINT', 'WOOD', 'FABRIC', 'STONE', 'MESH', 'AGED'];
 /**
  * Our own presets: physical values (densities in g/cm³ for Mass) and, where the surface has a
  * grain, one of our own generated textures. Nothing here comes from another app's library.
@@ -156,6 +156,12 @@ export const MATERIAL_LIBRARY = [
     { category: 'MESH', name: 'PERFORATED ALUMINIUM', color: '#c4c7cb', metalness: 1, roughness: 0.35, density: 2.70, ...maps('perforated', 50, 0.6) },
     { category: 'MESH', name: 'SPEAKER MESH', color: '#4a4c50', metalness: 0.3, roughness: 0.6, density: 1.20, ...maps('woven', 20, 0.8) },
     { category: 'MESH', name: 'STAINLESS WIRE MESH', color: '#b8bbbf', metalness: 1, roughness: 0.3, density: 7.90, ...maps('woven', 25, 0.8) },
+    // Aged: worn paint showing metal on the sharp edges, dirt settled in the inside corners (wearMask.js).
+    { category: 'AGED', name: 'WORN RED PAINT', color: '#9b1f1a', roughness: 0.45, density: 7.85, clearcoat: 0.3, clearcoatRoughness: 0.2, wear: 0.7, wearWidth: 1.5, wearColor: '#a7a9ac', dirt: 0.5, dirtWidth: 4, dirtColor: '#3b3328' },
+    { category: 'AGED', name: 'WORN BLACK POWDER COAT', color: '#1c1c1e', roughness: 0.6, density: 7.85, wear: 0.6, wearWidth: 1, wearColor: '#9fa2a6', dirt: 0.4, dirtWidth: 3, dirtColor: '#4a4234' },
+    { category: 'AGED', name: 'CHIPPED YELLOW ENAMEL', color: '#d9a21b', roughness: 0.35, density: 7.85, wear: 0.85, wearWidth: 2.5, wearColor: '#8d9094', dirt: 0.6, dirtWidth: 5, dirtColor: '#352c22' },
+    { category: 'AGED', name: 'WORN ANODISED BLUE', color: '#24508a', metalness: 1, roughness: 0.35, density: 2.70, wear: 0.5, wearWidth: 0.8, wearColor: '#c9ccd0', dirt: 0.3, dirtWidth: 2, dirtColor: '#3a362f' },
+    { category: 'AGED', name: 'DUSTY GREY PLASTIC', color: '#6e7074', roughness: 0.7, density: 1.05, wear: 0.3, wearWidth: 0.6, wearColor: '#8e9094', dirt: 0.8, dirtWidth: 6, dirtColor: '#8a7d68' },
 ];
 
 /** The advanced parameters as [key, label, low, high, step]; a colour where low is null. */
@@ -179,16 +185,29 @@ export const TEXTURE_DEFAULTS = { texture: null, roughnessTexture: null, bumpTex
  */
 export const MAP_SLOTS = [['texture', 'COLOR'], ['roughnessTexture', 'ROUGHNESS'], ['bumpTexture', 'BUMP']];
 export const TEXTURE_FIELDS = [['textureScale', 'TEXTURE SCALE MM', 0.01, 100000, 1], ['textureBlend', 'BLENDING', 0, 1, 0.05], ['bumpStrength', 'BUMP STRENGTH', 0, 20, 0.1]];
+/**
+ * Edge wear and dirt (wearMask.js), seen in Material preview and Rendered: Wear shows the wear
+ * colour as bare metal on sharp convex edges and tight fillets within Wear width mm, broken up by
+ * noise; Dirt darkens inside corners within Dirt width mm. 0 turns each off.
+ */
+export const WEAR_DEFAULTS = { wear: 0, wearWidth: 1.5, wearColor: '#a7a9ac', dirt: 0, dirtWidth: 4, dirtColor: '#3b3328' };
+/** The wear parameters as [key, label, low, high, step]; a colour where low is null. */
+export const WEAR_FIELDS = [
+    ['wear', 'EDGE WEAR', 0, 1, 0.05], ['wearWidth', 'WEAR WIDTH MM', 0.01, 1000, 0.1], ['wearColor', 'WEAR COLOR', null],
+    ['dirt', 'DIRT', 0, 1, 0.05], ['dirtWidth', 'DIRT WIDTH MM', 0.01, 1000, 0.5], ['dirtColor', 'DIRT COLOR', null],
+];
 /** Material keys holding a colour. */
-export const isColorKey = k => k === 'color' || k === 'sheenColor';
+export const isColorKey = k => k === 'color' || k === 'sheenColor' || k === 'wearColor' || k === 'dirtColor';
 
 /** Checks a material's values; returns the problems, empty when it is fine. */
 export function checkMaterial(m) {
+    m = { ...WEAR_DEFAULTS, ...m };
     const out = [];
-    for (const k of ['color', 'sheenColor']) if (!/^#[0-9a-f]{6}$/i.test(m[k])) out.push(`${k} must be #rrggbb`);
+    for (const k of ['color', 'sheenColor', 'wearColor', 'dirtColor']) if (!/^#[0-9a-f]{6}$/i.test(m[k])) out.push(`${k} must be #rrggbb`);
     const ranges = [['roughness', 0, 1], ['metalness', 0, 1], ['opacity', 0, 1], ['ior', 1, 2.333], ...ADVANCED_MATERIAL.filter(r => r[2] !== null).map(([k, , lo, hi]) => [k, lo, hi]),
         ...TEXTURE_FIELDS.map(([k, , lo, hi]) => [k, lo, hi]), ['textureRotX', -360, 360], ['textureRotY', -360, 360], ['textureRotZ', -360, 360],
-        ['textureOffsetX', -1e6, 1e6], ['textureOffsetY', -1e6, 1e6], ['textureOffsetZ', -1e6, 1e6]];
+        ['textureOffsetX', -1e6, 1e6], ['textureOffsetY', -1e6, 1e6], ['textureOffsetZ', -1e6, 1e6],
+        ...WEAR_FIELDS.filter(r => r[2] !== null).map(([k, , lo, hi]) => [k, lo, hi])];
     for (const [k, lo, hi] of ranges) if (!(m[k] >= lo && m[k] <= hi)) out.push(`${k} must be ${lo} to ${hi}`);
     if (!(m.density > 0)) out.push('density must be above 0');
     if (!['box', 'planar', 'cylindrical', 'spherical'].includes(m.textureProjection ?? 'box')) out.push('textureProjection must be box, planar, cylindrical or spherical');
