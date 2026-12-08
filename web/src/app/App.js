@@ -56,6 +56,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
+import { FINISH_DEFAULTS, TONE_MAPS } from './finish.js';
+import { PROJECTIONS, projectionIndex } from '../texturePlacement.js';
 import { paintSwatch } from './materialSwatch.js';
 import { PROC_TEXTURES, procKind, procPixels } from './materialTextures.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
@@ -112,7 +114,7 @@ import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
 import { SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
-import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
+import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
 import { claude, describe, MODEL, reply, request } from './ai.js';
 import { icon } from './icons.js';
 import { limitEdges, mergeShortEdges, polygonize, removeSmallParts, to3mf, toGlb, toObj, toStl } from '../meshExport.js';
@@ -365,6 +367,9 @@ const SHELL = `
         <div class="field"><label for="w3d-bg-select">BACKGROUND</label><select id="w3d-bg-select" data-id="bg-select" title="Background: what shows behind the model in Material preview, Rendered and Path traced">${BACKGROUNDS.map(b => `<option value="${b.id}" title="${b.name}: ${b.use}">${b.name.toUpperCase()}</option>`).join('')}</select></div>
         <div class="field" data-bg-for="gradient" hidden><label for="w3d-bg-top">TOP / BOTTOM</label><span class="bg-cols"><input id="w3d-bg-top" data-id="bg-top" type="color" value="#3a3d44" title="Gradient top colour"><input data-id="bg-bottom" type="color" value="#121315" title="Gradient bottom colour" aria-label="Gradient bottom colour"></span></div>
         <div class="field" data-bg-for="environment" hidden><label for="w3d-bg-blur">BACKGROUND BLUR</label><input id="w3d-bg-blur" data-id="bg-blur" type="range" min="0" max="1" step="0.05" value="0.3" title="How soft the environment looks behind the model (lighting is unchanged)"></div>
+        <div class="field" data-shade-for="traced"><label>DENOISE</label><button class="pick" data-id="denoise" aria-pressed="true" aria-label="Denoise" title="Denoise (Path traced): filter the grain out while samples build up, keeping edges sharp">${icon('denoise')}</button></div>
+        <div class="field" data-shade-for="rendered traced"><label for="w3d-fin-tone">TONE CURVE</label><select id="w3d-fin-tone" data-fin="toneMap" title="Tone curve: how bright light rolls off to white (Rendered and Path traced)">${TONE_MAPS.map(t => `<option value="${t.id}" title="${t.name}: ${t.use}">${t.name.toUpperCase()}</option>`).join('')}</select></div>
+        ${[['exposure', 'EXPOSURE', 0.1, 4, 0.05, 'Brightness of the whole picture before the tone curve'], ['bloom', 'BLOOM', 0, 1, 0.05, 'A soft glow around the brightest highlights'], ['sharpen', 'SHARPEN', 0, 1, 0.05, 'Crisper edges and texture'], ['vignette', 'VIGNETTE', 0, 1, 0.05, 'Darker corners that draw the eye to the middle'], ['grain', 'GRAIN', 0, 1, 0.05, 'Fine film grain']].map(([k, label, lo, hi, step, tip]) => `<div class="field" data-shade-for="rendered traced"><label for="w3d-fin-${k}">${label}</label><input id="w3d-fin-${k}" data-fin="${k}" type="range" min="${lo}" max="${hi}" step="${step}" value="${FINISH_DEFAULTS[k]}" title="${tip} (Rendered and Path traced)"></div>`).join('')}
         <div class="field"><label for="w3d-ao-radius">AO RADIUS</label><input id="w3d-ao-radius" data-id="ao-radius" type="range" min="1" max="60" step="1" value="15" title="How far ambient occlusion reaches out of creases and corners"></div>
         <div class="field"><label for="w3d-ao-falloff">AO FALLOFF</label><input id="w3d-ao-falloff" data-id="ao-falloff" type="range" min="0.05" max="1" step="0.05" value="0.5" title="How quickly ambient occlusion fades with distance: lower is a tighter shadow"></div>
         <button data-id="render-reset" class="wide" title="Rotation, intensity, AO radius and AO falloff back to their defaults">RESET TO DEFAULT</button>
@@ -376,6 +381,9 @@ const SHELL = `
       <output data-id="fov-value">50°</output>
       <div class="field"><label for="w3d-squish">SQUISH</label><input id="w3d-squish" data-id="squish" type="range" min="0.25" max="4" step="0.05" value="1" title="Squish: compresses the perspective view along the depth (1 is none)"></div>
       <output data-id="squish-value">1.00</output>
+      <div class="field cam-saved"><label for="w3d-cam-select">SAVED VIEW</label><select id="w3d-cam-select" data-id="cam-select" title="Saved cameras: pick one to fly to it (kept in the file)"><option value="">NONE SAVED</option></select><button class="pick" data-id="cam-save" aria-label="Save camera" title="Save camera: this view, field of view and depth of field, kept in the file">${icon('cam-save')}</button><button class="pick" data-id="cam-delete" aria-label="Delete camera" title="Delete the chosen saved camera">${icon('cam-delete')}</button></div>
+      <div class="field dof-row"><label>DEPTH OF FIELD</label><button class="pick" data-id="dof" aria-pressed="false" aria-label="Depth of field" title="Depth of field (Path traced): what is nearer or farther than the focus point blurs, as through a real lens">${icon('dof')}</button><button class="pick" data-id="dof-focus" aria-pressed="false" aria-label="Pick focus point" title="Pick focus point: click a solid to focus on it (without one, the orbit pivot is in focus)">${icon('focus-pick')}</button></div>
+      <div class="field" data-dof-row hidden><label for="w3d-dof-fstop">F-STOP</label><select id="w3d-dof-fstop" data-id="dof-fstop" title="Aperture: a low f-number blurs more (at the model's real size)">${[1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22].map(f => `<option value="${f}"${f === 2.8 ? ' selected' : ''}>F/${f}</option>`).join('')}</select></div>
     </div>
     <div class="nav" data-id="nav" aria-label="View navigation"></div>
     <div class="vshade" data-id="vshade" role="toolbar" aria-label="Viewport shading">
@@ -1092,6 +1100,8 @@ const SHELL = `
         ${MAP_SLOTS.map(([k, label]) => `<div class="field mat-map"><label>${label}</label><select data-mapname="${k}" aria-label="${label} map" title="One of our own textures, or an image you load"><option value="">NONE</option>${PROC_TEXTURES.map(([p, name]) => `<option value="proc:${p}">${name}</option>`).join('')}<option value="image" disabled>IMAGE</option></select><button data-mapload="${k}" title="Load an image (PNG, JPEG) as the ${label.toLowerCase()} map">${icon('matcap-load')}</button><button data-mapclear="${k}" title="Take the ${label.toLowerCase()} map off">${icon('delete')}</button></div>`).join('')}
         <input data-id="mat-tex-file" type="file" accept="image/*" hidden>
         ${TEXTURE_FIELDS.map(([k, label, lo, hi, step]) => `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="number" step="${step}" min="${lo}" max="${hi}" value="0"></div>`).join('')}
+        <div class="field"><label for="w3d-mat-proj">PROJECTION</label><select id="w3d-mat-proj" data-mat="textureProjection" title="How the maps are laid on: Box (tri-planar), Planar, Cylindrical or Spherical, along the turned axes">${PROJECTIONS.map(p => `<option value="${p.id}" title="${p.use}">${p.name.toUpperCase()}</option>`).join('')}</select></div>
+        <div class="field three" title="Move the mapping along its X, Y and Z, in millimetres"><label>OFFSET MM</label><input data-mat="textureOffsetX" aria-label="Offset X" type="number" step="1" value="0"><input data-mat="textureOffsetY" aria-label="Offset Y" type="number" step="1" value="0"><input data-mat="textureOffsetZ" aria-label="Offset Z" type="number" step="1" value="0"></div>
         <div class="field three" title="Turn the mapping about X, Y and Z, in degrees"><label>ROTATE</label><input data-mat="textureRotX" aria-label="Rotate X" type="number" step="5" value="0"><input data-mat="textureRotY" aria-label="Rotate Y" type="number" step="5" value="0"><input data-mat="textureRotZ" aria-label="Rotate Z" type="number" step="5" value="0"></div>
       </details>
       <div class="seg" role="group" aria-label="Material"><button data-id="mat-fork" title="Fork material: these bodies get their own copy">${icon('fork-material')}FORK</button><button data-id="mat-remove" title="Remove material">${icon('remove-material')}REMOVE</button></div>
@@ -1537,7 +1547,7 @@ export function plasticityInspector(root) {
   camReset.className = 'wide';
   camReset.title = 'Field of view and squish back to their defaults';
   camReset.textContent = 'RESET TO DEFAULT';
-  const camera = inspectorSection('CAMERA', q('[data-id="fov"]')?.parentElement, q('[data-id="fov-value"]'), q('[data-id="squish"]')?.parentElement, q('[data-id="squish-value"]'), camReset);
+  const camera = inspectorSection('CAMERA', q('[data-id="fov"]')?.parentElement, q('[data-id="fov-value"]'), q('[data-id="squish"]')?.parentElement, q('[data-id="squish-value"]'), q('[data-id="cam-select"]')?.parentElement, q('[data-id="dof"]')?.parentElement, q('[data-id="dof-fstop"]')?.parentElement, camReset);
   const gridStep = q('[data-id="grid"]')?.parentElement;
   // Snap to grid is an icon button, as the other snapping controls are (the user's choice).
   const gridSnap = document.createElement('div');
@@ -2329,7 +2339,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3 };
+  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null } };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -2352,17 +2362,29 @@ export async function mount(root, backend) {
   // break where faces only touch (G0). In render mode the faces keep the lit physical material.
   const shade = (own = false) => shader => {
     if (own) {
-      shader.fragmentShader = 'uniform bool texOn;\nuniform sampler2D texMap;\nuniform bool roughOn;\nuniform sampler2D roughMap;\nuniform bool bumpOn;\nuniform sampler2D bumpMap2;\nuniform float bumpStrength;\nuniform float texScale;\nuniform float texBlend;\nuniform mat3 texRot;\n' + shader.fragmentShader
+      shader.fragmentShader = 'uniform bool texOn;\nuniform sampler2D texMap;\nuniform bool roughOn;\nuniform sampler2D roughMap;\nuniform bool bumpOn;\nuniform sampler2D bumpMap2;\nuniform float bumpStrength;\nuniform float texScale;\nuniform float texBlend;\nuniform mat3 texRot;\nuniform vec3 texOff;\nuniform int texProj;\n' + shader.fragmentShader
         .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>
       // Box mapping: each map projected along each world axis of the turned frame, mixed by how
       // squarely the face looks along it.
-      vec3 boxAt() { return texRot * (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz / texScale; }
+      // Offset moves the map along the turned axes (mm); Projection picks box, planar, cylindrical
+      // or spherical (texturePlacement.js does the same for exports).
+      vec3 boxAt() { return (texRot * (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz + texOff) / texScale; }
       vec3 boxWeights() {
         vec3 tn = abs(texRot * normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz));
         vec3 wt = pow(tn, vec3(1.0 + 15.0 * (1.0 - texBlend)));
         return wt / max(wt.x + wt.y + wt.z, 1e-5);
       }
-      vec4 boxSample(sampler2D m, vec3 tw, vec3 wt) { return texture2D(m, tw.zy) * wt.x + texture2D(m, tw.xz) * wt.y + texture2D(m, tw.xy) * wt.z; }
+      vec4 boxSample(sampler2D m, vec3 tw, vec3 wt) {
+        if (texProj == 0) return texture2D(m, tw.zy) * wt.x + texture2D(m, tw.xz) * wt.y + texture2D(m, tw.xy) * wt.z;
+        if (texProj == 1) return texture2D(m, tw.xy);
+        float r = texProj == 2 ? length(tw.xy) : max(length(tw), 1e-5);
+        vec2 uv = texProj == 2 ? vec2(atan(tw.y, tw.x) * r, tw.z) : vec2(atan(tw.y, tw.x) * r, asin(clamp(tw.z / r, -1.0, 1.0)) * r);
+        // Slopes taken across the wrap seam would pick the smallest mip there: fold them back.
+        vec2 dx = dFdx(uv), dy = dFdy(uv);
+        float turn = 6.2831853 * max(r, 1e-5);
+        dx.x -= turn * floor(dx.x / turn + 0.5); dy.x -= turn * floor(dy.x / turn + 0.5);
+        return textureGrad(m, uv, dx, dy);
+      }
       // A height's screen-space slope turned into a tilted normal (the usual bump mapping).
       vec3 bumpNormal(vec3 surf, vec3 n, vec2 dH, float faceDir) {
         vec3 sx = dFdx(surf), sy = dFdy(surf);
@@ -2385,7 +2407,7 @@ export async function mount(root, backend) {
         float h = boxSample(bumpMap2, boxAt(), boxWeights()).r * bumpStrength;
         normal = bumpNormal(-vViewPosition, normal, vec2(dFdx(h), dFdy(h)), faceDirection);
       }`);
-      for (const k of ['texOn', 'texMap', 'roughOn', 'roughMap', 'bumpOn', 'bumpMap2', 'bumpStrength', 'texScale', 'texBlend', 'texRot']) shader.uniforms[k] = { value: null };
+      for (const k of ['texOn', 'texMap', 'roughOn', 'roughMap', 'bumpOn', 'bumpMap2', 'bumpStrength', 'texScale', 'texBlend', 'texRot', 'texOff', 'texProj']) shader.uniforms[k] = { value: null };
     }
     Object.assign(shader.uniforms, { ownColor: { value: own }, sectioned: shadeU.sectioned, shadeMode: shadeU.mode, pull: shadeU.pull, stripes: shadeU.stripes, draftSin: shadeU.draftSin, spacing: shadeU.spacing, bend: shadeU.bend, matcap: shadeU.matcap });
     shader.fragmentShader = 'uniform bool ownColor;\nuniform bool sectioned;\nuniform int shadeMode;\nuniform vec3 pull;\nuniform float stripes;\nuniform float draftSin;\nuniform float spacing;\nuniform float bend;\nuniform sampler2D matcap;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `
@@ -2532,7 +2554,7 @@ export async function mount(root, backend) {
       mat = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
       const own = shade(true);
       // Its texture's uniforms are the material's own; the program is shared.
-      mat.userData.tex = { texOn: { value: false }, texMap: { value: null }, roughOn: { value: false }, roughMap: { value: null }, bumpOn: { value: false }, bumpMap2: { value: null }, bumpStrength: { value: 1 }, texScale: { value: 100 }, texBlend: { value: 0.5 }, texRot: { value: new THREE.Matrix3() } };
+      mat.userData.tex = { texOn: { value: false }, texMap: { value: null }, roughOn: { value: false }, roughMap: { value: null }, bumpOn: { value: false }, bumpMap2: { value: null }, bumpStrength: { value: 1 }, texScale: { value: 100 }, texBlend: { value: 0.5 }, texRot: { value: new THREE.Matrix3() }, texOff: { value: new THREE.Vector3() }, texProj: { value: 0 } };
       mat.onBeforeCompile = shader => { own(shader); Object.assign(shader.uniforms, mat.userData.tex); };
       mat.customProgramCacheKey = () => 'own';
       mat.clippingPlanes = section.plane ? [section.plane] : null;
@@ -2553,6 +2575,8 @@ export async function mount(root, backend) {
     t.texScale.value = m.textureScale ?? 100;
     t.texBlend.value = m.textureBlend ?? 0.5;
     t.texRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((m.textureRotX ?? 0) * DEG, (m.textureRotY ?? 0) * DEG, (m.textureRotZ ?? 0) * DEG)));
+    t.texOff.value.set(m.textureOffsetX ?? 0, m.textureOffsetY ?? 0, m.textureOffsetZ ?? 0);
+    t.texProj.value = projectionIndex(m.textureProjection);
     return mat;
   }
   // Material textures, one three.js texture per image, repeating.
@@ -2716,7 +2740,7 @@ export async function mount(root, backend) {
     if (mode !== 'traced' && out && !out.hidden) out.hidden = true;
     if (mode === 'rendered') return viewRender.renderRendered(camera);
     if (mode !== 'traced') return false;
-    const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness });
+    const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness, dof: dofNow() });
     if (out) {
       const text = viewRender.tracerState === 'ready' ? `${viewRender.samples ?? 0}/${viewRender.maxSamples}` : viewRender.tracerState === 'loading' ? '…' : '';
       if (out.textContent !== text) out.textContent = text;
@@ -2776,6 +2800,7 @@ export async function mount(root, backend) {
     scene.backgroundRotation.copy(scene.environmentRotation);
     for (const el of $$('[data-bg-for]')) el.hidden = !el.dataset.bgFor.split(' ').includes(view.background);
     if ($('bg-select') && $('bg-select').value !== view.background) $('bg-select').value = view.background;
+    viewRender?.finish.set(view.finish);
     for (const m of faceMats()) {
       // Transparent materials show at half strength outside render mode, as Plasticity does.
       const own = m.userData.opacity ?? 1, opacity = view.xray ? 0.25 : own < 1 ? (view.render ? own : 0.5) : 1;
@@ -4793,6 +4818,47 @@ export async function mount(root, backend) {
     if (!at) return;
     setPlane({ origin: at.clone(), normal, name: 'VIEW' });
     toast('CONSTRUCTION PLANE FACING THE VIEW');
+  }
+  // Saved cameras (an idea from texture painters' saved views): the view, field of view and depth of
+  // field, kept in the file; picking one flies there.
+  let savedCameras = [];
+  const okCamera = c => typeof c?.name === 'string' && [c.position, c.target].every(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)) && Number.isFinite(c.fov);
+  function drawCameras() {
+    const sel = $('cam-select');
+    if (!sel) return;
+    sel.replaceChildren(new Option(savedCameras.length ? 'CHOOSE…' : 'NONE SAVED', ''), ...savedCameras.map((c, i) => new Option(c.name, String(i))));
+    $('cam-delete').disabled = true;
+  }
+  function saveCamera() {
+    let n = savedCameras.length + 1;
+    while (savedCameras.some(c => c.name === `CAMERA ${n}`)) n++;
+    savedCameras.push({ name: `CAMERA ${n}`, position: camera.position.toArray(), target: controls.target.toArray(), fov: persp.fov, dof: { ...view.dof } });
+    drawCameras();
+    $('cam-select').value = String(savedCameras.length - 1);
+    $('cam-delete').disabled = false;
+    keepAppState();
+    toast(`SAVED CAMERA ${n}`);
+  }
+  function useCamera(i) {
+    const c = savedCameras[i];
+    if (!c) return;
+    if (Math.abs(c.fov - persp.fov) > 1e-6) { prefs = setPref(prefs, 'navigation', 'fov', c.fov); keepPrefs('navigation'); }
+    if (c.dof) { Object.assign(view.dof, c.dof); syncDof(); }
+    turnTo(new THREE.Vector3(...c.target), new THREE.Vector3(...c.position));
+    viewRender?.restart();
+  }
+  // Depth of field for Path traced: focus on a picked point, or on the orbit pivot.
+  let pickingFocus = false;
+  function dofNow() {
+    if (!view.dof.on || !camera.isPerspectiveCamera) return null;
+    const at = view.dof.focus ? new THREE.Vector3(...view.dof.focus) : controls.target;
+    return { fStop: view.dof.fStop, focusDistance: Math.max(1e-3, camera.position.distanceTo(at)) };
+  }
+  function syncDof() {
+    $('dof')?.setAttribute('aria-pressed', String(view.dof.on));
+    $('dof-focus')?.setAttribute('aria-pressed', String(pickingFocus));
+    for (const el of $$('[data-dof-row]')) el.hidden = !view.dof.on;
+    if ($('dof-fstop')) $('dof-fstop').value = String(view.dof.fStop);
   }
   // Saved construction planes (Plasticity's Temporary construction plane, kept in a list).
   let savedPlanes = [];
@@ -13232,13 +13298,13 @@ export async function mount(root, backend) {
         pick.value = !c.mat[k] ? '' : procKind(c.mat[k]) ? c.mat[k] : 'image';
         root.querySelector(`[data-mapclear="${k}"]`).disabled = !c.mat[k];
       }
-      for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat];
+      for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat] ?? TEXTURE_DEFAULTS[input.dataset.mat];
       const g = ids.reduce((sum, id) => sum + massOf(bodyOf(id)?.volume ?? 0, c.mat.density), 0);
       $('mat-mass').textContent = showMass(g, prefs.units.mass);
       materialsChanged();
     };
     c.edit = (key, value) => {
-      const next = { ...c.mat, [key]: isColorKey(key) ? value : parseFloat(value) };
+      const next = { ...c.mat, [key]: isColorKey(key) || key === 'textureProjection' ? value : parseFloat(value) };
       if (checkMaterial(next).length) return false;
       Object.assign(c.mat, next);
       sync();
@@ -18351,7 +18417,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, measures, nextMeasure, ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, measures, nextMeasure, ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -18381,6 +18447,8 @@ export async function mount(root, backend) {
     drawImages();
     savedPlanes = (Array.isArray(st?.planes) ? st.planes : []).filter(q => typeof q?.name === 'string' && [q.origin, q.normal].every(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)));
     drawSavedPlanes();
+    savedCameras = (Array.isArray(st?.cameras) ? st.cameras : []).filter(okCamera);
+    drawCameras();
     instances = (Array.isArray(st?.instances) ? st.instances : []).filter(m => !checkInstance(m).length);
     nextInstance = Math.max(Number.isInteger(st?.nextInstance) ? st.nextInstance : 1, ...instances.map(m => m.id + 1));
     drawInstances();
@@ -18785,7 +18853,44 @@ export async function mount(root, backend) {
   $('units-mass').onchange = () => { prefs = setPref(prefs, 'units', 'mass', $('units-mass').value); keepPrefs('units'); renderTotals(); selectionChanged?.({ quiet: true }); };
   $('units-line-every').onkeydown = $('units-grid-size').onkeydown = e => e.stopPropagation();
   $('units-grid-size').onchange = () => { prefs = setPref(prefs, 'units', 'gridExtent', parseFloat($('units-grid-size').value)); keepPrefs('units'); };
-  $('camera-reset').onclick = () => { prefs = setPref(prefs, 'navigation', 'fov', defaultPrefs().navigation.fov); prefs = setPref(prefs, 'navigation', 'squish', defaultPrefs().navigation.squish); keepPrefs('navigation'); };
+  $('cam-save').onclick = () => saveCamera();
+  $('cam-select').onchange = e => { const i = e.target.value === '' ? -1 : Number(e.target.value); $('cam-delete').disabled = i < 0; useCamera(i); };
+  $('cam-delete').onclick = () => {
+    const i = Number($('cam-select').value);
+    if (!savedCameras[i]) return;
+    const [gone] = savedCameras.splice(i, 1);
+    drawCameras();
+    keepAppState();
+    toast(`DELETED ${gone.name}`);
+  };
+  $('denoise').onclick = () => {
+    if (!viewRender) return;
+    viewRender.denoise = !viewRender.denoise;
+    $('denoise').setAttribute('aria-pressed', String(viewRender.denoise));
+    viewRender.restart();
+  };
+  $('dof').onclick = () => {
+    view.dof.on = !view.dof.on;
+    if (view.dof.on && shadingOf(view) !== 'traced') toast('DEPTH OF FIELD SHOWS IN PATH TRACED');
+    syncDof();
+    viewRender?.restart();
+  };
+  $('dof-fstop').onchange = e => { view.dof.fStop = parseFloat(e.target.value); viewRender?.restart(); };
+  $('dof-focus').onclick = () => { pickingFocus = !pickingFocus; if (pickingFocus) toast('CLICK A SOLID TO FOCUS ON IT · ESC CANCELS'); syncDof(); };
+  // The focus pick takes the next click in the view before anything else sees it.
+  renderer.domElement.addEventListener('pointerdown', e => {
+    if (!pickingFocus || e.button !== 0) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    const r = renderer.domElement.getBoundingClientRect();
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+    const hit = rc.intersectObjects(viewRender?.meshes() ?? [], false)[0];
+    pickingFocus = false;
+    if (hit) { view.dof.focus = hit.point.toArray(); view.dof.on = true; toast('FOCUS SET'); viewRender?.restart(); } else toast('NO SOLID THERE · FOCUS UNCHANGED');
+    syncDof();
+  }, { capture: true });
+  addEventListener('keydown', e => { if (pickingFocus && e.key === 'Escape') { pickingFocus = false; syncDof(); } }, { capture: true });
+  $('camera-reset').onclick = () => { prefs = setPref(prefs, 'navigation', 'fov', defaultPrefs().navigation.fov); prefs = setPref(prefs, 'navigation', 'squish', defaultPrefs().navigation.squish); keepPrefs('navigation'); Object.assign(view.dof, { on: false, fStop: 2.8, focus: null }); syncDof(); viewRender?.restart(); };
   $('squish').oninput = () => { prefs = setPref(prefs, 'navigation', 'squish', $('squish').value); keepPrefs('navigation'); };
   $('units-line-every').onchange = () => { prefs = setPref(prefs, 'units', 'lineEvery', parseFloat($('units-line-every').value)); keepPrefs('units'); };
   $('units-reset').onclick = () => {
@@ -18975,6 +19080,10 @@ export async function mount(root, backend) {
   };
   $('env-rot').addEventListener('input', e => { view.envRotation = parseFloat(e.target.value); applyView(); viewRender?.restart(); });
   $('env-int').addEventListener('input', e => { view.envIntensity = parseFloat(e.target.value); if ($('shade-int')) $('shade-int').value = e.target.value; applyView(); viewRender?.restart(); });
+  for (const input of $$('[data-fin]')) input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', () => {
+    view.finish[input.dataset.fin] = input.tagName === 'SELECT' ? input.value : parseFloat(input.value);
+    applyView();
+  });
   $('bg-select').addEventListener('change', e => { view.background = e.target.value; applyView(); viewRender?.restart(); });
   $('bg-top').addEventListener('input', e => { view.bgTop = e.target.value; applyView(); viewRender?.restart(); });
   $('bg-bottom').addEventListener('input', e => { view.bgBottom = e.target.value; applyView(); viewRender?.restart(); });
@@ -18983,7 +19092,8 @@ export async function mount(root, backend) {
   $('ao-falloff').addEventListener('input', e => { view.aoFalloff = parseFloat(e.target.value); applyView(); });
   // Plasticity's OPTIONS Reset to default: the environment's rotation and intensity and the AO settings.
   $('render-reset').onclick = () => {
-    Object.assign(view, { envRotation: 0, envIntensity: 1, aoRadius: 15, aoFalloff: 0.5, background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3 });
+    Object.assign(view, { envRotation: 0, envIntensity: 1, aoRadius: 15, aoFalloff: 0.5, background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS } });
+    for (const input of $$('[data-fin]')) input.value = FINISH_DEFAULTS[input.dataset.fin];
     for (const [id, v] of [['env-rot', 0], ['env-int', 1], ['ao-radius', 15], ['ao-falloff', 0.5], ['bg-select', 'plain'], ['bg-top', '#3a3d44'], ['bg-bottom', '#121315'], ['bg-blur', 0.3]]) $(id).value = v;
     applyView();
   };

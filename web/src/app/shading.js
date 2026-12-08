@@ -170,7 +170,7 @@ export const ADVANCED_MATERIAL = [
  * three sides merge where they meet (0 sharp, 1 soft), and Rotate X/Y/Z turning the mapping. The
  * mapping is inferred; Plasticity's manual doesn't describe it.
  */
-export const TEXTURE_DEFAULTS = { texture: null, roughnessTexture: null, bumpTexture: null, bumpStrength: 1, textureScale: 100, textureBlend: 0.5, textureRotX: 0, textureRotY: 0, textureRotZ: 0 };
+export const TEXTURE_DEFAULTS = { texture: null, roughnessTexture: null, bumpTexture: null, bumpStrength: 1, textureScale: 100, textureBlend: 0.5, textureRotX: 0, textureRotY: 0, textureRotZ: 0, textureOffsetX: 0, textureOffsetY: 0, textureOffsetZ: 0, textureProjection: 'box' };
 /**
  * The texture maps a material can carry, laid on with the same box mapping: colour (multiplies the
  * material colour), roughness (its green channel scales roughness) and bump (its red channel is a
@@ -187,9 +187,11 @@ export function checkMaterial(m) {
     const out = [];
     for (const k of ['color', 'sheenColor']) if (!/^#[0-9a-f]{6}$/i.test(m[k])) out.push(`${k} must be #rrggbb`);
     const ranges = [['roughness', 0, 1], ['metalness', 0, 1], ['opacity', 0, 1], ['ior', 1, 2.333], ...ADVANCED_MATERIAL.filter(r => r[2] !== null).map(([k, , lo, hi]) => [k, lo, hi]),
-        ...TEXTURE_FIELDS.map(([k, , lo, hi]) => [k, lo, hi]), ['textureRotX', -360, 360], ['textureRotY', -360, 360], ['textureRotZ', -360, 360]];
+        ...TEXTURE_FIELDS.map(([k, , lo, hi]) => [k, lo, hi]), ['textureRotX', -360, 360], ['textureRotY', -360, 360], ['textureRotZ', -360, 360],
+        ['textureOffsetX', -1e6, 1e6], ['textureOffsetY', -1e6, 1e6], ['textureOffsetZ', -1e6, 1e6]];
     for (const [k, lo, hi] of ranges) if (!(m[k] >= lo && m[k] <= hi)) out.push(`${k} must be ${lo} to ${hi}`);
     if (!(m.density > 0)) out.push('density must be above 0');
+    if (!['box', 'planar', 'cylindrical', 'spherical'].includes(m.textureProjection ?? 'box')) out.push('textureProjection must be box, planar, cylindrical or spherical');
     for (const [k] of MAP_SLOTS) if (m[k] != null && !/^(data:image\/|proc:[a-z-]+)/.test(m[k])) out.push(`${k} must be an image`);
     return out;
 }

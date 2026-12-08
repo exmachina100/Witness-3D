@@ -879,6 +879,10 @@ input.scrubbing { border-color: var(--accent); }
 /* Render options › Background gradient: two small colour wells side by side. */
 .w3d .bg-cols { display: flex; gap: 6px; }
 .w3d .bg-cols input[type="color"] { width: 36px; height: 22px; padding: 0; border: 1px solid var(--line, #333); background: none; cursor: pointer; }
+/* Camera › Saved view (select + save + delete) and Depth of field (switch + focus pick) on one row each. */
+.inspector-section .cam-saved { grid-template-columns: 86px 1fr auto auto; gap: 4px; }
+.inspector-section .cam-saved select { min-width: 0; }
+.inspector-section .dof-row { grid-template-columns: 86px auto auto 1fr; gap: 4px; }
 /* Constraint badges (Plasticity 2026.2): a green chip with a chain and the continuity at each held join. */
 .cbadge { position: absolute; z-index: 6; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 3px; padding: 1px 6px 1px 3px; background: #1f7a3d; color: #fff; border: 1px solid #2fd35a; border-radius: 9px; font-size: 10px; line-height: 14px; cursor: pointer; }
 .cbadge .ico { width: 12px; height: 12px; }

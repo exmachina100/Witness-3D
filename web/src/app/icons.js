@@ -307,6 +307,11 @@ const ICONS = {
     'env-rim': `<path ${A} d="M4 3v9M20 3v9"/><circle cx="12" cy="15" r="5"/><path ${A} d="M7.5 12.5a5 5 0 0 1 9 0"/>`,
     'env-overcast': `<path d="M6.5 16h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.4-1A4 4 0 0 0 6.5 16z"/><path ${A} d="M3 20h18"/>`,
     'env-sunset': `<path d="M3 17h18M7 21h10"/><path ${A} d="M7 17a5 5 0 0 1 10 0"/><path ${A} d="M12 6v3M5 9.5l2 2M19 9.5l-2 2"/>`,
+    'cam-save': `<path d="M3 8h4l2-3h5l2 3h1v11H3z"/><circle cx="10" cy="13" r="3"/><path ${A} d="M17 2v6l2-1.5L21 8V2z"/>`,
+    'cam-delete': `<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><path ${A} d="M4 20L20 4"/>`,
+    'dof': `<circle cx="12" cy="12" r="3"/><circle ${A} cx="5" cy="12" r="2.5" stroke-dasharray="1.5 1.5"/><circle ${A} cx="19" cy="12" r="2.5" stroke-dasharray="1.5 1.5"/>`,
+    'focus-pick': `<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle ${A} cx="12" cy="12" r="1.5"/>`,
+    'denoise': `<path d="M3 6h.01M6 9h.01M3 12h.01M6 15h.01M3 18h.01M8 5h.01M9 12h.01M8 19h.01"/><path ${A} d="M12 12h9M12 7c4 0 6 2 9 5M12 17c4 0 6-2 9-5"/>`,
     'env-sky': `<path d="M3 18h18"/><circle ${A} cx="12" cy="18" r="4"/><path d="M4 10c3-2 13-2 16 0M6 6c3-1.5 9-1.5 12 0"/>`,
     // Autosize the curvature combs: a target.
     'comb-auto': `<circle cx="12" cy="12" r="7"/><circle ${A} cx="12" cy="12" r="2.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>`,

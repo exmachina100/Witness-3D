@@ -14,7 +14,7 @@
 // Neither mode changes the model, the selection or the materials.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Finisher } from './finish.js';
 import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
@@ -69,6 +69,8 @@ export function sunFrame(box) {
     return { center: c, radius: r, floorY: box.min.y, position: new THREE.Vector3(c.x - 0.9 * r, c.y + 3 * r, c.z - 0.6 * r) };
 }
 
+const SIZE = new THREE.Vector2();
+
 export class ViewportRender {
     /**
      * @param {object} o
@@ -110,6 +112,18 @@ export class ViewportRender {
         this.shadowState = '';
         this.frame = null;
         this.kept = { key: '', at: 0 };
+        // Exposure, tone curve, bloom and the rest on the way to the screen (finish.js).
+        this.finish = new Finisher(renderer);
+        // Path traced noise is filtered while the picture builds up, guided by the surfaces' normals
+        // and depths from a quick raster pass (drawn again when the view or solids change).
+        this.denoise = true;
+        this.guide = null;
+        this.guideKey = '';
+        this.guideMat = new THREE.ShaderMaterial({
+            vertexShader: 'varying vec3 vN; varying float vD; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+            fragmentShader: 'varying vec3 vN; varying float vD; void main() { vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; gl_FragColor = vec4(n * 0.5 + 0.5, vD); }',
+            side: THREE.DoubleSide,
+        });
         // Copies a kept frame to the canvas as it is (already in screen colours).
         this.blit = new FullScreenQuad(new THREE.ShaderMaterial({
             uniforms: { tDiffuse: { value: null } },
@@ -250,7 +264,7 @@ export class ViewportRender {
             this.ssr = new SSRPass({ renderer: r, scene: this.scene, camera, width: w, height: h, selects: [] });
             this.ssr.blur = true;
             this.composer.addPass(this.ssr);
-            this.composer.addPass(new OutputPass());
+            // Left linear: the finish draws it to the screen.
             this.ssrCamera = camera;
             this.kept.key = '';
         }
@@ -269,11 +283,10 @@ export class ViewportRender {
             this.solidsOnly(() => this.composer.render());
             this.kept = { key, shadow: this.shadowState, at: now };
         }
-        // The kept frame to the canvas.
-        this.blit.material.uniforms.tDiffuse.value = this.composer.readBuffer.texture;
+        // The kept frame to the canvas, finished.
         const target = r.getRenderTarget();
         r.setRenderTarget(null);
-        this.blit.render(r);
+        this.finish.render(this.composer.readBuffer.texture, w, h);
         r.setRenderTarget(target);
     }
 
@@ -313,7 +326,8 @@ export class ViewportRender {
     async startTracer() {
         this.tracerState = 'loading';
         try {
-            const { WebGLPathTracer } = await this.loadTracer();
+            const { WebGLPathTracer, PhysicalCamera } = await this.loadTracer();
+            this.PhysicalCamera = PhysicalCamera ?? null;
             const t = new WebGLPathTracer(this.renderer);
             t.tiles.set(2, 2);
             t.minSamples = 1;
@@ -323,6 +337,14 @@ export class ViewportRender {
             t.filterGlossyFactor = 0.5;
             t.renderToCanvas = true;
             t.rasterizeScene = false;
+            // The traced sum (linear) goes to the screen through the finish, faded in as the tracer does.
+            t.renderToCanvasCallback = (target, renderer, quad) => {
+                const auto = renderer.autoClear;
+                renderer.autoClear = false;
+                const denoise = this.denoise && this.guide && t.samples < this.maxSamples * 4 ? { guide: this.guide.texture, samples: t.samples, key: this.guideKey } : null;
+                this.finish.render(target.texture, target.width, target.height, { opacity: quad.material.opacity, denoise });
+                renderer.autoClear = auto;
+            };
             this.tracer = t;
             this.tracerState = 'ready';
         } catch (e) {
@@ -361,11 +383,28 @@ export class ViewportRender {
      * Draws a Path traced frame. moving: the camera or a command changed the view this frame.
      * env: an equirectangular or cube texture to light by.
      */
-    renderTraced(camera, { busy = false, env = null, envIntensity = 1, envRotation = new THREE.Euler(), background = this.scene.background, backgroundBlur = 0 } = {}) {
+    /**
+     * The camera the tracer sees: the view's own, or with depth of field (dof: { fStop, focusDistance },
+     * a real lens's f-number at the model's millimetre scale) a physical copy of it.
+     */
+    tracedCamera(camera, dof) {
+        if (!dof || !this.PhysicalCamera || !camera.isPerspectiveCamera) return camera;
+        const c = (this.physCam ??= new this.PhysicalCamera());
+        c.copy(camera);
+        // The tracer reads the aperture as millimetres in a scene of metres; ours is in millimetres.
+        c.fStop = dof.fStop / 1000;
+        c.focusDistance = dof.focusDistance;
+        c.apertureBlades = 6;
+        c.updateMatrixWorld();
+        return c;
+    }
+
+    renderTraced(camera, { busy = false, env = null, envIntensity = 1, envRotation = new THREE.Euler(), background = this.scene.background, backgroundBlur = 0, dof = null } = {}) {
         if (this.tracerState === 'none') this.startTracer();
         const meshes = this.meshes();
         const settled = !this.moving(camera, busy) && !busy;
-        const camKey = this.camKey;
+        const camKey = `${this.camKey}|${dof ? `${dof.fStop}:${dof.focusDistance.toFixed(3)}` : ''}`;
+        const view = this.tracedCamera(camera, dof);
         if (this.tracerState !== 'ready' || !settled || !meshes.length) {
             if (this.tracer && this.tracer.samples) this.tracer.reset();
             return this.renderRendered(camera, { busy });
@@ -374,9 +413,9 @@ export class ViewportRender {
             const t = this.tracer;
             const key = this.sceneKey(meshes, env), looks = this.materialKey(meshes);
             const lightKey = `${envIntensity}:${envRotation.y}:${background?.isColor ? background.getHexString() : `${background?.uuid}:${background?.version}`}:${backgroundBlur}`;
-            if (key !== this.traceKey || t.camera !== camera) {
+            if (key !== this.traceKey || t.camera !== view) {
                 this.traceKey = key; this.looksKey = looks; this.lightKey = lightKey;
-                t.setScene(this.traceScene(meshes, env, envIntensity, envRotation, background, backgroundBlur), camera);
+                t.setScene(this.traceScene(meshes, env, envIntensity, envRotation, background, backgroundBlur), view);
                 this.traceCam = camKey;
             } else if (looks !== this.looksKey) {
                 this.looksKey = looks;
@@ -393,6 +432,7 @@ export class ViewportRender {
                 this.traceCam = camKey;
                 t.updateCamera();
             }
+            if (this.denoise) this.drawGuide(view, meshes, `${camKey}#${key}`);
             if (t.samples < this.maxSamples) {
                 if (t.samples < 1) this.renderRendered(camera, { busy: true });
                 t.renderSample();
@@ -414,12 +454,37 @@ export class ViewportRender {
         }
     }
 
+    /** The denoiser's guide: view normal (rgb) and view depth (a) of the solids and floor, 0 where empty. */
+    drawGuide(camera, meshes, key) {
+        const r = this.renderer;
+        r.getDrawingBufferSize(SIZE);
+        const w = Math.max(1, Math.floor(SIZE.x)), h = Math.max(1, Math.floor(SIZE.y));
+        if (!this.guide || this.guide.width !== w || this.guide.height !== h) {
+            this.guide?.dispose();
+            this.guide = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+            this.guideKey = '';
+        }
+        if (key === this.guideKey) return;
+        this.guideKey = key;
+        const old = r.getRenderTarget(), clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha(), bg = this.scene.background;
+        r.setRenderTarget(this.guide);
+        r.setClearColor(0x000000, 0);
+        r.clear();
+        this.solidsOnly(() => { this.scene.overrideMaterial = this.guideMat; this.scene.background = null; r.render(this.scene, camera); });
+        this.scene.overrideMaterial = null;
+        this.scene.background = bg;
+        r.setClearColor(clear, alpha);
+        r.setRenderTarget(old);
+    }
+
     /** Start the samples again (materials, environment or quality changed). */
     restart() { this.traceKey = ''; this.tracer?.reset(); }
 
     dispose() {
         this.disposeComposer();
         this.blit.dispose(); this.blit.material.dispose();
+        this.finish.dispose();
+        this.guide?.dispose(); this.guideMat.dispose();
         this.tracer?.dispose();
         this.scene.remove(this.floor, this.sun, this.sun.target);
         this.floor.geometry.dispose(); this.floor.material.dispose();
