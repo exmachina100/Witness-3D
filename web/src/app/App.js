@@ -105,7 +105,7 @@ import { CULLING, DEPTHS, checkImage, imageLook, newImage } from './images.js';
 import { newInstance, checkInstance, matrixOf, motionOf, instanceFromMotion, mirroredInstance } from './instances.js';
 import { arrayMotions, radialSpec, rectangularSpec } from '../arrayMotions.js';
 import { FREE_STEPS, freeMove as freeMove3, freeRotate, freeScale } from '../freestyle.js';
-import { Constraints } from './constraints.js';
+import { Constraints, bridgeGesture } from './constraints.js';
 import { OBJECT_SNAPS, SNAP_KINDS, allowed as snapAllowed, kindOf as snapKindOf, parseSnaps } from './snapKinds.js';
 import { Organise, curveKey } from './Organise.js';
 import { P_MENU, RADIALS, mergeKeys, parseRadial, shortLabel, showKey, sliceAt, slicePosition } from './menus.js';
@@ -125,6 +125,7 @@ import { pipePath, untrimmed } from '../pipePath.js';
 import { conicTension } from '../conicTension.js';
 import { ALIGN_CURVE_CONTINUITY, curvePart, mirrorCurve, alignCurveEnd, BRIDGE_CONTINUITY, bridgeContinuous, bridgeEnd, continuity, curvatureComb, curveVertices, deleteVertices, explode, EXTEND_SHAPES, extendCurve, extendStart, filletCurve, nearestEnd, OFFSET_CORNERS, offsetCurve, offsetSlot, offsetThrough, unionLoops, moveVertices, alignedInPlane, offsetVertex, rebuildCurve, rebuildCurveExplicit, refitCurve, subdivideCurve, completeCurve, convertVertices, insertKnotAt, raiseDegree, reverseCurve, transformCurve, moveVerticesTo, slideCurveCVs, splitCurve, tangentCircle, tangentCircle3, trim, cutCurve, cuttersFor, samples as curveSamples } from '../curveEdit.js';
 import { ViewGizmo, quarterTurn } from './ViewGizmo.js';
+import { PACK_EXT, makePack, readPack, rememberPack } from './assetPacks.js';
 import { createLabs, LABS_KEYS, LABS_NAMES, LABS_PANELS } from './labs.js';
 import { Toolbar } from './Toolbar.js';
 import { arcballAbout, dragAngles, orbitAbout } from './orbit.js';
@@ -175,7 +176,7 @@ const KEYS = {
   'offset-vertex': [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['⏎ / RMB', 'OK']],
   slide: [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['U', 'POSITIVE U'], ['⇧U', 'NEGATIVE U'], ['V', 'POSITIVE V (SURFACE)'], ['⇧V', 'NEGATIVE V (SURFACE)'], ['N', 'NORMAL'], ['⏎ / RMB', 'OK']],
   'align-vertex': [['X / Y / Z', 'AXIS'], ['V', 'VALUE'], ['⏎ / RMB', 'OK']],
-  'align-curve': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['C', 'CONSTRAIN'], ['P', 'PARTIAL'], ['⏎ / RMB', 'OK']],
+  'align-curve': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['C', 'CREATE CONSTRAINTS'], ['P', 'PARTIAL'], ['⏎ / RMB', 'OK']],
   rebuild: [['C', 'CONTROL POINTS'], ['D', 'DEGREE'], ['⏎ / RMB', 'OK']],
   'match-face': [['CLICK', 'TARGET FACE'], ['⇧ CLICK', 'FACES'], ['TAB', 'GROW'], ['⏎ / RMB', 'OK']],
   image: [['G R S', 'MOVE ROTATE SCALE'], ['⇧D', 'DUPLICATE'], ['DEL', 'REMOVE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
@@ -212,13 +213,14 @@ const KEYS = {
   'export-drawing': [['VIEW', 'AS THE CAMERA SEES IT'], ['H', 'HIDDEN LINES'], ['C', 'CURVES'], ['⏎ / RMB', 'SAVE'], ['ESC', 'CANCEL']],
   'tangent-circle': [['CLICK', 'FIRST · SECOND CURVE · SIZE OR THIRD CURVE'], ['F', 'FREEZE'], ['TAB', 'RADIUS'], ['ESC', 'CANCEL']],
   extend: [['CLICK', 'NEAR AN END'], ['D / DRAG DOT', 'LENGTH'], ['CLICK CURVE / SOLID', 'EXTEND TO IT'], ['S', 'SHAPE NATURAL · LINEAR · ARC · SOFT · REFL'], ['⏎', 'OK'], ['ESC', 'CANCEL']],
-  bridge: [['T / D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['Q', 'TRIM'], ['CHIP', 'CONSTRAIN'], ['⏎ / RMB', 'OK']],
+  bridge: [['T / D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['Q', 'TRIM'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
   'bridge-edge': [['D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['⏎ / RMB', 'OK']],
-  'align-surface': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['B', 'BOUNDARY ALIGNMENT'], ['P', 'PARTIAL ALIGNMENT'], ['⏎ / RMB', 'OK']],
+  'align-surface': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['B', 'BOUNDARY ALIGNMENT'], ['P', 'PARTIAL ALIGNMENT'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
   'project-align': [['TAB', 'CONTINUITY G0 G1 G2 PERP'], ['N X Y Z S', 'PROJECTION'], ['D', 'TENSION'], ['⏎ / RMB', 'OK']],
   xnurbs: [['CLICK', 'SIDES: CURVES OR EDGES'], ['⇧ CLICK', 'GUIDES: CURVES INSIDE'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['⏎ / RMB', 'OK']],
-  square: [['⇧ CLICK', 'SIDES: CURVES OR EDGES'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['D', 'DEGREE'], ['⏎ / RMB', 'OK']],
+  square: [['⇧ CLICK', 'SIDES: CURVES OR EDGES'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['D', 'DEGREE'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
   polysplines: [['⏎ / RMB', 'OK']],
+  'edit-cage': [['CLICK / ⇧ CLICK', 'POINTS'], ['G', 'MOVE'], ['A', 'ALL'], ['CTRL D', 'NEW SURFACE'], ['⏎ / RMB', 'OK']],
   'constrained-surface': [['CLICK', 'ADD A POINT'], ['CTRL Z', 'REMOVE THE LAST'], ['TAB', 'PERFORMANCE / SMOOTHNESS'], ['⏎ / RMB', 'OK']],
   trim: [['CLICK', 'PIECE TO CUT AWAY'], ['CTRL Z', 'UNDO ONE'], ['ESC / ⏎ / RMB', 'DONE']],
   'cut-curve': [['CLICK', 'CURVES TO CUT, THEN CUTTERS · FACES'], ['TAB', 'EXTEND'], ['S', 'SCREEN SPACE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
@@ -258,7 +260,7 @@ const CLICKS = { rect: 2, 'center-rect': 2, rect3: 3, circle: 2, circle2: 2, cir
 const FORMS = { revolve: true, loft: true, sweep: true };
 const PRIMS = { box: true, 'center-box': true, box3: true, cylinder: true, sphere: true };
 // Commands that aren't tools in the registry (they act on a click, not on settings).
-const EDITS = { 'remove-fillets': 'REMOVE FILLETS', isoparam: 'ISOPARAM', 'offset-vertex': 'OFFSET VERTEX', slide: 'SLIDE CURVE CV', 'fillet-vertex': 'FILLET VERTEX', 'align-vertex': 'ALIGN VERTEX', 'align-curve': 'ALIGN CURVE', rebuild: 'REBUILD CURVE', 'rebuild-face': 'REBUILD FACE', 'match-face': 'MATCH FACE', 'deform-curve': 'DEFORM', image: 'REFERENCE IMAGE', instance: 'INSTANCE', untrim: 'UNTRIM', unwrap: 'UNWRAP FACE', section: 'SECTION ANALYSIS', place: 'PLACE', dimension: 'DIMENSION', text: 'TEXT', 'insert-knot': 'INSERT KNOT', 'offset-edge': 'OFFSET EDGE', material: 'SET MATERIAL', export: 'EXPORT', 'export-mesh': 'EXPORT MESH', 'export-drawing': 'EXPORT DRAWING', 'measure-continuity': 'MEASURE CONTINUITY', trim: 'TRIM', 'cut-curve': 'CUT CURVE', 'bridge-edge': 'BRIDGE EDGE', 'align-surface': 'ALIGN SURFACE', 'project-align': 'PROJECT ALIGN', 'constrained-surface': 'CONSTRAINED SURFACE', polysplines: 'POLYSPLINES', square: 'SQUARE', extend: 'EXTEND CURVE', 'tangent-circle': 'TANGENT CIRCLE', split: 'SPLIT CURVE', 'measure-distance': 'MEASURE DISTANCE', 'measure-radius': 'MEASURE RADIUS', 'move-measure': 'MOVE MEASUREMENT' };
+const EDITS = { 'remove-fillets': 'REMOVE FILLETS', isoparam: 'ISOPARAM', 'offset-vertex': 'OFFSET VERTEX', slide: 'SLIDE CURVE CV', 'fillet-vertex': 'FILLET VERTEX', 'align-vertex': 'ALIGN VERTEX', 'align-curve': 'ALIGN CURVE', rebuild: 'REBUILD CURVE', 'rebuild-face': 'REBUILD FACE', 'match-face': 'MATCH FACE', 'deform-curve': 'DEFORM', image: 'REFERENCE IMAGE', instance: 'INSTANCE', untrim: 'UNTRIM', unwrap: 'UNWRAP FACE', section: 'SECTION ANALYSIS', place: 'PLACE', dimension: 'DIMENSION', text: 'TEXT', 'insert-knot': 'INSERT KNOT', 'offset-edge': 'OFFSET EDGE', material: 'SET MATERIAL', export: 'EXPORT', 'export-mesh': 'EXPORT MESH', 'export-drawing': 'EXPORT DRAWING', 'measure-continuity': 'MEASURE CONTINUITY', trim: 'TRIM', 'cut-curve': 'CUT CURVE', 'bridge-edge': 'BRIDGE EDGE', 'align-surface': 'ALIGN SURFACE', 'project-align': 'PROJECT ALIGN', 'constrained-surface': 'CONSTRAINED SURFACE', polysplines: 'POLYSPLINES', 'edit-cage': 'EDIT CAGE', square: 'SQUARE', extend: 'EXTEND CURVE', 'tangent-circle': 'TANGENT CIRCLE', split: 'SPLIT CURVE', 'measure-distance': 'MEASURE DISTANCE', 'measure-radius': 'MEASURE RADIUS', 'move-measure': 'MOVE MEASUREMENT' };
 // The LABS commands (labs.js) share the command dialog's titles and the key strip.
 Object.assign(EDITS, LABS_NAMES);
 Object.assign(KEYS, LABS_KEYS);
@@ -291,10 +293,19 @@ const SHELL = `
       <button role="tab" data-id="tab-outliner" aria-selected="true" title="Outliner">${icon('tab-outliner')}<span class="sr-only">OUTLINER</span></button>
       <button role="tab" data-id="tab-history" aria-selected="false" title="History">${icon('tab-history')}<span class="sr-only">HISTORY</span><span data-id="history-count">00</span></button>
       <button role="tab" data-id="tab-materials" aria-selected="false" title="Materials: the ones in use, and the library to drag onto a body">${icon('tab-materials')}<span class="sr-only">MATERIALS</span></button>
+      <button role="tab" data-id="tab-assets" aria-selected="false" title="Assets: bodies kept to use in any file, and asset packs to load or share; click one to insert it, or drag it into the view">${icon('tab-assets')}<span class="sr-only">ASSETS</span></button>
     </div>
     <input class="outliner-search" data-id="outliner-search" type="search" placeholder="SEARCH" aria-label="Search the outliner" title="Show only the rows whose name has this (Ctrl+F over the outliner; Escape clears)" hidden>
     <div class="list" data-id="outliner"></div>
     <div class="list" data-id="history" hidden></div>
+    <div class="list assets-tab" data-id="assets-tab" hidden>
+      <div class="asset-bar"><button data-id="asset-load" title="Load an asset pack (${'.w3dpack'}): its assets join the library">${icon('pack-load')}<span>LOAD PACK</span></button><button data-id="asset-export" title="Export asset pack: every asset in the library to one file to use elsewhere or share">${icon('pack-export')}<span>EXPORT PACK</span></button></div>
+      <input type="file" data-id="asset-file" accept=".w3dpack,application/json" hidden>
+      <span class="label">RECENT ASSET PACKS</span>
+      <div data-id="asset-packs"></div>
+      <span class="label">ASSETS</span>
+      <div class="mats-grid asset-grid" data-id="asset-grid"></div>
+    </div>
     <div class="list mats-tab" data-id="materials-tab" hidden>
       <span class="label">USED MATERIALS</span>
       <div data-id="mats-used"></div>
@@ -312,6 +323,7 @@ const SHELL = `
     <canvas aria-label="3D modeling viewport"></canvas>
     <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
     <nav class="tools rail" data-id="tools" aria-label="Tools" aria-orientation="vertical"></nav>
+    <div class="fail-banner" data-id="fail-banner" role="alert" hidden>${icon('fail')}<span></span><button data-id="fail-close" aria-label="Close" title="Close">×</button></div>
     <section class="cmd-dialog" data-id="cmd-dialog" aria-label="Command options" hidden>
       <div class="cd-head"><span data-id="cd-name">—</span><span class="cd-tools"><button data-id="cd-help" aria-expanded="false" aria-label="Help" title="What this command does, and how to finish it">${icon('info')}</button><button data-id="cd-fold" aria-expanded="true" aria-label="Fold" title="Fold the options away (the command keeps running)">${icon('fold')}</button></span></div>
       <p class="cd-help" data-id="cd-help-text" hidden></p>
@@ -340,7 +352,7 @@ const SHELL = `
     </div>
     <div class="vpop" data-id="view-pop" role="dialog" aria-label="Shader and view settings" hidden>
 
-      <div class="field"><label for="w3d-comb-scale">COMB SCALE</label><input id="w3d-comb-scale" data-id="comb-scale" type="range" min="0.1" max="4" step="0.1" value="1" title="Length of the curvature combs on curves and edges"><button class="pick" data-id="comb-auto" aria-label="Autosize combs" title="Autosize: combs sized again to fit the curves shown (the longest tooth a quarter of their size)">${icon('comb-auto')}</button></div>
+      <div class="field"><label for="w3d-comb-scale">COMB SCALE</label><input id="w3d-comb-scale" data-id="comb-scale" type="range" min="0.1" max="4" step="0.1" value="1" title="Length of the curvature combs on curves and edges"><button class="pick" data-id="comb-auto" aria-label="Autosize combs" title="Autoscale: combs sized to the view as it is now (the longest tooth about 80 pixels)">${icon('comb-auto')}</button></div>
       <span class="label">SHADER <output data-id="shader-name">CERAMIC DARK</output></span>
       <div class="swatches" data-id="shader-swatches" role="group" aria-label="Shader mode">${SHADERS.map(s => `<button data-shader="${s.id}" aria-pressed="${s.id === 'ceramic-dark'}" aria-label="${s.name}" title="${s.name}: ${s.use}" style="background: ${s.swatch}"></button>`).join('')}</div>
       <div class="swatches matcaps" data-id="matcap-swatches" role="group" aria-label="All matcaps"></div>
@@ -402,6 +414,7 @@ const SHELL = `
     <div class="ag-strip" data-id="ag-strip" role="status" aria-live="polite" hidden></div>
     <span class="snap-tag" data-id="snap-tag" hidden></span>
     <span class="gizmo-tag" data-id="gizmo-tag" hidden></span>
+    <span class="dim-hover" data-id="dim-hover" hidden title="Its size: press = to type a new one"></span>
     <div class="radial" data-id="radial" hidden><div class="radial-hub" data-id="radial-hub"></div></div>
     <button class="isolated" data-id="isolated" hidden title="Unisolate (Alt+.)">${icon('isolate')}<span>0 ISOLATED</span></button>
     <div class="boxsel" data-id="boxsel" hidden></div>
@@ -409,6 +422,7 @@ const SHELL = `
     <div class="palette" data-id="palette" hidden>
       <div class="palette-title" data-id="palette-title">SEARCH COMMANDS</div>
       <div class="palette-search"><input data-id="palette-input" placeholder="SEARCH" autocomplete="off" spellcheck="false"><kbd class="palette-use" data-id="palette-use" hidden title="Enter runs the highlighted command">USE ↵</kbd></div>
+      <div class="palette-tabs" role="tablist" aria-label="Which commands"><button role="tab" data-pltab="all" aria-selected="true" title="All commands">${icon('search')}</button><button role="tab" data-pltab="fav" aria-selected="false" title="Favourites only (right-click a command, or its … button, to add it)">${icon('star')}</button></div>
       <div class="palette-favs" data-id="palette-favs"></div>
       <ul data-id="palette-list" role="listbox"></ul>
       <div class="palette-foot">RIGHT-CLICK A COMMAND TO SET ITS KEY</div>
@@ -639,7 +653,7 @@ const SHELL = `
       <div class="seg" role="group" aria-label="Continuity with the reference"><button data-accont="G0" aria-pressed="false" title="Meet the reference point (G0)">G0</button><button data-accont="G1" aria-pressed="true" title="Meet it and carry its direction on (G1)">G1</button><button data-accont="G2" aria-pressed="false" title="Carry its curvature on too (G2)">G2</button></div>
       <div class="field" title="Where along the reference curve to meet it, 0 its start to 1 its end, by length"><label for="w3d-ac-p">PARAMETER</label><input id="w3d-ac-p" data-id="ac-p" type="number" step="0.05" min="0" max="1" value="1"></div>
       <div class="field" title="How fast the curve leaves the point, against how fast it does now (D)"><label for="w3d-ac-t">TENSION</label><input id="w3d-ac-t" data-id="ac-t" type="number" step="0.1" min="0.05" value="1"></div>
-      <div class="chips"><button data-id="ac-comb" aria-pressed="true" title="Show the curvature of both curves">CURVATURE</button><button data-id="ac-constrain" aria-pressed="false" title="Create constraints: the aligned end keeps meeting the other curve, made again with the same continuity when that curve is edited (for this session)">CONSTRAIN</button></div>
+      <div class="chips"><button data-id="ac-comb" aria-pressed="true" title="Show the curvature of both curves">CURVATURE</button><button data-id="ac-constrain" aria-pressed="true" title="Create constraints (C): the aligned end keeps meeting the other curve, made again with the same continuity when that curve is edited (for this session)">CONSTRAIN</button></div>
     </div>
     <div class="sec" data-panel="square" hidden>
       <span class="hint" data-id="sq-hint">—</span>
@@ -656,7 +670,7 @@ const SHELL = `
       <div class="seg" data-id="sq-qrow" role="group" aria-label="Quality: how closely the fit follows the sides" hidden><button data-sqquality="auto" aria-pressed="true" title="Auto: within 0.01 mm of the sides">AUTO</button><button data-sqquality="high" aria-pressed="false" title="High: within 0.001 mm">HIGH</button><button data-sqquality="max" aria-pressed="false" title="Max: within 0.0001 mm">MAX</button></div>
       <span class="label">BOUNDARY</span>
       <div class="seg" role="group" aria-label="How the isocurves leave the free sides"><button data-sqbound="natural" aria-pressed="true" title="Natural: the isocurves leave the sides as the fit has them">NATURAL</button><button data-sqbound="normal" aria-pressed="false" title="Normal: the isocurves leave the sides square to them">NORMAL</button><button data-sqbound="next" aria-pressed="false" title="Next: square to the sides that are nearly flat">NEXT</button><button data-sqbound="adjacent" aria-pressed="false" title="Adjacent: the isocurves lean from one neighbouring side's direction to the other's">ADJ.</button></div>
-      <div class="chips"><button data-id="sq-analysis" aria-pressed="false" title="Analysis: check how the sheet meets its sides (G0 gap) and the faces along edge sides (G1 angle, G2 curvature) against the tolerances">ANALYSIS</button><button data-id="sq-constrain" aria-pressed="false" title="Create constraints: a sheet on curves stays on them, fitted again with the same options when they are edited (for this session)">CONSTRAIN</button></div>
+      <div class="chips"><button data-id="sq-analysis" aria-pressed="false" title="Analysis: check how the sheet meets its sides (G0 gap) and the faces along edge sides (G1 angle, G2 curvature) against the tolerances">ANALYSIS</button><button data-id="sq-constrain" aria-pressed="true" title="Create constraints (C): a sheet on curves stays on them, fitted again with the same options when they are edited (for this session)">CONSTRAIN</button></div>
       <div data-id="sq-analysis-row" hidden>
         <div class="field two" title="Analysis tolerances: the largest gap (mm) and angle out of a face (°) that still pass"><label for="w3d-sq-tg0">G0 MM · G1 °</label><input id="w3d-sq-tg0" data-id="sq-tg0" type="number" step="0.01" min="0" value="0.01" aria-label="G0 tolerance"><input data-id="sq-tg1" type="number" step="0.1" min="0" value="0.5" aria-label="G1 tolerance"></div>
         <div class="field" title="Analysis tolerance: the largest difference in curvature across an edge side that still passes, per mm"><label for="w3d-sq-tg2">G2 /MM</label><input id="w3d-sq-tg2" data-id="sq-tg2" type="number" step="0.0005" min="0" value="0.001"></div>
@@ -669,6 +683,11 @@ const SHELL = `
       <span class="hint" data-id="ps-hint">—</span>
       <div class="chips"><button data-id="ps-load" title="Load mesh: an OBJ file whose faces become the patches (quads are best; triangles and n-gons are subdivided once first)">LOAD MESH</button><button data-id="ps-merge" aria-pressed="true" title="Merge Patches: patches laid out as a grid become one surface with a clean grid of control points; off, every patch keeps its own">MERGE PATCHES</button><button data-id="ps-exact" aria-pressed="false" title="Interpolate Boundary Exactly: the surface's open edges run through the mesh's boundary vertices, so two open bodies made from meshes that share a boundary meet">INTERPOLATE BOUNDARY EXACTLY</button></div>
       <input type="file" data-id="ps-file" accept=".obj" hidden>
+    </div>
+    <div class="sec" data-panel="edit-cage" hidden>
+      <span class="hint" data-id="cg-hint">—</span>
+      <div class="field"><label>POINTS</label><output data-id="cg-count">0</output></div>
+      <div class="chips"><button data-id="cg-grab" title="Move the picked cage points (G): they follow the pointer across the view, click to drop them">${icon('move')}<span>MOVE</span></button><button data-id="cg-all" title="Pick every cage point (A)">${icon('pick-all')}<span>ALL</span></button><button data-id="cg-extract" title="New surface from the cage faces whose corners are all picked (Ctrl+D)">${icon('duplicate')}<span>NEW SURFACE</span></button></div>
     </div>
     <div class="sec" data-panel="constrained-surface" hidden>
       <span class="hint" data-id="cs-hint">—</span>
@@ -956,11 +975,11 @@ const SHELL = `
       <div class="field two" title="How far the bridge holds each end's direction (D sets both)"><label for="w3d-br-t1a">G1 TENSION</label><input id="w3d-br-t1a" data-id="br-t1a" type="number" step="0.1" min="0.05" value="1" aria-label="G1 TENSION at the start"><input data-id="br-t1b" type="number" step="0.1" min="0.05" value="1" aria-label="G1 TENSION at the end"></div>
       <div class="field two" title="Moves the second and third control points along each end; the curvature is kept"><label for="w3d-br-t2a">G2 TENSION</label><input id="w3d-br-t2a" data-id="br-t2a" type="number" step="0.1" min="0.05" value="1" aria-label="G2 TENSION at the start"><input data-id="br-t2b" type="number" step="0.1" min="0.05" value="1" aria-label="G2 TENSION at the end"></div>
       <div class="field two" title="Moves only the third control point; G3 is kept"><label for="w3d-br-t3a">G3 TENSION</label><input id="w3d-br-t3a" data-id="br-t3a" type="number" step="0.1" min="0.05" value="1" aria-label="G3 TENSION at the start"><input data-id="br-t3b" type="number" step="0.1" min="0.05" value="1" aria-label="G3 TENSION at the end"></div>
-      <span class="label">CONTINUITY</span>
-      <div class="chips"><button data-id="br-start" title="Continuity at the start (click to cycle)">START G1</button><button data-id="br-end" title="Continuity at the end (click to cycle)">END G1</button></div>
+      ${['START', 'END'].map((w, i) => `<span class="label">${w} CURVATURE</span>
+      <div class="seg" role="group" aria-label="Continuity at the ${w.toLowerCase()}">${['G0', 'G1', 'G2', 'G3'].map(g => `<button data-brcont="${i}" data-g="${g}" aria-pressed="${g === 'G1'}" title="${g} at the ${w.toLowerCase()} (Tab cycles both)">${g}</button>`).join('')}</div>`).join('')}
       <span class="label">AXIS</span>
       <div class="seg" role="group" aria-label="Constrain the bridge to an axis"><button data-braxis="" aria-pressed="true" title="The bridge leaves along the curves themselves">NONE</button><button data-braxis="x" aria-pressed="false" title="The bridge leaves both ends along X"><kbd>X</kbd>X</button><button data-braxis="y" aria-pressed="false" title="The bridge leaves both ends along Y"><kbd>Y</kbd>Y</button><button data-braxis="z" aria-pressed="false" title="The bridge leaves both ends along Z"><kbd>Z</kbd>Z</button></div>
-      <div class="chips"><button data-id="br-trim" aria-pressed="false" title="Trim the curves where they run on past the bridge"><kbd>Q</kbd>TRIM</button><button data-id="br-comb" aria-pressed="false" title="Show the curvature of the bridge and the curves it joins">CURVATURE</button><button data-id="br-constrain" aria-pressed="false" title="Create constraints: the bridge stays joined to the curves it bridges, remade with the same continuity when they are edited (for this session)">CONSTRAIN</button></div>
+      <div class="chips"><button data-id="br-trim" aria-pressed="false" title="Trim the curves where they run on past the bridge"><kbd>Q</kbd>TRIM</button><button data-id="br-comb" aria-pressed="false" title="Show the curvature of the bridge and the curves it joins">CURVATURE</button><button data-id="br-constrain" aria-pressed="true" title="Create constraints (C): the bridge stays joined to the curves it bridges, remade with the same continuity when they are edited (for this session)">CONSTRAIN</button></div>
     </div>
     </div>
     <div class="sec" data-panel="bridge-edge" hidden>
@@ -977,29 +996,48 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="align-surface" hidden>
       <span class="hint" data-id="as-hint">—</span>
+      <!-- Plasticity 2026.2 Edge Align: solver tabs, continuity, then collapsible sections. -->
+      <div class="seg" role="group" aria-label="Solver" data-id="as-solver"><button data-assolver="constrained" aria-pressed="true" title="Constrained: the side is fitted to the reference edge and face">CONSTRAINED</button><button data-assolver="collinear" aria-pressed="false" title="Collinear: the control points line up one for one across the edge, the hulls running straight on (G0 or G1; Symmetric moves both sheets)">COLLINEAR</button></div>
       <span class="label">CONTINUITY</span>
       <div class="seg" role="group" aria-label="Continuity with the reference"><button data-ascont="G0" aria-pressed="false" title="Meet the reference edge (G0)">G0</button><button data-ascont="G1" aria-pressed="true" title="Meet it and its tangent plane (G1)">G1</button><button data-ascont="G2" aria-pressed="false" title="Meet it, its tangent plane and its curvature (G2)">G2</button></div>
-      <div class="field" title="How fast the sheet leaves its side, against how fast it does now (D)"><label for="w3d-as-t">TENSION</label><input id="w3d-as-t" data-id="as-t" type="number" step="0.1" min="0.05" value="1"></div>
-      <div class="field" title="How many more rows of control points follow the aligned ones, less and less (0: none)"><label for="w3d-as-blend">BLEND EXTRA ROWS</label><input id="w3d-as-blend" data-id="as-blend" type="number" step="1" min="0" value="0"></div>
-      <div class="field" title="How much the sheet's own shape holds the blended rows back (0 to 1)"><label for="w3d-as-infl">INPUT SHAPE INFLUENCE</label><input id="w3d-as-infl" data-id="as-infl" type="number" step="0.1" min="0" max="1" value="0"></div>
-      <div class="field two" title="Rebuild the sheet to this degree and number of spans each way before aligning (0: keep it as it is)"><label for="w3d-as-deg">DEGREE · SPANS</label><input id="w3d-as-deg" data-id="as-deg" type="number" step="1" min="0" max="7" value="0" aria-label="Degree"><input data-id="as-spans" type="number" step="1" min="0" value="0" aria-label="Spans"></div>
-      <div class="field two" title="Align in full only between these fractions along the side, easing out to the side's ends"><label for="w3d-as-p0">PARTIAL START · END</label><input id="w3d-as-p0" data-id="as-p0" type="number" step="0.05" min="0" max="1" value="0" aria-label="Partial start"><input data-id="as-p1" type="number" step="0.05" min="0" max="1" value="1" aria-label="Partial end"></div>
-      <span class="label">SOLVER</span>
-      <div class="seg" role="group" aria-label="Solver"><button data-assolver="constrained" aria-pressed="true" title="Constrained: the side is fitted to the reference edge and face">CONSTRAINED</button><button data-assolver="collinear" aria-pressed="false" title="Collinear: the control points line up one for one across the edge, the hulls running straight on (G0 or G1; Symmetric moves both sheets)">COLLINEAR</button></div>
-      <span class="label">BOUNDARY</span>
-      <div class="seg" role="group" aria-label="How the sheet leaves the aligned side at its ends"><button data-asbound="natural" aria-pressed="true" title="Natural: the sheet leaves the side's ends as the fit has it">NATURAL</button><button data-asbound="normal" aria-pressed="false" title="Normal: the sheet leaves the side's ends square to the side">NORMAL</button><button data-asbound="next" aria-pressed="false" title="Next: square where the neighbouring side is nearly flat">NEXT</button><button data-asbound="adjacent" aria-pressed="false" title="Adjacent: along the sheet's own neighbouring sides, as they ran before">ADJ.</button><button data-asbound="skew" aria-pressed="false" title="Skew: the sheet leaves the side's ends tilted by the start and end angles from square (G1 or G2)">SKEW</button></div>
-      <div class="field two" data-id="as-skew-row" hidden title="Skew: how far each end of the side tilts from square, outward positive (degrees)"><label for="w3d-as-k0">SKEW START · END °</label><input id="w3d-as-k0" data-id="as-k0" type="number" step="5" min="-85" max="85" value="0" aria-label="Skew start"><input data-id="as-k1" type="number" step="5" min="-85" max="85" value="0" aria-label="Skew end"></div>
-      <div class="chips"><button data-id="as-symmetric" aria-pressed="false" title="Symmetric: both sheets move, meeting halfway between their edges (G0 or G1)">SYMMETRIC</button><button data-id="as-analysis" aria-pressed="false" title="Analysis: check how the sheets meet along the edge (G0 gap, G1 angle, G2 curvature) against the tolerances">ANALYSIS</button><button data-id="as-ratio" aria-pressed="false" title="Match tangent length ratio: along the side, the sheet leaves it faster or slower as the reference face does across its edge (G1 and G2)">MATCH RATIO</button><button data-id="as-constrain" aria-pressed="false" title="Create constraints: the sheet stays aligned to the reference, aligned again with the same options when the reference is edited (for this session)">CONSTRAIN</button></div>
-      <div data-id="as-analysis-row" hidden>
+      <details class="advanced as-sec"><summary>BLENDING</summary>
+        <div class="field" title="How many more rows of control points follow the aligned ones, less and less (0: none)"><label for="w3d-as-blend">BLEND EXTRA ROWS</label><input id="w3d-as-blend" data-id="as-blend" type="number" step="1" min="0" value="0"></div>
+        <div class="field" title="How much the sheet's own shape holds the blended rows back (0 to 1)"><label for="w3d-as-infl">INPUT SHAPE INFLUENCE</label><input id="w3d-as-infl" data-id="as-infl" type="number" step="0.1" min="0" max="1" value="0"></div>
+      </details>
+      <details class="advanced as-sec"><summary>TENSION</summary>
+        <div class="field" title="How fast the sheet leaves its side, against how fast it does now (D)"><label for="w3d-as-t">TENSION</label><input id="w3d-as-t" data-id="as-t" type="number" step="0.1" min="0.05" value="1"></div>
+      </details>
+      <details class="advanced as-sec"><summary>PARTIAL ALIGNMENT</summary>
+        <div class="field two" title="Align in full only between these fractions along the side, easing out to the side's ends"><label for="w3d-as-p0">PARTIAL START · END</label><input id="w3d-as-p0" data-id="as-p0" type="number" step="0.05" min="0" max="1" value="0" aria-label="Partial start"><input data-id="as-p1" type="number" step="0.05" min="0" max="1" value="1" aria-label="Partial end"></div>
+      </details>
+      <details class="advanced as-sec"><summary>BOUNDARY</summary>
+        <div class="seg" role="group" aria-label="How the sheet leaves the aligned side at its ends"><button data-asbound="natural" aria-pressed="true" title="Natural: the sheet leaves the side's ends as the fit has it">NATURAL</button><button data-asbound="normal" aria-pressed="false" title="Normal: the sheet leaves the side's ends square to the side">NORMAL</button><button data-asbound="next" aria-pressed="false" title="Next: square where the neighbouring side is nearly flat">NEXT</button><button data-asbound="adjacent" aria-pressed="false" title="Adjacent: along the sheet's own neighbouring sides, as they ran before">ADJ.</button><button data-asbound="skew" aria-pressed="false" title="Skew: the sheet leaves the side's ends tilted by the start and end angles from square (G1 or G2)">SKEW</button></div>
+        <div class="field two" data-id="as-skew-row" hidden title="Skew: how far each end of the side tilts from square, outward positive (degrees)"><label for="w3d-as-k0">SKEW START · END °</label><input id="w3d-as-k0" data-id="as-k0" type="number" step="5" min="-85" max="85" value="0" aria-label="Skew start"><input data-id="as-k1" type="number" step="5" min="-85" max="85" value="0" aria-label="Skew end"></div>
+      </details>
+      <details class="advanced as-sec"><summary>SURFACE REBUILD</summary>
+        <div class="field two" title="Rebuild the sheet to this degree and number of spans each way before aligning (0: keep it as it is)"><label for="w3d-as-deg">DEGREE · SPANS</label><input id="w3d-as-deg" data-id="as-deg" type="number" step="1" min="0" max="7" value="0" aria-label="Degree"><input data-id="as-spans" type="number" step="1" min="0" value="0" aria-label="Spans"></div>
+      </details>
+      <details class="advanced as-sec" open><summary>SYMMETRY</summary>
+        <div class="seg" role="group" aria-label="Symmetry"><button data-id="as-symmetric" aria-pressed="false" title="Symmetric: both sheets move, meeting halfway between their edges (G0 or G1)">SYMMETRIC</button><button data-id="as-asymmetric" aria-pressed="true" title="Asymmetric: only the sheet being aligned moves; the reference stays">ASYMMETRIC</button></div>
+        <div class="chips"><button data-id="as-ratio" aria-pressed="false" title="Match tangent length ratio: along the side, the sheet leaves it faster or slower as the reference face does across its edge (G1 and G2)">MATCH TARGET LENGTH RATIO</button></div>
+      </details>
+      <details class="advanced as-sec" open><summary>ANALYSIS</summary>
+        <div class="chips"><button data-id="as-analysis" aria-pressed="false" title="Analysis: check how the sheets meet along the edge (G0 gap, G1 angle, G2 curvature) against the tolerances">ANALYSIS</button></div>
+        <div data-id="as-analysis-row" hidden>
         <div class="field two" title="Analysis tolerances: the largest gap (mm) and angle between the faces (°) that still pass"><label for="w3d-as-tg0">G0 MM · G1 °</label><input id="w3d-as-tg0" data-id="as-tg0" type="number" step="0.01" min="0" value="0.01" aria-label="G0 tolerance"><input data-id="as-tg1" type="number" step="0.1" min="0" value="0.5" aria-label="G1 tolerance"></div>
         <div class="field" title="Analysis tolerance: the largest difference in curvature across the edge that still passes, in percent"><label for="w3d-as-tg2">G2 %</label><input id="w3d-as-tg2" data-id="as-tg2" type="number" step="1" min="0" value="5"></div>
         <div class="field"><label>G0</label><output data-id="as-r0">—</output></div>
         <div class="field"><label>G1</label><output data-id="as-r1">—</output></div>
         <div class="field"><label>G2</label><output data-id="as-r2">—</output></div>
-      </div>
+        </div>
+      </details>
+      <div class="chips"><button data-id="as-constrain" aria-pressed="true" title="Create constraints (C): the sheet stays aligned to the reference, aligned again with the same options when the reference is edited (for this session)">CREATE CONSTRAINTS</button></div>
     </div>
     <div class="sec" data-panel="project-align" hidden>
       <span class="hint" data-id="pa-hint">—</span>
+      <div class="field"><button class="pick" data-id="pa-edge-step" aria-pressed="true" title="The edge of a B-spline sheet whose side moves">EDGE</button><output data-id="pa-edge">—</output></div>
+      <div class="field"><button class="pick" data-id="pa-face-step" aria-pressed="false" title="The face of another body the side drops onto">REFERENCE</button><output data-id="pa-face">—</output></div>
+      <div class="field"><button class="pick" data-id="pa-curve-step" aria-pressed="false" title="Optional: a curve on the reference surface for the side to meet">CURVE</button><output data-id="pa-curve">—</output></div>
       <span class="label">CONTINUITY</span>
       <div class="seg" role="group" aria-label="Continuity with the reference surface"><button data-pacont="G0" aria-pressed="false" title="Meet the reference surface (G0)">G0</button><button data-pacont="G1" aria-pressed="true" title="Meet it and its tangent plane (G1)">G1</button><button data-pacont="G2" aria-pressed="false" title="Meet it, its tangent plane and its curvature (G2)">G2</button><button data-pacont="PERP" aria-pressed="false" title="Meet it and leave it square (Perpendicular)">PERP</button></div>
       <span class="label">SOLVER</span>
@@ -1358,6 +1396,10 @@ const STEPS = {
   // Deform [Basics of Plasticity 04:03].
   'dc-ref-step': ['Select reference face', 'as a neutral plane'],
   'dc-target-step': ['Select target face', 'to deform with'],
+  // Project Align (inferred from its manual page: edge, reference surface, optional curve).
+  'pa-edge-step': ['Select edge', 'of a sheet to align', 'edge', 'edges'],
+  'pa-face-step': ['Select reference surface', 'to project onto', 'face', 'faces'],
+  'pa-curve-step': ['Select curve (optional)', 'on the surface to meet', 'curve', 'curves'],
 };
 
 /** The ••• list Plasticity shows above the Command Bar, in its order [T 08:39]; each row runs the
@@ -1787,16 +1829,26 @@ export async function mount(root, backend) {
   // Plasticity's Constraint System (constraints.js): every curve replacement also remakes the
   // constrained bridges hanging on the replaced curves, in the same undo step.
   const constraints = new Constraints();
-  let bridgeConstrain = false;   // Create Constraints, remembered between bridges as in Plasticity
-  let alignConstrain = false;    // and between Vertex Aligns
-  let squareConstrain = false;   // and between Squares
-  let surfaceConstrain = false;  // and between Align Surfaces
+  // Create Constraints: on at first (Plasticity 2026.2 shows it on in every dialog that has it),
+  // then remembered between commands of each kind.
+  let bridgeConstrain = true;    // between bridges
+  let bridgeTrim = true;         // Bridge Curve's Trim: on at first (2026.2 dialog), then remembered
+  let alignConstrain = true;     // between Vertex Aligns
+  let squareConstrain = true;    // between Squares
+  let surfaceConstrain = true;   // between Align Surfaces
   let realigning = Promise.resolve();   // aligned sheets following their references, one at a time
   if (backend.replaceCurves) {
     const rawReplace = backend.replaceCurves.bind(backend);
     backend.replaceCurves = async (ids, list) => {
-      const p = constraints.plan(ids, list, curveById, (ins, k, out) => k.kind === 'bridge' ? bridgeContinuous(ins[0], k.ea, ins[1], k.eb, k.options) : alignCurveEnd(out, k.endT, ins[0], k.endR, k.options));
+      // A constrained bridge's own points moved by hand: kept to its continuity (bridgeGesture).
+      const reshape = ({ k }, ins, edited) => {
+        if (k.kind !== 'bridge') return null;
+        const options = bridgeGesture(bridgeContinuous(ins[0], k.ea, ins[1], k.eb, k.options), edited, k.options);
+        return options && { options, curve: bridgeContinuous(ins[0], k.ea, ins[1], k.eb, options) };
+      };
+      const p = constraints.plan(ids, list, curveById, (ins, k, out) => k.kind === 'bridge' ? bridgeContinuous(ins[0], k.ea, ins[1], k.eb, k.options) : alignCurveEnd(out, k.endT, ins[0], k.endR, k.options), reshape);
       const sheets = constraints.sheetsOn(ids, id => !!curveById(id));
+      if (p.swaps.size) list = list.map((c, i) => p.swaps.get(i) ?? c);
       const r = await rawReplace([...ids, ...p.ids], [...list, ...p.list]);
       p.done(r.ids);
       const own = r.ids.slice(0, list.length);
@@ -1863,32 +1915,131 @@ export async function mount(root, backend) {
     return { curves: [...new Set(curves)], bodies: [...new Set(bodies)] };
   }
   /**
-   * Toggle Constraints: a mark on each constrained curve (its middle) and sheet (the middle of its
-   * box, or of the aligned edge). How Plasticity draws them isn't documented; ours is inferred.
+   * Toggle Constraints: Plasticity 2026.2 puts a green badge (a chain and the continuity, "G2") at
+   * each join a constraint holds: both ends of a constrained bridge, the aligned end of a Vertex
+   * Align, the aligned edge of an Align Surface, and (ours, inferred) the middle of a Square sheet.
+   * Clicking a badge edits the constraint (EDIT SURFACE CONSTRAINT, editConstraint below).
    */
-  function drawConstraintMarks() {
-    for (const o of [...constraintMarks.children]) dispose(o);
-    constraintMarks.visible = view.constraints;
-    if (!view.constraints || !constraints.count) return;
-    const pts = [];
-    const held = constrainedObjects();
-    for (const id of held.curves) {
+  let constraintBadges = [];
+  function constraintJoins() {
+    const exists = id => !!curveById(id), out = [];
+    const ends = id => {
       const c = curveById(id);
-      if (!c) continue;
-      try { const { points } = curveSamples(c, 64), f = curveFrame(c), m = points[Math.floor(points.length / 2)]; pts.push(lift(f, { x: m[0], y: m[1], z: m[2] ?? 0 })); } catch { /* no mark */ }
+      if (!c) return null;
+      try { const { points } = curveSamples(c, 64), f = curveFrame(c), at = q => lift(f, { x: q[0], y: q[1], z: q[2] ?? 0 }); return [at(points[0]), at(points[points.length - 1]), points.map(at)]; } catch { return null; }
+    };
+    for (const r of constraints.live(exists)) {
+      const e = ends(r.out);
+      if (!e) continue;
+      if (r.k.kind === 'bridge') e.slice(0, 2).forEach((at, end) => out.push({ k: r.k, r, end, at, g: r.k.options.continuity?.[end] ?? 'G1' }));
+      else {
+        // The aligned end is the one that meets the reference curve.
+        const ref = ends(r.ins[0])?.[2] ?? [], near = p => Math.min(...ref.map(q => q.distanceTo(p)));
+        out.push({ k: r.k, r, at: ref.length && near(e[1]) < near(e[0]) ? e[1] : e[0], g: r.k.options.continuity ?? 'G1' });
+      }
     }
     for (const k of constraints.sheets) {
       const b = bodyOf(k.sheet);
-      if (!b?.positions?.length) continue;
-      const box = new THREE.Box3().setFromArray(b.positions);
-      pts.push(box.getCenter(new THREE.Vector3()));
+      if (b?.positions?.length) out.push({ k, at: new THREE.Box3().setFromArray(b.positions).getCenter(new THREE.Vector3()), g: k.options?.continuity ?? 'G0' });
     }
-    for (const k of constraints.surfaces) if (bodyOf(k.target)) pts.push(new THREE.Vector3(...edgeMiddle(k.target, edgeNear(k.target, k.tMark))));
-    if (!pts.length) return;
-    const marks = new THREE.Points(new THREE.BufferGeometry().setFromPoints(pts), new THREE.PointsMaterial({ color: COLORS.accent, size: 10, sizeAttenuation: false, depthTest: false }));
-    marks.renderOrder = 14;
-    constraintMarks.add(marks);
+    for (const k of constraints.surfaces) if (bodyOf(k.target)) out.push({ k, at: new THREE.Vector3(...edgeMiddle(k.target, edgeNear(k.target, k.tMark))), g: k.options.continuity ?? 'G1' });
+    return out;
   }
+  function drawConstraintMarks() {
+    for (const o of [...constraintMarks.children]) dispose(o);
+    for (const b of constraintBadges) b.el.remove();
+    constraintBadges = [];
+    if (!view.constraints || !constraints.count) return;
+    const host = root.querySelector('main.view');
+    for (const j of constraintJoins()) {
+      const el = document.createElement('button');
+      el.className = 'cbadge';
+      el.dataset.id = 'constraint-badge';
+      el.innerHTML = `${icon('link')}<span>${j.g === 'FREE' ? 'FREE' : j.g}</span>`;
+      el.title = `Constraint ${j.g}: click to edit`;
+      el.setAttribute('aria-label', `Constraint ${j.g}`);
+      el.onpointerdown = e => e.stopPropagation();
+      el.onclick = e => { e.stopPropagation(); editConstraintMenu(e, j); };
+      host.appendChild(el);
+      constraintBadges.push({ el, at: j.at, owner: j.r ? { kind: 'curve', id: j.r.out } : { kind: 'solid', body: j.k.sheet ?? j.k.target } });
+    }
+    placeConstraintBadges();
+  }
+  // Small chips in the viewport that a command puts on its geometry (Square's per-side continuity).
+  let viewChips = [];
+  function addViewChip(at, text, title, onclick) {
+    const el = document.createElement('button');
+    el.className = 'vchip';
+    el.dataset.id = 'view-chip';
+    el.textContent = text;
+    el.title = title;
+    el.onpointerdown = e => e.stopPropagation();
+    el.onclick = e => { e.stopPropagation(); onclick(); };
+    root.querySelector('main.view').appendChild(el);
+    viewChips.push({ el, at });
+    placeViewChips();
+  }
+  function clearViewChips() { for (const c of viewChips) c.el.remove(); viewChips = []; }
+  function placeViewChips() {
+    if (!viewChips.length) return;
+    const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
+    for (const { el, at } of viewChips) {
+      const s = screenOf(at);
+      el.hidden = s.behind;
+      el.style.left = `${s.x + r.left - v.left}px`;
+      el.style.top = `${s.y + r.top - v.top}px`;
+    }
+  }
+  function placeConstraintBadges() {
+    if (!constraintBadges.length) return;
+    const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
+    const onlyLit = prefs.appearance.constraintDisplay === 'highlighted';
+    const lit = o => (hover && (o.kind === 'curve' ? hover.kind === 'curve' && hover.id === o.id : hover.body === o.body))
+      || (o.kind === 'curve' ? sel.has({ kind: 'curve', id: o.id }) : sel.has({ kind: 'solid', body: o.body }) || sel.list().some(it => it.body === o.body));
+    for (const { el, at, owner } of constraintBadges) {
+      const s = screenOf(at);
+      el.hidden = s.behind || !view.constraints || (onlyLit && !lit(owner) && !el.matches(':hover'));
+      el.style.left = `${s.x + r.left - v.left}px`;
+      el.style.top = `${s.y + r.top - v.top}px`;
+    }
+  }
+  /** EDIT SURFACE CONSTRAINT (Plasticity 2026.2, 10:52): the continuity it holds, or let it go. */
+  function editConstraintMenu(e, j) {
+    const k = j.k, kinds = k.kind === 'bridge' ? ['G0', 'G1', 'G2', 'G3'] : k.kind === 'square' ? ['FREE', 'G0', 'G1', 'G2'] : ['G0', 'G1', 'G2'];
+    const what = { bridge: `BRIDGE ${j.end ? 'END' : 'START'}`, align: 'ALIGN CURVE', square: 'SQUARE', 'align-surface': 'EDGE ALIGN' }[k.kind] ?? 'CONSTRAINT';
+    openOMenu(e, [
+      [`EDIT CONSTRAINT · ${what}`, () => {}, true],
+      null,
+      ...kinds.map(g => [`${g === j.g ? '✓ ' : ''}CONTINUITY ${g}`, () => editConstraint(j, g), g === j.g]),
+      null,
+      ['REMOVE CONSTRAINT', () => editConstraint(j, null)],
+    ]);
+  }
+  /** Hold the constraint of join `j` at continuity `g` (remade now, as one undo step), or drop it (`g` null). */
+  async function editConstraint(j, g) {
+    const k = j.k;
+    try {
+      if (k.kind === 'bridge' || k.kind === 'align') {
+        if (g === null) { constraints.list = constraints.list.filter(x => x !== k); toast('CONSTRAINT REMOVED'); return; }
+        if (k.kind === 'bridge') { k.options.continuity = [...k.options.continuity]; k.options.continuity[j.end] = g; }
+        else k.options.continuity = g;
+        // Replacing an input curve with itself remakes the constrained curve from it (constraints.plan).
+        const head = j.r.ins[0], { id: _, ...src } = curveById(head);
+        const { ids } = await backend.replaceCurves([head], [src]);
+        record(`CONSTRAINT ${g}`, ids[0], `${constraintWhat(k)} HELD AT ${g}`);
+        await curvesChanged(ids);
+      } else if (k.kind === 'square') {
+        if (g === null) { constraints.dropSheet(k); toast('CONSTRAINT REMOVED'); return; }
+        k.options = { ...k.options, continuity: g };
+        await refitSheets([{ k, curves: k.ins.map(c => Constraints.head(c, id => !!curveById(id))) }]);
+      } else {
+        if (g === null) { constraints.dropSurface(k); toast('CONSTRAINT REMOVED'); return; }
+        k.options = { ...k.options, continuity: g };
+        await realignSurfaces([k]);
+      }
+    } catch (err) { toast(say(err)); } finally { drawConstraintMarks(); }
+  }
+  const constraintWhat = k => ({ bridge: 'BRIDGE', align: 'ALIGNED END', square: 'SQUARE', 'align-surface': 'EDGE ALIGN' })[k.kind] ?? 'CONSTRAINT';
 
   // --- viewport and navigation ---------------------------------------------
   // Plasticity's mouse: middle-drag orbits, right-drag pans, the wheel zooms in steps and
@@ -2081,6 +2232,14 @@ export async function mount(root, backend) {
     camera.position.copy(controls.target).addScaledVector(dir, len);
     camera.lookAt(controls.target);
     if (k >= 1) turning = null;
+  }
+  /** Bridge Curve's Start/End curvature rows: the continuity held at each end; a face end holds G0 or G1 only. */
+  function showBridgeContinuity(g, faceEnd = [false, false]) {
+    for (const btn of $$('[data-brcont]')) {
+      const i = +btn.dataset.brcont;
+      btn.setAttribute('aria-pressed', String(btn.dataset.g === g[i]));
+      btn.disabled = faceEnd[i] && !['G0', 'G1'].includes(btn.dataset.g);
+    }
   }
   /** The view cube pad (Plasticity 2026.2): turn 90° (or 180°) about the camera's own axes, from any view. */
   function turnQuarter(kind) {
@@ -2821,7 +2980,10 @@ export async function mount(root, backend) {
   // Plasticity's curvature combs (manual: Toggle Curve Curvature): white teeth, a red line through their tips.
   const combMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthTest: false });
   const combTipMat = new THREE.LineBasicMaterial({ color: 0xff3b3b, depthTest: false });
-  const combScale = () => Number($('comb-scale').value) || 1;
+  // Comb autoscale (Plasticity 2026.2, What's new 7:58): sized to the view as it is, the longest
+  // tooth about 80 pixels long at the curves' middle; the slider then scales from there.
+  let combFit = 1;
+  const combScale = () => (Number($('comb-scale').value) || 1) * combFit;
   function drawCombs() {
     drawSurfaceCombs();
     for (const o of [...combGroup.children]) dispose(o);
@@ -3234,6 +3396,7 @@ export async function mount(root, backend) {
     paintShownPoints();
   }
   async function togglePoints() {
+    if (sel.size === 1 && sel.solids.length === 1 && cages.has(sel.solids[0])) return startCageEdit(sel.solids[0]);
     const curves = [...new Set([...sel.curves, ...sel.list('vertex').map(v => v.id)])].filter(curveById);
     const faces = sel.list('face'), solids = sel.solids.filter(b => org.shows(b));
     if (!curves.length && !faces.length && !solids.length) return toast('SELECT CURVES, FACES OR SOLIDS TO SHOW OR HIDE THEIR POINTS');
@@ -3507,7 +3670,140 @@ export async function mount(root, backend) {
     try {
       const name = assetName(label(id)) || `BODY ${id}`;
       await backend.markAsset({ id, name });
-      toast(`${name} KEPT AS AN ASSET; INSERT ASSET (COMMAND PALETTE) PUTS IT IN ANY FILE`);
+      const thumb = assetThumb(id);
+      if (thumb) assetThumbs({ ...assetThumbs(), [name]: thumb });
+      toast(`${name} KEPT AS AN ASSET; THE ASSETS TAB (OR INSERT ASSET) PUTS IT IN ANY FILE`);
+      if (!$('assets-tab').hidden) renderAssetsTab();
+    } catch (err) { toast(say(err)); }
+  }
+  // Plasticity 2026.2's Assets tab (left drawer): Recent asset packs, then a tile per asset. Click a
+  // tile to insert it, drag it into the view to drop it there; hovering one lights its copies in the
+  // scene. The pictures are kept by the app (w3d-asset-thumbs), the shapes by the backend's library.
+  const assetThumbs = write => {
+    if (write) { try { localStorage.setItem('w3d-asset-thumbs', JSON.stringify(write)); } catch { /* storage full: no pictures */ } return write; }
+    try { return JSON.parse(localStorage.getItem('w3d-asset-thumbs')) ?? {}; } catch { return {}; }
+  };
+  const recentPacks = write => {
+    if (write) { try { localStorage.setItem('w3d-asset-packs', JSON.stringify(write)); } catch { /* storage off */ } return write; }
+    try { return JSON.parse(localStorage.getItem('w3d-asset-packs')) ?? []; } catch { return []; }
+  };
+  const assetCopies = new Map();   // asset name → the bodies inserted from it this session
+  /** A small picture of body `id` alone, from the iso direction, as a PNG data URL (null if it can't be drawn). */
+  function assetThumb(id, size = 128) {
+    const src = bodyMesh(id);
+    if (!src || !renderer) return null;
+    const box = new THREE.Box3().setFromObject(src);
+    if (box.isEmpty()) return null;
+    const sphere = box.getBoundingSphere(new THREE.Sphere()), r = sphere.radius || 1;
+    const s = new THREE.Scene();
+    s.background = new THREE.Color(0x1b1b1e);
+    s.add(new THREE.HemisphereLight(0xffffff, 0x303034, 2.2));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    sun.position.set(1, 2, 1.5);
+    s.add(sun);
+    const copy = new THREE.Mesh(src.geometry, new THREE.MeshStandardMaterial({ color: 0xb9b6ae, roughness: 0.5, metalness: 0.05 }));
+    copy.matrixAutoUpdate = false;
+    copy.matrix.copy(src.matrixWorld);
+    s.add(copy);
+    const cam = new THREE.OrthographicCamera(-r, r, r, -r, 0.01, r * 10);
+    cam.position.copy(sphere.center).add(new THREE.Vector3(1, 0.8, 1).normalize().multiplyScalar(r * 4));
+    cam.lookAt(sphere.center);
+    const rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
+    const was = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(rt);
+      renderer.render(s, cam);
+      const px = new Uint8Array(size * size * 4);
+      renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = size;
+      const g = cv.getContext('2d'), img = g.createImageData(size, size);
+      for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+      g.putImageData(img, 0, 0);
+      return cv.toDataURL('image/png');
+    } catch { return null; } finally {
+      renderer.setRenderTarget(was);
+      rt.dispose();
+      copy.material.dispose();
+    }
+  }
+  /** Insert asset `name` as a new body; with `at` (a point on the construction plane), standing there. */
+  async function insertAsset(name, at = null) {
+    if (cmd) return toast('FINISH THE COMMAND FIRST');
+    await fileAction(async () => {
+      let r = await backend.insertAsset({ name });
+      sel.clear();
+      record(`INSERT ASSET ${name}`, r.id);
+      await showScene(r.scene);
+      if (at) {
+        // Its box's middle comes to the point, resting on the plane (inferred: Plasticity drops it under the pointer).
+        const box = new THREE.Box3().setFromObject(bodyMesh(r.id)), n = cplane.normal.clone().normalize();
+        const centre = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiply(n).length() / 2;
+        const offset = at.clone().addScaledVector(n, half).sub(centre);
+        if (offset.length() > 1e-9) {
+          r = await backend.commitMotion({ bodies: [r.id], offset: offset.toArray() });
+          record(`PLACE ASSET ${name}`, r.id);
+          await showScene(r.scene);
+        }
+      }
+      if (!assetCopies.has(name)) assetCopies.set(name, new Set());
+      assetCopies.get(name).add(r.id);
+      sel.add({ kind: 'solid', body: r.id });
+      selectionChanged({ quiet: true });
+      toast(`INSERTED ${name}`);
+    });
+  }
+  async function renderAssetsTab() {
+    const grid = $('asset-grid'), packs = $('asset-packs');
+    if (!backend.listAssets) { grid.innerHTML = '<span class="pm-none">ASSETS ARE NOT IN THIS BUILD YET</span>'; return; }
+    let names = [];
+    try { names = await backend.listAssets(); } catch (err) { toast(say(err)); }
+    const thumbs = assetThumbs(), have = new Set(names);
+    const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+    packs.innerHTML = recentPacks().map((p, i) => `<details class="asset-pack"><summary>${icon('pack-load')}<span>${esc(p.name)}</span><span class="tag">${p.assets.filter(a => have.has(a)).length}</span></summary>${p.assets.filter(a => have.has(a)).map(a => `<button class="asset-row" data-asset="${esc(a)}" data-pack="${i}">${esc(a)}</button>`).join('') || '<span class="pm-none">ITS ASSETS ARE NO LONGER IN THE LIBRARY</span>'}</details>`).join('') || '<span class="pm-none">NONE YET: LOAD A PACK</span>';
+    grid.innerHTML = names.map(n => `<div class="mat-tile asset-tile" draggable="true" data-asset="${esc(n)}" title="${esc(n)}: click to insert it, or drag it into the view · right-click to delete">${thumbs[n] ? `<img class="sw" alt="" src="${thumbs[n]}">` : `<span class="sw asset-none">${icon('tab-assets')}</span>`}<span class="nm">${esc(n)}</span></div>`).join('')
+      || '<span class="pm-none">NO ASSETS YET: RIGHT-CLICK A SOLID IN THE OUTLINER › MARK AS ASSET, OR LOAD A PACK</span>';
+    for (const t of root.querySelectorAll('.assets-tab [data-asset]')) {
+      const name = t.dataset.asset;
+      t.onclick = () => insertAsset(name);
+      t.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-asset', name); e.dataTransfer.effectAllowed = 'copy'; };
+      t.onmouseenter = () => { boxHover = [...(assetCopies.get(name) ?? [])].filter(id => bodyOf(id)).map(body => ({ kind: 'solid', body })); drawOverlays(); };
+      t.onmouseleave = () => { boxHover = []; drawOverlays(); };
+      t.oncontextmenu = e => { e.preventDefault(); openOMenu(e, [['INSERT', () => insertAsset(name)], ['DELETE ASSET', () => backend.deleteAsset({ name }).then(() => { const th = assetThumbs(); delete th[name]; assetThumbs(th); toast(`ASSET ${name} DELETED`); renderAssetsTab(); }, err => toast(say(err)))]]); };
+    }
+  }
+  /** Export Asset Pack: every asset in the library, with its picture, to one .w3dpack file. */
+  async function exportAssetPack() {
+    if (!backend.assetData) return toast('ASSET PACKS ARE NOT IN THIS BUILD YET');
+    try {
+      const names = await backend.listAssets();
+      if (!names.length) return toast('NO ASSETS TO PACK: RIGHT-CLICK A SOLID IN THE OUTLINER › MARK AS ASSET');
+      const thumbs = assetThumbs();
+      const assets = [];
+      for (const name of names) assets.push({ name, step: await backend.assetData({ name }), thumb: thumbs[name] });
+      const packName = ($('file-name').textContent.replace(/\.W3D$/i, '').replace(/^UNTITLED$/i, '') || 'ASSETS').toUpperCase();
+      const msg = await backend.saveExport(`${packName.toLowerCase().replace(/[^a-z0-9_-]+/g, '-')}${PACK_EXT}`, makePack(packName, assets));
+      recentPacks(rememberPack(recentPacks(), { name: packName, assets }));
+      if (msg) toast(msg);
+      if (!$('assets-tab').hidden) renderAssetsTab();
+    } catch (err) { toast(say(err)); }
+  }
+  /** Load an asset pack: its assets join the library (one of the same name is replaced) and it heads Recent asset packs. */
+  async function loadAssetPack(file) {
+    if (!backend.putAssetData) return toast('ASSET PACKS ARE NOT IN THIS BUILD YET');
+    try {
+      const pack = readPack(await file.text());
+      const thumbs = assetThumbs();
+      for (const a of pack.assets) {
+        const name = assetName(a.name) || 'ASSET';
+        await backend.putAssetData({ name, text: a.step });
+        if (a.thumb && /^data:image\/png;base64,/.test(a.thumb)) thumbs[name] = a.thumb;
+        a.name = name;
+      }
+      assetThumbs(thumbs);
+      recentPacks(rememberPack(recentPacks(), pack));
+      toast(`${pack.name.toUpperCase()}: ${pack.assets.length} ASSET${pack.assets.length > 1 ? 'S' : ''} LOADED`);
+      tab('assets');
     } catch (err) { toast(say(err)); }
   }
   async function insertAssetMenu(e) {
@@ -3516,16 +3812,7 @@ export async function mount(root, backend) {
     try { names = await backend.listAssets(); } catch (err) { return toast(say(err)); }
     if (!names.length) return toast('NO ASSETS YET: RIGHT-CLICK A SOLID IN THE OUTLINER › MARK AS ASSET');
     const at = e ?? { clientX: innerWidth / 2, clientY: innerHeight / 3 };
-    const insert = name => fileAction(async () => {
-      const r = await backend.insertAsset({ name });
-      if (cmd) abort();
-      sel.clear();
-      record(`INSERT ASSET ${name}`, r.id);
-      await showScene(r.scene);
-      sel.add({ kind: 'solid', body: r.id });
-      selectionChanged({ quiet: true });
-      toast(`INSERTED ${name}`);
-    });
+    const insert = name => { if (cmd) abort(); insertAsset(name); };
     const remove = () => openOMenu(at, names.map(name => [`DELETE ${name}`, () => backend.deleteAsset({ name }).then(() => toast(`ASSET ${name} DELETED`), err => toast(say(err)))]));
     openOMenu(at, [...names.map(name => [name, () => insert(name)]), null, ['DELETE AN ASSET…', () => setTimeout(remove)]]);
   }
@@ -3895,14 +4182,21 @@ export async function mount(root, backend) {
     $('tab-outliner').setAttribute('aria-selected', name === 'outliner');
     $('tab-history').setAttribute('aria-selected', name === 'history');
     $('tab-materials').setAttribute('aria-selected', name === 'materials');
+    $('tab-assets').setAttribute('aria-selected', name === 'assets');
     $('outliner').hidden = name !== 'outliner';
     $('history').hidden = name !== 'history';
     $('materials-tab').hidden = name !== 'materials';
+    $('assets-tab').hidden = name !== 'assets';
     if (name === 'materials') renderMaterialsTab();
+    if (name === 'assets') renderAssetsTab();
   }
   $('tab-outliner').onclick = () => tab('outliner');
   $('tab-history').onclick = () => tab('history');
   $('tab-materials').onclick = () => tab('materials');
+  $('tab-assets').onclick = () => tab('assets');
+  $('asset-load').onclick = () => $('asset-file').click();
+  $('asset-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadAssetPack(f); };
+  $('asset-export').onclick = () => exportAssetPack();
 
   // --- construction plane ---------------------------------------------------
   // Where sketches go when they land on no face; the grid is drawn on it. Plasticity: Space takes
@@ -4905,17 +5199,37 @@ export async function mount(root, backend) {
     failed: thickness(new THREE.LineBasicMaterial({ color: DANGER, depthTest: false }), 'edge'),
     hoverFace: new THREE.MeshBasicMaterial({ color: COLORS.ink, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     face: new THREE.MeshBasicMaterial({ color: COLORS.accent, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-    failedFace: new THREE.MeshBasicMaterial({ color: DANGER, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    // Plasticity 2026.2's failure diagnostics: the face at fault in magenta, the faces it meets in
+    // yellow, a red dot where it goes wrong.
+    failedFace: new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    failedNear: new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    failedBody: thickness(new THREE.LineBasicMaterial({ color: 0xff2bd6, depthTest: false }), 'edge'),
+    failedDot: new THREE.PointsMaterial({ color: DANGER, size: 12, sizeAttenuation: false, depthTest: false }),
   };
   let hover = null, failedEdges = [];
   // Plasticity 2026.2: when Boolean or Hollow fails, the problem geometry shows in red. Whole
   // bodies ({ body }) or some of their faces ({ body, faces }); cleared by the next good preview.
+  // With `message`, a red banner above the command dialog says what went wrong (× closes it).
   let failedParts = [];
-  function showFailed(parts) {
+  function showFailed(parts, message = null) {
+    failBanner(parts.length ? message : null);
     const key = JSON.stringify(parts);
     if (key === JSON.stringify(failedParts)) return;
     failedParts = parts;
     drawOverlays();
+  }
+  function failBanner(message) {
+    const el = $('fail-banner'), dialog = $('cmd-dialog');
+    el.hidden = !message;
+    if (el.hidden) return;
+    el.querySelector('span').textContent = message;
+    // Over the dialog; where the dialog is still out of sight (a quiet command), where it will be.
+    el.style.left = el.style.width = el.style.bottom = '';
+    if (!dialog || dialog.hidden) return;
+    const v = root.querySelector('main.view').getBoundingClientRect(), d = dialog.getBoundingClientRect();
+    el.style.left = `${d.left - v.left}px`;
+    el.style.width = `${d.width}px`;
+    el.style.bottom = `${v.bottom - d.top + 6}px`;
   }
   // What the box being dragged would take, lit as hover while it is dragged.
   let boxHover = [];
@@ -4955,8 +5269,18 @@ export async function mount(root, backend) {
       if (edges.length) put(id, edgeLines(b, edges.filter(n => !failedEdges.includes(n)), overlayMat.selected));
       if (failedEdges.length && edges.length) put(id, edgeLines(b, failedEdges, overlayMat.failed));
       for (const f of failedParts.filter(f => f.body === id)) {
-        if (f.faces) put(id, faceMesh(b, f.faces, overlayMat.failedFace));
-        else put(id, edgeLines(b, b.edges.map((_, n) => n), overlayMat.failed));
+        if (f.faces) {
+          put(id, faceMesh(b, f.faces, overlayMat.failedFace));
+          const near = [...new Set(f.faces.flatMap(n => faceRim(b, n).map(x => x.face)))].filter(n => n !== null && !f.faces.includes(n));
+          if (near.length) put(id, faceMesh(b, near, overlayMat.failedNear));
+        } else put(id, edgeLines(b, b.edges.map((_, n) => n), overlayMat.failedBody));
+        const dot = f.dot ?? (f.faces?.length ? faceCentre(b, f.faces[0])?.toArray() : null);
+        if (dot) {
+          const pt = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(dot, 3)), overlayMat.failedDot);
+          pt.renderOrder = 13;
+          pt.userData.overlay = true;
+          put(id, pt);
+        }
       }
     }
     paintCurves();
@@ -5268,10 +5592,30 @@ export async function mount(root, backend) {
     for (const b of $$('[data-snapkind]')) { b.setAttribute('aria-pressed', !next.off.includes(b.dataset.snapkind)); b.disabled = !next.on; }
     for (const b of $$('[data-snapon]')) { b.setAttribute('aria-pressed', !(next.objOff ?? []).includes(b.dataset.snapon)); b.disabled = !next.on; }
   }
+  // Plasticity 2026.2 (What's new 5:14): drawing on a mesh lights the triangle being snapped to.
+  // Ours lights the facet under the pointer when a point lands on a face.
+  const snapTri = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthTest: false }));
+  snapTri.add(new THREE.LineLoop(snapTri.geometry, new THREE.LineBasicMaterial({ color: 0xffd23f, depthTest: false })));
+  snapTri.renderOrder = snapTri.children[0].renderOrder = 15;
+  snapTri.visible = false;
+  snapTri.frustumCulled = snapTri.children[0].frustumCulled = false;
+  /** The triangle of a raycast hit, in world space ([x, y, z] × 3), or null. */
+  function hitTriangle(hit) {
+    const pos = hit.object.geometry?.attributes?.position;
+    if (!hit.face || !pos) return null;
+    return [hit.face.a, hit.face.b, hit.face.c].map(i => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(hit.object.matrixWorld).toArray());
+  }
   function showSnap(s, e) {
     shownSnap = s?.kind ?? null;
     snapDot.visible = !!s;
     if (s) snapDot.position.copy(s.point);
+    snapTri.visible = !!s?.tri;
+    if (s?.tri) {
+      if (!snapTri.parent) scene.add(snapTri);
+      snapTri.geometry.setAttribute('position', new THREE.Float32BufferAttribute(s.tri.flat(), 3));
+      snapTri.geometry.attributes.position.needsUpdate = true;
+      snapTri.geometry.computeBoundingSphere();
+    }
     const tag = $('snap-tag');
     tag.hidden = !s;
     if (s && e) { const c = local(e); tag.textContent = s.kind; tag.style.left = `${c.x + 12}px`; tag.style.top = `${c.y + 12}px`; }
@@ -5324,7 +5668,7 @@ export async function mount(root, backend) {
   function placeTag() {
     const t = $('gizmo-tag');
     if (!t || !lastPointer) return;
-    const busy = liveGizmo()?.busy || cmd?.tc?.dragging;
+    const busy = liveGizmo()?.busy || cmd?.tc?.dragging || (cmd?.follow && ['move', 'rotate', 'scale'].includes(cmd.id));
     t.hidden = !busy || $('hud').dataset.idle !== undefined;
     if (t.hidden) return;
     const v = root.querySelector('main.view').getBoundingClientRect();
@@ -5386,6 +5730,8 @@ export async function mount(root, backend) {
     const c = cmd;
     cmd = null;
     c?.cleanup?.();
+    if (failedParts.length) showFailed([]);
+    failBanner(null);
     if (c?.then) setTimeout(() => { if (!cmd) c.then(); });
     showTool(null);
     setTarget(null);
@@ -6358,7 +6704,7 @@ export async function mount(root, backend) {
     // unless another command was started meanwhile.
     if (then) c.then = then;
     c.cleanup = () => {
-      if (c.turnArc) { for (const o of [c.turnArc, c.turnArc.children[0]]) { o.geometry.dispose(); o.material.dispose(); } c.turnArc.removeFromParent(); c.turnArc = null; }
+      if (c.turnArc) { for (const o of [c.turnArc, ...c.turnArc.children]) { o.geometry.dispose(); o.material.dispose(); } c.turnArc.removeFromParent(); c.turnArc = null; }
       if (c.guide) { c.guide.geometry.dispose(); c.guide.material.dispose(); c.guide.removeFromParent(); c.guide = null; c.tc.lockedAxis = null; }
       if (c.free) { c.free.line.removeFromParent(); c.free = null; }
       for (const id of ids) { const m = bodyMesh(id); if (m) { m.matrixAutoUpdate = true; m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); m.updateMatrix(); } }
@@ -6476,8 +6822,10 @@ export async function mount(root, backend) {
     c.turnArc ??= (() => {
       const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: COLORS.accent, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthTest: false }));
       const edge = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: COLORS.accent, depthTest: false }));
-      m.renderOrder = edge.renderOrder = 19;
-      m.add(edge);
+      // Plasticity 2026.2 [What's new 12:08]: a whole ring round the pivot in the turn axis's colour.
+      const ring = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: COLORS.accent, transparent: true, opacity: 0.9, depthTest: false }));
+      m.renderOrder = edge.renderOrder = ring.renderOrder = 19;
+      m.add(edge, ring);
       scene.add(m);
       return m;
     })();
@@ -6488,6 +6836,7 @@ export async function mount(root, backend) {
     if (!arc.visible) return;
     const axis = vec.normalize();
     const centre = c.pivot.clone().add(c.offset), r = unitsPerPixel(centre) * 70;
+    arc.material.color.setHex(turnColour(c, axis));
     // Start square to the axis, towards the camera's right where it can.
     let u = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
     u.addScaledVector(axis, -u.dot(axis));
@@ -6503,7 +6852,19 @@ export async function mount(root, backend) {
     const edge = arc.children[0];
     edge.geometry.dispose();
     edge.geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), ...rim, new THREE.Vector3()]);
+    const ring = arc.children[1];
+    ring.geometry.dispose();
+    ring.geometry = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 96 }, (_, i) => {
+      const t = (i / 96) * Math.PI * 2;
+      return u.clone().multiplyScalar(Math.cos(t) * r).addScaledVector(v, Math.sin(t) * r);
+    }));
+    for (const o of [edge, ring]) o.material.color.copy(arc.material.color);
     arc.position.copy(centre);
+  }
+  /** The turn's axis colour (X red, Y green, Z blue, in the gizmo's frame); the accent for any other axis. */
+  function turnColour(c, axis) {
+    for (const user of ['x', 'y', 'z']) if (Math.abs(frameAxis(c, user).dot(axis)) > 0.999) return AXIS_COLORS[user];
+    return COLORS.accent;
   }
   /**
    * While an axis is locked (X, Y or Z, or dragging an axis handle) a long line in that axis's
@@ -7170,7 +7531,7 @@ export async function mount(root, backend) {
     if (!s && !e.altKey && snapSettings.on && !snapSettings.objOff?.includes('face')) {
       // A point on a face standing in front of the drawing plane (Plasticity snaps to faces too).
       const hit = raycaster.intersectObjects(shownMeshes(), false)[0];
-      if (hit && (!onPlane || hit.distance < raycaster.ray.origin.distanceTo(onPlane) - 1e-6)) s = { point: hit.point.clone(), kind: 'ON FACE' };
+      if (hit && (!onPlane || hit.distance < raycaster.ray.origin.distanceTo(onPlane) - 1e-6)) s = { point: hit.point.clone(), kind: 'ON FACE', tri: hitTriangle(hit) };
     }
     const P = s ? s.point : onPlane;
     if (!P) return null;
@@ -8302,8 +8663,14 @@ export async function mount(root, backend) {
       if (cmd !== c || n !== c.sent) return;
       clearPreview();
       setState('failed');
-      // The tools that would not combine, in red (the kernel names no faces, so the whole tool).
-      showFailed(c.tools.filter(t => bodyOf(t)).map(body => ({ body })));
+      // The tools that would not combine (the kernel names no faces, so the whole tool), and a dot
+      // in the middle of where each meets a target (inferred: the kernel gives no point either).
+      const boxOf = id => { const m = bodyMesh(id); return m ? new THREE.Box3().setFromObject(m) : new THREE.Box3(); };
+      const targets = c.targets.reduce((b, t) => b.union(boxOf(t)), new THREE.Box3());
+      showFailed(c.tools.filter(t => bodyOf(t)).map(body => {
+        const meet = boxOf(body).intersect(targets);
+        return { body, ...(meet.isEmpty() ? {} : { dot: meet.getCenter(new THREE.Vector3()).toArray() }) };
+      }), `The boolean failed. ${say(e)}`);
       return setHud(say(e));
     }
     if (!bodies.every(Boolean) || cmd !== c || n < c.shown) return;
@@ -8480,10 +8847,13 @@ export async function mount(root, backend) {
       clearPreview();
       setState('failed');
       $('off-hint').textContent = say(e);
+      // The offset faces at fault, the faces they would have to meet in yellow.
+      showFailed(bodyOf(c.body) ? [{ body: c.body, faces: c.faces }] : [], `Offset failed. ${say(e)}`);
       return setHud('OFFSET FAILED');
     }
     if (!body || cmd !== c || n < c.shown) return;
     c.shown = n;
+    showFailed([]);
     $('ms').textContent = Math.round(performance.now() - t0);
     clearPreview();
     showPreviewBody(body);
@@ -9212,11 +9582,34 @@ export async function mount(root, backend) {
         let sides = await Promise.all(items.map(sideOf));
         // The faces along edge sides: for any continuity but G0, and for Analysis whatever the fit.
         let faced = null;
-        if (c.continuity !== 'G0' || c.analysis) {
+        // Per-side continuity (Plasticity 2026.2's G0/G1 chips on each edge side, A 0:43): a side's
+        // own choice, else the dialog's. G0 sides take no face; G1 sides the face's direction only.
+        if (c.sideCont?.length !== items.length || c.sideKeys !== items.map(it => `${it.kind}:${it.body ?? ''}:${it.n ?? it.id}`).join()) {
+          c.sideCont = items.map(() => null);
+          c.sideKeys = items.map(it => `${it.kind}:${it.body ?? ''}:${it.n ?? it.id}`).join();
+        }
+        const own = i => c.sideCont[i] ?? (c.continuity === 'FREE' ? 'G0' : c.continuity);
+        const perSide = c.sideCont.some(g => g);
+        c.fitCont = c.continuity;
+        if (c.continuity !== 'G0' || c.analysis || perSide) {
           const all = sides.flat(), centre = [0, 1, 2].map(k => all.reduce((t, p) => t + p[k], 0) / all.length);
           faced = await Promise.all(sides.map((pts, i) => items[i].kind === 'edge' ? withOut(items[i], pts, centre) : pts));
-          if (c.continuity !== 'G0') sides = faced;
+          if (perSide) {
+            sides = sides.map((pts, i) => {
+              const g = own(i), f = faced[i];
+              if (items[i].kind !== 'edge' || g === 'G0' || !f?.out) return pts;
+              if (g === 'G1') { const one = [...f]; one.out = f.out; return one; }
+              return f;
+            });
+            const most = Math.max(...items.map((it, i) => it.kind === 'edge' ? ['G0', 'G1', 'G2'].indexOf(own(i)) : 0));
+            c.fitCont = c.continuity === 'FREE' && most === 0 ? 'FREE' : ['G0', 'G1', 'G2'][Math.max(0, most)];
+          } else if (c.continuity !== 'G0') sides = faced;
         }
+        c.sideMids = items.map((it, i) => {
+          if (it.kind !== 'edge') return null;
+          const pts = faced?.[i] ?? sides[i];
+          return pts?.length ? pts[Math.floor(pts.length / 2)] : null;
+        });
         if (cmd !== c) return;
         // Quad sided is for a four-edged boundary (manual): a loop with more corners than four is
         // filled as patches round a centre, each light, rather than forced into four sides.
@@ -9279,7 +9672,7 @@ export async function mount(root, backend) {
           return;
         }
         c.more = [];
-        c.opts = { degree: Math.round(num('sq-d')), spans: su ? [su, sv] : 0, tolerance: { auto: 0.01, high: 0.001, max: 0.0001 }[c.quality], continuity: c.continuity, tension, flatness: Math.min(1, Math.max(0, num('sq-flat') || 0)), boundary: xnurbsBoundary(c), weight: c.xnurbs ? (c.satisfy ? 1 : XNURBS_LOOSE) : Math.min(1, Math.max(0.05, num('sq-w') || 1)) };
+        c.opts = { degree: Math.round(num('sq-d')), spans: su ? [su, sv] : 0, tolerance: { auto: 0.01, high: 0.001, max: 0.0001 }[c.quality], continuity: c.fitCont ?? c.continuity, tension, flatness: Math.min(1, Math.max(0, num('sq-flat') || 0)), boundary: xnurbsBoundary(c), weight: c.xnurbs ? (c.satisfy ? 1 : XNURBS_LOOSE) : Math.min(1, Math.max(0.05, num('sq-w') || 1)) };
         // Create Constraints holds a sheet on curves only, in the order fitted.
         c.onCurves = !c.refit && !c.quad && items.every(it => it.kind === 'curve') ? items.map(it => it.id) : null;
         // XNURBS profile guides: the sheet's inner control points bent so it passes through them,
@@ -9337,12 +9730,28 @@ export async function mount(root, backend) {
       selectionChanged();
       return true;
     };
+    const fitPreview = c.preview;
+    c.preview = async () => {
+      await fitPreview();
+      if (cmd !== c) return;
+      clearViewChips();
+      (c.sideMids ?? []).forEach((at, i) => {
+        if (!at) return;
+        const g = c.sideCont?.[i] ?? (c.continuity === 'FREE' ? 'G0' : c.continuity);
+        addViewChip(new THREE.Vector3(...at), g, `This edge side: ${g} · click for the next (G0, G1, G2)`, () => {
+          c.sideCont[i] = { G0: 'G1', G1: 'G2', G2: 'G0' }[g];
+          c.preview();
+        });
+      });
+    };
     c.setContinuity = g => {
       c.continuity = g;
+      c.sideCont = null;   // the dialog's choice goes to every side
       for (const b of $$('[data-sqcont]')) b.setAttribute('aria-pressed', String(b.dataset.sqcont === g));
       c.preview();
     };
     c.key = action => {
+      if (action === 'constrain') { squareConstrain = !squareConstrain; c.analyse(); return true; }
       if (action === 'continuity') { c.setContinuity({ FREE: 'G0', G0: 'G1', G1: 'G2', G2: 'FREE' }[c.continuity]); return true; }
       if (action === 'tension') {
         c.entry = { label: 'TENSION', text: '', apply: v => { if (v > 0) { $('sq-t').value = v; c.preview(); } else toast('THE TENSION MUST BE GREATER THAN ZERO'); } };
@@ -9371,7 +9780,7 @@ export async function mount(root, backend) {
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
-    c.cleanup = () => clearPreview();
+    c.cleanup = () => { clearPreview(); clearViewChips(); };
     for (const b of $$('[data-sqcont]')) b.setAttribute('aria-pressed', String(b.dataset.sqcont === 'G0'));
     c.preview();
   }
@@ -9419,6 +9828,7 @@ export async function mount(root, backend) {
       if (!c.data) return endCmd('cancelled');
       try {
         const { ids, scene: list } = await backend.commitSplineSheet({ data: c.data, more: c.more });
+        cages.set(ids[0], { mesh: c.mesh, exact: c.exact, merge: c.merge });
         endCmd('committed');
         record('POLYSPLINES', ids[0], `${c.patches} ${c.merge ? 'SURFACE' : 'PATCH'}${c.patches === 1 ? '' : c.merge ? 'S' : 'ES'}${c.exact ? ' · EXACT BOUNDARY' : ''}`);
         await showScene(list);
@@ -9431,6 +9841,150 @@ export async function mount(root, backend) {
     c.cleanup = () => clearPreview();
     c.preview();
     if (!c.mesh) $('ps-file').click();
+  }
+
+  /**
+   * The SubD cage each PolySplines body was made from (PolySplines, or a Blender Outbox upload), by
+   * body id, for the session. Plasticity shows a PolySpline body's cage in point mode: its points
+   * move without changing the topology, and Ctrl+D on some of them makes a new surface of that part.
+   */
+  const cages = new Map();
+  /** The cage faces whose corners are all in `picked`, as a mesh of their own. */
+  function cagePart(mesh, picked) {
+    const faces = mesh.faces.filter(f => f.every(v => picked.has(v)));
+    const keep = [...new Set(faces.flat())], at = new Map(keep.map((v, i) => [v, i]));
+    return { vertices: keep.map(v => [...mesh.vertices[v]]), faces: faces.map(f => f.map(v => at.get(v))) };
+  }
+  function startCageEdit(body) {
+    const cage = cages.get(body);
+    if (!cage || !bodyOf(body)) return toast('THIS BODY HAS NO CAGE: ONLY POLYSPLINES BODIES DO');
+    if (!backend.previewSplineSheet) return toast('EDIT CAGE IS NOT IN THIS BUILD YET');
+    const c = cmd = { id: 'edit-cage', body, mesh: { vertices: cage.mesh.vertices.map(v => [...v]), faces: cage.mesh.faces.map(f => [...f]) }, picked: new Set(), grab: null, data: null, more: [], sent: 0, shown: 0 };
+    lastTool = 'edit-cage';
+    showTool('edit-cage');
+    setState('none');
+    setTarget(label(body));
+    const group = new THREE.Group();
+    group.renderOrder = 14;
+    scene.add(group);
+    const was = bodyOf(body).visible;
+    const edges = (() => {
+      const seen = new Set(), out = [];
+      for (const f of c.mesh.faces) f.forEach((v, j) => { const w = f[(j + 1) % f.length], k = v < w ? `${v}:${w}` : `${w}:${v}`; if (!seen.has(k)) { seen.add(k); out.push([v, w]); } });
+      return out;
+    })();
+    const draw = () => {
+      for (const o of [...group.children]) { o.geometry.dispose(); o.material.dispose(); group.remove(o); }
+      const V = c.mesh.vertices, ink = new THREE.Color(0xf2f2f2), hot = new THREE.Color(COLORS.accent);
+      const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(edges.flatMap(([a, b]) => [new THREE.Vector3(...V[a]), new THREE.Vector3(...V[b])])), new THREE.LineBasicMaterial({ color: COLORS.accent, transparent: true, opacity: 0.55, depthTest: false }));
+      const dots = new THREE.Points(new THREE.BufferGeometry().setFromPoints(V.map(v => new THREE.Vector3(...v))), new THREE.PointsMaterial({ size: 8, sizeAttenuation: false, vertexColors: true, depthTest: false }));
+      dots.geometry.setAttribute('color', new THREE.Float32BufferAttribute(V.flatMap((_, i) => (c.picked.has(i) ? hot : ink).toArray()), 3));
+      lines.renderOrder = dots.renderOrder = 14;
+      group.add(lines, dots);
+      $('cg-count').textContent = c.picked.size ? `${c.picked.size} OF ${V.length}` : `${V.length}`;
+      const t = c.grab ? 'MOVE THE POINTER, CLICK TO DROP THE POINTS' : c.picked.size ? 'G MOVES THE PICKED POINTS · CTRL+D MAKES A SURFACE OF THEIR FACES' : 'CLICK CAGE POINTS (SHIFT ADDS) · A PICKS ALL';
+      $('cg-hint').textContent = t;
+      setHud(`EDIT CAGE · ${t}`);
+    };
+    c.preview = () => {
+      draw();
+      let patches;
+      try { patches = polySplines(c.mesh, { exact: cage.exact, merge: cage.merge }); }
+      catch (e) { c.data = null; clearPreview(); $('cg-hint').textContent = say(e); return setState('failed'); }
+      [c.data, ...c.more] = patches.map(splineSheetData);
+      bodyOf(body).visible = false;
+      livePreview(c, () => backend.previewSplineSheet({ data: c.data, more: c.more }), b => showPreviewBody(b), 'cg-hint');
+    };
+    const pointAt = e => {
+      const p = local(e);
+      let best = null, bestD = 9;
+      c.mesh.vertices.forEach((v, i) => {
+        const q = screenOf(new THREE.Vector3(...v));
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (!q.behind && d < bestD) { bestD = d; best = i; }
+      });
+      return best;
+    };
+    c.click = e => {
+      if (c.grab) { c.grab = null; c.preview(); return true; }
+      const i = pointAt(e);
+      if (i === null) { if (!e.shiftKey) c.picked.clear(); }
+      else if (e.shiftKey) c.picked.has(i) ? c.picked.delete(i) : c.picked.add(i);
+      else { c.picked.clear(); c.picked.add(i); }
+      draw();
+      return true;
+    };
+    let queued = false;
+    c.move = e => {
+      if (!c.grab) return;
+      ray(e);
+      const at = raycaster.ray.intersectPlane(c.grab.plane, new THREE.Vector3());
+      if (!at) return;
+      const d = at.sub(c.grab.from).toArray();
+      for (const [i, v] of c.grab.start) c.mesh.vertices[i] = v.map((x, k) => x + d[k]);
+      draw();
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; if (cmd === c) c.preview(); });
+    };
+    c.grabStart = () => {
+      if (!c.picked.size) return toast('PICK CAGE POINTS TO MOVE FIRST');
+      const mid = new THREE.Vector3();
+      for (const i of c.picked) mid.add(new THREE.Vector3(...c.mesh.vertices[i]));
+      mid.divideScalar(c.picked.size);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), mid);
+      if (lastPointer) ray(lastPointer);
+      const from = raycaster.ray.intersectPlane(plane, new THREE.Vector3()) ?? mid.clone();
+      c.grab = { plane, from, start: [...c.picked].map(i => [i, [...c.mesh.vertices[i]]]) };
+      draw();
+    };
+    c.pickAll = () => { c.mesh.vertices.forEach((_, i) => c.picked.add(i)); draw(); };
+    c.extract = async () => {
+      const part = cagePart(c.mesh, c.picked);
+      if (!part.faces.length) return toast('PICK ALL THE CORNERS OF AT LEAST ONE CAGE FACE');
+      try {
+        const [data, ...more] = polySplines(part, { exact: cage.exact, merge: cage.merge }).map(splineSheetData);
+        const { ids, scene: list } = await backend.commitSplineSheet({ data, more });
+        cages.set(ids[0], { mesh: part, exact: cage.exact, merge: cage.merge });
+        endCmd(null);
+        record('NEW SURFACE FROM CAGE', ids[0], `${part.faces.length} FACE${part.faces.length === 1 ? '' : 'S'}`);
+        await showScene(list);
+        sel.clear();
+        sel.add({ kind: 'solid', body: ids[0] });
+        selectionChanged({ quiet: true });
+      } catch (e) { setState('failed'); toast(say(e)); }
+    };
+    c.key = action => {
+      if (action === 'grab') { c.grabStart(); return true; }
+      if (action === 'all') { c.pickAll(); return true; }
+      if (action === 'extract') { c.extract(); return true; }
+      return false;
+    };
+    c.finish = async () => {
+      if (c.grab) { c.grab = null; c.preview(); }
+      const moved = c.mesh.vertices.some((v, i) => v.some((x, k) => Math.abs(x - cage.mesh.vertices[i][k]) > 1e-12));
+      if (!moved || !c.data) return endCmd(null);
+      try {
+        const { ids, scene: list } = await backend.commitSplineSheet({ data: c.data, more: c.more, replace: body });
+        cages.delete(body);
+        cages.set(ids[0], { mesh: c.mesh, exact: cage.exact, merge: cage.merge });
+        endCmd('committed');
+        record('EDIT CAGE', ids[0], `${c.picked.size} POINT${c.picked.size === 1 ? '' : 'S'}`);
+        await showScene(list);
+        sel.clear();
+        sel.add({ kind: 'solid', body: ids[0] });
+        selectionChanged({ quiet: true });
+      } catch (e) { setState('failed'); toast(say(e)); }
+    };
+    c.abort = () => endCmd('cancelled');
+    c.cleanup = () => {
+      clearPreview();
+      for (const o of [...group.children]) { o.geometry.dispose(); o.material.dispose(); }
+      scene.remove(group);
+      const m = bodyOf(body);
+      if (m) m.visible = was;
+    };
+    draw();
   }
 
   function startConstrainedSurface() {
@@ -10273,7 +10827,7 @@ export async function mount(root, backend) {
     const which = curves.length === 1 && sel.size === 1 ? { curve: curves[0] }
       : faces.length && faceBody() !== null ? { body: faceBody(), faces: faces.map(f => f.n) }
       : solids.length === 1 && sel.list().every(it => it.kind === 'solid') ? { solid: solids[0] } : null;
-    const ask = 'SELECT A CIRCLE, ARC OR RECTANGLE, A ROUND FACE, FILLET OR CHAMFER, TWO FLAT FACES, OR A BLOCK OR BALL';
+    const ask = 'SELECT A CIRCLE, ARC OR RECTANGLE, ROUND FACES (SEVERAL ARE SET EQUAL), A FILLET OR CHAMFER, TWO FLAT FACES, OR A BLOCK OR BALL';
     if (!which) return toast(ask);
     if (which.curve === undefined && !backend.faceSurfaces) return toast('DIMENSION IS NOT IN THIS BUILD YET');
     /** The sizes as they are now, measured afresh (an edit can renumber faces). */
@@ -10316,7 +10870,8 @@ export async function mount(root, backend) {
       show();
       clearPreview();
       const i = c.values.findIndex((v, k) => Math.abs(v - dims[k].value) > 1e-9);
-      const edit = i >= 0 && c.values[i] > 0 ? dims[i].edit(c.values[i]) : null;
+      let edit = i >= 0 && c.values[i] > 0 ? dims[i].edit(c.values[i]) : null;
+      if (edit?.op === 'offsets') edit = edit.list[0] ?? null;   // the preview draws the first size's move
       if (edit?.op === 'offset' && backend.previewOffset) livePreview(c, () => backend.previewOffset({ ...editRequest(edit) }), b => showPreviewBody(b), 'dm-hint');
       if (edit?.op === 'turn' && backend.previewMoveFaces) livePreview(c, () => backend.previewMoveFaces(edit), b => showPreviewBody(b), 'dm-hint');
       if (edit?.op === 'refillet' && backend.previewRefillet) livePreview(c, () => backend.previewRefillet({ body: edit.body, faces: edit.faces, radius: edit.radius }), b => showPreviewBody(b), 'dm-hint');
@@ -10347,6 +10902,7 @@ export async function mount(root, backend) {
           if (!now) throw new Error(`the ${name.toLowerCase()} is no longer there to set`);
           const edit = now.edit(v);
           if (edit.op === 'offset') ({ scene: made } = await backend.commitOffset(editRequest(edit)));
+          else if (edit.op === 'offsets') { for (const e of edit.list) ({ scene: made } = await backend.commitOffset(editRequest(e))); }
           else if (edit.op === 'turn') ({ scene: made } = await backend.commitMoveFaces(edit));
           else if (edit.op === 'refillet') ({ scene: made } = await backend.commitRefillet({ body: edit.body, faces: edit.faces, radius: edit.radius }));
           else if (edit.op === 'scale') ({ scene: made } = await backend.commitMotion({ bodies: [edit.body], pivot: edit.pivot, scale: edit.scale }));
@@ -10617,8 +11173,8 @@ export async function mount(root, backend) {
   let placeClipboard = null;
 
   /**
-   * Plasticity's Unwrap Face: each selected face laid flat on the XY plane as a new sheet under where
-   * it was; the body stays. Planes, cylinders and cones keep their lengths; other faces are
+   * Plasticity's Unwrap Face: each selected face laid flat on the XY plane as a new sheet centred on
+   * the origin, selected and picked up by Move; the body stays. Planes, cylinders and cones keep their lengths; other faces are
    * flattened conformally, keeping their area.
    */
   function startUnwrap() {
@@ -10660,6 +11216,8 @@ export async function mount(root, backend) {
         sel.clear();
         for (const id of ids) sel.add({ kind: 'solid', body: id });
         selectionChanged({ quiet: true });
+        // As in Plasticity, the flat sheet is picked up at once to be put where it is wanted.
+        startTransform('move');
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
@@ -11569,7 +12127,7 @@ export async function mount(root, backend) {
       try { const b = await backend.previewThicken(c.request()); showFailed([]); return b; }
       catch (e) {
         const r = c.request(), t = Math.max(r.front, r.back);
-        if (cmd === c) shellCulprits(c.body, t, { only: c.faces, eitherSide: true }).then(parts => { if (cmd === c) showFailed(parts); });
+        if (cmd === c) shellCulprits(c.body, t, { only: c.faces, eitherSide: true }).then(parts => { if (cmd === c) showFailed(parts, `Thicken failed. ${say(e)}`); });
         throw e;
       }
     }, b => {
@@ -13366,8 +13924,7 @@ export async function mount(root, backend) {
       try {
         // A face end holds position and direction only.
         const g = c.continuity.map((x, i) => ends[i].curve || x === 'G0' ? x : 'G1');
-        $('br-start').textContent = `START ${g[0]}`;
-        $('br-end').textContent = `END ${g[1]}`;
+        showBridgeContinuity(g, ends.map(e => !e.curve));
         $('br-trim').setAttribute('aria-pressed', 'false');
         $('br-comb').setAttribute('aria-pressed', String(c.comb));
         for (const b2 of $$('[data-braxis]')) b2.setAttribute('aria-pressed', String(b2.dataset.braxis === c.axis));
@@ -13425,7 +13982,7 @@ export async function mount(root, backend) {
   function bridgeWith(a, b, pick, at = [pick.ea, pick.eb]) {
     // The Sense handles turn the ends round, so the command keeps its own copy.
     pick = { ...pick };
-    const c = cmd = { id: 'bridge', out: null, continuity: ['G1', 'G1'], axis: '', trim: false, comb: false };
+    const c = cmd = { id: 'bridge', out: null, continuity: ['G1', 'G1'], axis: '', trim: bridgeTrim, comb: false };
     $('br-p1').value = +at[0].toFixed(4);
     $('br-p2').value = +at[1].toFixed(4);
     const cycle = g => BRIDGE_CONTINUITY[(BRIDGE_CONTINUITY.indexOf(g) + 1) % BRIDGE_CONTINUITY.length];
@@ -13438,8 +13995,7 @@ export async function mount(root, backend) {
       clearPreview();
       c.placeHandles?.();
       try {
-        $('br-start').textContent = `START ${c.continuity[0]}`;
-        $('br-end').textContent = `END ${c.continuity[1]}`;
+        showBridgeContinuity(c.continuity);
         $('br-trim').setAttribute('aria-pressed', String(c.trim));
         $('br-comb').setAttribute('aria-pressed', String(c.comb));
         $('br-constrain').setAttribute('aria-pressed', String(bridgeConstrain));
@@ -13493,7 +14049,7 @@ export async function mount(root, backend) {
         c.preview();
         return true;
       }
-      if (action === 'trim') { c.trim = !c.trim; c.preview(); return true; }
+      if (action === 'trim') { c.trim = bridgeTrim = !c.trim; c.preview(); return true; }
       if (action === 'comb') { c.comb = !c.comb; c.preview(); return true; }
       if (action === 'constrain') { bridgeConstrain = !bridgeConstrain; c.preview(); return true; }
       // X, Y and Z constrain the bridge to that axis; the same key again lets it go.
@@ -13634,6 +14190,7 @@ export async function mount(root, backend) {
     const buttons = () => {
       for (const b of $$('[data-ascont]')) b.setAttribute('aria-pressed', String(b.dataset.ascont === c.continuity));
       $('as-symmetric').setAttribute('aria-pressed', String(c.symmetric));
+      $('as-asymmetric').setAttribute('aria-pressed', String(!c.symmetric));
       $('as-ratio').setAttribute('aria-pressed', String(!!c.matchRatio));
       $('as-constrain').setAttribute('aria-pressed', String(surfaceConstrain));
       $('as-analysis').setAttribute('aria-pressed', String(c.analysis));
@@ -13831,6 +14388,7 @@ export async function mount(root, backend) {
     c.setAnalysis = on => { c.analysis = on; buttons(); analyse(c.req); };
     c.analyse = () => analyse(c.req);
     c.key = action => {
+      if (action === 'constrain') { surfaceConstrain = !surfaceConstrain; c.preview(); return true; }
       if (action === 'continuity') return c.setContinuity(ALIGN_CONTINUITY[(ALIGN_CONTINUITY.indexOf(c.continuity) + 1) % ALIGN_CONTINUITY.length]), true;
       // Edge Align's B: boundary alignment off (Natural) or back to the last one chosen (Normal at first).
       if (action === 'boundary') {
@@ -13880,13 +14438,31 @@ export async function mount(root, backend) {
    * body (the reference surface); the sheet's side drops onto the surface along its normal or a
    * vector (X/Y/Z or the view) and meets it in G0, G1, G2 or square (Tab).
    */
+  /** Project Align's step rows: how many of each it holds, and which one the next click fills. */
+  function paSteps(next) {
+    const n = kind => kind === 'curve' ? sel.list('curve').length + sel.list('region').length : sel.list(kind).length;
+    for (const k of ['edge', 'face', 'curve']) {
+      $('pa-' + k).textContent = n(k) ? String(n(k)) : '—';
+      $('pa-' + k + '-step').setAttribute('aria-pressed', String(next === k));
+    }
+  }
+  /** A click on a step row of Project Align: drop what it holds and pick it again. */
+  function paRepick(kind) {
+    if (cmd?.id !== 'project-align') return;
+    for (const it of [...sel.list(kind), ...(kind === 'curve' ? sel.list('region') : [])]) sel.remove(it);
+    endCmd(null);
+    pickProjectAlign(kind);
+    selectionChanged({ quiet: true });
+  }
+
   /** Project Align before its edge and face are both picked: clicks take them, then it starts. */
-  function pickProjectAlign() {
+  function pickProjectAlign(want = null) {
     const c = cmd = { id: 'project-align', picking: true };
     lastTool = 'project-align';
     showTool('project-align');
     setState('none');
     const ask = () => {
+      paSteps(!sel.list('edge').length ? 'edge' : 'face');
       const t = !sel.list('edge').length ? 'CLICK THE SHEET EDGE TO MOVE' : 'CLICK THE REFERENCE FACE (A CURVE TOO IF YOU LIKE)';
       $('pa-hint').textContent = t;
       setHud(t);
@@ -13898,23 +14474,28 @@ export async function mount(root, backend) {
       const only = kind => { for (const it of sel.list(kind)) sel.remove(it); };
       if (hit?.kind === 'edge') { only('edge'); sel.add({ kind: 'edge', body: hit.body, n: hit.n }); }
       else if (hit?.kind === 'face') { only('face'); sel.add({ kind: 'face', body: hit.body, n: hit.n }); }
-      else if ((hit?.kind === 'curve' || hit?.kind === 'region') && curveById(hit.id)) { only('curve'); only('region'); sel.add({ kind: 'curve', id: hit.id }); }
+      else if ((hit?.kind === 'curve' || hit?.kind === 'region') && curveById(hit.id)) { only('curve'); only('region'); sel.add({ kind: 'curve', id: hit.id }); want = null; }
       else return true;
       selectionChanged({ quiet: true });
       return true;
     };
     c.onSelection = () => {
       drawOverlays();
+      if (want === 'curve' && !sel.list('curve').length) { paSteps('curve'); return; }
       if (!ready()) return ask();
       endCmd(null);
       startProjectAlign();
     };
-    c.finish = async () => { setState('failed'); toast(sel.list('edge').length ? 'CLICK THE REFERENCE FACE FIRST' : 'CLICK THE SHEET EDGE TO MOVE FIRST'); };
+    c.finish = async () => {
+      if (want === 'curve' && ready()) { endCmd(null); return startProjectAlign(); }
+      setState('failed'); toast(sel.list('edge').length ? 'CLICK THE REFERENCE FACE FIRST' : 'CLICK THE SHEET EDGE TO MOVE FIRST');
+    };
     c.abort = () => endCmd('cancelled');
     // The panel's options wait until the command has its edge and face.
     c.setContinuity = c.setSolver = c.setDirection = () => toast('PICK THE EDGE AND THE FACE FIRST');
     c.preview = () => {};
-    ask();
+    if (want === 'curve' && ready()) { paSteps('curve'); const t = 'CLICK A CURVE ON THE REFERENCE SURFACE (ENTER: NONE)'; $('pa-hint').textContent = t; setHud(t); }
+    else ask();
   }
   async function startProjectAlign() {
     if (cmd) await finish();
@@ -13936,6 +14517,7 @@ export async function mount(root, backend) {
     showTool('project-align');
     setState('none');
     setTarget(`${label(target.body)} → ${label(reference.body)}`);
+    paSteps(null);
     const buttons = () => {
       for (const b of $$('[data-pacont]')) b.setAttribute('aria-pressed', String(b.dataset.pacont === c.continuity));
       for (const b of $$('[data-padir]')) b.setAttribute('aria-pressed', String(b.dataset.padir === c.dir));
@@ -14858,7 +15440,7 @@ export async function mount(root, backend) {
     c.setLocal = on => { c.local = on; $('shell-local').setAttribute('aria-pressed', String(on)); c.onSelection(); };
     c.preview = () => livePreview(c, async () => {
       try { const b = await backend.previewShell(c.request()); showFailed([]); return b; }
-      catch (e) { if (cmd === c) shellCulprits(c.body, num('shell-t')).then(parts => { if (cmd === c) showFailed(parts); }); throw e; }
+      catch (e) { if (cmd === c) shellCulprits(c.body, num('shell-t')).then(parts => { if (cmd === c) showFailed(parts, `Hollow failed. ${say(e)}`); }); throw e; }
     }, b => { showPreviewBody(b); setHud(`HOLLOW ${len(num('shell-t'))} ${U()}`); }, 'shell-hint');
     // Plasticity's yellow dot for the wall: on the first open face (or the solid's first face),
     // dragged inward, D grabbing it from the cursor.
@@ -16508,7 +17090,7 @@ export async function mount(root, backend) {
    */
   async function receiveOutbox({ request = null, put } = {}) {
     const answer = result => request != null && backend.bridgePutDone?.(request, result).catch(() => {});
-    const { items, made, failed } = outboxRequest(put, id => current.some(b => b.id === id));
+    const { items, made, failed, cages: madeCages = [] } = outboxRequest(put, id => current.some(b => b.id === id));
     if (!items.length || !backend.commitOutbox) {
       answer({ items: failed.length ? failed : (put?.items ?? []).map(i => ({ blender_id: i.blender_id, error: 'this build cannot take objects from Blender' })), groups: [] });
       if (failed.length) toast(`FROM BLENDER: ${say(failed[0].error)}`);
@@ -16531,6 +17113,7 @@ export async function mount(root, backend) {
       const id = res.ids[i];
       if (id == null) return replies.push({ blender_id: item.blender_id, error: res.errors[i] ?? 'it could not be made' });
       ids.push(id);
+      if (madeCages[i]) cages.set(id, madeCages[i]); else cages.delete(id);
       replies.push({ blender_id: item.blender_id, id });
       if (item.name) org.renameObject(id, item.name);
       const gid = groupOf.get(item.group);
@@ -16858,6 +17441,11 @@ export async function mount(root, backend) {
       case 'project-align': await startProjectAlign(); return true;
       case 'constrained-surface': if (cmd) await finish(); startConstrainedSurface(); return true;
       case 'polysplines': if (cmd) await finish(); startPolySplines(); return true;
+      case 'edit-cage': {
+        if (cmd) await finish();
+        const b = sel.solids.find(id => cages.has(id)) ?? [...cages.keys()].find(id => bodyOf(id));
+        return b == null ? (toast('NO POLYSPLINES BODY WITH A CAGE: MAKE ONE WITH POLYSPLINES OR FROM BLENDER'), true) : (startCageEdit(b), true);
+      }
       case 'square': await startSquare(); return true;
       case 'xnurbs': await startSquare({ xnurbs: true }); return true;
       case 'realize-instance': if (cmd?.id === 'instance') await cmd.realize(); else toast('CLICK AN INSTANCE, THEN REALIZE IT'); return true;
@@ -16884,7 +17472,11 @@ export async function mount(root, backend) {
       case 'untrim': if (cmd) await finish(); startUntrim(); return true;
       case 'deform-curve': if (cmd) await finish(); startDeformCurve(); return true;
       case 'unwrap': if (cmd) await finish(); startUnwrap(); return true;
-      case 'dimension': if (cmd) await finish(); await startDimension(); return true;
+      case 'dimension':
+        if (cmd) await finish();
+        if (!sel.size && hoverDim?.dims?.length) { sel.add(hoverDim.item.kind === 'curve' ? { kind: 'curve', id: hoverDim.item.id } : { kind: 'face', body: hoverDim.item.body, n: hoverDim.item.n }); selectionChanged({ quiet: true }); }
+        hoverDimension(null);
+        await startDimension(); return true;
       case 'place': if (cmd) await finish(); startPlace(); return true;
       case 'copy-place': if (cmd) await finish(); startPlace({ mode: 'copy' }); return true;
       case 'paste-place': if (cmd) await finish(); await takeSharedClipboard(); startPlace({ mode: 'paste' }); return true;
@@ -16907,6 +17499,8 @@ export async function mount(root, backend) {
       case 'lock': lockSelected(); return true;
       case 'unlock-all': orgOp('UNLOCK ALL', () => org.setLocked([...org.locked], false)); organised(); return true;
       case 'asset:insert': insertAssetMenu(); return true;
+      case 'asset:export-pack': exportAssetPack(); return true;
+      case 'asset:load-pack': $('asset-file').click(); return true;
       case 'spacemouse:connect': connectSpaceMouse(); return true;
       case 'delete-empty-groups': { const n = orgOp('DELETE EMPTY GROUPS', () => org.deleteEmptyGroups(allObjectKeys())); toast(n ? `${n} EMPTY GROUP${n > 1 ? 'S' : ''} DELETED` : 'NO EMPTY GROUPS'); renderOutliner(); return true; }
       case 'undo': await step('undo'); return true;
@@ -17380,8 +17974,16 @@ export async function mount(root, backend) {
     if (radial?.key && e.code === radial.key) { radial.key = null; if (radial.hot >= 0) runRadial(radial.hot); }
   });
   // A radial menu file (Plasticity's shape, this app's command names) dropped on the viewport.
-  canvas.addEventListener('dragover', e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file') || e.dataTransfer.types.includes('application/x-w3d-material')) e.preventDefault(); });
+  canvas.addEventListener('dragover', e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file') || e.dataTransfer.types.includes('application/x-w3d-material') || e.dataTransfer.types.includes('application/x-w3d-asset')) e.preventDefault(); });
   canvas.addEventListener('drop', async e => {
+    const asset = e.dataTransfer.getData('application/x-w3d-asset');
+    if (asset) {
+      e.preventDefault();
+      ray(e);
+      return insertAsset(asset, raycaster.ray.intersectPlane(planeOf(), new THREE.Vector3()));
+    }
+    const f0 = [...e.dataTransfer.files].find(f => f.name.toLowerCase().endsWith(PACK_EXT));
+    if (f0) { e.preventDefault(); return loadAssetPack(f0); }
     const mat = e.dataTransfer.getData('application/x-w3d-material');
     if (mat) { e.preventDefault(); return dropMaterial(e, JSON.parse(mat)); }
     const f = [...e.dataTransfer.files].find(f => /\.json$/i.test(f.name));
@@ -17541,7 +18143,10 @@ export async function mount(root, backend) {
   function closePalette() { palette = null; $('palette').hidden = true; $('palette-input').blur(); }
   function renderPalette() {
     const q = $('palette-input').value.toUpperCase().replace(/\s+/g, '');
-    const pool = palette.suggest ? suggestions() : ENTRIES;
+    // Plasticity 2026.2's palette has two tabs under Search (B 2:20; their meaning inferred): every
+    // command, or the favourites.
+    for (const b of $$('[data-pltab]')) b.setAttribute('aria-selected', String(b.dataset.pltab === (palette.tab ?? 'all')));
+    const pool = palette.suggest ? suggestions() : palette.tab === 'fav' ? favourites.map(a => ENTRIES.find(x => x.action === a)).filter(Boolean) : ENTRIES;
     // Whole-word starts first, then anywhere in the name, then letters in order.
     const rank = e => {
       const l = e.label.replace(/[^A-Z0-9 ]/g, '');
@@ -17558,9 +18163,11 @@ export async function mount(root, backend) {
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', i === palette.index);
       const clash = palette.binding === e && palette.clash;
-      li.innerHTML = `<span>${iconFor(e.action)}${e.label}</span><kbd class="${clash ? 'clash' : ''}">${palette.binding !== e ? keyLabel(e.action) : clash ? `${showKey(clash)} IS ${labelOf(keys[clash])} · AGAIN TAKES IT` : 'PRESS A KEY'}</kbd>`;
-      li.onmousedown = ev => { ev.preventDefault(); if (ev.button === 0) runPalette(i); };
-      // Plasticity (manual: Command Palette): right-click a command for Assign Shortcut, Remove Shortcut and favourites.
+      li.innerHTML = `<span>${iconFor(e.action)}${e.label}</span><button class="pl-more" aria-label="More for ${e.label}" title="Shortcut and favourites">…</button><kbd class="${clash ? 'clash' : ''}">${palette.binding !== e ? keyLabel(e.action) : clash ? `${showKey(clash)} IS ${labelOf(keys[clash])} · AGAIN TAKES IT` : 'PRESS A KEY'}</kbd>`;
+      li.onmousedown = ev => { ev.preventDefault(); if (ev.button === 0 && !ev.target.closest('.pl-more')) runPalette(i); };
+      // Plasticity (manual: Command Palette): right-click a command for Assign Shortcut, Remove Shortcut
+      // and favourites; 2026.2 also puts a "…" on each row for the same menu.
+      li.querySelector('.pl-more').onclick = ev => { ev.stopPropagation(); li.oncontextmenu(ev); };
       li.oncontextmenu = ev => {
         ev.preventDefault();
         palette.index = i;
@@ -17573,7 +18180,7 @@ export async function mount(root, backend) {
       };
       ul.append(li);
     });
-    if (!palette.items.length) ul.innerHTML = '<li class="none">NOTHING MATCHES</li>';
+    if (!palette.items.length) ul.innerHTML = `<li class="none">${palette.tab === 'fav' && !palette.suggest ? 'NO FAVOURITES YET: RIGHT-CLICK A COMMAND' : 'NOTHING MATCHES'}</li>`;
     // Favourites: buttons under the field (manual: Command Palette); a click runs one.
     const favs = $('palette-favs');
     favs.innerHTML = '';
@@ -17601,6 +18208,7 @@ export async function mount(root, backend) {
     closePalette();
     if (e) doAction(e.action);
   }
+  for (const b of $$('[data-pltab]')) { b.onmousedown = ev => ev.preventDefault(); b.onclick = () => { palette.tab = b.dataset.pltab; palette.index = 0; renderPalette(); }; }
   $('palette-input').addEventListener('input', () => { palette.index = 0; renderPalette(); $('palette-use').hidden = !$('palette-input').value; });
   $('palette-input').addEventListener('keydown', e => {
     if (palette.binding) {
@@ -18032,9 +18640,45 @@ export async function mount(root, backend) {
       const h = g?.state === 'hover' || g?.busy ? null : clickTarget(pickAt(ev), cmd?.id === 'fillet' ? 'add' : modOf(ev));
       const show = cmd?.id === 'fillet' && h && h.kind !== 'edge' ? null : h;
       if (JSON.stringify(show) !== JSON.stringify(hover)) { hover = show; drawOverlays(); }
+      hoverDimension(cmd && !cmd.auto ? null : show, ev);
     });
   }
-  canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; drawOverlays(); } });
+  /**
+   * Plasticity's Dimension shows sizes on hover: a round face or a circle, arc or rectangle under the
+   * pointer gets a tag with its sizes; = then edits them (the hovered item is taken when nothing is
+   * selected). Face sizes come from the body's surfaces, read once per body as it is now.
+   */
+  let hoverDim = null;
+  const surfaceCache = new WeakMap();
+  async function hoverDimension(item, ev) {
+    const tag = $('dim-hover');
+    const key = item ? JSON.stringify(item) : null;
+    if (hoverDim?.key !== key) hoverDim = key ? { key, item, dims: null } : null;
+    const at = hoverDim;
+    const place = () => {
+      if (hoverDim !== at || !at?.dims?.length) { tag.hidden = true; return; }
+      const v = root.querySelector('main.view').getBoundingClientRect();
+      tag.textContent = at.dims.map(d => `${d.label === 'DIAMETER' ? '⌀' : d.label} ${len(d.value)}`).join(' · ');
+      tag.style.left = `${ev.clientX - v.left + 16}px`;
+      tag.style.top = `${ev.clientY - v.top + 16}px`;
+      tag.hidden = false;
+    };
+    if (!at) return place();
+    if (at.dims) return place();
+    try {
+      if (item.kind === 'curve' && curveById(item.id)) at.dims = curveDimensions(curveById(item.id));
+      else if (item.kind === 'face' && backend.faceSurfaces) {
+        const mesh = bodyOf(item.body);
+        if (!mesh) return place();
+        if (!surfaceCache.has(mesh)) surfaceCache.set(mesh, backend.faceSurfaces({ body: item.body }).catch(() => []));
+        const surfaces = await surfaceCache.get(mesh);
+        const f = surfaces[item.n];
+        at.dims = f && f.kind !== 'plane' ? faceDimensions(item.body, [item.n], surfaces) : [];
+      } else at.dims = [];
+    } catch { at.dims = []; }
+    place();
+  }
+  canvas.addEventListener('pointerleave', () => { hoverDimension(null); if (hover) { hover = null; drawOverlays(); } });
   canvas.addEventListener('pointercancel', e => {
     if (down?.pointerId !== e.pointerId) return;
     down = null;
@@ -18426,7 +19070,14 @@ export async function mount(root, backend) {
   };
   $('cd-body').onscroll = () => { const b = $('cd-body'); $('cmd-dialog').classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 2); };
   // Plasticity 2026.2's Curvature panel: autosize the combs.
-  $('comb-auto').onclick = () => { $('comb-scale').value = 1; drawCombs(); };
+  $('comb-auto').onclick = () => {
+    $('comb-scale').value = 1;
+    const box = new THREE.Box3();
+    for (const o of curveGroup.children) box.expandByObject(o);
+    const diag = box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length();
+    combFit = diag > 1e-9 ? unitsPerPixel(box.getCenter(new THREE.Vector3())) * 80 / (0.25 * diag) : 1;
+    drawCombs();
+  };
   $('env-rot').addEventListener('input', e => { view.envRotation = parseFloat(e.target.value); applyView(); viewRender?.restart(); });
   $('env-int').addEventListener('input', e => { view.envIntensity = parseFloat(e.target.value); if ($('shade-int')) $('shade-int').value = e.target.value; applyView(); viewRender?.restart(); });
   for (const input of $$('[data-fin]')) input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', () => {
@@ -18521,6 +19172,7 @@ export async function mount(root, backend) {
   $('fov').value = prefs.navigation.fov; $('fov-value').textContent = `${prefs.navigation.fov}°`;
   $('fov').oninput = () => { prefs = setPref(prefs, 'navigation', 'fov', $('fov').value); keepPrefs('navigation'); $('fov-value').textContent = `${prefs.navigation.fov}°`; };
   $('vh-overlays').onclick = () => doAction('overlays:toggle');
+  $('fail-close').onclick = () => failBanner(null);
   $('pl-flip').onclick = () => cmd?.id === 'place' && cmd.key('flip');
   $('pl-instance').onclick = () => cmd?.id === 'place' && cmd.key('instance');
   for (const id of ['pl-scale', 'pl-angle', 'pl-d']) $(id).oninput = () => cmd?.id === 'place' && cmd.preview();
@@ -18549,7 +19201,7 @@ export async function mount(root, backend) {
   for (const b of $$('[data-avaxis]')) b.onclick = () => cmd?.id === 'align-vertex' && cmd.setAxis(b.dataset.avaxis);
   for (const id of ['oc-d', 'fc-r', 'ov-d', 'fv-r', 'sl-d']) $(id).addEventListener('input', () => ['offset-curve', 'fillet-curve', 'offset-vertex', 'fillet-vertex', 'slide'].includes(cmd?.id) && cmd.preview());
   for (const b of $$('[data-sldir]')) b.onclick = () => cmd?.id === 'slide' && cmd.setDir(b.dataset.sldir);
-  $('br-start').onclick = () => cmd?.id === 'bridge' && cmd.cycleEnd?.(0);
+  for (const btn of $$('[data-brcont]')) btn.onclick = () => { if (cmd?.id !== 'bridge' || btn.disabled) return; cmd.continuity[+btn.dataset.brcont] = btn.dataset.g; cmd.preview(); };
   for (const id of ['br-p1', 'br-p2']) $(id).addEventListener('input', () => cmd?.id === 'bridge' && cmd.preview?.());
   $('br-trim').onclick = () => cmd?.id === 'bridge' && cmd.key?.('trim');
   $('br-constrain').onclick = () => cmd?.id === 'bridge' && cmd.key('constrain');
@@ -18568,6 +19220,9 @@ export async function mount(root, backend) {
   for (const b of $$('[data-sqquality]')) b.onclick = () => { if (cmd?.id === 'square') { cmd.quality = b.dataset.sqquality; cmd.preview(); } };
   for (const b of $$('[data-sqbound]')) b.onclick = () => { if (cmd?.id === 'square') { cmd.boundary = b.dataset.sqbound; cmd.preview(); } };
   $('ps-load').onclick = () => cmd?.id === 'polysplines' && $('ps-file').click();
+  $('cg-grab').onclick = () => cmd?.id === 'edit-cage' && cmd.grabStart();
+  $('cg-all').onclick = () => cmd?.id === 'edit-cage' && cmd.pickAll();
+  $('cg-extract').onclick = () => cmd?.id === 'edit-cage' && cmd.extract();
   $('ps-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f && cmd?.id === 'polysplines') cmd.load(f); };
   $('ps-exact').onclick = () => cmd?.id === 'polysplines' && cmd.setExact(!cmd.exact);
   $('ps-merge').onclick = () => cmd?.id === 'polysplines' && cmd.setMerge(!cmd.merge);
@@ -18577,10 +19232,12 @@ export async function mount(root, backend) {
   for (const b of $$('[data-padir]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setDirection(b.dataset.padir);
   for (const id of ['pa-t', 'pa-blend']) $(id).addEventListener('input', () => cmd?.id === 'project-align' && num('pa-t') > 0 && cmd.preview());
   for (const b of $$('[data-ascont]')) b.onclick = () => cmd?.id === 'align-surface' && cmd.setContinuity(b.dataset.ascont);
-  $('as-symmetric').onclick = () => cmd?.id === 'align-surface' && cmd.setSymmetric(!cmd.symmetric);
+  $('as-symmetric').onclick = () => cmd?.id === 'align-surface' && cmd.setSymmetric(true);
+  $('as-asymmetric').onclick = () => cmd?.id === 'align-surface' && cmd.setSymmetric(false);
   $('as-ratio').onclick = () => { if (cmd?.id !== 'align-surface') return; cmd.matchRatio = !cmd.matchRatio; cmd.preview(); };
   $('as-constrain').onclick = () => { if (cmd?.id !== 'align-surface') return; surfaceConstrain = !surfaceConstrain; cmd.preview(); };
   for (const b of $$('[data-assolver]')) b.onclick = () => cmd?.id === 'align-surface' && cmd.setSolver(b.dataset.assolver);
+  for (const k of ['edge', 'face', 'curve']) $('pa-' + k + '-step').onclick = () => paRepick(k);
   for (const b of $$('[data-pasolver]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setSolver(b.dataset.pasolver);
   for (const b of $$('[data-asbound]')) b.onclick = () => { if (cmd?.id === 'align-surface') { cmd.boundary = b.dataset.asbound; cmd.preview(); } };
   $('as-analysis').onclick = () => cmd?.id === 'align-surface' && cmd.setAnalysis(!cmd.analysis);
@@ -18588,7 +19245,6 @@ export async function mount(root, backend) {
   $('as-t').addEventListener('input', () => cmd?.id === 'align-surface' && num('as-t') > 0 && cmd.preview());
   for (const id of ['as-blend', 'as-infl', 'as-p0', 'as-p1', 'as-k0', 'as-k1', 'as-deg', 'as-spans']) $(id).addEventListener('input', () => cmd?.id === 'align-surface' && cmd.preview());
   $('be-end').onclick = () => cmd?.id === 'bridge-edge' && cmd.cycleEnd(1);
-  $('br-end').onclick = () => cmd?.id === 'bridge' && cmd.cycleEnd?.(1);
   $('oc-lock').onclick = () => cmd?.id === 'offset-curve' && cmd.key('lock');
   for (const b of $$('[data-extshape]')) b.onclick = () => { setExtShape(b.dataset.extshape); if (cmd?.id === 'extend') (cmd.target ? cmd.meet() : cmd.preview()); };
   $('ext-len').addEventListener('input', () => { if (cmd?.id !== 'extend' || !cmd.gizmo) return; cmd.gizmo.value = num('ext-len'); cmd.gizmo.render(num('ext-len')); cmd.preview(); });
@@ -18846,6 +19502,8 @@ export async function mount(root, backend) {
     for (const g of [...Object.values(cmd?.dots ?? {}), ...(cmd?.extraGizmos?.() ?? [])]) if (g?.visible !== false) g.render(g.value);
     thickLines();
     placeMeasureLabels();
+    placeConstraintBadges();
+    placeViewChips();
     if (!drawShading()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
     if (imageWanted) saveFrame();
   };

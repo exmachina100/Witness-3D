@@ -97,6 +97,8 @@ const ICONS = {
     'nav-roll-cw': `<path d="M9 9h6v6H9z"/><path ${A} d="M5 9a8 8 0 0 1 14 0M19 4v5h-5"/>`,
     'nav-roll-ccw': `<path d="M9 9h6v6H9z"/><path ${A} d="M19 9A8 8 0 0 0 5 9M5 4v5h5"/>`,
     'nav-flip': `<path d="M9 9h6v6H9z"/><path ${A} d="M4 12a8 8 0 0 0 16 0M20 17v-5h-5"/>`,
+    // Failure banner: a no-entry sign.
+    fail: `<circle cx="12" cy="12" r="8"/><path ${A} d="M6.5 17.5l11-11"/>`,
     'nav-home': `<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path ${A} d="M10 20v-6h4v6"/>`,
     // Round 7 curve editing: the accent is the curve made, or the piece cut away.
     'offset-curve': `<path d="M4 18V9a5 5 0 0 1 5-5h11"/><path ${A} d="M8 20v-9a3 3 0 0 1 3-3h9"/>`,
@@ -117,6 +119,10 @@ const ICONS = {
     'align-surface': `<path d="M2 20l4-8h7l-4 8z"/><path d="M15 6c2 0 3 3 7 3"/><path d="M13 12c1-3 1-6 2-6"/><path ${A} d="M18 15l-3-3m0 0v3m0-3h3"/>`,
     // A sheet bellied through three clicked points.
     polysplines: `<path d="M3 18l4-11 7 2 7-4"/><path d="M3 18l8 2 10-5V5"/><path ${A} d="M7 7l4 13M14 9l7 6" stroke-dasharray="2 2"/>`,
+    // Edit Cage: a smooth surface under its square control cage, one corner picked.
+    'edit-cage': `<path d="M4 17c3-6 13-6 16 0"/><path d="M3 9l6-3 6 3 6-3M3 9v8M9 6v8M15 9v8M21 6v8" stroke-dasharray="2 2"/><path ${A} d="M15 9h0" stroke-width="4" stroke-linecap="round"/>`,
+    // Pick all: a dashed box round three dots.
+    'pick-all': `<path d="M3 3h18v18H3z" stroke-dasharray="3 2"/><path ${A} d="M8 12h0M12 12h0M16 12h0" stroke-width="3.5" stroke-linecap="round"/>`,
     'merge-patches': `<path d="M3 4h18v16H3z"/><path ${A} d="M9 4v16M15 4v16M3 12h18" stroke-dasharray="2 2"/>`,
     'boundary-exact': `<path d="M3 17c4-8 14-8 18 0"/><path ${A} d="M3 17h0M12 11h0M21 17h0" stroke-width="3.5" stroke-linecap="round"/>`,
     'constrained-surface': `<path d="M2 17c3-5 6-7 10-7s7 2 10 7"/><path d="M2 17l3 4h14l3-4"/><path ${A} d="M6 13h0M12 10h0M18 13h0" stroke-width="3.5" stroke-linecap="round"/>`,
@@ -416,6 +422,12 @@ const ICONS = {
     // Left sidebar tabs, as Plasticity's icon tabs: a folder (Outliner), a clock (History), a pie (Materials).
     'tab-outliner': `<path d="M3 6h7l2 2h9v11H3z"/><path ${A} d="M7 12h10M7 15h6"/>`,
     'tab-history': `<circle cx="12" cy="12" r="8"/><path ${A} d="M12 7v5l3 3"/>`,
+    // Assets tab: a box on a shelf; packs: a box with an arrow in or out.
+    'tab-assets': `<path d="M5 8l7-4 7 4v8l-7 4-7-4z"/><path ${A} d="M5 8l7 4 7-4M12 12v8"/>`,
+    'pack-load': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 3v8M9 8l3 3 3-3"/>`,
+    'pack-export': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 12V3M9 6l3-3 3 3"/>`,
+    // Favourites: a star.
+    star: `<path ${A} d="M12 4l2.4 5 5.4.7-4 3.7 1 5.4L12 16.2 7.2 18.8l1-5.4-4-3.7 5.4-.7z"/>`,
     'tab-materials': `<circle cx="12" cy="12" r="8"/><path ${A} d="M12 4v8h8"/>`,
     'fork-material': `<circle cx="8" cy="12" r="5"/><circle ${A} cx="16" cy="12" r="5"/>`,
     'remove-material': `<circle cx="12" cy="12" r="8"/><path ${A} d="M5 19L19 5"/>`,

@@ -180,6 +180,8 @@ const rust = {
   listAssets: () => tauri.core.invoke('list_assets'),
   insertAsset: ({ name }) => tauri.core.invoke('insert_asset', { name }),
   deleteAsset: ({ name }) => tauri.core.invoke('delete_asset', { name }),
+  assetData: ({ name }) => tauri.core.invoke('asset_data', { name }),
+  putAssetData: ({ name, text }) => tauri.core.invoke('put_asset_data', { name, text }),
   // Backups for emergencies: this window's copy every few minutes, and what a crash left behind.
   backupSave: document => tauri.core.invoke('backup_save', { document }),
   backups: () => tauri.core.invoke('backup_list'),

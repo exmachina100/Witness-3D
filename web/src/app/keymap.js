@@ -148,7 +148,9 @@ export const COMMAND = {
     'align-curve': { tab: 'continuity', d: 'tension', c: 'constrain', p: 'partial' },
     // Constrained Surface (manual: Ctrl+Z takes the last point off).
     'constrained-surface': { 'ctrl-z': 'back', tab: 'optimize' },
-    square: { d: 'degree', tab: 'continuity', t: 'tension', q: 'quad' },
+    // Edit Cage (a PolySplines body's SubD cage): G moves the picked points, A picks all, Ctrl+D a new surface.
+    'edit-cage': { g: 'grab', a: 'all', 'ctrl-d': 'extract' },
+    square: { d: 'degree', tab: 'continuity', t: 'tension', q: 'quad', c: 'constrain' },
     extend: { s: 'shape', d: 'length' },
     rebuild: { c: 'count', d: 'degree', m: 'method', k: 'corners', s: 'spans', w: 'weight', t: 'tolerance' },
     // Rebuild Face: M method, T tolerance, D degree, S spans, E extend, H shrink.
@@ -164,7 +166,7 @@ export const COMMAND = {
     // Bridge Edge (manual: Tab continuity, D tension)
     'bridge-edge': { d: 'tension', tab: 'continuity', x: 'axis-x', y: 'axis-y', z: 'axis-z' },
     // Edge Align (2026.2): B toggles boundary alignment, P partial alignment
-    'align-surface': { d: 'tension', tab: 'continuity', b: 'boundary', p: 'partial' },
+    'align-surface': { d: 'tension', tab: 'continuity', b: 'boundary', p: 'partial', c: 'constrain' },
     // LABS Seam Solver (not Plasticity's): Tab cycles G0 to G3.
     'seam-solver': { tab: 'continuity' },
     'g3-blend': { tab: 'continuity' },
@@ -174,7 +176,7 @@ export const COMMAND = {
     'rebuild-face': { m: 'method', t: 'tolerance', d: 'degree', s: 'spans', e: 'extend', h: 'shrink' },
     'fillet-curve': { d: 'radius', c: 'chamfer' },
     // Bridge Curve / Bridge Vertex (manual: Tab continuity, D tension)
-    bridge: { t: 'tension', d: 'tension', tab: 'continuity', q: 'trim', x: 'axis-x', y: 'axis-y', z: 'axis-z' },
+    bridge: { t: 'tension', d: 'tension', tab: 'continuity', q: 'trim', x: 'axis-x', y: 'axis-y', z: 'axis-z', c: 'constrain' },
     hole: { t: 'through' },
     // Cut: P cuts with the construction plane as well; S sweeps the curves along the view, E extends them.
     cut: { p: 'plane', c: 'curve', s: 'screen', e: 'extend' },
@@ -225,7 +227,7 @@ export const ACTIONS = {
     'repeat': 'Repeat last command', 'ask': 'Ask for a command in words', 'delete': 'Delete', 'dissolve': 'Dissolve (edges merge their faces; else Delete)', 'duplicate': 'Duplicate', 'alt-duplicate': 'Alternative duplicate onto the plane', 'create-outline': 'Create outline', 'toggle-points': 'Toggle points',
     'hide': 'Hide selected', 'hide-others': 'Hide unselected', 'unhide-all': 'Unhide all', 'invert-hidden': 'Invert hidden',
     'isolate': 'Isolate selected', 'unisolate': 'Unisolate', 'group': 'Group selected', 'ungroup': 'Ungroup', 'rename': 'Rename selected',
-    'lock': 'Lock selected', 'unlock-all': 'Unlock all', 'delete-empty-groups': 'Delete empty groups', 'asset:insert': 'Insert asset', 'spacemouse:connect': 'Connect SpaceMouse',
+    'lock': 'Lock selected', 'unlock-all': 'Unlock all', 'delete-empty-groups': 'Delete empty groups', 'asset:insert': 'Insert asset', 'asset:export-pack': 'Export asset pack', 'asset:load-pack': 'Load asset pack', 'spacemouse:connect': 'Connect SpaceMouse',
     'material:set': 'Set material', 'material:fork': 'Fork material', 'material:remove': 'Remove material', 'view:render': 'Toggle render mode',
     'view:edges': 'Viewport: toggle edges', 'view:faces': 'Viewport: toggle faces', 'view:curves': 'Viewport: toggle curves', 'view:images': 'Viewport: toggle images', 'view:constraints': 'Viewport: toggle constraints', 'select:constraints': 'Select all constraints',
     'view:zebra': 'Shader: vertical zebra', 'view:draft': 'Shader: draft angle',
@@ -236,7 +238,7 @@ export const ACTIONS = {
     'draw:center-rect': 'Center rectangle', 'draw:rect3': 'Three point rectangle', 'draw:circle2': 'Two point circle',
     'draw:circle3': 'Three point circle', 'draw:arc3': 'Three point arc', 'draw:arc': 'Center point arc',
     'draw:polygon': 'Regular polygon', 'draw:spline': 'Spline curve', 'draw:ellipse': 'Center ellipse',
-    'draw:ellipse3': 'Three point ellipse', 'draw:tangent-arc': 'Tangent arc', 'draw:spiral': 'Spiral', 'draw:cv': 'Control point curve', 'draw:tangent-circle': 'Tangent circle', 'split': 'Split segment (split curve at point)', 'cut-curve': 'Cut curve', 'bridge-edge': 'Bridge edge', 'align-surface': 'Align surface', 'project-align': 'Project align', 'align-curve': 'Align curve', 'constrained-surface': 'Constrained surface', 'polysplines': 'PolySplines (mesh to spline surface)', 'square': 'Square (four-sided surface)', 'xnurbs': 'xNURBS (fill a boundary, quad sided)', 'measure:distance': 'Measure distance', 'measure:radius': 'Measure radius', 'measure:continuity': 'Measure continuity', 'view:curvature': 'Toggle curvature', 'view:surface-curvature': 'Toggle surface curvature', 'view:zebra': 'Shader: vertical zebra', 'view:draft': 'Shader: draft angle', 'join': 'Join curves or sheets', 'unjoin:curves': 'Unjoin curve', 'unjoin:faces': 'Unjoin faces', 'unjoin:pieces': 'Unjoin shells', 'trim': 'Trim curves', 'explode': 'Explode curve', 'reverse': 'Reverse curve', 'rebuild': 'Rebuild curve or face', 'insert-knot': 'Insert knot', 'raise-degree': 'Raise curve or surface degree', 'remove-nominal': 'Remove nominal surface', 'subdivide': 'Subdivide curve or surface', 'complete-edge': 'Complete edge', 'deform-curve': 'Deform', 'create-instance': 'Create instance', 'realize-instance': 'Realize instance', 'convert-vertex': 'Convert vertex', 'unify': 'Delete redundant topology', 'slot': 'Slot', 'boundary-edges': 'Find boundary edges', 'remove-fillets': 'Remove fillets', 'isoparam': 'Isoparam', 'match-face': 'Match face', 'untrim': 'Untrim', 'unwrap': 'Unwrap face', 'section': 'Section analysis', 'place': 'Place', 'copy': 'Copy', 'paste': 'Paste in place', 'copy-place': 'Copy with placement', 'paste-place': 'Paste with placement', 'dimension': 'Dimension', 'text': 'Text', 'slide': 'Slide curve or surface CV', 'reverse-sheet': 'Reverse sheet', 'align-vertex': 'Align vertex', 'extend': 'Extend curve',
+    'draw:ellipse3': 'Three point ellipse', 'draw:tangent-arc': 'Tangent arc', 'draw:spiral': 'Spiral', 'draw:cv': 'Control point curve', 'draw:tangent-circle': 'Tangent circle', 'split': 'Split segment (split curve at point)', 'cut-curve': 'Cut curve', 'bridge-edge': 'Bridge edge', 'align-surface': 'Align surface', 'project-align': 'Project align', 'align-curve': 'Align curve', 'constrained-surface': 'Constrained surface', 'polysplines': 'PolySplines (mesh to spline surface)', 'edit-cage': 'Edit PolySplines cage', 'square': 'Square (four-sided surface)', 'xnurbs': 'xNURBS (fill a boundary, quad sided)', 'measure:distance': 'Measure distance', 'measure:radius': 'Measure radius', 'measure:continuity': 'Measure continuity', 'view:curvature': 'Toggle curvature', 'view:surface-curvature': 'Toggle surface curvature', 'view:zebra': 'Shader: vertical zebra', 'view:draft': 'Shader: draft angle', 'join': 'Join curves or sheets', 'unjoin:curves': 'Unjoin curve', 'unjoin:faces': 'Unjoin faces', 'unjoin:pieces': 'Unjoin shells', 'trim': 'Trim curves', 'explode': 'Explode curve', 'reverse': 'Reverse curve', 'rebuild': 'Rebuild curve or face', 'insert-knot': 'Insert knot', 'raise-degree': 'Raise curve or surface degree', 'remove-nominal': 'Remove nominal surface', 'subdivide': 'Subdivide curve or surface', 'complete-edge': 'Complete edge', 'deform-curve': 'Deform', 'create-instance': 'Create instance', 'realize-instance': 'Realize instance', 'convert-vertex': 'Convert vertex', 'unify': 'Delete redundant topology', 'slot': 'Slot', 'boundary-edges': 'Find boundary edges', 'remove-fillets': 'Remove fillets', 'isoparam': 'Isoparam', 'match-face': 'Match face', 'untrim': 'Untrim', 'unwrap': 'Unwrap face', 'section': 'Section analysis', 'place': 'Place', 'copy': 'Copy', 'paste': 'Paste in place', 'copy-place': 'Copy with placement', 'paste-place': 'Paste with placement', 'dimension': 'Dimension', 'text': 'Text', 'slide': 'Slide curve or surface CV', 'reverse-sheet': 'Reverse sheet', 'align-vertex': 'Align vertex', 'extend': 'Extend curve',
     'undo': 'Undo', 'redo': 'Redo', 'file:new': 'New', 'file:new-window': 'New window', 'file:open': 'Open…', 'file:save': 'Save',
     'file:save-as': 'Save as…', 'file:save-version': 'Quick save version', 'file:save-startup': 'Save as startup scene', 'file:reset-startup': 'Reset startup scene', 'file:export': 'Export…', 'file:recent': 'Recent files', 'app:quit': 'Quit', 'app:preferences': 'Preferences', 'app:menu': 'File menu (P-Menu)',
     'radial:selection-mode': 'Radial menu: selection mode', 'radial:viewport-settings': 'Radial menu: viewport settings',
