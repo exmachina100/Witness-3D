@@ -1261,8 +1261,11 @@ const SHELL = `
       <span class="label">MIRROR</span>
       <div class="seg" role="group" aria-label="Mirror">
         <button data-pfmirror="none" aria-pressed="true" title="No mirror">NONE</button>
-        <button data-pfmirror="u" aria-pressed="false" title="The point across the net in U moves too, mirrored">U</button>
-        <button data-pfmirror="v" aria-pressed="false" title="The point across the net in V moves too, mirrored">V</button>
+        <button data-pfmirror="x" aria-pressed="false" title="Mirror X: the point opposite across the construction plane's X (the plane square to X through its origin) moves too, mirrored">X</button>
+        <button data-pfmirror="y" aria-pressed="false" title="Mirror Y: the point opposite across the construction plane's Y moves too, mirrored">Y</button>
+        <button data-pfmirror="z" aria-pressed="false" title="Mirror Z: the point opposite across the construction plane's Z moves too, mirrored">Z</button>
+        <button data-pfmirror="u" aria-pressed="false" title="The point across the face's net in U moves too, mirrored">U</button>
+        <button data-pfmirror="v" aria-pressed="false" title="The point across the face's net in V moves too, mirrored">V</button>
       </div>
     </div>
     <div class="sec" data-panel="rotate" hidden>
@@ -3221,6 +3224,15 @@ export async function mount(root, backend) {
   let facePoleCache = new Map();
   // Move's Proportional and Mirror options for face control points.
   const poleOpts = { mode: 'none', fu: 2, fv: 2, mirror: 'none' };
+  /**
+   * The control-point options as poleMoves takes them: Mirror X, Y or Z (Plasticity: relative to the
+   * active construction plane) becomes the plane through its origin square to that axis.
+   */
+  const poleOptsNow = () => {
+    if (!['x', 'y', 'z'].includes(poleOpts.mirror)) return poleOpts;
+    const n = worldAxis(poleOpts.mirror).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, cplane.normal.clone().normalize()));
+    return { ...poleOpts, mirror: { origin: cplane.origin.toArray(), normal: n.toArray() } };
+  };
   const pointsGroup = new THREE.Group();
   scene.add(pointsGroup);
   // The shown control points snap (Plasticity's Object snaps: Control point).
@@ -6784,7 +6796,7 @@ export async function mount(root, backend) {
     const { pivot, offset, quat, scale } = c;
     const at = p => p.clone().sub(pivot).multiplyScalar(scale).applyQuaternion(quat).add(pivot).add(offset);
     const by = q => { const v = new THREE.Vector3(...q); return at(v).sub(v).toArray(); };
-    c.poleMoves = poleMoves(facePoleCache.get(c.poles[0].body) ?? [], c.poles, by, poleOpts);
+    c.poleMoves = poleMoves(facePoleCache.get(c.poles[0].body) ?? [], c.poles, by, poleOptsNow());
     c.poleRows = movedNets(c.poles[0].body, c.poleMoves);
     paintShownPoints();
     const moved = c.poleMoves.some(([, , d]) => Math.hypot(...d) > 1e-12);
@@ -9183,7 +9195,7 @@ export async function mount(root, backend) {
     // Proportional (None, All, Selected), Falloff U/V and Mirror U/V from the shared control-point
     // options, as Plasticity's Slide Surface CV has them: each point that follows slides its own way
     // along the net, by its share of the distance.
-    c.compute = d => poleMoves(facePoleCache.get(body) ?? [], picked.map(p => ({ face: p.face, n: p.n })), (q, face, n) => slidePoles(rowsOf(face), [n], d, c.dir)[0][1], poleOpts);
+    c.compute = d => poleMoves(facePoleCache.get(body) ?? [], picked.map(p => ({ face: p.face, n: p.n })), (q, face, n) => slidePoles(rowsOf(face), [n], d, c.dir)[0][1], poleOptsNow());
     $$('[data-panel="pole-opts"]')[0].hidden = false;
     const buttons = () => { for (const b of $$('[data-sldir]')) b.setAttribute('aria-pressed', String(b.dataset.sldir === c.dir)); };
     // The dot sits at the middle of the picked points and points the way the first one slides.
