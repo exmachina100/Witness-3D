@@ -18,3 +18,11 @@ While a sheet's points move, a chip on the nearest seam to another sheet (within
 
 ## Idea 1: live edge blend (both builds; beyond parity, inferred)
 G with one open edge of a B-spline sheet picked starts **Drag Edge** (instead of Move or the auto Extend Sheet): the edge's row of control points follows the pointer in the view plane through the edge, the next rows less and less (F: 0–3 falloff rows), drawn from the points every frame. Near another sheet's open edge it is caught (the edge glows orange when near, green when caught), meets it with the Seam Solver at the continuity on the ring at the seam (Tab or a click: G0, G1, G2, G3) and the seam readout shows what it reaches; the seam line turns red when the continuity asked for is not reached. A click or Enter keeps it; a caught edge stays linked (L toggles): editing either sheet's points meets them again (the link holds its own edge rows too, so a hand edit elsewhere on the sheet keeps the seam). B fills the gap to the nearest edge with a G3 Blend sheet linked to both sheets instead. Skeema (UDIN alpha, 2026-12) works this way: Align by edge drag, a G0–G3 pill on the seam, linked surfaces that cascade.
+
+## Edge Align / Align Surface adopts the shared system (S1-S5)
+
+- **LIVE chip (L)** in the Align Surface panel, default from Preferences › Commands › Live links. With LIVE on (and Asymmetric), the result is an `edge-align` link in the shared link graph instead of the session-only Create Constraints entry: kept in the .w3d, followed when either sheet is edited (selfFollow), with the badge menu (continuity G0-G3, Update now, Unlink). LIVE off keeps Plasticity's Create Constraints as before.
+- **G3** button (beyond Plasticity): goes through the Seam Solver (G2 then the third row). Symmetric and Collinear still drop G2/G3 to G1. Tab cycles G0-G2 as Plasticity does, and G0-G3 when LIVE is on.
+- **Seam readout** while the dialog previews (fast spline preview of the moved sheet against the reference).
+- **Seam bar**: picking a sheet held by a live seam link (Drag Edge or Edge Align) shows the chip on its seam, green with ✓ when it still reaches the link's level (G3 checked as G2), red with ✗ when not.
+- The `edge-match` recipe now passes all kept options to the Seam Solver, so both kinds share one recipe.

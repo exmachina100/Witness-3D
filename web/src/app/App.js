@@ -226,7 +226,7 @@ const KEYS = {
   extend: [['CLICK', 'NEAR AN END'], ['D / DRAG DOT', 'LENGTH'], ['CLICK CURVE / SOLID', 'EXTEND TO IT'], ['S', 'SHAPE NATURAL · LINEAR · ARC · SOFT · REFL'], ['⏎', 'OK'], ['ESC', 'CANCEL']],
   bridge: [['T / D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['Q', 'TRIM'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
   'bridge-edge': [['D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['⏎ / RMB', 'OK']],
-  'align-surface': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['B', 'BOUNDARY ALIGNMENT'], ['P', 'PARTIAL ALIGNMENT'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
+  'align-surface': [['TAB', 'CONTINUITY G0 G1 G2 (G3 WITH LIVE)'], ['D', 'TENSION'], ['B', 'BOUNDARY ALIGNMENT'], ['P', 'PARTIAL ALIGNMENT'], ['C', 'CREATE CONSTRAINTS'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
   'project-align': [['TAB', 'CONTINUITY G0 G1 G2 PERP'], ['N X Y Z S', 'PROJECTION'], ['D', 'TENSION'], ['⏎ / RMB', 'OK']],
   xnurbs: [['CLICK', 'SIDES: CURVES OR EDGES'], ['⇧ CLICK', 'GUIDES: CURVES INSIDE'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['⏎ / RMB', 'OK']],
   square: [['⇧ CLICK', 'SIDES: CURVES OR EDGES'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['D', 'DEGREE'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
@@ -1011,7 +1011,7 @@ const SHELL = `
       <!-- Plasticity 2026.2 Edge Align: solver tabs, continuity, then collapsible sections. -->
       <div class="seg" role="group" aria-label="Solver" data-id="as-solver"><button data-assolver="constrained" aria-pressed="true" title="Constrained: the side is fitted to the reference edge and face">CONSTRAINED</button><button data-assolver="collinear" aria-pressed="false" title="Collinear: the control points line up one for one across the edge, the hulls running straight on (G0 or G1; Symmetric moves both sheets)">COLLINEAR</button></div>
       <span class="label">CONTINUITY</span>
-      <div class="seg" role="group" aria-label="Continuity with the reference"><button data-ascont="G0" aria-pressed="false" title="Meet the reference edge (G0)">G0</button><button data-ascont="G1" aria-pressed="true" title="Meet it and its tangent plane (G1)">G1</button><button data-ascont="G2" aria-pressed="false" title="Meet it, its tangent plane and its curvature (G2)">G2</button></div>
+      <div class="seg" role="group" aria-label="Continuity with the reference"><button data-ascont="G0" aria-pressed="false" title="Meet the reference edge (G0)">G0</button><button data-ascont="G1" aria-pressed="true" title="Meet it and its tangent plane (G1)">G1</button><button data-ascont="G2" aria-pressed="false" title="Meet it, its tangent plane and its curvature (G2)">G2</button><button data-ascont="G3" aria-pressed="false" title="Meet it in G2 and in how its curvature changes across the edge (G3, Seam Solver; beyond Plasticity, asymmetric Constrained only)">G3</button></div>
       <details class="advanced as-sec"><summary>BLENDING</summary>
         <div class="field" title="How many more rows of control points follow the aligned ones, less and less (0: none)"><label for="w3d-as-blend">BLEND EXTRA ROWS</label><input id="w3d-as-blend" data-id="as-blend" type="number" step="1" min="0" value="0"></div>
         <div class="field" title="How much the sheet's own shape holds the blended rows back (0 to 1)"><label for="w3d-as-infl">INPUT SHAPE INFLUENCE</label><input id="w3d-as-infl" data-id="as-infl" type="number" step="0.1" min="0" max="1" value="0"></div>
@@ -1043,7 +1043,7 @@ const SHELL = `
         <div class="field"><label>G2</label><output data-id="as-r2">—</output></div>
         </div>
       </details>
-      <div class="chips"><button data-id="as-constrain" aria-pressed="true" title="Create constraints (C): the sheet stays aligned to the reference, aligned again with the same options when the reference is edited (for this session)">CREATE CONSTRAINTS</button></div>
+      <div class="chips"><button data-id="as-constrain" aria-pressed="true" title="Create constraints (C): the sheet stays aligned to the reference, aligned again with the same options when the reference is edited (for this session)">CREATE CONSTRAINTS</button><button data-id="as-live" aria-pressed="false" title="Live link (L): the sheet stays aligned with these options whenever either sheet is edited, kept in the file; its badge sets the continuity, updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
     </div>
     <div class="sec" data-panel="project-align" hidden>
       <span class="hint" data-id="pa-hint">—</span>
@@ -2194,6 +2194,31 @@ export async function mount(root, backend) {
     showReadout(seamReadout(best.s, best.t, { ka: best.n.ka, kb: best.n.kb }));
   }
 
+  /**
+   * The seam bar (S2): with a sheet picked that a live seam link holds (Drag Edge, Edge Align),
+   * the readout chip sits on its seam, green when it holds its G level, red past the tolerance.
+   */
+  const SEAM_KINDS = new Set(['edge-match', 'edge-align']);
+  function seamBar() {
+    if (cmd) return;
+    const picked = new Set(sel.solids);
+    const l = links.links.find(x => SEAM_KINDS.has(x.kind) && (picked.has(x.out.body) || x.ins.some(r => picked.has(r.body))));
+    if (!l || !bodyOf(l.out.body)) return hideReadout();
+    const mine = fastNow(l.out.body), theirs = fastNow(l.ins[0].body);
+    if (!mine || !theirs) { warmFast(l.out.body); warmFast(l.ins[0].body); setTimeout(() => !cmd && sel.solids.length && seamBar(), 300); return; }
+    let best = null;
+    for (const s of mine.values()) for (const t of theirs.values()) { const n = nearestSides(s, t); if (!best || n.gap < best.n.gap) best = { s, t, n }; }
+    if (!best) return hideReadout();
+    const r = seamReadout(best.s, best.t, { ka: best.n.ka, kb: best.n.kb });
+    const want = l.options.continuity, have = r.level;
+    // Held: the level reached is at least the one the link keeps (G3 is checked as G2).
+    const rank = g => ['G0', 'G1', 'G2', 'G3'].indexOf(g);
+    r.ok = rank(have) >= Math.min(2, rank(want));
+    showReadout(r);
+    readout.el.dataset.level = r.ok ? 'held' : 'broken';
+    readout.el.textContent = `${LINK_NAMES[l.kind]} ${want} ${r.ok ? '✓' : '✗'} · ${readoutText(r)}`;
+  }
+
   // --- live edge blend (idea 1): drag a sheet's edge, magnetic meet, linked seam ------
   // G with one open edge of a B-spline sheet picked: the edge's row of control points follows the
   // pointer (in the plane facing the view through the edge), the next rows less and less (F cycles
@@ -2225,15 +2250,20 @@ export async function mount(root, backend) {
     const tb = l.out.body, ref = l.ins[0];
     const te = findEdge(bodyOf(tb)?.edges ?? [], l.options.tMark), re = linkedEdge(ref);
     if (te < 0 || re < 0) throw new Error('the linked edges can no longer be found');
-    const req = await seamSolveRequest(backend, { target: { body: tb, edge: te }, reference: { body: ref.body, edge: re }, continuity: l.options.continuity, tension: l.options.tension ?? 1 });
+    const { tMark: _, ...opts } = l.options;
+    const req = await seamSolveRequest(backend, { target: { body: tb, edge: te }, reference: { body: ref.body, edge: re }, tension: 1, ...opts });
     const { scene: list } = await backend.commitMoveFacePoles(req);
     await showScene(list);
     const nt = findEdge(bodyOf(tb)?.edges ?? [], l.options.tMark);
     if (nt >= 0) { l.options.tMark = edgeMark(edgeNow(tb, nt)); l.badgeAt = l.options.tMark.mid; }
     const nr = findEdge(bodyOf(ref.body)?.edges ?? [], ref.mark);
     if (nr >= 0) remark(ref, nr);
-    return `EDGE MATCH ${l.options.continuity}`;
+    return `${LINK_NAMES[l.kind]} ${l.options.continuity}`;
   };
+  // Edge Align (Align Surface) with LIVE on: the same seam kept with all of Align's options.
+  LINK_NAMES['edge-align'] = 'EDGE ALIGN';
+  linkContinuities['edge-align'] = SOLVER_CONTINUITY;
+  linkRecipes['edge-align'] = linkRecipes['edge-match'];
   linkRecipes['edge-blend'] = async l => {
     const [a, b] = l.ins, ea = linkedEdge(a), eb = linkedEdge(b);
     if (ea < 0 || eb < 0) throw new Error('the blended edges can no longer be found');
@@ -5934,6 +5964,7 @@ export async function mount(root, backend) {
     renderMass();
     renderTotals();
     renderSelectionInfo();
+    seamBar();
     if (cmd?.onSelection) return cmd.onSelection();
     if (quiet) return;
     // Plasticity's default command: with edges selected the fillet's dot is already there to drag.
@@ -14840,7 +14871,8 @@ export async function mount(root, backend) {
       selectionChanged({ quiet: true });
     }
     const [target, reference] = edges.map(e => ({ body: e.body, edge: e.n }));
-    const c = cmd = { id: 'align-surface', continuity: 'G1', symmetric: false, analysis: false, boundary: 'natural', solver: 'constrained', req: null, sent: 0, shown: 0 };
+    const c = cmd = { id: 'align-surface', continuity: 'G1', symmetric: false, analysis: false, boundary: 'natural', solver: 'constrained', live: liveByDefault(), req: null, sent: 0, shown: 0 };
+    warmFast(target.body); warmFast(reference.body);
     lastTool = 'align-surface';
     showTool('align-surface');
     setState('none');
@@ -14851,6 +14883,7 @@ export async function mount(root, backend) {
       $('as-asymmetric').setAttribute('aria-pressed', String(!c.symmetric));
       $('as-ratio').setAttribute('aria-pressed', String(!!c.matchRatio));
       $('as-constrain').setAttribute('aria-pressed', String(surfaceConstrain));
+      $('as-live').setAttribute('aria-pressed', String(!!c.live));
       $('as-analysis').setAttribute('aria-pressed', String(c.analysis));
       for (const b of $$('[data-asbound]')) b.setAttribute('aria-pressed', String(b.dataset.asbound === c.boundary));
       $('as-skew-row').hidden = c.boundary !== 'skew';
@@ -14881,6 +14914,11 @@ export async function mount(root, backend) {
       return best;
     };
     const marks = { t: middleOf(target.body, target.edge), r: middleOf(reference.body, reference.edge) };
+    /** The options as set in the panel (what a constraint or live link keeps). */
+    const alignOptions = () => ({
+      continuity: c.continuity, tension: num('as-t'), blend: Math.max(0, Math.round(num('as-blend') || 0)), influence: Math.min(1, Math.max(0, num('as-infl') || 0)),
+      partial: [num('as-p0'), num('as-p1')], boundary: c.boundary, skew: [num('as-k0'), num('as-k1')], matchRatio: !!c.matchRatio, solver: c.solver,
+    });
     c.rebuilt = 0; c.rebuiltKey = '';
     const unbuild = async () => {
       if (!c.rebuilt) return;
@@ -14913,7 +14951,13 @@ export async function mount(root, backend) {
         c.req = null;
         c.ready = (c.ready ?? Promise.resolve()).then(rebuildTo);
         await c.ready;
-        const req = await alignRequest(backend, { target, reference, continuity: c.continuity, tension: num('as-t'), blend: Math.max(0, Math.round(num('as-blend') || 0)), influence: Math.min(1, Math.max(0, num('as-infl') || 0)), partial: [num('as-p0'), num('as-p1')], symmetric: c.symmetric, boundary: c.boundary, skew: [num('as-k0'), num('as-k1')], matchRatio: !!c.matchRatio, solver: c.solver });
+        const opts = { ...alignOptions(), symmetric: c.symmetric };
+        // G3 goes through the Seam Solver (G2 then the third row), asymmetric only.
+        const req = c.continuity === 'G3' ? await seamSolveRequest(backend, { target, reference, ...opts }) : await alignRequest(backend, { target, reference, ...opts });
+        // The live seam readout, from the sheet's points as they would be.
+        if (!c.symmetric && !fastNow(target.body)) warmFast(target.body);
+        const sp = !c.symmetric && fastNow(target.body), fb = sp && fastBody(bodyOf(target.body), sp, req.moves);
+        if (fb) liveReadout(target.body, fb.moved); else hideReadout();
         // Symmetric moves the other sheet too: both previewed.
         const list = [];
         for (const r of [req, ...(req.more ?? [])]) list.push(await backend.previewMoveFacePoles(r));
@@ -15040,14 +15084,18 @@ export async function mount(root, backend) {
       c.dragTimer = setTimeout(() => cmd === c && c.preview(), 60);
     };
     // Symmetric meets halfway in G0 or G1 only, so G2 drops to G1 while it is on.
-    c.setContinuity = g => { c.continuity = (c.symmetric || c.solver === 'collinear') && g === 'G2' ? 'G1' : g; c.preview(); };
-    c.setSolver = v => { c.solver = v; if (v === 'collinear' && c.continuity === 'G2') c.continuity = 'G1'; c.preview(); };
-    c.setSymmetric = on => { c.symmetric = on; if (on && c.continuity === 'G2') c.continuity = 'G1'; c.preview(); };
+    const high = g => g === 'G2' || g === 'G3';
+    c.setContinuity = g => { c.continuity = (c.symmetric || c.solver === 'collinear') && high(g) ? 'G1' : g; c.preview(); };
+    c.setSolver = v => { c.solver = v; if (v === 'collinear' && high(c.continuity)) c.continuity = 'G1'; c.preview(); };
+    c.setSymmetric = on => { c.symmetric = on; if (on && high(c.continuity)) c.continuity = 'G1'; c.preview(); };
+    c.setLive = on => { c.live = on; toast(on ? 'LIVE: THE SHEET STAYS ALIGNED WHEN EITHER SHEET IS EDITED' : 'LIVE OFF'); c.preview(); };
     c.setAnalysis = on => { c.analysis = on; buttons(); analyse(c.req); };
     c.analyse = () => analyse(c.req);
     c.key = action => {
       if (action === 'constrain') { surfaceConstrain = !surfaceConstrain; c.preview(); return true; }
-      if (action === 'continuity') return c.setContinuity(ALIGN_CONTINUITY[(ALIGN_CONTINUITY.indexOf(c.continuity) + 1) % ALIGN_CONTINUITY.length]), true;
+      if (action === 'live') return c.setLive(!c.live), true;
+      // Tab: G0 G1 G2 as Plasticity's; with LIVE on, G3 joins the cycle.
+      if (action === 'continuity') { const list = c.live ? SOLVER_CONTINUITY : ALIGN_CONTINUITY; return c.setContinuity(list[(list.indexOf(c.continuity) + 1) % list.length]), true; }
       // Edge Align's B: boundary alignment off (Natural) or back to the last one chosen (Normal at first).
       if (action === 'boundary') {
         if (c.boundary === 'natural') c.boundary = c.lastBoundary ?? 'normal';
@@ -15073,20 +15121,25 @@ export async function mount(root, backend) {
       try {
         const { id, scene: list } = await backend.commitMoveFacePoles(c.req);
         endCmd('committed');
-        const hold = surfaceConstrain && !c.symmetric;
-        pushStep({ text: `ALIGN SURFACE ${c.continuity}${c.symmetric ? ' SYMMETRIC' : ''}${hold ? ' · CONSTRAINED' : ''}`, id, tag: label(id), sources: opSources ?? [], constrained: hold });
+        const live = c.live && !c.symmetric, hold = !live && surfaceConstrain && !c.symmetric;
+        pushStep({ text: `ALIGN SURFACE ${c.continuity}${c.symmetric ? ' SYMMETRIC' : ''}${live ? ' · LIVE' : hold ? ' · CONSTRAINED' : ''}`, id, tag: label(id), sources: opSources ?? [], constrained: hold || live });
         await showScene(list);
-        if (hold) {
+        if (live) {
+          // The shared live link (links.js): kept in the file, followed when either sheet changes.
+          const rMark = edgeMark(edgeNow(reference.body, edgeNear(reference.body, marks.r)));
+          const tMark = edgeMark(edgeNow(target.body, edgeNear(target.body, marks.t)));
+          setTimeout(() => {
+            const l = addLink({ kind: 'edge-align', out: { body: target.body }, ins: [{ body: reference.body, mark: rMark }], options: { ...alignOptions(), tMark } });
+            if (l) { l.selfFollow = true; l.badgeAt = tMark.mid; drawConstraintMarks(); }
+          }, 0);
+        } else if (hold) {
           // Plasticity's Create Constraints: the side follows the reference from now on.
-          constraints.addSurface(target.body, reference.body, edgeMiddle(target.body, edgeNear(target.body, marks.t)), edgeMiddle(reference.body, reference.edge), {
-            continuity: c.continuity, tension: num('as-t'), blend: Math.max(0, Math.round(num('as-blend') || 0)), influence: Math.min(1, Math.max(0, num('as-infl') || 0)),
-            partial: [num('as-p0'), num('as-p1')], boundary: c.boundary, skew: [num('as-k0'), num('as-k1')], matchRatio: !!c.matchRatio, solver: c.solver,
-          });
+          constraints.addSurface(target.body, reference.body, edgeMiddle(target.body, edgeNear(target.body, marks.t)), edgeMiddle(reference.body, reference.edge), alignOptions());
         } else if (surfaceConstrain) toast('CONSTRAINTS HOLD ONE SHEET MOVED: SYMMETRIC SHEETS STAY AS THEY ARE');
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = async () => { await (c.ready ?? null)?.catch(() => {}); await unbuild(); endCmd('cancelled'); };
-    c.cleanup = () => { clearPreview(); alignHandles.clear(); };
+    c.cleanup = () => { clearPreview(); alignHandles.clear(); hideReadout(); };
     c.preview();
     paintHandles();
   }
@@ -20018,6 +20071,7 @@ export async function mount(root, backend) {
   $('as-asymmetric').onclick = () => cmd?.id === 'align-surface' && cmd.setSymmetric(false);
   $('as-ratio').onclick = () => { if (cmd?.id !== 'align-surface') return; cmd.matchRatio = !cmd.matchRatio; cmd.preview(); };
   $('as-constrain').onclick = () => { if (cmd?.id !== 'align-surface') return; surfaceConstrain = !surfaceConstrain; cmd.preview(); };
+  $('as-live').onclick = () => cmd?.id === 'align-surface' && cmd.setLive(!cmd.live);
   for (const b of $$('[data-assolver]')) b.onclick = () => cmd?.id === 'align-surface' && cmd.setSolver(b.dataset.assolver);
   for (const k of ['edge', 'face', 'curve']) $('pa-' + k + '-step').onclick = () => paRepick(k);
   for (const b of $$('[data-pasolver]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setSolver(b.dataset.pasolver);
