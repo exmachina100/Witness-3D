@@ -120,18 +120,42 @@ export class Constraints {
                 kept.push({ k: r.k, i });
                 continue;
             }
-            if (!r.ins.some(i => ids.includes(i))) continue;
-            if (!same) continue;   // a curve split or joined: the constrained curve stays as it is
-            let made;
-            try { made = rebuild(r.ins.map(i => next.get(i) ?? curveById(i)), r.k, curveById(r.out)); } catch { continue; }
-            extra.ids.push(r.out);
-            extra.list.push(made);
-            remade.push({ k: r.k, at: ids.length + extra.ids.length - 1 });
+        }
+        // Constrained curves on the edited ones are remade, then those on the remade ones, and so
+        // on down a chain (a bridge between bridges), each once, in the order their inputs are ready.
+        if (same) {
+            const held = new Set(kept.map(x => x.k));
+            const todo = live.filter(r => !held.has(r.k) && !ids.includes(r.out));
+            // Every constrained curve the edit reaches, however far down.
+            const due = new Set(ids), hit = new Set();
+            for (let grew = true; grew;) {
+                grew = false;
+                for (const r of todo) if (!hit.has(r) && r.ins.some(i => due.has(i))) { hit.add(r); due.add(r.out); grew = true; }
+            }
+            const changed = new Set(ids);
+            for (let grew = true; grew;) {
+                grew = false;
+                for (const r of hit) {
+                    if (remade.some(x => x.k === r.k)) continue;
+                    // Its inputs first: any it reads that is still to be remade.
+                    if (r.ins.some(i => due.has(i) && !changed.has(i))) continue;
+                    let made;
+                    try { made = rebuild(r.ins.map(i => next.get(i) ?? curveById(i)), r.k, curveById(r.out)); } catch { continue; }
+                    extra.ids.push(r.out);
+                    extra.list.push(made);
+                    remade.push({ k: r.k, at: ids.length + extra.ids.length - 1 });
+                    next.set(r.out, { ...made, id: r.out });
+                    changed.add(r.out);
+                    grew = true;
+                }
+            }
         }
         const done = newIds => {
             if (!same) return;
+            // Inputs that were edited or remade (a chain's upstream curve) take their new ids.
+            const old = [...ids, ...extra.ids];
             for (const k of this.list) k.ins.forEach((chain, j) => {
-                const i = ids.indexOf(heads.get(k)?.ins[j]);
+                const i = old.indexOf(heads.get(k)?.ins[j]);
                 if (i >= 0) chain.push(newIds[i]);
             });
             for (const { k, at } of remade) k.out.push(newIds[at]);
