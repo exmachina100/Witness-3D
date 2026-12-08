@@ -89,7 +89,7 @@ import { chamferDimensions, curveDimensions, faceDimensions, filletDimensions, s
 import { edgeCurve, flattenCurve } from '../altDuplicate.js';
 import { EDGE_CONTINUITY, bridgeCurve, bridgePoles, edgePoint, facePoint, sampledEnd } from '../bridgeEdge.js';
 import { nearestEdgePair } from '../nearEdges.js';
-import { ALIGN_CONTINUITY, alignAnalysis, alignRequest, readEdgeFaces, sidePoint, skewFrames, targetFace } from '../alignSurface.js';
+import { ALIGN_CONTINUITY, alignAnalysis, alignRequest, readEdgeFaces, sideOf, sidePoint, skewFrames, targetFace } from '../alignSurface.js';
 import { PROJECT_CONTINUITY, projectAlignRequest } from '../projectAlign.js';
 import { constrainedSurface, splineSheetData } from '../constrainedSurface.js';
 import { parseObj, polySplines } from '../meshPatches.js';
@@ -142,7 +142,13 @@ import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, se
 import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
-import { nearestSides, readoutText, seamReadout } from '../seamReadout.js';
+import { LinkGraph, edgeMark, findEdge, keyOf as linkKey } from '../links.js';
+import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
+import { EdgeMagnet } from '../edgeMagnet.js';
+import { SOLVER_CONTINUITY, seamSolveRequest } from '../seamSolver.js';
+import { g3Blend } from '../g3Blend.js';
+import { falloff as poleFalloff } from '../poleFalloff.js';
+import { surfacePoint } from '../splineEval.js';
 import { scrubFields } from './scrub.js';
 import { checkMeasure, circleOf3, measureAxis, measureShape, radiusMeasure } from './measures.js';
 import { arcPoints, circleThrough, curveFromNurbs, cvPoints, ellipsePoints, endTangent, helixPoints, loops, nurbsLoop, nurbsPoints, polygonCorners, spiralAngle, tangentArc, tangentArcEnds } from '../curves.js';
@@ -1874,6 +1880,9 @@ export async function mount(root, backend) {
       const r = await rawReplace([...ids, ...p.ids], [...list, ...p.list]);
       p.done(r.ids);
       const own = r.ids.slice(0, list.length);
+      // Live links on the replaced curves (and the bridges remade with them) follow the new ids.
+      const allOld = [...ids, ...p.ids];
+      if (allOld.length === r.ids.length) { links.curvesReplaced(allOld, r.ids); setTimeout(() => relink(r.ids.map(id => `c:${id}`)), 0); }
       // Square sheets on the edited curves are fitted again to them, once the curves are in.
       const refit = constraints.moveSheets(sheets, ids, own);
       if (refit.length) await refitSheets(refit, new Map(own.map((id, i) => [id, list[i]])));
@@ -1965,13 +1974,20 @@ export async function mount(root, backend) {
       if (b?.positions?.length) out.push({ k, at: new THREE.Box3().setFromArray(b.positions).getCenter(new THREE.Vector3()), g: k.options?.continuity ?? 'G0' });
     }
     for (const k of constraints.surfaces) if (bodyOf(k.target)) out.push({ k, at: new THREE.Vector3(...edgeMiddle(k.target, edgeNear(k.target, k.tMark))), g: k.options.continuity ?? 'G1' });
+    // Live links: a badge where the result sits (on the linked edge when there is one).
+    for (const l of links.links) {
+      const b = l.out.body != null ? bodyOf(l.out.body) : null;
+      if (!b?.positions?.length) continue;
+      const at = l.badgeAt ? new THREE.Vector3(...l.badgeAt) : new THREE.Box3().setFromArray(b.positions).getCenter(new THREE.Vector3());
+      out.push({ k: l, link: true, at, g: l.options?.continuity ?? 'LIVE' });
+    }
     return out;
   }
   function drawConstraintMarks() {
     for (const o of [...constraintMarks.children]) dispose(o);
     for (const b of constraintBadges) b.el.remove();
     constraintBadges = [];
-    if (!view.constraints || !constraints.count) return;
+    if (!view.constraints || !(constraints.count || links.count)) return;
     const host = root.querySelector('main.view');
     for (const j of constraintJoins()) {
       const el = document.createElement('button');
@@ -1981,9 +1997,10 @@ export async function mount(root, backend) {
       el.title = `Constraint ${j.g}: click to edit`;
       el.setAttribute('aria-label', `Constraint ${j.g}`);
       el.onpointerdown = e => e.stopPropagation();
-      el.onclick = e => { e.stopPropagation(); editConstraintMenu(e, j); };
+      el.onclick = e => { e.stopPropagation(); j.link ? linkMenu(e, j.k) : editConstraintMenu(e, j); };
+      if (j.link) { el.classList.add('live'); el.title = `Live ${LINK_NAMES[j.k.kind] ?? j.k.kind}: follows its inputs; click for options`; }
       host.appendChild(el);
-      constraintBadges.push({ el, at: j.at, owner: j.r ? { kind: 'curve', id: j.r.out } : { kind: 'solid', body: j.k.sheet ?? j.k.target } });
+      constraintBadges.push({ el, at: j.at, owner: j.r ? { kind: 'curve', id: j.r.out } : { kind: 'solid', body: j.link ? j.k.out.body : j.k.sheet ?? j.k.target } });
     }
     placeConstraintBadges();
   }
@@ -2025,6 +2042,19 @@ export async function mount(root, backend) {
       el.style.top = `${s.y + r.top - v.top}px`;
     }
   }
+  /** A live link's badge menu: its continuity where it has one (linkContinuities), remake now, or unlink. */
+  const linkContinuities = {};   // kind -> continuities its badge offers
+  function linkMenu(e, l) {
+    const kinds = linkContinuities[l.kind] ?? [];
+    openOMenu(e, [
+      [`LIVE LINK · ${LINK_NAMES[l.kind] ?? l.kind.toUpperCase()}`, () => {}, true],
+      null,
+      ...kinds.map(g => [`${g === l.options.continuity ? '✓ ' : ''}CONTINUITY ${g}`, () => { l.options.continuity = g; relink(l.ins.map(r => linkKey(r, curveExists))); }, g === l.options.continuity]),
+      ...(kinds.length ? [null] : []),
+      ['UPDATE NOW', () => relink(l.ins.map(r => linkKey(r, curveExists)))],
+      ['UNLINK', () => { links.drop(l); toast('UNLINKED · THE RESULT STAYS AS IT IS'); drawConstraintMarks(); }],
+    ]);
+  }
   /** EDIT SURFACE CONSTRAINT (Plasticity 2026.2, 10:52): the continuity it holds, or let it go. */
   function editConstraintMenu(e, j) {
     const k = j.k, kinds = k.kind === 'bridge' ? ['G0', 'G1', 'G2', 'G3'] : k.kind === 'square' ? ['FREE', 'G0', 'G1', 'G2'] : ['G0', 'G1', 'G2'];
@@ -2062,6 +2092,46 @@ export async function mount(root, backend) {
     } catch (err) { toast(say(err)); } finally { drawConstraintMarks(); }
   }
   const constraintWhat = k => ({ bridge: 'BRIDGE', align: 'ALIGNED END', square: 'SQUARE', 'align-surface': 'EDGE ALIGN' })[k.kind] ?? 'CONSTRAINT';
+
+  // --- live links (foundation): results that follow their inputs -------------------
+  // links.js holds what each linked result was made from; a recipe per kind makes it again. After
+  // any edit of a body or curve, the links reading it are made again in dependency order, each as
+  // its own undo step straight after the edit, as the constraints are. Saved in the file.
+  let links = new LinkGraph();
+  const linkRecipes = {};   // kind -> async (link) => text for the history, or throws
+  const LINK_NAMES = {};    // kind -> name shown on badges and in the history
+  const refExists = r => r.body != null ? !!bodyOf(r.body) : r.curve.some(id => !!curveById(id));
+  const curveExists = id => !!curveById(id);
+  /** The edge of body `body` that link input `ref` ({ body, mark }) means now, or -1. */
+  const linkedEdge = ref => findEdge(bodyOf(ref.body)?.edges ?? [], ref.mark);
+  /** Remember `ref`'s edge where it is now (after the body was made again). */
+  const remark = (ref, n) => { const e = bodyOf(ref.body)?.edges?.[n]; if (e) ref.mark = edgeMark(e); };
+  let relinking = Promise.resolve();
+  /** Objects `keys` (keyOf) were edited: make the links that read them again, in order. */
+  function relink(keys) {
+    if (!links.count || !keys.length) return;
+    const due = links.due(keys, curveExists);
+    if (!due.length) return;
+    relinking = relinking.then(async () => {
+      for (const l of due) {
+        if (!links.links.includes(l) || !linkRecipes[l.kind]) continue;
+        if (!refExists(l.out) || !l.ins.every(refExists)) continue;   // undone or deleted: wait
+        try {
+          const text = await linkRecipes[l.kind](l);
+          const out = l.out.body ?? null;
+          if (out != null) pushStep({ text: `${text ?? LINK_NAMES[l.kind] ?? l.kind.toUpperCase()} (LIVE)`, id: out, tag: label(out), sources: [], constrained: true, live: true });
+        } catch (e) { links.drop(l); toast(`${LINK_NAMES[l.kind] ?? 'THE LINKED RESULT'} NO LONGER FOLLOWS: ${say(e)} · UNLINKED`); }
+      }
+      drawConstraintMarks();
+    }).catch(e => console.warn('relink failed', e));
+  }
+  /** Add a link (refused loops are reported, not thrown); null when it was not made. */
+  function addLink(spec) {
+    try { const l = links.add(spec, curveExists); setTimeout(drawConstraintMarks, 0); return l; }
+    catch (e) { toast(say(e)); return null; }
+  }
+  /** Whether new results of commands with a LIVE chip start linked (Preferences › Commands). */
+  const liveByDefault = () => !!prefs.commands.liveLinks;
 
   // --- live editing: fast preview and seam readout (foundation) ----------------
   // While control points are dragged, B-spline faces are drawn straight from their points
@@ -2122,6 +2192,214 @@ export async function mount(root, backend) {
     }
     if (!best || best.n.gap > size * 0.05) return hideReadout();
     showReadout(seamReadout(best.s, best.t, { ka: best.n.ka, kb: best.n.kb }));
+  }
+
+  // --- live edge blend (idea 1): drag a sheet's edge, magnetic meet, linked seam ------
+  // G with one open edge of a B-spline sheet picked: the edge's row of control points follows the
+  // pointer (in the plane facing the view through the edge), the next rows less and less (F cycles
+  // how many), drawn from the points every frame. Near the open edge of another sheet of about the
+  // same length the edge is caught (edgeMagnet.js) and meets it in the continuity shown on the ring
+  // at the seam (Tab or a click on the ring: G0, G1, G2, G3; the Seam Solver, seamSolver.js); pulled
+  // past 1.5 times the catch distance it lets go. A click or Enter keeps it; a caught edge stays
+  // linked to the other sheet (L toggles), so editing either sheet's points meets them again. B
+  // instead leaves the edge where it was and fills the gap to the nearest edge with a G3 Blend
+  // sheet (g3Blend.js), linked to both sheets. Beyond parity: Plasticity has Edge Align as its own
+  // command and no edge drag; inferred throughout.
+  LINK_NAMES['edge-match'] = 'EDGE MATCH';
+  LINK_NAMES['edge-blend'] = 'EDGE BLEND';
+  linkContinuities['edge-match'] = SOLVER_CONTINUITY;
+  linkContinuities['edge-blend'] = SOLVER_CONTINUITY;
+  const flatOf = pts => pts.flat();
+  /** Side `k` of `spline` as a flat polyline of n + 1 points. */
+  const sidePolyline = (spline, k, n = 32) => { const at = sideParams(spline, k), out = []; for (let i = 0; i <= n; i++) out.push(...surfacePoint(spline, ...at(i / n))); return out; };
+  /** Edge `n` of body `body` now, and its mark. */
+  const edgeNow = (body, n) => bodyOf(body)?.edges?.[n] ?? [];
+  /** The open edges of the shown sheets other than `body`: [{ body, n, points }]. */
+  async function openEdgesBut(body) {
+    const others = current.filter(o => o.id !== body && o.sheet && org.shows(o.id)).map(o => o.id);
+    if (!others.length || !backend.boundaryEdges) return [];
+    const found = await backend.boundaryEdges({ bodies: others });
+    return found.flatMap(f => (f.edges ?? []).map(n => ({ body: f.body, n, points: edgeNow(f.body, n) })));
+  }
+  linkRecipes['edge-match'] = async l => {
+    const tb = l.out.body, ref = l.ins[0];
+    const te = findEdge(bodyOf(tb)?.edges ?? [], l.options.tMark), re = linkedEdge(ref);
+    if (te < 0 || re < 0) throw new Error('the linked edges can no longer be found');
+    const req = await seamSolveRequest(backend, { target: { body: tb, edge: te }, reference: { body: ref.body, edge: re }, continuity: l.options.continuity, tension: l.options.tension ?? 1 });
+    const { scene: list } = await backend.commitMoveFacePoles(req);
+    await showScene(list);
+    const nt = findEdge(bodyOf(tb)?.edges ?? [], l.options.tMark);
+    if (nt >= 0) { l.options.tMark = edgeMark(edgeNow(tb, nt)); l.badgeAt = l.options.tMark.mid; }
+    const nr = findEdge(bodyOf(ref.body)?.edges ?? [], ref.mark);
+    if (nr >= 0) remark(ref, nr);
+    return `EDGE MATCH ${l.options.continuity}`;
+  };
+  linkRecipes['edge-blend'] = async l => {
+    const [a, b] = l.ins, ea = linkedEdge(a), eb = linkedEdge(b);
+    if (ea < 0 || eb < 0) throw new Error('the blended edges can no longer be found');
+    const r = await g3Blend(backend, { body: a.body, edge: ea }, { body: b.body, edge: eb }, { continuity: [l.options.continuity, l.options.continuity] });
+    const { scene: list } = await backend.commitSplineSheet({ data: r.data, more: [], replace: l.out.body });
+    await showScene(list);
+    remark(a, ea); remark(b, eb);
+    return `EDGE BLEND ${l.options.continuity}`;
+  };
+
+  async function startEdgeDrag(body, edge) {
+    if (!backend.edgeFaces || !backend.previewMoveFacePoles || !backend.commitSplineSheet) { toast('DRAG EDGE IS NOT IN THIS BUILD YET'); return; }
+    const b = bodyOf(body), pts = edgeNow(body, edge);
+    let faces;
+    try { faces = readEdgeFaces(await backend.edgeFaces({ body, edge, points: [] }), 0); } catch (e) { toast(say(e)); return; }
+    const f = faces.find(x => x.spline && !x.spline.rational);
+    if (!f || faces.length !== 1) { toast('DRAG EDGE MOVES AN OPEN EDGE OF A B-SPLINE SHEET; REBUILD THE FACE FIRST'); return; }
+    const splines = fastNow(body) ?? await loadFaceSplines(backend, b);
+    if (!splines.has(f.face)) { toast('THAT FACE IS TRIMMED; UNTRIM OR REBUILD IT TO DRAG ITS EDGE'); return; }
+    let side;
+    const along = []; for (let i = 0; i < pts.length; i += 3 * 8) along.push(pts.slice(i, i + 3));
+    try { side = sideOf(f.spline, along); } catch (e) { toast(say(e)); return; }
+    warmFast(body);
+    const cands = await openEdgesBut(body);
+    for (const id of new Set(cands.map(x => x.body))) warmFast(id);
+    const mark = edgeMark(pts), mid = new THREE.Vector3(...mark.mid);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), mid);
+    const glow = new THREE.Group();
+    scene.add(glow);
+    const c = cmd = { id: 'edge-drag', body, edge, face: f.face, side, spline: f.spline, start: null, offset: new THREE.Vector3(), magnet: new EdgeMagnet(cands),
+      continuity: 'G1', rows: Math.max(0, Math.min(2, side.rows.length - 2)), link: true, held: null, near: null, solved: null, solving: null, moves: [], sent: 0, shown: 0, glow };
+    showTool(null);
+    $('tool-name').textContent = 'Drag edge';
+    setHud('DRAG EDGE · MOVE THE POINTER · NEAR ANOTHER EDGE IT SNAPS · TAB G0–G3 · B BLEND · F FALLOFF · L LINK · CLICK OR ENTER KEEPS');
+    const drawGlow = () => {
+      for (const o of [...glow.children]) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
+      const e = c.held?.edge ?? c.near?.edge;
+      if (!e) return;
+      const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(e.points, 3));
+      glow.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: !c.held ? 0xff6a1a : c.seamOk === false ? 0xe5484d : 0x3ecf6b, transparent: true, opacity: c.held ? 1 : 0.5, depthTest: false })));
+    };
+    const freeMoves = () => {
+      const out = [];
+      for (let i = 0; i <= c.rows && i < side.rows.length; i++) {
+        const w = poleFalloff(i / (c.rows + 1));
+        for (const id of side.ids[i]) out.push([f.face, id, c.offset.clone().multiplyScalar(w).toArray()]);
+      }
+      return out;
+    };
+    const solveKey = () => c.held ? `${c.held.edge.body}:${c.held.edge.n}:${c.continuity}` : null;
+    const solve = () => {
+      const key = solveKey();
+      if (!key || c.solved?.key === key || c.solving === key) return;
+      c.solving = key;
+      const ref = c.held.edge;
+      seamSolveRequest(backend, { target: { body, edge }, reference: { body: ref.body, edge: ref.n }, continuity: c.continuity })
+        .then(req => { if (cmd !== c) return; c.solved = { key, moves: req.moves }; c.solving = null; update(); })
+        .catch(err => { if (cmd !== c) return; c.solving = null; c.solved = { key, error: say(err) }; setHud(`CAN'T MEET THAT EDGE: ${say(err)}`); update(); });
+    };
+    const update = () => {
+      const free = freeMoves();
+      const fast0 = fastBody(bodyOf(body), splines, free);
+      if (!fast0) return;
+      const dragged = sidePolyline(fast0.moved.get(f.face), side.side);
+      // Caught by how close the edges look on screen (pixels), whatever their depth.
+      const flatScreen = flat => { const out = []; for (let i = 0; i < flat.length; i += 3) { const q = screenOf(new THREE.Vector3(flat[i], flat[i + 1], flat[i + 2])); out.push(q.x, q.y, 0); } return out; };
+      c.magnet.setEdges(cands.map(x => ({ ...x, screen: true, world: x.points, points: flatScreen(x.points) })));
+      const r = c.magnet.update(flatScreen(dragged), 14);
+      const world = h => h && { ...h, edge: { ...h.edge, points: h.edge.world } };
+      r.held = world(r.held); r.near = world(r.near);
+      if (r.changed) c.solved = null;
+      c.held = r.held; c.near = r.near;
+      drawGlow();
+      let moves = free, fast = fast0;
+      if (c.held) {
+        solve();
+        if (c.solved?.key === solveKey() && c.solved.moves) {
+          moves = c.solved.moves;
+          fast = fastBody(bodyOf(body), splines, moves) ?? fast0;
+        }
+      }
+      c.moves = moves;
+      clearPreview();
+      showPreviewBody(fast.body);
+      clearViewChips();
+      if (c.held) {
+        const theirs = fastNow(c.held.edge.body), mine = fast.moved.get(f.face);
+        let best = null;
+        if (theirs && mine) for (const t of theirs.values()) { const n = nearestSides(mine, t); if (!best || n.gap < best.n.gap) best = { t, n }; }
+        // The seam line (as Skeema draws it): green where the seam reaches the continuity asked
+        // for (up to G2, which the readout measures), red where it falls short.
+        c.seamOk = null;
+        if (best) {
+          const r = seamReadout(mine, best.t, { ka: best.n.ka, kb: best.n.kb });
+          const want = Math.min(2, SOLVER_CONTINUITY.indexOf(c.continuity)), got = r.level ? ['G0', 'G1', 'G2'].indexOf(r.level) : -1;
+          c.seamOk = c.solved?.key === solveKey() ? got >= want : null;
+          showReadout(r);
+        } else hideReadout();
+        drawGlow();
+        const m = edgeMark(c.held.edge.points);
+        addViewChip(new THREE.Vector3(...m.mid), c.solving ? `${c.continuity}…` : c.continuity, 'Continuity at the seam: click (or Tab) for G0, G1, G2, G3', () => c.key('continuity'));
+        setHud(`DRAG EDGE · CAUGHT · ${c.continuity}${c.link ? ' · LINKED' : ''} · TAB CONTINUITY · CLICK OR ENTER KEEPS · PULL AWAY TO LET GO`);
+      } else {
+        hideReadout();
+        setHud(`DRAG EDGE · FALLOFF ${c.rows} ROW${c.rows === 1 ? '' : 'S'}${c.near ? ' · NEAR AN EDGE: B BLENDS TO IT' : ''} · CLICK OR ENTER KEEPS`);
+      }
+    };
+    c.move = e => {
+      ray(e);
+      const p = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+      if (!p) return;
+      if (!c.start) c.start = p.clone();
+      c.offset.copy(p).sub(c.start);
+      update();
+    };
+    c.key = action => {
+      if (action === 'continuity') { c.continuity = SOLVER_CONTINUITY[(SOLVER_CONTINUITY.indexOf(c.continuity) + 1) % SOLVER_CONTINUITY.length]; c.solved = null; update(); return true; }
+      if (action === 'falloff') { c.rows = (c.rows + 1) % Math.max(1, Math.min(4, side.rows.length - 1)); update(); return true; }
+      if (action === 'link') { c.link = !c.link; update(); return true; }
+      if (action === 'blend') { blend(); return true; }
+      return false;
+    };
+    c.click = async () => { await finish(); return true; };
+    c.finish = async () => {
+      const held = c.held, cont = c.continuity;
+      if (held && c.solved?.key !== solveKey()) { setHud('DRAG EDGE · SOLVING THE SEAM…'); return; }
+      const moves = c.moves.filter(([, , d]) => Math.hypot(...d) > 1e-12);
+      if (!moves.length) { endCmd('cancelled'); return; }
+      const { id, scene: list } = await backend.commitMoveFacePoles({ body, moves });
+      endCmd('committed');
+      await showScene(list);
+      record(held ? `DRAG EDGE · MEET ${cont}` : 'DRAG EDGE', id);
+      if (held && c.link) {
+        const tn = findEdge(bodyOf(body)?.edges ?? [], edgeMark(held.edge.points), 2);
+        // Added after the step's own relink has looked (it would solve again for nothing).
+        setTimeout(() => {
+          const l = addLink({ kind: 'edge-match', out: { body }, ins: [{ body: held.edge.body, mark: edgeMark(held.edge.points) }], options: { continuity: cont, tension: 1, tMark: edgeMark(edgeNow(body, tn >= 0 ? tn : edge)) } });
+          if (l) { l.selfFollow = true; l.badgeAt = edgeMark(held.edge.points).mid; drawConstraintMarks(); }
+        }, 0);
+      }
+    };
+    c.abort = () => endCmd('cancelled');
+    c.cleanup = () => {
+      clearPreview(); clearViewChips(); hideReadout();
+      for (const o of [...glow.children]) { o.geometry.dispose(); o.material.dispose(); }
+      glow.removeFromParent();
+    };
+    /** B: leave the edge, fill the gap to the nearest edge with a G3 Blend sheet linked to both. */
+    async function blend() {
+      const other = c.held?.edge ?? c.near?.edge ?? (() => { const m = new EdgeMagnet(cands).nearest(edgeNow(body, edge), mark.length); return m?.edge; })();
+      if (!other) { setHud('DRAG EDGE · NO OPEN EDGE NEAR ENOUGH TO BLEND TO'); return; }
+      const cont = c.continuity;
+      endCmd(null);
+      setState('updating');
+      try {
+        const r = await g3Blend(backend, { body, edge }, { body: other.body, edge: other.n }, { continuity: [cont, cont] });
+        const { ids, scene: list } = await backend.commitSplineSheet({ data: r.data, more: [] });
+        await showScene(list);
+        record(`EDGE BLEND ${cont}`, ids[0]);
+        setState('committed');
+        setTimeout(() => {
+          const l = addLink({ kind: 'edge-blend', out: { body: ids[0] }, ins: [{ body, mark }, { body: other.body, mark: edgeMark(other.points) }], options: { continuity: cont } });
+          if (l) drawConstraintMarks();
+        }, 0);
+      } catch (e) { setState('failed'); toast(`EDGE BLEND: ${say(e)}`); }
+    }
   }
 
   // --- viewport and navigation ---------------------------------------------
@@ -3799,6 +4077,7 @@ export async function mount(root, backend) {
   function pushStep(entry) {
     backupDue = unsaved = true;
     setTimeout(drawConstraintMarks, 0);   // constraints are made or let go next to a step
+    if (typeof entry.id === 'number' && !entry.local && !entry.live) setTimeout(() => relink([`b:${entry.id}`]), 0);
     if (typeof entry.id === 'number' && !entry.constrained) {
       const due = constraints.bodyEdited(entry.id);
       // Commands record their step next to showing the new scene, before or after: the aligned
@@ -6118,6 +6397,16 @@ export async function mount(root, backend) {
 
   async function startTool(id, opts = {}) {
     if (cmd && cmd.id === id && !cmd.auto) return;
+    // G with one open edge of a sheet picked: Drag Edge (live edge blend), ending an untouched
+    // auto-invoked command (Extend Sheet) without committing it.
+    {
+      const one = sel.list();
+      if (id === 'move' && one.length === 1 && one[0].kind === 'edge' && bodyOf(one[0].body)?.sheet && (!cmd || cmd.auto)) {
+        if (cmd) endCmd(null);
+        sel.replace(one[0]);
+        return startEdgeDrag(one[0].body, one[0].n);
+      }
+    }
     // The same tool auto-invoked but not yet given a value starts over in earnest, committing nothing.
     if (cmd && cmd.id === id && cmd.armed === false) endCmd(null);
     // LABS tools (labs.js) take the edges selected before an auto-invoked command (Extend Sheet on a sheet edge) ends.
@@ -6790,6 +7079,11 @@ export async function mount(root, backend) {
   // rigid motion needs no kernel work; finishing sends one request, one undo step.
   function startTransform(kind, { follow = null, auto = false, then = null } = {}) {
     lastRepeat = null;
+    // One open edge of a sheet: Drag Edge (live edge blend) instead of Move Edge.
+    {
+      const one = sel.list();
+      if (kind === 'move' && !auto && one.length === 1 && one[0].kind === 'edge' && bodyOf(one[0].body)?.sheet) return startEdgeDrag(one[0].body, one[0].n);
+    }
     // A face's picked control points move on their own, not their body.
     const poles = sel.list('pole').filter(p => poleOf(p));
     // Faces on their own move and turn by themselves, their neighbours following (Move Face).
@@ -18874,7 +19168,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -18925,6 +19219,7 @@ export async function mount(root, backend) {
     measures = (Array.isArray(st?.measures) ? st.measures : []).filter(m => !checkMeasure(m).length);
     nextMeasure = Math.max(Number.isInteger(st?.nextMeasure) ? st.nextMeasure : 1, ...measures.map(m => m.id + 1));
     drawMeasures();
+    links = LinkGraph.from(st?.links);
     org.prune(current.map(b => b.id));
     materialsChanged();
     organised();
