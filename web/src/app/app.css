@@ -889,6 +889,7 @@ input.scrubbing { border-color: var(--accent); }
 /* Constraint badges (Plasticity 2026.2): a green chip with a chain and the continuity at each held join. */
 .cbadge { position: absolute; z-index: 6; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 3px; padding: 1px 6px 1px 3px; background: #1f7a3d; color: #fff; border: 1px solid #2fd35a; border-radius: 9px; font-size: 10px; line-height: 14px; cursor: pointer; }
 .cbadge .ico { width: 12px; height: 12px; }
+.cbadge.live { background: #3a2410; border-color: var(--accent); }
 .cbadge .ico .ac { stroke: #fff; }
 .cbadge:hover { background: #2fd35a; color: #0b0b0c; }
 .cbadge:hover .ico .ac { stroke: #0b0b0c; }

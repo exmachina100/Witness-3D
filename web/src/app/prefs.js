@@ -68,6 +68,9 @@ export const PREF_FIELDS = {
         // Off by default: in Plasticity as our user runs it, selecting a solid or curve shows no Move
         // handles until G is pressed (the manual lists Move as on; the user's Plasticity says off).
         { key: 'autoMove', label: 'MOVE', type: 'bool', value: false },
+        // Ours, beyond Plasticity (no history there): results made with LIVE on follow their inputs.
+        // Off by default so commands behave as Plasticity's; each command's LIVE chip starts from it.
+        { key: 'liveLinks', label: 'LIVE LINKS (RESULTS FOLLOW THEIR INPUTS)', type: 'bool', value: false },
     ],
     // Plasticity's SpaceMouse section (its fields inferred: the manual names the section only).
     spaceMouse: [
