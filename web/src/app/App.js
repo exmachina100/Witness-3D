@@ -142,7 +142,7 @@ import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, se
 import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
-import { LinkGraph, edgeMark, faceMark, findEdge, findFace, keyOf as linkKey } from '../links.js';
+import { LinkGraph, edgeMark, faceMark, findEdge, findFace, headOf, keyOf as linkKey } from '../links.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
 import { SOLVER_CONTINUITY, seamSolveRequest } from '../seamSolver.js';
@@ -229,7 +229,7 @@ const KEYS = {
   'align-surface': [['TAB', 'CONTINUITY G0 G1 G2 (G3 WITH LIVE)'], ['D', 'TENSION'], ['B', 'BOUNDARY ALIGNMENT'], ['P', 'PARTIAL ALIGNMENT'], ['C', 'CREATE CONSTRAINTS'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
   'project-align': [['TAB', 'CONTINUITY G0 G1 G2 PERP'], ['N X Y Z S', 'PROJECTION'], ['D', 'TENSION'], ['⏎ / RMB', 'OK']],
   xnurbs: [['CLICK', 'SIDES: CURVES OR EDGES'], ['⇧ CLICK', 'GUIDES: CURVES INSIDE'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['⏎ / RMB', 'OK']],
-  square: [['⇧ CLICK', 'SIDES: CURVES OR EDGES'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['D', 'DEGREE'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
+  square: [['⇧ CLICK', 'SIDES: CURVES OR EDGES'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['D', 'DEGREE'], ['C', 'CREATE CONSTRAINTS'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
   polysplines: [['⏎ / RMB', 'OK']],
   'edit-cage': [['CLICK / ⇧ CLICK', 'POINTS'], ['G', 'MOVE'], ['A', 'ALL'], ['CTRL D', 'NEW SURFACE'], ['⏎ / RMB', 'OK']],
   'constrained-surface': [['CLICK', 'ADD A POINT'], ['CTRL Z', 'REMOVE THE LAST'], ['TAB', 'PERFORMANCE / SMOOTHNESS'], ['⏎ / RMB', 'OK']],
@@ -683,7 +683,7 @@ const SHELL = `
       <div class="seg" data-id="sq-qrow" role="group" aria-label="Quality: how closely the fit follows the sides" hidden><button data-sqquality="auto" aria-pressed="true" title="Auto: within 0.01 mm of the sides">AUTO</button><button data-sqquality="high" aria-pressed="false" title="High: within 0.001 mm">HIGH</button><button data-sqquality="max" aria-pressed="false" title="Max: within 0.0001 mm">MAX</button></div>
       <span class="label">BOUNDARY</span>
       <div class="seg" role="group" aria-label="How the isocurves leave the free sides"><button data-sqbound="natural" aria-pressed="true" title="Natural: the isocurves leave the sides as the fit has them">NATURAL</button><button data-sqbound="normal" aria-pressed="false" title="Normal: the isocurves leave the sides square to them">NORMAL</button><button data-sqbound="next" aria-pressed="false" title="Next: square to the sides that are nearly flat">NEXT</button><button data-sqbound="adjacent" aria-pressed="false" title="Adjacent: the isocurves lean from one neighbouring side's direction to the other's">ADJ.</button></div>
-      <div class="chips"><button data-id="sq-analysis" aria-pressed="false" title="Analysis: check how the sheet meets its sides (G0 gap) and the faces along edge sides (G1 angle, G2 curvature) against the tolerances">ANALYSIS</button><button data-id="sq-constrain" aria-pressed="true" title="Create constraints (C): a sheet on curves stays on them, fitted again with the same options when they are edited (for this session)">CONSTRAIN</button></div>
+      <div class="chips"><button data-id="sq-analysis" aria-pressed="false" title="Analysis: check how the sheet meets its sides (G0 gap) and the faces along edge sides (G1 angle, G2 curvature) against the tolerances">ANALYSIS</button><button data-id="sq-constrain" aria-pressed="true" title="Create constraints (C): a sheet on curves stays on them, fitted again with the same options when they are edited (for this session)">CONSTRAIN</button><button data-id="sq-live" aria-pressed="false" title="Live link (L): the sheet is fitted again in place whenever any of its sides (curves or edges of other bodies) is edited, kept in the file (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
       <div data-id="sq-analysis-row" hidden>
         <div class="field two" title="Analysis tolerances: the largest gap (mm) and angle out of a face (°) that still pass"><label for="w3d-sq-tg0">G0 MM · G1 °</label><input id="w3d-sq-tg0" data-id="sq-tg0" type="number" step="0.01" min="0" value="0.01" aria-label="G0 tolerance"><input data-id="sq-tg1" type="number" step="0.1" min="0" value="0.5" aria-label="G1 tolerance"></div>
         <div class="field" title="Analysis tolerance: the largest difference in curvature across an edge side that still passes, per mm"><label for="w3d-sq-tg2">G2 /MM</label><input id="w3d-sq-tg2" data-id="sq-tg2" type="number" step="0.0005" min="0" value="0.001"></div>
@@ -2287,6 +2287,32 @@ export async function mount(root, backend) {
     l.options.faces = faces.map((f, i) => (now && faceMark(now, f)) ?? l.options.faces[i]);
     l.badgeAt = l.options.faces[0].at;
     return `MATCH FACE ×${faces.length}`;
+  };
+  // Square with LIVE on: its sides read again (curves by their newest id, edges by mark), each
+  // with the continuity it was fitted with, and the sheet fitted again in place.
+  LINK_NAMES.square = 'SQUARE';
+  linkRecipes.square = async l => {
+    const items = l.ins.map(r => r.body != null ? { kind: 'edge', body: r.body, n: linkedEdge(r) } : { kind: 'curve', id: headOf(r.curve, curveExists) });
+    if (items.some(it => it.kind === 'edge' ? it.n < 0 : it.id == null)) throw new Error('a side can no longer be found');
+    const reader = edgeSideReader({});
+    let sides = await Promise.all(items.map(reader.sideOf));
+    const { opts, continuity, sideG } = l.options;
+    const own = i => sideG?.[i] ?? (continuity === 'FREE' ? 'G0' : continuity);
+    if (continuity !== 'G0' || sideG) {
+      const all = sides.flat(), centre = [0, 1, 2].map(k => all.reduce((t, p) => t + p[k], 0) / all.length);
+      const faced = await Promise.all(sides.map((pts, i) => items[i].kind === 'edge' ? reader.withOut(items[i], pts, centre) : pts));
+      sides = sideG ? sides.map((pts, i) => {
+        const g = own(i), f = faced[i];
+        if (items[i].kind !== 'edge' || g === 'G0' || !f?.out) return pts;
+        if (g === 'G1') { const one = [...f]; one.out = f.out; return one; }
+        return f;
+      }) : faced;
+    }
+    const fit = square(sides, opts);
+    const { scene: list } = await backend.commitSplineSheet({ data: splineSheetData(fit), more: [], replace: l.out.body });
+    await showScene(list);
+    items.forEach((it, i) => { if (it.kind === 'edge') remark(l.ins[i], it.n); });
+    return `SQUARE · SIDES WITHIN ${fit.gap < 1e-4 ? '< 0.0001' : fit.gap.toFixed(4)} MM`;
   };
   // Edge Align (Align Surface) with LIVE on: the same seam kept with all of Align's options.
   LINK_NAMES['edge-align'] = 'EDGE ALIGN';
@@ -10251,7 +10277,8 @@ export async function mount(root, backend) {
   async function startSquare({ xnurbs = false } = {}) {
     if (cmd) await finish();
     if (!backend.previewSplineSheet || !backend.edgeCurvature) return toast(`${xnurbs ? 'XNURBS' : 'SQUARE'} IS NOT IN THIS BUILD YET`);
-    const c = cmd = { id: 'square', xnurbs, quad: false, guides: [], satisfy: true, quality: 'auto', data: null, sent: 0, shown: 0, edges: new Map(), faces: new Map(), continuity: 'G0' };
+    const c = cmd = { id: 'square', xnurbs, quad: false, guides: [], satisfy: true, quality: 'auto', data: null, sent: 0, shown: 0, edges: new Map(), faces: new Map(), continuity: 'G0', live: !xnurbs && liveByDefault() };
+    $('sq-live').hidden = xnurbs;
     $('sq-xrow').hidden = $('sq-qrow').hidden = $('sq-guide-row').hidden = !xnurbs;
     // XNURBS shows the manual's XNurbs fields only (Continuity G0-G2, Quad sided, Flatness, Tension,
     // Boundary, Quality, Satisfy tolerances): Free, Degree, Spans, Weight, Analysis and Constrain
@@ -10330,6 +10357,8 @@ export async function mount(root, backend) {
             c.fitCont = c.continuity === 'FREE' && most === 0 ? 'FREE' : ['G0', 'G1', 'G2'][Math.max(0, most)];
           } else if (c.continuity !== 'G0') sides = faced;
         }
+        c.items = items;
+        c.sideG = perSide ? items.map((_, i) => own(i)) : null;
         c.sideMids = items.map((it, i) => {
           if (it.kind !== 'edge') return null;
           const pts = faced?.[i] ?? sides[i];
@@ -10428,6 +10457,7 @@ export async function mount(root, backend) {
     c.analyse = () => {
       $('sq-analysis').setAttribute('aria-pressed', String(c.analysis));
       $('sq-constrain').setAttribute('aria-pressed', String(squareConstrain));
+      $('sq-live').setAttribute('aria-pressed', String(!!c.live));
       $('sq-analysis-row').hidden = !c.analysis;
       for (const k of [0, 1, 2]) $(`sq-r${k}`).textContent = '—';
       if (!c.analysis || !c.fit || !c.checkSides) return;
@@ -10477,6 +10507,7 @@ export async function mount(root, backend) {
     };
     c.key = action => {
       if (action === 'constrain') { squareConstrain = !squareConstrain; c.analyse(); return true; }
+      if (action === 'live' && !c.xnurbs) { c.live = !c.live; c.analyse(); toast(c.live ? 'LIVE: THE SHEET FOLLOWS ITS SIDES' : 'LIVE OFF'); return true; }
       if (action === 'continuity') { c.setContinuity({ FREE: 'G0', G0: 'G1', G1: 'G2', G2: 'FREE' }[c.continuity]); return true; }
       if (action === 'tension') {
         c.entry = { label: 'TENSION', text: '', apply: v => { if (v > 0) { $('sq-t').value = v; c.preview(); } else toast('THE TENSION MUST BE GREATER THAN ZERO'); } };
@@ -10496,7 +10527,16 @@ export async function mount(root, backend) {
         const { ids, scene: list } = await backend.commitSplineSheet({ data: c.data, more: c.more ?? [], ...(c.replace != null ? { replace: c.replace } : {}) });
         endCmd('committed');
         record(c.xnurbs ? 'XNURBS' : c.refit ? 'SQUARE REFIT' : 'SQUARE', ids[0], $('sq-hint').textContent);
-        if (squareConstrain && c.fit && c.onCurves) constraints.addSheet(ids[0], c.onCurves, c.opts);
+        const live = c.live && c.fit && !c.refit && !c.quad && !c.xnurbs && c.items?.length;
+        if (live) {
+          // LIVE: a link reading every side (curves by chain, edges by mark), fitted again in place.
+          const ins = c.items.map(it => it.kind === 'curve' ? { curve: [it.id] } : { body: it.body, mark: edgeMark(edgeNow(it.body, it.n)) });
+          const options = { opts: c.opts, continuity: c.continuity, sideG: c.sideG };
+          setTimeout(() => {
+            const l = addLink({ kind: 'square', out: { body: ids[0] }, ins, options });
+            if (l) { const b = bodyOf(ids[0]); if (b?.positions?.length) l.badgeAt = [0, 1, 2].map(k => { let t = 0; for (let i = k; i < b.positions.length; i += 3) t += b.positions[i]; return t / (b.positions.length / 3); }); drawConstraintMarks(); }
+          }, 0);
+        } else if (squareConstrain && c.fit && c.onCurves) constraints.addSheet(ids[0], c.onCurves, c.opts);
         else if (squareConstrain) toast('CONSTRAINTS HOLD A SQUARE ON CURVES ONLY: THIS SHEET STAYS AS IT IS');
         await showScene(list);
         sel.clear();
@@ -20134,6 +20174,7 @@ export async function mount(root, backend) {
   $('sq-quad').onclick = () => cmd?.id === 'square' && cmd.key('quad');
   $('sq-satisfy').onclick = () => cmd?.id === 'square' && cmd.key('satisfy');
   $('sq-analysis').onclick = () => cmd?.id === 'square' && cmd.setAnalysis(!cmd.analysis);
+  $('sq-live').onclick = () => cmd?.id === 'square' && cmd.key('live');
   $('sq-constrain').onclick = () => { if (cmd?.id !== 'square') return; squareConstrain = !squareConstrain; cmd.analyse(); };
   for (const id of ['sq-tg0', 'sq-tg1', 'sq-tg2']) $(id).addEventListener('input', () => cmd?.id === 'square' && cmd.analyse());
   for (const b of $$('[data-sqquality]')) b.onclick = () => { if (cmd?.id === 'square') { cmd.quality = b.dataset.sqquality; cmd.preview(); } };

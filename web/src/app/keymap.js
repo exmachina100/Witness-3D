@@ -150,7 +150,7 @@ export const COMMAND = {
     'constrained-surface': { 'ctrl-z': 'back', tab: 'optimize' },
     // Edit Cage (a PolySplines body's SubD cage): G moves the picked points, A picks all, Ctrl+D a new surface.
     'edit-cage': { g: 'grab', a: 'all', 'ctrl-d': 'extract' },
-    square: { d: 'degree', tab: 'continuity', t: 'tension', q: 'quad', c: 'constrain' },
+    square: { d: 'degree', tab: 'continuity', t: 'tension', q: 'quad', c: 'constrain', l: 'live' },
     extend: { s: 'shape', d: 'length' },
     rebuild: { c: 'count', d: 'degree', m: 'method', k: 'corners', s: 'spans', w: 'weight', t: 'tolerance' },
     // Rebuild Face: M method, T tolerance, D degree, S spans, E extend, H shrink.

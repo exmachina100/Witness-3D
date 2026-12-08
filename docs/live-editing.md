@@ -37,3 +37,8 @@ G with one open edge of a B-spline sheet picked starts **Drag Edge** (instead of
 - **LIVE chip (L)** in the Match Face panel (default from Preferences › Commands › Live links). The matched faces are a `match-face` link reading the target body; when it changes, the faces are matched again with the same Grow/Solver/Skew, as one undo step "(LIVE)".
 - Faces are found again by `faceMark`/`findFace` (links.js): area-weighted centre and area from the shown triangles, refreshed after each remake.
 - Fixed: Match Face failed to start in both builds (its Skew field was looked up by the wrong id).
+
+## Square adopts the live link
+
+- **LIVE chip (L)** in the Square panel (not XNURBS; default from Preferences › Commands › Live links). The sheet is a `square` link reading every side: curves by chain (newest id), body edges by mark. When any side changes, the sides are read again, each with the continuity it was fitted with (the dialog's, or its per-side chip), and the sheet is fitted again in place (same id), one undo step "(LIVE)". With LIVE on, Create Constraints' session constraint is not added (the link replaces it and also follows edges).
+- Not linked yet: Refit, Quad sided, XNURBS patches round a centre, and Patch (kernel fill, no in-place remake yet).
