@@ -7,8 +7,11 @@
 //   NONE      only the picked points move.
 //   ALL       every point of the picked points' faces moves, by its distance to the nearest pick.
 //   SELECTED  only the picked points move, the middle of the picks fully, the outer ones less.
-// Mirror moves the point opposite each moved one across the middle of the net (U: the rows
-// mirrored, V: the columns), its move reflected so the face stays symmetric.
+// Mirror X, Y or Z (Plasticity's Move Control Point and Slide Surface CV: relative to the active
+// construction plane) moves the point lying opposite each moved one across the plane through the
+// construction plane's origin square to that axis, in whichever face of the body holds it, its
+// move reflected; a moved point on that plane keeps to it. Mirror U and V (Witness 3D's own, kept)
+// move the point opposite across the middle of the face's net instead.
 
 /** 1 at r = 0, 0 from r = 1 on, smooth in between. */
 export const falloff = r => r >= 1 ? 0 : 1 - r * r * (3 - 2 * r);
@@ -58,6 +61,8 @@ export function poleMoves(nets, picked, by, opts = {}) {
   const pt = (face, n) => nets[face]?.flat()[n];
   const list = weights(nets, picked, opts), moves = new Map();
   const put = (face, n, d) => moves.has(`${face}:${n}`) || moves.set(`${face}:${n}`, [face, n, d]);
+  const plane = opts.mirror && typeof opts.mirror === 'object' ? opts.mirror : null;
+  if (plane) return mirroredMoves(nets, list, (face, n) => by(pt(face, n), face, n), plane);
   for (const { face, n, w } of list) put(face, n, by(pt(face, n), face, n).map(x => x * w));
   if (opts.mirror === 'u' || opts.mirror === 'v') {
     for (const { face, n, w } of list) {
@@ -70,6 +75,38 @@ export function poleMoves(nets, picked, by, opts = {}) {
       const u = ax.map(x => x / len), dot = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
       put(face, m, d.map((x, k) => x - 2 * dot * u[k]));
     }
+  }
+  return [...moves.values()];
+}
+
+/**
+ * Moves for `list` ([{ face, n, w }]) mirrored in `plane` ({ origin, normal }): each point's own move
+ * (`by(face, n)` times its weight), plus the same move reflected for every point of any face of
+ * `nets` lying where the point's mirror image is. A moved point on the plane keeps to it.
+ */
+export function mirroredMoves(nets, list, by, { origin, normal }) {
+  const len = Math.hypot(...normal), u = normal.map(x => x / len);
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const side = p => dot([p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]], u);
+  const reflect = d => { const k = dot(d, u); return d.map((x, i) => x - 2 * k * u[i]); };
+  // How near a point must be to the mirror image to count: a small share of the nets' size.
+  const all = [];
+  nets.forEach((rows, face) => (rows ?? []).flat().forEach((q, n) => all.push({ face, n, q })));
+  let size = 0;
+  for (const { q } of all) size = Math.max(size, ...q.map(Math.abs));
+  const tol = Math.max(1e-6, size * 1e-6);
+  const moves = new Map(), put = (face, n, d) => moves.has(`${face}:${n}`) || moves.set(`${face}:${n}`, [face, n, d]);
+  const own = list.map(({ face, n, w }) => {
+    const p = nets[face].flat()[n], s = side(p);
+    let d = by(face, n).map(x => x * w);
+    if (Math.abs(s) <= tol) { const k = dot(d, u); d = d.map((x, i) => x - k * u[i]); }
+    return { face, n, p, s, d };
+  });
+  for (const { face, n, d } of own) put(face, n, d);
+  for (const { p, s, d } of own) {
+    if (Math.abs(s) <= tol) continue;
+    const image = p.map((x, i) => x - 2 * s * u[i]), e = reflect(d);
+    for (const { face, n, q } of all) if (Math.hypot(q[0] - image[0], q[1] - image[1], q[2] - image[2]) <= tol) put(face, n, e);
   }
   return [...moves.values()];
 }

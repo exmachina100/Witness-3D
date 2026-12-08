@@ -59,3 +59,20 @@ test('Slide Surface CV with Proportional: each following point slides its own wa
   const dir = n => m.get(n).map(x => x / Math.hypot(...m.get(n)));
   assert.ok(Math.abs(dir(7)[2] - dir(17)[2]) > 0.05, 'and each along the net where it is');
 });
+
+test('mirror X moves the point across the plane in whichever face holds it, its move reflected', () => {
+  // Two faces of a block side by side across x = 0: face 0 at x < 0, face 1 at x > 0.
+  const face = x0 => [0, 1, 2].map(i => [0, 1, 2].map(j => [x0 + i * 5, 10, j * 5]));
+  const nets = [face(-10), face(0)];
+  const m = new Map(poleMoves(nets, [{ face: 0, n: 1 }], () => [-1, 2, 0], { mirror: { origin: [0, 0, 0], normal: [1, 0, 0] } }).map(([f, n, d]) => [`${f}:${n}`, d]));
+  // Point (-10, 10, 5) mirrors to (10, 10, 5): face 1's row 2, column 1.
+  assert.deepEqual(m.get('0:1'), [-1, 2, 0]);
+  assert.deepEqual(m.get('1:7'), [1, 2, 0]);
+  assert.equal(m.size, 2);
+});
+
+test('mirror keeps a moved point on the mirror plane to it', () => {
+  const net = [0, 1, 2].map(i => [0, 1, 2].map(j => [i * 5 - 5, 0, j * 5]));
+  const m = poleMoves([net], [{ face: 0, n: 4 }], () => [3, 2, 1], { mirror: { origin: [0, 0, 0], normal: [1, 0, 0] } });
+  assert.deepEqual(m, [[0, 4, [0, 2, 1]]]);
+});
