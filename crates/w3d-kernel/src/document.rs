@@ -1601,6 +1601,17 @@ impl<K: Kernel> Document<K> {
         Ok(self.add(sheet))
     }
 
+    /// A live Bridge Surface made again from its edges: the sheet `id` replaced by the new bridge,
+    /// keeping its id, in one undo step.
+    pub fn commit_bridge_surface_replacing(&mut self, id: BodyId, a: (BodyId, u32), b: (BodyId, u32), tension: f64) -> Result<BodyId, KernelError> {
+        if !self.state.bodies.contains_key(&id) { return Err(KernelError::Invalid("that body no longer exists")) }
+        let sheet = self.preview_bridge_surface(a, b, tension)?;
+        self.checkpoint();
+        let refs = self.new_refs(&sheet);
+        self.state.bodies.insert(id, Rc::new(Body { solid: sheet, refs }));
+        Ok(id)
+    }
+
     /// Plasticity's Bridge Surface between crossing sheets `a` and `b`, without changing the
     /// document: what becomes of each sheet and the new bridge body (see [`Kernel::sheet_fillet`]),
     /// and which of the three to show.

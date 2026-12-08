@@ -1238,8 +1238,10 @@ export class LocalBackend {
     /** Bridge Surface as one undo step: the sheet becomes a body of its own. */
     async commitBridgeSurface(req) {
         const sheet = this.bridgeSurfaceResult(req);
+        if (req.replace != null && !this.shapes.has(req.replace)) throw new Error('that body no longer exists');
         this.checkpoint();
-        const id = this.nextId++;
+        // A live bridge made again keeps its body's place and id.
+        const id = req.replace ?? this.nextId++;
         this.put(id, sheet);
         return { id, scene: this.bodies() };
     }

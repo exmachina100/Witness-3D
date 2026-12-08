@@ -208,7 +208,7 @@ const KEYS = {
   draft: [['A', 'ANGLE'], ['D', 'OFFSET'], ['TAB', 'GROW'], ['⇧ CLICK', 'FACES'], ['CLICK LINE', 'CURVE TAPER'], ['⏎ / RMB', 'OK']],
   imprint: [['⇧ CLICK', 'FACES · CURVES'], ['⇧ ALT CLICK', 'BODY THAT IMPRINTS'], ['X Y Z', 'VECTOR'], ['S', 'SCREEN SPACE'], ['T', 'IMPRINT TOOL'], ['C', 'COMPLETION'], ['⏎ / RMB', 'OK']],
   project: [['⇧ CLICK', 'SOLID · CURVES'], ['X Y Z', 'VECTOR'], ['S', 'SCREEN SPACE'], ['⏎ / RMB', 'OK']],
-  'bridge-surface': [['⇧ CLICK', 'TWO EDGES, OR TWO CROSSING SHEETS'], ['T', 'TENSION'], ['A', 'ADD WALL PAIR'], ['⏎ / RMB', 'OK']],
+  'bridge-surface': [['⇧ CLICK', 'TWO EDGES, OR TWO CROSSING SHEETS'], ['T', 'TENSION'], ['A', 'ADD WALL PAIR'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
   'extend-sheet': [['CLICK', "A SHEET'S EDGES"], ['DRAG', 'THE DOT'], ['D', 'DISTANCE'], ['CTRL+CLICK', 'A BODY TO REACH'], ['TAB', 'NATURAL · LINEAR · SOFT · REFLECTIVE'], ['⏎ / RMB', 'OK']],
   thicken: [['CLICK', 'A SHEET'], ['ALT CLICK', 'FACES (THICKEN FACE)'], ['D', 'FRONT FROM CURSOR'], ['B', 'BACK'], ['S', 'LOCK DISTANCES'], ['⏎ / RMB', 'OK']],
   pipe: [['⇧ CLICK', 'CURVES OR EDGES'], ['D', 'SIZE (DOT)'], ['⇧T', 'THICKNESS'], ['T', 'KEEP TOOLS'], ['A', 'ANGLE'], ['V', 'SIDES'], ['⇧1 ⇧2', 'DISTANCES'], ['C', 'PROFILE'], ['⏎ / RMB', 'OK']],
@@ -914,7 +914,8 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="bridge-surface" hidden>
       <span class="hint" data-id="bs-hint">—</span>
-      <div class="field" data-id="bs-t-row"><label for="w3d-bs-t">TENSION</label><input id="w3d-bs-t" data-id="bs-t" type="number" step="0.1" min="0.05" value="1"></div>
+      <div data-id="bs-t-row"><div class="field"><label for="w3d-bs-t">TENSION</label><input id="w3d-bs-t" data-id="bs-t" type="number" step="0.1" min="0.05" value="1"></div>
+      <div class="chips"><button data-id="bs-live" aria-pressed="false" title="Live link (L): the bridge is made again in place whenever either sheet or solid it joins is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div></div>
       <div data-id="bs-sheets" hidden>
         <div class="field"><label for="w3d-bs-w">WIDTH</label><input id="w3d-bs-w" data-id="bs-w" type="number" step="0.5" min="0.01" value="2" title="How far the bridge reaches across each sheet"></div>
         <span class="label">SHAPE</span>
@@ -2260,6 +2261,17 @@ export async function mount(root, backend) {
     const nr = findEdge(bodyOf(ref.body)?.edges ?? [], ref.mark);
     if (nr >= 0) remark(ref, nr);
     return `${LINK_NAMES[l.kind]} ${l.options.continuity}`;
+  };
+  // Bridge Surface with LIVE on: the bridge made again from its two edges, in place (same id).
+  LINK_NAMES['bridge-surface'] = 'BRIDGE SURFACE';
+  linkRecipes['bridge-surface'] = async l => {
+    const [a, b] = l.ins, ea = linkedEdge(a), eb = linkedEdge(b);
+    if (ea < 0 || eb < 0) throw new Error('the bridged edges can no longer be found');
+    const { scene: list } = await backend.commitBridgeSurface({ a: { body: a.body, edge: ea }, b: { body: b.body, edge: eb }, tension: l.options.tension ?? 1, replace: l.out.body });
+    await showScene(list);
+    remark(a, ea); remark(b, eb);
+    l.badgeAt = a.mark.mid.map((v, i) => (v + b.mark.mid[i]) / 2);
+    return `BRIDGE SURFACE · TENSION ${l.options.tension ?? 1}`;
   };
   // Edge Align (Align Surface) with LIVE on: the same seam kept with all of Align's options.
   LINK_NAMES['edge-align'] = 'EDGE ALIGN';
@@ -13068,7 +13080,7 @@ export async function mount(root, backend) {
     if (!backend.previewBridgeSurface) return toast('BRIDGE SURFACE IS NOT IN THIS BUILD YET');
     // Two edges bridge across a gap; two crossing sheets get a bridge where they cross (Width,
     // Shape, Trim walls, Sense), as Plasticity's Bridge Surface between intersecting surfaces.
-    const c = cmd = { id: 'bridge-surface', edges: [], sheets: [], shape: 'g2', trim: 'both', sense: [false, false], sent: 0, shown: 0 };
+    const c = cmd = { id: 'bridge-surface', edges: [], sheets: [], shape: 'g2', trim: 'both', sense: [false, false], live: liveByDefault(), sent: 0, shown: 0 };
     lastTool = 'bridge-surface';
     showTool('bridge-surface');
     setState('none');
@@ -13090,7 +13102,9 @@ export async function mount(root, backend) {
       for (const b of $$('[data-bstrim]')) b.setAttribute('aria-pressed', String(b.dataset.bstrim === c.trim));
       $('bs-s1').setAttribute('aria-pressed', String(c.sense[0]));
       $('bs-s2').setAttribute('aria-pressed', String(c.sense[1]));
+      $('bs-live').setAttribute('aria-pressed', String(!!c.live));
     };
+    c.setLive = on => { c.live = on; sync(); toast(on ? 'LIVE: THE BRIDGE FOLLOWS BOTH EDGES' : 'LIVE OFF'); };
     c.set = (key, v) => { c[key] = v; sync(); c.preview(); };
     c.flip = i => { c.sense = c.sense.map((s, k) => k === i ? !s : s); sync(); c.preview(); };
     c.preview = () => livePreview(c, async () => {
@@ -13133,6 +13147,7 @@ export async function mount(root, backend) {
         setHud('BRIDGE SURFACE · ADD WALL PAIR');
         return true;
       }
+      if (action === 'live') { if (crossing()) return toast('LIVE LINKS BRIDGE TWO EDGES'), true; return c.setLive(!c.live), true; }
       if (action !== 'tension') return false;
       c.entry = { label: 'TENSION', text: '', apply: v => { if (v > 0) { $('bs-t').value = v; c.preview(); } else toast('THE TENSION MUST BE ABOVE ZERO'); } };
       setHud('TENSION _');
@@ -13161,7 +13176,16 @@ export async function mount(root, backend) {
           const res = crossing() ? await backend.commitSheetBridge(r) : await backend.commitBridgeSurface(r);
           made.push(res.id);
           list = res.scene;
-          record(text(), res.id);
+          record(text() + (!crossing() && c.live ? ' · LIVE' : ''), res.id);
+        }
+        // LIVE: the bridge is linked to both edges (links.js), made again in place when they change.
+        if (!crossing() && c.live) {
+          const r = c.request(), ins = [r.a, r.b].map(e => ({ body: e.body, mark: edgeMark(edgeNow(e.body, e.edge)) }));
+          const out = made[0];
+          setTimeout(() => {
+            const l = addLink({ kind: 'bridge-surface', out: { body: out }, ins, options: { tension: r.tension } });
+            if (l) { l.badgeAt = ins[0].mark.mid.map((v, i) => (v + ins[1].mark.mid[i]) / 2); drawConstraintMarks(); }
+          }, 0);
         }
         endCmd('committed');
         await showScene(list);
@@ -20163,6 +20187,7 @@ export async function mount(root, backend) {
   $('bs-add').onclick = () => cmd?.id === 'bridge-surface' && cmd.key('add-pair');
   $('bs-s1').onclick = () => cmd?.id === 'bridge-surface' && cmd.flip(0);
   $('bs-s2').onclick = () => cmd?.id === 'bridge-surface' && cmd.flip(1);
+  $('bs-live').onclick = () => cmd?.id === 'bridge-surface' && cmd.key('live');
   $('es-d').addEventListener('input', () => cmd?.id === 'extend-sheet' && cmd.preview());
   for (const b of $$('[data-esshape]')) b.onclick = () => cmd?.id === 'extend-sheet' && cmd.setShape(b.dataset.esshape);
   for (const b of $$('[data-flshape]')) b.onclick = () => setFilletShape(b.dataset.flshape);
