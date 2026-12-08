@@ -972,6 +972,17 @@ impl<K: Kernel> Document<K> {
         Ok(id)
     }
 
+    /// A live Loft or Sweep made again from its curves: the body `id` replaced by the new shape,
+    /// keeping its id, in one undo step.
+    pub fn commit_forms_replacing(&mut self, id: BodyId, ps: &[FormParams]) -> Result<BodyId, KernelError> {
+        if !self.state.bodies.contains_key(&id) { return Err(KernelError::Invalid("that body no longer exists")) }
+        let shape = self.forms_tool(ps)?;
+        self.checkpoint();
+        let refs = self.new_refs(&shape);
+        self.state.bodies.insert(id, Rc::new(Body { solid: shape, refs }));
+        Ok(id)
+    }
+
     /// Commit a form; with `keep` a union, difference, intersect or slice also keeps the new shape
     /// as a body of its own (Plasticity's T keep tools), in the same undo step.
     pub fn commit_form_keeping(&mut self, target: Option<BodyId>, p: &FormParams, keep: bool) -> Result<BodyId, KernelError> {

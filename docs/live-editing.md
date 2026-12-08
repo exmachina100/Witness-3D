@@ -42,3 +42,9 @@ G with one open edge of a B-spline sheet picked starts **Drag Edge** (instead of
 
 - **LIVE chip (L)** in the Square panel (not XNURBS; default from Preferences › Commands › Live links). The sheet is a `square` link reading every side: curves by chain (newest id), body edges by mark. When any side changes, the sides are read again, each with the continuity it was fitted with (the dialog's, or its per-side chip), and the sheet is fitted again in place (same id), one undo step "(LIVE)". With LIVE on, Create Constraints' session constraint is not added (the link replaces it and also follows edges).
 - Not linked yet: Refit, Quad sided, XNURBS patches round a centre, and Patch (kernel fill, no in-place remake yet).
+
+## Loft and Sweep adopt the live link
+
+- **LIVE chip (Shift+L)** in the Loft and Sweep panel (default from Preferences › Commands › Live links). A new-body Loft or Sweep made from curves only (profiles, path, guide curves) is a `form` link over those curves; when any of them is edited, the shape is made again in place from their newest versions (same id), one undo step "(LIVE)". Backends: `replace` on commitForm (LocalBackend; desktop FormRequest.replace -> Document::commit_forms_replacing).
+- Not linked: booleans into a target, faces as profiles, body edges as guides, partial path Distance.
+- Test API: `__w3d.addCurves(list)` and `__w3d.replaceCurve(id, curve)`.

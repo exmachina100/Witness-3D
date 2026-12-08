@@ -1192,6 +1192,7 @@ const SHELL = `
       <div class="field" data-id="form-scale-row"><label for="w3d-form-scale">SCALE</label><input id="w3d-form-scale" data-id="form-scale" type="number" step="0.1" min="0.01" value="1"></div>
       <div class="field" data-id="form-distance-row"><label for="w3d-form-distance">DISTANCE</label><input id="w3d-form-distance" data-id="form-distance" type="number" step="0.05" min="0.01" max="1" value="1" title="How much of the path the sweep follows, from its start: 1 the whole path"></div>
       <div class="field" data-id="form-guides-row"><label>GUIDES</label><output data-id="form-guides">0</output></div>
+      <div class="chips" data-id="form-live-row"><button data-id="form-live" aria-pressed="false" title="Live link (Shift+L): a new Loft or Sweep is made again in place whenever its profiles, path or guide curves are edited, kept in the file (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
       <div data-id="form-method-row">
         <span class="label">GUIDE METHOD</span>
         <div class="seg" role="group" aria-label="Guide method">
@@ -2313,6 +2314,17 @@ export async function mount(root, backend) {
     await showScene(list);
     items.forEach((it, i) => { if (it.kind === 'edge') remark(l.ins[i], it.n); });
     return `SQUARE · SIDES WITHIN ${fit.gap < 1e-4 ? '< 0.0001' : fit.gap.toFixed(4)} MM`;
+  };
+  // Loft and Sweep with LIVE on: made again in place from the newest versions of their curves.
+  LINK_NAMES.form = 'LOFT / SWEEP';
+  linkRecipes.form = async l => {
+    const ids = l.ins.map(r => headOf(r.curve, curveExists));
+    if (ids.some(x => x == null)) throw new Error('a curve it was made from is gone');
+    const { req, regions, path } = l.options;
+    const full = { ...req, target: null, op: 'new', regions: ids.slice(0, regions), ...(path ? { path: ids[regions] } : {}), guides: ids.slice(regions + (path ? 1 : 0)), replace: l.out.body };
+    const { scene: list } = await backend.commitForm(full);
+    await showScene(list);
+    return `${String(req.kind ?? 'form').toUpperCase()}`;
   };
   // Edge Align (Align Surface) with LIVE on: the same seam kept with all of Align's options.
   LINK_NAMES['edge-align'] = 'EDGE ALIGN';
@@ -17091,6 +17103,11 @@ export async function mount(root, backend) {
     $('form-path-row').hidden = id !== 'sweep';
     $('form-ops').hidden = id === 'loft';
     $('form-guides-row').hidden = id === 'revolve';
+    $('form-live-row').hidden = id === 'revolve';
+    c.live = id !== 'revolve' && liveByDefault();
+    const liveChip = () => $('form-live').setAttribute('aria-pressed', String(!!c.live));
+    liveChip();
+    $('form-live').onclick = () => c.key('live');
     $('form-method-row').hidden = $('form-align-row').hidden = $('form-corner-row').hidden = id !== 'sweep';
     setGuideChips(c);
     $('form-angle').value = c.angle; $('form-thickness').value = c.thickness; $('form-twist').value = c.twist; $('form-scale').value = c.scale; $('form-distance').value = c.distance;
@@ -17109,6 +17126,7 @@ export async function mount(root, backend) {
     c.hint = hint;
     c.onSelection = () => drawOverlays();
     c.key = action => {
+      if (action === 'live' && id !== 'revolve') { c.live = !c.live; liveChip(); toast(c.live ? 'LIVE: THE SHAPE FOLLOWS ITS CURVES (NEW BODY ONLY)' : 'LIVE OFF'); return true; }
       // A and Shift+T, as in Plasticity: the pointer sets the angle (round the axis) or the wall
       // thickness (how far it moves from where the key was pressed); a click keeps it. Before the
       // axis is placed, they type the value instead.
@@ -17456,8 +17474,21 @@ export async function mount(root, backend) {
       const { id, scene: list } = await backend.commitForm(req);
       endCmd('committed');
       const what = c.id === 'revolve' ? `REVOLVE ${c.angle}°${c.thickness ? ` T ${c.thickness}` : ''}` : c.id === 'loft' ? `LOFT ×${c.regions.length}${c.guides.length ? ` · ${c.guides.length} GUIDES` : ''}` : `SWEEP${c.twist ? ` ${c.twist}°` : ''}${c.scale !== 1 ? ` ×${c.scale}` : ''}${c.guides.length ? ` · ${c.guides.length === 2 ? '2 GUIDES' : 'GUIDE'} ${c.method.toUpperCase()}` : ''}${c.align === 'parallel' ? ' · PARALLEL' : ''}${c.corner === 'round' ? ' · ROUND' : ''}`;
-      record(`${what}${req.op === 'new' ? '' : ` ${req.op.toUpperCase()}`}${req.keep && req.op !== 'new' ? ' · KEEP TOOLS' : ''}`, id);
+      // LIVE (Loft, Sweep, new body, curves only): made again in place when its curves change.
+      const curvesOnly = !req.profile && !req.face && !req.pathCurve && (req.guides ?? []).every(g => typeof g === 'number');
+      const live = c.live && c.id !== 'revolve' && req.op === 'new' && curvesOnly;
+      if (c.live && !live) toast('LIVE LINKS A NEW LOFT OR SWEEP MADE FROM CURVES; THIS ONE STAYS AS IT IS');
+      record(`${what}${req.op === 'new' ? '' : ` ${req.op.toUpperCase()}`}${req.keep && req.op !== 'new' ? ' · KEEP TOOLS' : ''}${live ? ' · LIVE' : ''}`, id);
       await showScene(list);
+      if (live) {
+        const { regions, path, guides, ...rest } = req;
+        const ins = [...regions.map(r => ({ curve: [r] })), ...(path != null ? [{ curve: [path] }] : []), ...(guides ?? []).map(g => ({ curve: [g] }))];
+        const options = { req: rest, regions: regions.length, path: path != null, guides: (guides ?? []).length };
+        setTimeout(() => {
+          const l = addLink({ kind: 'form', out: { body: id }, ins, options });
+          if (l) { const b = bodyOf(id); if (b?.positions?.length) l.badgeAt = [0, 1, 2].map(k => { let t = 0; for (let i = k; i < b.positions.length; i += 3) t += b.positions[i]; return t / (b.positions.length / 3); }); drawConstraintMarks(); }
+        }, 0);
+      }
       sel.replace({ kind: 'solid', body: id });
       selectionChanged({ quiet: true });
     } catch (e) { setState('failed'); toast(say(e)); }
@@ -20500,6 +20531,20 @@ export async function mount(root, backend) {
       const { ids, scene: list } = await backend.commitSplineSheet({ data, more: [] });
       await showScene(list);
       record('SPLINE SHEET', ids[0]);
+      return ids[0];
+    },
+    /** Curves (the Curve shape above) added as one undo step (tests and scripts); their ids. */
+    async addCurves(list) {
+      const { ids } = await backend.addCurves(list);
+      record('CURVES', ids[0], curveLabel(ids[0]));
+      await curvesChanged(ids);
+      return ids;
+    },
+    /** Curve `id` replaced by `curve` as an edit would (tests): its new id. */
+    async replaceCurve(id, curve) {
+      const { ids } = await backend.replaceCurves([id], [curve]);
+      record('EDIT CURVE', ids[0], curveLabel(ids[0]));
+      await curvesChanged(ids);
       return ids[0];
     },
     /** Start push/pull with its sketch placed, as a click would. */
