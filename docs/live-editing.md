@@ -31,3 +31,9 @@ G with one open edge of a B-spline sheet picked starts **Drag Edge** (instead of
 
 - **LIVE chip (L)** in the Bridge Surface panel when two edges are bridged (default from Preferences › Commands › Live links). The bridge is a `bridge-surface` link reading both edges (by edge mark); when either input body changes, the bridge is made again in place, keeping its body id (`replace` on commitBridgeSurface, `Document::commit_bridge_surface_replacing` on desktop), as its own undo step "(LIVE)". Badge menu: Update now, Unlink.
 - Crossing-sheet bridges (Width/Shape/Trim walls) are not linked yet: they trim the input sheets, so remaking them needs the untrimmed inputs kept.
+
+## Match Face adopts the live link
+
+- **LIVE chip (L)** in the Match Face panel (default from Preferences › Commands › Live links). The matched faces are a `match-face` link reading the target body; when it changes, the faces are matched again with the same Grow/Solver/Skew, as one undo step "(LIVE)".
+- Faces are found again by `faceMark`/`findFace` (links.js): area-weighted centre and area from the shown triangles, refreshed after each remake.
+- Fixed: Match Face failed to start in both builds (its Skew field was looked up by the wrong id).

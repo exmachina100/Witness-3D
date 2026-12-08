@@ -77,3 +77,14 @@ test('the magnet catches an edge near a matching one and lets go past 1.5 times 
     const short = new EdgeMagnet([far], { capture: 5 });
     assert.equal(short.update(line([49, 0, 0], [49, 100, 0])).held, null, 'edges of very different length are not caught');
 });
+
+test('faceMark finds a face again after a small move', async () => {
+    const { faceMark, findFace } = await import('../src/links.js');
+    // Two unit squares (faces 0 and 1) side by side, two triangles each.
+    const quad = (x) => [x, 0, 0, x + 1, 0, 0, x + 1, 1, 0, x, 1, 0];
+    const body = { positions: [...quad(0), ...quad(2)], indices: [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7], faceIds: [0, 0, 1, 1] };
+    const m = faceMark(body, 1);
+    assert.ok(Math.abs(m.area - 1) < 1e-9 && Math.abs(m.at[0] - 2.5) < 1e-9);
+    const moved = { ...body, positions: body.positions.map((v, i) => i % 3 === 2 ? v + 0.1 : v), faceIds: [1, 1, 0, 0] };
+    assert.equal(findFace(moved, m), 0);
+});

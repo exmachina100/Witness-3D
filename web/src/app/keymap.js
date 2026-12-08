@@ -157,7 +157,7 @@ export const COMMAND = {
     untrim: { tab: 'keep-edges' },
     // Section Analysis (manual): D distance, F flip.
     section: { d: 'distance', f: 'flip' },
-    'match-face': { tab: 'grow' },
+    'match-face': { tab: 'grow', l: 'live' },
     'deform-curve': { m: 'mirror', u: 'u', n: 'normal', k: 'keep', r: 'reblend' },
     // Reference image: moved, turned and scaled like an object (Plasticity selects images as objects).
     image: { g: 'move', r: 'rotate', s: 'scale', 'shift-d': 'duplicate', delete: 'delete', backspace: 'delete' },

@@ -158,3 +158,38 @@ export function findEdge(edges, mark, tol = 1) {
     });
     return bs <= tol ? best : -1;
 }
+
+/**
+ * What finds a face of a shown body again: its area-weighted centre and its area, from the body's
+ * triangles (positions, indices, faceIds as the viewport has them).
+ */
+export function faceMark(body, face) {
+    let area = 0;
+    const c = [0, 0, 0];
+    for (let t = 0; t < body.faceIds.length; t++) {
+        if (body.faceIds[t] !== face) continue;
+        const [a, b, d] = [0, 1, 2].map(k => P(body.positions, body.indices[3 * t + k]));
+        const u = b.map((v, j) => v - a[j]), w = d.map((v, j) => v - a[j]);
+        const x = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        const s = Math.hypot(...x) / 2;
+        area += s;
+        for (let j = 0; j < 3; j++) c[j] += s * (a[j] + b[j] + d[j]) / 3;
+    }
+    if (!area) return null;
+    return { at: c.map(v => v / area), area };
+}
+
+/** The face of `body` that `mark` (faceMark) means now: the nearest centre, size alike; -1 if none. */
+export function findFace(body, mark) {
+    if (!mark || !body?.faceIds) return -1;
+    const faces = [...new Set(body.faceIds)];
+    let best = -1, bd = Infinity;
+    const L = Math.sqrt(mark.area) || 1;
+    for (const f of faces) {
+        const m = faceMark(body, f);
+        if (!m) continue;
+        const score = d3(m.at, mark.at) / L + Math.abs(Math.sqrt(m.area) - L) / L;
+        if (score < bd) { bd = score; best = f; }
+    }
+    return bd < 1 ? best : -1;
+}

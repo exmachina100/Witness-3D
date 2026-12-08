@@ -142,7 +142,7 @@ import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, se
 import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
-import { LinkGraph, edgeMark, findEdge, keyOf as linkKey } from '../links.js';
+import { LinkGraph, edgeMark, faceMark, findEdge, findFace, keyOf as linkKey } from '../links.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
 import { SOLVER_CONTINUITY, seamSolveRequest } from '../seamSolver.js';
@@ -189,7 +189,7 @@ const KEYS = {
   'align-vertex': [['X / Y / Z', 'AXIS'], ['V', 'VALUE'], ['⏎ / RMB', 'OK']],
   'align-curve': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['C', 'CREATE CONSTRAINTS'], ['P', 'PARTIAL'], ['⏎ / RMB', 'OK']],
   rebuild: [['C', 'CONTROL POINTS'], ['D', 'DEGREE'], ['⏎ / RMB', 'OK']],
-  'match-face': [['CLICK', 'TARGET FACE'], ['⇧ CLICK', 'FACES'], ['TAB', 'GROW'], ['⏎ / RMB', 'OK']],
+  'match-face': [['CLICK', 'TARGET FACE'], ['⇧ CLICK', 'FACES'], ['TAB', 'GROW'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
   image: [['G R S', 'MOVE ROTATE SCALE'], ['⇧D', 'DUPLICATE'], ['DEL', 'REMOVE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   instance: [['G R S', 'MOVE ROTATE SCALE'], ['⇧D', 'DUPLICATE'], ['DEL', 'REMOVE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   'deform-curve': [['CLICK', 'REFERENCE, THEN TARGET FACE OR CURVE'], ['M U N', 'FLIP'], ['K', 'KEEP'], ['R', 'REBLEND SOLIDS'], ['⏎ / RMB', 'OK']],
@@ -729,6 +729,7 @@ const SHELL = `
       <span class="label">SOLVER</span>
       <div class="seg" role="group" aria-label="Solver"><button data-mfsolver="constrained" aria-pressed="true" title="Constrained solver (default)">CONSTRAINED</button><button data-mfsolver="xnurbs" aria-pressed="false" title="xNURBS-style solver">XNURBS</button></div>
       <div class="field"><label for="w3d-mf-skew">SKEW</label><input id="w3d-mf-skew" data-id="mf-skew" type="number" step="0.1" min="-1" max="1" value="0" title="UV flow bias along matched edge (-1 to 1)"></div>
+      <div class="chips"><button data-id="mf-live" aria-pressed="false" title="Live link (L): the faces are matched again whenever the target body is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
     </div>
     <div class="sec" data-panel="image" hidden>
       <span class="hint" data-id="im-hint">—</span>
@@ -2272,6 +2273,20 @@ export async function mount(root, backend) {
     remark(a, ea); remark(b, eb);
     l.badgeAt = a.mark.mid.map((v, i) => (v + b.mark.mid[i]) / 2);
     return `BRIDGE SURFACE · TENSION ${l.options.tension ?? 1}`;
+  };
+  // Match Face with LIVE on: the faces matched again to the target face, found again by where they lie.
+  LINK_NAMES['match-face'] = 'MATCH FACE';
+  linkRecipes['match-face'] = async l => {
+    const body = l.out.body, t = l.ins[0], out = bodyOf(body), tb = bodyOf(t.body);
+    const tface = findFace(tb, t.face), faces = l.options.faces.map(m => findFace(out, m));
+    if (tface < 0 || faces.some(f => f < 0)) throw new Error('the matched faces can no longer be found');
+    const { scene: list } = await backend.commitMatchFaces({ body, faces, target: t.body, tface, grow: l.options.grow, solver: l.options.solver, skew: l.options.skew ?? 0 });
+    await showScene(list);
+    const now = bodyOf(body);
+    t.face = faceMark(bodyOf(t.body), tface) ?? t.face;
+    l.options.faces = faces.map((f, i) => (now && faceMark(now, f)) ?? l.options.faces[i]);
+    l.badgeAt = l.options.faces[0].at;
+    return `MATCH FACE ×${faces.length}`;
   };
   // Edge Align (Align Surface) with LIVE on: the same seam kept with all of Align's options.
   LINK_NAMES['edge-align'] = 'EDGE ALIGN';
@@ -11115,7 +11130,9 @@ export async function mount(root, backend) {
     const body = faceBody();
     if (body === null) return toast(sel.list('face').length ? 'MATCH THE FACES OF ONE SOLID AT A TIME' : 'SELECT THE FACES TO MATCH');
     if (!backend.previewMatchFaces) return toast('MATCH FACE IS NOT IN THIS BUILD YET');
-    const c = cmd = { id: 'match-face', body, faces: [], target: null, grow: 'moving', solver: 'constrained', skew: 0, sent: 0, shown: 0 };
+    const c = cmd = { id: 'match-face', body, faces: [], target: null, grow: 'moving', solver: 'constrained', skew: 0, live: liveByDefault(), sent: 0, shown: 0 };
+    const liveChip = () => $('mf-live').setAttribute('aria-pressed', String(!!c.live));
+    liveChip();
     lastTool = 'match-face';
     showTool('match-face');
     setState('none');
@@ -11143,6 +11160,7 @@ export async function mount(root, backend) {
         toast(`SOLVER ${c.solver.toUpperCase()}`);
         return true;
       }
+      if (action === 'live') { c.live = !c.live; liveChip(); toast(c.live ? 'LIVE: THE FACES FOLLOW THE TARGET' : 'LIVE OFF'); return true; }
       return false;
     };
     c.preview = () => {
@@ -11183,8 +11201,17 @@ export async function mount(root, backend) {
       try {
         const { id, scene: list } = await backend.commitMatchFaces(c.request());
         endCmd('committed');
-        record(`MATCH FACE ×${c.faces.length}`, id);
+        record(`MATCH FACE ×${c.faces.length}${c.live ? ' · LIVE' : ''}`, id);
         await showScene(list);
+        if (c.live && c.target.body !== id) {
+          // LIVE: matched again when the target body changes (faces found again by where they are).
+          const out = bodyOf(id), tb = bodyOf(c.target.body), tMark = tb && faceMark(tb, c.target.n);
+          const marks = out ? c.faces.map(f => faceMark(out, f)) : [];
+          if (tMark && marks.every(Boolean)) setTimeout(() => {
+            const l = addLink({ kind: 'match-face', out: { body: id }, ins: [{ body: c.target.body, face: tMark }], options: { faces: marks, grow: c.grow, solver: c.solver, skew: c.skew } });
+            if (l) { l.badgeAt = marks[0].at; drawConstraintMarks(); }
+          }, 0);
+        }
         sel.replace({ kind: 'solid', body: id });
         selectionChanged({ quiet: true });
       } catch (e) { setState('failed'); toast(say(e)); }
@@ -11194,7 +11221,8 @@ export async function mount(root, backend) {
     $('mf-target').textContent = '—';
     for (const b of $$('[data-mfgrow]')) b.setAttribute('aria-pressed', String(b.dataset.mfgrow === 'moving'));
     for (const b of $$('[data-mfsolver]')) b.onclick = () => c.setSolver(b.dataset.mfsolver);
-    $('w3d-mf-skew').onchange = () => { c.skew = parseFloat($('w3d-mf-skew').value) || 0; c.preview(); };
+    $('mf-skew').onchange = () => { c.skew = parseFloat($('mf-skew').value) || 0; c.preview(); };
+    $('mf-live').onclick = () => c.key('live');
     c.onSelection();
   }
 
