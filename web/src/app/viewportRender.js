@@ -16,12 +16,24 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { Finisher } from './finish.js';
 import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 /** How long the view must be still before the reflections are drawn (ms). */
 export const SETTLE_MS = 150;
 /** A kept Rendered frame is drawn again at least this often, in case something unseen changed (ms). */
 export const KEEP_MS = 1000;
+/**
+ * A still Rendered view is drawn this many times, each with the camera shifted by under a pixel,
+ * and the frames averaged: clean edges and highlights (the reflections and contact shadow have
+ * no multisampling of their own).
+ */
+export const STILL_FRAMES = 16;
+/** Sub-pixel shifts in -0.5..0.5, spread evenly (Halton 2, 3). */
+export function jitter(n) {
+    const h = (i, b) => { let f = 1, r = 0; for (i += 1; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
+    return [h(n, 2) - 0.5, h(n, 3) - 0.5];
+}
 
 /** A key that changes when the ground shadow must be drawn again: the solids' shapes and places. */
 export function shadowKey(meshes, groundShadow = true) {
@@ -206,7 +218,8 @@ export class ViewportRender {
         this.composer.passes.forEach(p => p.dispose?.());
         this.composer.renderTarget1.dispose();
         this.composer.renderTarget2.dispose();
-        this.composer = null; this.ssr = null; this.ssrCamera = null;
+        this.composer = null; this.ssr = null; this.ao = null; this.ssrCamera = null;
+        this.acc?.target.dispose(); this.acc = null;
     }
 
     /** Hides everything but the solids (and the floor and lights) while fn runs. */
@@ -286,6 +299,11 @@ export class ViewportRender {
             this.ssr = new SSRPass({ renderer: r, scene: this.scene, camera, width: w, height: h, selects: [] });
             this.ssr.blur = true;
             this.composer.addPass(this.ssr);
+            // Contact shadows: ambient occlusion where parts meet each other and the floor.
+            this.ao = new GTAOPass(this.scene, camera, w, h);
+            this.ao.blendIntensity = 1;
+            this.composer.addPass(this.ao);
+            this.aoRadius = 0;
             // Left linear: the finish draws it to the screen.
             this.ssrCamera = camera;
             this.kept.key = '';
@@ -293,22 +311,70 @@ export class ViewportRender {
         if (this.composer.renderTarget1.width !== w || this.composer.renderTarget1.height !== h) { this.composer.setSize(w, h); this.kept.key = ''; }
         const now = performance.now();
         const key = `${this.camKey}#${this.shadowState.length}:${this.shadowState === this.kept.shadow}#${this.looksKey(meshes)}`;
-        if (key !== this.kept.key || this.kept.shadow !== this.shadowState || now - this.kept.at > KEEP_MS) {
+        if (!this.acc || this.acc.target.width !== w || this.acc.target.height !== h) {
+            this.acc?.target.dispose();
+            this.acc = { target: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), n: 0, quad: this.acc?.quad ?? new FullScreenQuad(new THREE.ShaderMaterial({
+                uniforms: { tex: { value: null }, weight: { value: 1 } },
+                vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+                fragmentShader: 'uniform sampler2D tex; uniform float weight; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(tex, vUv).rgb, weight); }',
+                transparent: true, depthTest: false, depthWrite: false,
+            })) };
+        }
+        const changed = key !== this.kept.key || this.kept.shadow !== this.shadowState;
+        if (changed) this.acc.n = 0;
+        // Still and not yet smooth: one more shifted frame; a finished frame is refreshed now and then.
+        if (this.acc.n < STILL_FRAMES || now - this.kept.at > KEEP_MS) {
             // Only glossy and metal faces reflect: matte ones were washed out by reflections of everything.
             this.ssr.selects = meshes.filter(m => reflects(m.material));
             const across = Math.max(1e-3, camera.position.length() + (f?.radius ?? 1));
             this.ssr.maxDistance = across;
-            this.ssr.thickness = across * 0.002;
+            // Thin enough that rays don't smear across a surface they pass behind (streaks).
+            this.ssr.thickness = (f?.radius ?? across) * 0.015;
+            this.ssr.fresnel = true;
+            this.ssr.distanceAttenuation = true;
             this.ssr.opacity = 0.6;
             this.ssr.depthRenderMaterial.uniforms.cameraNear.value = camera.near;
             this.ssr.depthRenderMaterial.uniforms.cameraFar.value = camera.far;
-            this.solidsOnly(() => this.composer.render());
+            // Contact shadow reach: a few percent of the model's size.
+            const radius = Math.max(1e-3, (f?.radius ?? 1) * 0.25);
+            if (Math.abs(radius - this.aoRadius) > 0.01 * radius) { this.ao.updateGtaoMaterial({ radius, thickness: radius, distanceExponent: 1, distanceFallOff: 0.6, scale: 1.2 }); this.aoRadius = radius; }
+            const n = this.acc.n, [jx, jy] = jitter(n % STILL_FRAMES);
+            // The viewport camera's near and far span the whole drawing space, which leaves the
+            // depth buffer too coarse for contact shadows and reflections: hug the model for this draw.
+            const keep = [camera.near, camera.far];
+            if (f) {
+                const d = camera.position.distanceTo(f.center);
+                camera.near = Math.max(keep[0], d - 2 * f.radius, f.radius * 1e-3);
+                camera.far = Math.min(keep[1], d + 32 * f.radius);
+                // An ortho camera has no depth to hug safely, a perspective one does.
+                if (!camera.isPerspectiveCamera || camera.far <= camera.near) [camera.near, camera.far] = keep;
+                this.ssr.depthRenderMaterial.uniforms.cameraNear.value = camera.near;
+                this.ssr.depthRenderMaterial.uniforms.cameraFar.value = camera.far;
+            }
+            if (n > 0) camera.setViewOffset(w, h, jx, jy, w, h);
+            else camera.updateProjectionMatrix();
+            try { this.solidsOnly(() => this.composer.render()); } finally {
+                [camera.near, camera.far] = keep;
+                if (n > 0) camera.clearViewOffset(); else camera.updateProjectionMatrix();
+            }
+            // Running average into the still frame (later refreshes count as one frame in sixteen).
+            const q = this.acc.quad;
+            q.material.uniforms.tex.value = this.composer.readBuffer.texture;
+            q.material.uniforms.weight.value = 1 / Math.min(n + 1, STILL_FRAMES);
+            const target = r.getRenderTarget(), auto = r.autoClear;
+            r.setRenderTarget(this.acc.target);
+            r.autoClear = false;
+            if (n === 0) r.clear();
+            q.render(r);
+            r.autoClear = auto;
+            r.setRenderTarget(target);
+            this.acc.n = n + 1;
             this.kept = { key, shadow: this.shadowState, at: now };
         }
         // The kept frame to the canvas, finished.
         const target = r.getRenderTarget();
         r.setRenderTarget(null);
-        this.finish.render(this.composer.readBuffer.texture, w, h);
+        this.finish.render(this.acc.target.texture, w, h);
         r.setRenderTarget(target);
     }
 

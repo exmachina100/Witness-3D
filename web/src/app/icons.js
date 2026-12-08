@@ -300,6 +300,8 @@ const ICONS = {
     // An HDR environment: a horizon with the sun over it; loading one adds an arrow in.
     // Environments for render mode: what lights the model in each.
     'env-studio': `<path d="M3 20h18"/><path d="M5 20c0-6 3-10 7-10s7 4 7 10"/><path ${A} d="M8 4h8M12 4v3"/>`,
+    // Even room: a plain box room, light from every side.
+    'env-room': `<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/><path ${A} d="M7 9.5v4M17 9.5v4"/>`,
     'env-three-point': `<circle cx="12" cy="15" r="3"/><path ${A} d="M4 5l3 3M20 5l-3 3M12 3v4"/><circle ${A} cx="4" cy="5" r="1.2"/><circle ${A} cx="20" cy="5" r="1.2"/><circle ${A} cx="12" cy="3" r="1.2"/>`,
     'env-stripes': `<rect x="3" y="4" width="18" height="16" rx="1"/><path ${A} d="M8 4v16M13 4v16M18 4v16"/>`,
     'env-softbox': `<rect ${A} x="3" y="4" width="7" height="7" rx="1"/><rect ${A} x="14" y="5" width="7" height="6" rx="1"/><circle cx="12" cy="17" r="3"/><path d="M3 21h18"/>`,

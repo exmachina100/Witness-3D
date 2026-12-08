@@ -379,6 +379,7 @@ const SHELL = `
         <div class="field" data-bg-for="gradient" hidden><label for="w3d-bg-top">TOP / BOTTOM</label><span class="bg-cols"><input id="w3d-bg-top" data-id="bg-top" type="color" value="#3a3d44" title="Gradient top colour"><input data-id="bg-bottom" type="color" value="#121315" title="Gradient bottom colour" aria-label="Gradient bottom colour"></span></div>
         <div class="field" data-bg-for="environment" hidden><label for="w3d-bg-blur">BACKGROUND BLUR</label><input id="w3d-bg-blur" data-id="bg-blur" type="range" min="0" max="1" step="0.05" value="0.3" title="How soft the environment looks behind the model (lighting is unchanged)"></div>
         <div class="field" data-shade-for="rendered traced"><label for="w3d-stage">STAGE</label><select id="w3d-stage" data-id="stage" title="Stage (Rendered and Path traced): Studio is Witness Studio's grey floor and key light; Shadow only keeps the viewport floor clear"><option value="studio" title="Grey floor fading out, key light from the front right: the Studio look">STUDIO</option><option value="shadow" title="Only the shadow, on a clear ground">SHADOW ONLY</option></select></div>
+        <div class="field" data-shade-for="rendered traced"><label>EDGES</label><button class="pick" data-id="render-edges" aria-pressed="false" aria-label="Edges in the render" title="Edges in the render (Rendered and Path traced): draw the model's edge lines over the picture. Off for a clean product shot">${icon('view-edges')}</button></div>
         <div class="field" data-shade-for="traced"><label>DENOISE</label><button class="pick" data-id="denoise" aria-pressed="true" aria-label="Denoise" title="Denoise (Path traced): filter the grain out while samples build up, keeping edges sharp">${icon('denoise')}</button></div>
         <div class="field" data-shade-for="rendered traced"><label for="w3d-fin-tone">TONE CURVE</label><select id="w3d-fin-tone" data-fin="toneMap" title="Tone curve: how bright light rolls off to white (Rendered and Path traced)">${TONE_MAPS.map(t => `<option value="${t.id}" title="${t.name}: ${t.use}">${t.name.toUpperCase()}</option>`).join('')}</select></div>
         ${[['exposure', 'EXPOSURE', 0.1, 4, 0.05, 'Brightness of the whole picture before the tone curve'], ['bloom', 'BLOOM', 0, 1, 0.05, 'A soft glow around the brightest highlights'], ['sharpen', 'SHARPEN', 0, 1, 0.05, 'Crisper edges and texture'], ['vignette', 'VIGNETTE', 0, 1, 0.05, 'Darker corners that draw the eye to the middle'], ['grain', 'GRAIN', 0, 1, 0.05, 'Fine film grain']].map(([k, label, lo, hi, step, tip]) => `<div class="field" data-shade-for="rendered traced"><label for="w3d-fin-${k}">${label}</label><input id="w3d-fin-${k}" data-fin="${k}" type="range" min="${lo}" max="${hi}" step="${step}" value="${FINISH_DEFAULTS[k]}" title="${tip} (Rendered and Path traced)"></div>`).join('')}
@@ -2732,7 +2733,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio' };
+  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio', renderEdges: false };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -2810,9 +2811,12 @@ export async function mount(root, backend) {
       if (wearAmt > 0.0 || dirtAmt > 0.0) {
         vec3 wp = (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz;
         if (wearAmt > 0.0) {
-          float n = wNoise(wp / (wearWidth * 1.2)) * 0.65 + wNoise(wp / (wearWidth * 0.35)) * 0.35;
-          float t = 1.0 - 0.9 * wearAmt;
-          wearMix = smoothstep(t, t + 0.12, wReach(vCrease, vBend.x, wearWidth) * (0.55 + 0.9 * n));
+          // Chips, not an outline: three octaves of noise push the worn line in and out along
+          // the edge, with a crisp paint border and the odd fleck further in.
+          float n = wNoise(wp / (wearWidth * 0.9)) * 0.5 + wNoise(wp / (wearWidth * 0.3)) * 0.3 + wNoise(wp / (wearWidth * 0.08)) * 0.2;
+          float t = 1.0 - 0.8 * wearAmt;
+          float e = wReach(vCrease, vBend.x, wearWidth);
+          wearMix = smoothstep(t, t + 0.04, e + (n - 0.5) * 1.3 * (0.2 + 0.8 * e));
         }
         if (dirtAmt > 0.0) {
           float n = wNoise(wp / (dirtWidth * 0.8)) * 0.6 + wNoise(wp / (dirtWidth * 0.2)) * 0.4;
@@ -2823,10 +2827,10 @@ export async function mount(root, backend) {
       }`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       if (roughOn) roughnessFactor *= boxSample(roughMap, boxAt(), boxWeights()).g;
-      roughnessFactor = mix(mix(roughnessFactor, 1.0, dirtMix), 0.35, wearMix);`)
+      roughnessFactor = mix(mix(roughnessFactor, 1.0, dirtMix), 0.42, wearMix);`)
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
       // Worn through the coat to bare metal.
-      metalnessFactor = mix(metalnessFactor, 1.0, wearMix);`)
+      metalnessFactor = mix(metalnessFactor, 0.85, wearMix);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (bumpOn) {
         float h = boxSample(bumpMap2, boxAt(), boxWeights()).r * bumpStrength;
@@ -3145,16 +3149,19 @@ export async function mount(root, backend) {
     const proc = !t && procKind(url);
     if (proc) {
       // One of our own textures: its colour picture, or its data picture (height in red, roughness in green).
-      const size = 512;
+      // 1024 px so close-ups and renders stay sharp (filtered with mipmaps and anisotropy far off).
+      const size = 1024;
       t = new THREE.DataTexture(procPixels(proc.kind, { size, seed: proc.seed, role: color ? 'color' : 'data' }), size, size);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
       if (color) t.colorSpace = THREE.SRGBColorSpace;
       t.needsUpdate = true;
       matTextures.set(key, t);
     }
     if (!t) {
       t = new THREE.TextureLoader().load(url);
+      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       if (color) t.colorSpace = THREE.SRGBColorSpace;
       matTextures.set(key, t);
@@ -3411,7 +3418,10 @@ export async function mount(root, backend) {
     $('shader-option').hidden = !opt;
     if (opt) { $('shader-option-label').textContent = opt.label; $('shader-option-value').textContent = shaderOpts[sh.option]; }
     $('shader-name').textContent = view.render ? 'RENDER' : sh.name.toUpperCase();
-    scene.traverse(o => { if (o.userData.bodyEdges) o.visible = view.edges; });
+    // A product shot has no CAD edge lines: Rendered and Path traced leave them off unless asked.
+    const lit = ['rendered', 'traced'].includes(shadingOf(view));
+    scene.traverse(o => { if (o.userData.bodyEdges) o.visible = view.edges && (!lit || view.renderEdges); });
+    $('render-edges')?.setAttribute('aria-pressed', String(!!view.renderEdges));
     curveGroup.visible = view.curves;
     imageGroup.visible = view.images;
     drawConstraintMarks();
@@ -19682,6 +19692,7 @@ export async function mount(root, backend) {
     toast(`DELETED ${gone.name}`);
   };
   $('stage').onchange = e => { view.stage = e.target.value; applyView(); };
+  $('render-edges').onclick = () => { view.renderEdges = !view.renderEdges; applyView(); };
   $('denoise').onclick = () => {
     if (!viewRender) return;
     viewRender.denoise = !viewRender.denoise;

@@ -106,7 +106,7 @@ export class LocalBackend {
     }
 
     body(id, shape) {
-        const { mesh, polylines } = tessellate(shape, { deflection: 0.05 / (this.meshQuality ?? 1) });
+        const { mesh, polylines } = tessellate(shape, { deflection: 0.05 / (this.meshQuality ?? 1), angle: 0.15 / (this.meshQuality ?? 1) });
         const index = mesh.index.array, faceIndex = mesh.getAttribute('faceIndex').array;
         const faceIds = new Uint32Array(index.length / 3);
         for (let t = 0; t < faceIds.length; t++) faceIds[t] = faceIndex[index[3 * t]];

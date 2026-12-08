@@ -77,13 +77,34 @@ void main() {
     vec4 c0 = texture2D(tColor, vUv), g0 = texture2D(tGuide, vUv);
     vec3 n0 = g0.rgb * 2.0 - 1.0;
     float d0 = g0.a;
+    // The local mean and spread of the same surface (3x3). Colour weights compare against the
+    // mean and widen with the spread, so speckled noise (few samples on a shiny face) is smoothed
+    // while the spread lasts; edges in shape stay sharp through the normal and depth guides. A NaN
+    // from the tracer is left out.
+    vec3 ref = vec3(0.0), sq = vec3(0.0);
+    float rw = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        vec2 uv = vUv + vec2(float(x), float(y)) * stepPx * texel;
+        vec4 c = texture2D(tColor, uv), g = texture2D(tGuide, uv);
+        if (any(isnan(c.rgb)) || any(isinf(c.rgb))) continue;
+        float w = max(dot(g.rgb * 2.0 - 1.0, n0), 0.0) * (((g.a <= 0.0) != (d0 <= 0.0)) ? 0.0 : 1.0);
+        vec3 q = squash(c.rgb);
+        ref += c.rgb * w; sq += q * q * w; rw += w;
+    }
+    bool bad = any(isnan(c0.rgb)) || any(isinf(c0.rgb));
+    ref = rw > 0.0 ? ref / rw : (bad ? vec3(0.0) : c0.rgb);
+    vec3 mq = squash(ref);
+    float spread = rw > 0.0 ? sqrt(max(0.0, dot(sq / rw - mq * mq, vec3(1.0 / 3.0)))) : 0.0;
+    float sigma = sigmaColor + 2.0 * spread;
+    vec3 cref = ref;
     vec4 sum = vec4(0.0);
     float wsum = 0.0;
     const float k[3] = float[3](0.375, 0.25, 0.0625);
     for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
         vec2 uv = vUv + vec2(float(x), float(y)) * stepPx * texel;
         vec4 c = texture2D(tColor, uv), g = texture2D(tGuide, uv);
-        float wc = exp(-dot(squash(c.rgb) - squash(c0.rgb), squash(c.rgb) - squash(c0.rgb)) / max(sigmaColor * sigmaColor, 1e-6));
+        if (any(isnan(c.rgb)) || any(isinf(c.rgb)) || (bad && x == 0 && y == 0)) continue;
+        float wc = exp(-dot(squash(c.rgb) - squash(cref), squash(c.rgb) - squash(cref)) / max(sigma * sigma, 1e-6));
         float wn = pow(max(dot(g.rgb * 2.0 - 1.0, n0), 0.0), sigmaNormal);
         float wd = exp(-abs(g.a - d0) / max(sigmaDepth * max(d0, 1e-3) * stepPx, 1e-6));
         // Sky and background (no surface) only mix with themselves.
@@ -92,7 +113,7 @@ void main() {
         sum += c * w;
         wsum += w;
     }
-    gl_FragColor = wsum > 0.0 ? sum / wsum : c0;
+    gl_FragColor = wsum > 0.0 ? sum / wsum : vec4(cref, c0.a);
 }`;
 
 /** Draws a linear picture to the screen (or the current target) with the finishing settings. */
