@@ -58,3 +58,8 @@ G with one open edge of a B-spline sheet picked starts **Drag Edge** (instead of
 ## Bridge Curve chains cascade
 
 - Constraints.plan (web/src/app/constraints.js) now follows a chain: a constrained bridge (or aligned end) whose input is itself a constrained curve is remade after it, from the remade curve, in the same replacement (one undo step). The constrained curves an edit reaches are found first, then made in input order; a link that fails stops only its own branch. Input chains take the new ids of remade upstream curves.
+
+## G1 detent while dragging control points
+
+- With Preferences › Commands › Live links on (beyond Plasticity), dragging a sheet's control points so a side nearly meets a neighbour's side in G1 (angle ≤ 1.5°, gap ≤ 0.01 mm) holds it in G1: the next row of points is turned into the neighbour's tangent plane (web/src/poleDetent.js `g1Detent`), the readout shows "DETENT · G1 …" and a toast says to pull further; it lets go once the unheld angle passes 3°. What is kept on release is the held position. Sheets a seam link already holds (live cascade) skip the detent.
+- E2E: lowering a row 0.5 → 1.9 mm read 3.43°, 2.29°, then "Detent · G1 · 0.000 mm · 0.00°".

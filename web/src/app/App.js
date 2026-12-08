@@ -143,6 +143,7 @@ import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
 import { cascadeBackend, edgeSide } from '../liveCascade.js';
+import { DETENT, g1Detent } from '../poleDetent.js';
 import { LinkGraph, edgeMark, faceMark, findEdge, findFace, headOf, keyOf as linkKey } from '../links.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
@@ -2184,19 +2185,21 @@ export async function mount(root, backend) {
    * The seam readout for sheet `id` whose faces are now `moved` (face -> spline): the side of a
    * moved face nearest a side of a nearby sheet, within a twentieth of the sheet's size, measured.
    */
-  function liveReadout(id, moved) {
+  function liveReadout(id, moved, show = true) {
     let best = null;
     const b = bodyOf(id), size = b ? boxOfBody(b).getSize(new THREE.Vector3()).length() : 0;
     for (const other of nearBodies(id)) {
       const theirs = fastNow(other);
       if (!theirs) { warmFast(other); continue; }
-      for (const s of moved.values()) for (const t of theirs.values()) {
+      for (const [face, s] of moved) for (const t of theirs.values()) {
         const n = nearestSides(s, t);
-        if (!best || n.gap < best.n.gap) best = { s, t, n };
+        if (!best || n.gap < best.n.gap) best = { face, s, t, n };
       }
     }
-    if (!best || best.n.gap > size * 0.05) return hideReadout();
-    showReadout(seamReadout(best.s, best.t, { ka: best.n.ka, kb: best.n.kb }));
+    if (!best || best.n.gap > size * 0.05) { if (show) hideReadout(); return null; }
+    best.r = seamReadout(best.s, best.t, { ka: best.n.ka, kb: best.n.kb });
+    if (show) showReadout(best.r);
+    return best;
   }
 
   /**
@@ -7546,15 +7549,34 @@ export async function mount(root, backend) {
     if (!fast) return livePreview(c, () => backend.previewMoveFacePoles({ body, moves }), b => showPreviewBody(b));
     // Drawn from the points now; the kernel's exact preview once the pointer rests.
     const stamp = c.fastStamp = (c.fastStamp ?? 0) + 1;
+    // G1 detent (with Live links on): a side dragged nearly into G1 with a neighbour is held there.
+    let shownFast = fast;
+    const followers = links.links.some(l => SEAM_KINDS.has(l.kind) && l.ins[0].body === body);
+    if (prefs.commands.liveLinks && !followers) {
+      const hit = liveReadout(body, fast.moved, false);
+      const r = hit?.r, hold = r && (c.detent ? r.angle <= DETENT.releaseAngle : r.angle <= DETENT.catchAngle && r.angle > 0.01) && r.gap <= DETENT.gap;
+      if (hold) {
+        const sum = new Map(moves.map(([f, n, d]) => [`${f}:${n}`, [f, n, [...d]]]));
+        for (const [n, d] of g1Detent(hit.s, hit.n.ka, hit.t, hit.n.kb)) {
+          const k = `${hit.face}:${n}`, m = sum.get(k) ?? [hit.face, n, [0, 0, 0]];
+          for (let i = 0; i < 3; i++) m[2][i] += d[i];
+          sum.set(k, m);
+        }
+        const snapped = [...sum.values()], f2 = fastBody(bodyOf(body), splines, snapped);
+        if (f2) { c.poleMoves = snapped; shownFast = f2; c.poleRows = movedNets(body, snapped); paintShownPoints(); }
+      }
+      if (!!hold !== !!c.detent) { c.detent = !!hold; if (hold) toast('G1 DETENT · PULL FURTHER TO LET GO'); }
+    }
     clearPreview();
-    showPreviewBody(fast.body);
+    showPreviewBody(shownFast.body);
     for (const b of c.cascadeShown ?? []) showPreviewBody(b);
     // With sheets linked to it, the readout measures the seam they keep as they follow.
-    if (!liveCascade(c, body, fast.moved, stamp)) liveReadout(body, fast.moved);
+    if (!liveCascade(c, body, shownFast.moved, stamp)) { const h = liveReadout(body, shownFast.moved); if (h && c.detent) readout.el.textContent = `DETENT · ${readout.el.textContent}`; }
+    const exactMoves = c.poleMoves;
     clearTimeout(c.exactTimer);
     c.exactTimer = setTimeout(() => {
       if (cmd !== c || c.fastStamp !== stamp) return;
-      livePreview(c, () => backend.previewMoveFacePoles({ body, moves }), b => { if (c.fastStamp === stamp) { showPreviewBody(b); for (const x of c.cascadeShown ?? []) showPreviewBody(x); } });
+      livePreview(c, () => backend.previewMoveFacePoles({ body, moves: exactMoves }), b => { if (c.fastStamp === stamp) { showPreviewBody(b); for (const x of c.cascadeShown ?? []) showPreviewBody(x); } });
     }, 180);
   }
   /**
