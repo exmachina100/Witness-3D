@@ -138,6 +138,8 @@ import { circleTangents, closestOnScreen, commonTangents, curvePointSnaps, inter
 import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, setPref, viewColors, wheelSpeed, withTheme } from './prefs.js';
 import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { bootHTML } from './boot.js';
+import { fastBody, loadFaceSplines } from '../fastSheets.js';
+import { nearestSides, readoutText, seamReadout } from '../seamReadout.js';
 import { scrubFields } from './scrub.js';
 import { checkMeasure, circleOf3, measureAxis, measureShape, radiusMeasure } from './measures.js';
 import { arcPoints, circleThrough, curveFromNurbs, cvPoints, ellipsePoints, endTangent, helixPoints, loops, nurbsLoop, nurbsPoints, polygonCorners, spiralAngle, tangentArc, tangentArcEnds } from '../curves.js';
@@ -1985,9 +1987,9 @@ export async function mount(root, backend) {
   }
   function clearViewChips() { for (const c of viewChips) c.el.remove(); viewChips = []; }
   function placeViewChips() {
-    if (!viewChips.length) return;
+    if (!viewChips.length && !readout) return;
     const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
-    for (const { el, at } of viewChips) {
+    for (const { el, at } of [...viewChips, ...(readout ? [readout] : [])]) {
       const s = screenOf(at);
       el.hidden = s.behind;
       el.style.left = `${s.x + r.left - v.left}px`;
@@ -2044,6 +2046,67 @@ export async function mount(root, backend) {
     } catch (err) { toast(say(err)); } finally { drawConstraintMarks(); }
   }
   const constraintWhat = k => ({ bridge: 'BRIDGE', align: 'ALIGNED END', square: 'SQUARE', 'align-surface': 'EDGE ALIGN' })[k.kind] ?? 'CONSTRAINT';
+
+  // --- live editing: fast preview and seam readout (foundation) ----------------
+  // While control points are dragged, B-spline faces are drawn straight from their points
+  // (fastSheets.js), with no kernel call per frame; the kernel's exact preview follows once the
+  // pointer rests. Each shown body's face splines are read once (both builds answer edgeFaces).
+  const fastSplines = new WeakMap(), fastReady = new Map();
+  /** Start reading body `id`'s face splines; fastNow gives them once they are in. */
+  function warmFast(id) {
+    const b = bodyOf(id);
+    if (!b || !backend.edgeFaces) return;
+    if (!fastSplines.has(b)) fastSplines.set(b, loadFaceSplines(backend, b).catch(() => new Map()));
+    fastSplines.get(b).then(splines => fastReady.set(id, { b, splines }));
+  }
+  /** Body `id`'s face splines that can be drawn from their points, or null while not read (or stale). */
+  function fastNow(id) { const r = fastReady.get(id); return r && r.b === bodyOf(id) ? r.splines : null; }
+  const boxOfBody = b => new THREE.Box3().setFromArray(b.positions);
+  /** Shown bodies near body `id` (boxes within a tenth of its size): the sheets a seam readout looks at. */
+  function nearBodies(id) {
+    const b = bodyOf(id);
+    if (!b?.positions?.length) return [];
+    const box = boxOfBody(b), grow = box.getSize(new THREE.Vector3()).length() * 0.1 + 1e-3;
+    box.expandByScalar(grow);
+    return current.filter(o => o.id !== id && org.shows(o.id) && o.positions?.length && box.intersectsBox(boxOfBody(o))).map(o => o.id);
+  }
+  // The live seam readout: one chip on the seam nearest the edited sheet, coloured by the G level
+  // it reaches (Analysis's tolerances).
+  let readout = null;
+  function hideReadout() { readout?.el.remove(); readout = null; }
+  function showReadout(r) {
+    if (!readout) {
+      const el = document.createElement('div');
+      el.className = 'vchip seam-readout';
+      el.dataset.id = 'seam-readout';
+      el.setAttribute('role', 'status');
+      root.querySelector('main.view').appendChild(el);
+      readout = { el, at: new THREE.Vector3() };
+    }
+    readout.el.textContent = readoutText(r);
+    readout.el.title = `Seam: gap ${r.gap.toFixed(4)} mm, angle ${r.angle.toFixed(3)}°, curvature difference ${r.bend.toFixed(1)} % (G0 ≤ 0.01 mm, G1 ≤ 0.5°, G2 ≤ 5 %)`;
+    readout.el.dataset.level = r.level ?? 'open';
+    readout.at.set(...r.at);
+    placeViewChips();
+  }
+  /**
+   * The seam readout for sheet `id` whose faces are now `moved` (face -> spline): the side of a
+   * moved face nearest a side of a nearby sheet, within a twentieth of the sheet's size, measured.
+   */
+  function liveReadout(id, moved) {
+    let best = null;
+    const b = bodyOf(id), size = b ? boxOfBody(b).getSize(new THREE.Vector3()).length() : 0;
+    for (const other of nearBodies(id)) {
+      const theirs = fastNow(other);
+      if (!theirs) { warmFast(other); continue; }
+      for (const s of moved.values()) for (const t of theirs.values()) {
+        const n = nearestSides(s, t);
+        if (!best || n.gap < best.n.gap) best = { s, t, n };
+      }
+    }
+    if (!best || best.n.gap > size * 0.05) return hideReadout();
+    showReadout(seamReadout(best.s, best.t, { ka: best.n.ka, kb: best.n.kb }));
+  }
 
   // --- viewport and navigation ---------------------------------------------
   // Plasticity's mouse: middle-drag orbits, right-drag pans, the wheel zooms in steps and
@@ -6524,6 +6587,8 @@ export async function mount(root, backend) {
     tc.addEventListener('objectChange', () => { objectSnap(); fromHandle(); });
     tc.addEventListener('mouseUp', () => showSnap(null));
     scene.add(tc.getHelper());
+    // Live editing: the moved sheet and the sheets beside it, ready to draw from their points.
+    if (poles.length) for (const id of [poles[0].body, ...nearBodies(poles[0].body)]) warmFast(id);
     const c = cmd = { id: kind, auto, ids, curves, verts, poles, faceMove, vertexAt, curveOut: null, poleMoves: null, poleRows: null, sent: 0, shown: 0, pivot, handle, tc, offset: new THREE.Vector3(), quat: new THREE.Quaternion(), scale: 1, stretch: new THREE.Vector3(1, 1, 1), axis: 'z', follow: null,
       frame: new THREE.Quaternion(), orient: xfPrefs.orient, pivotMode: xfPrefs.pivot, pivotAt: null, picking: false };
     // Plasticity's pivots: the box round the selection (Bbox), the mean of the items' middles
@@ -6741,6 +6806,8 @@ export async function mount(root, backend) {
       tc.dispose();
       handle.removeFromParent();
       controls.enabled = true;
+      clearTimeout(c.exactTimer);
+      hideReadout();
       if (poles.length) paintShownPoints();
     };
     for (const b of $$('[data-xfpivot]')) b.setAttribute('aria-pressed', String(b.dataset.xfpivot === c.pivotMode));
@@ -6815,8 +6882,20 @@ export async function mount(root, backend) {
     c.poleRows = movedNets(c.poles[0].body, c.poleMoves);
     paintShownPoints();
     const moved = c.poleMoves.some(([, , d]) => Math.hypot(...d) > 1e-12);
-    if (!moved) { clearPreview(); return; }
-    livePreview(c, () => backend.previewMoveFacePoles({ body: c.poles[0].body, moves: c.poleMoves }), b => showPreviewBody(b));
+    if (!moved) { clearPreview(); hideReadout(); return; }
+    const body = c.poles[0].body, moves = c.poleMoves, splines = fastNow(body);
+    const fast = splines && fastBody(bodyOf(body), splines, moves);
+    if (!fast) return livePreview(c, () => backend.previewMoveFacePoles({ body, moves }), b => showPreviewBody(b));
+    // Drawn from the points now; the kernel's exact preview once the pointer rests.
+    const stamp = c.fastStamp = (c.fastStamp ?? 0) + 1;
+    clearPreview();
+    showPreviewBody(fast.body);
+    liveReadout(body, fast.moved);
+    clearTimeout(c.exactTimer);
+    c.exactTimer = setTimeout(() => {
+      if (cmd !== c || c.fastStamp !== stamp) return;
+      livePreview(c, () => backend.previewMoveFacePoles({ body, moves }), b => { if (c.fastStamp === stamp) showPreviewBody(b); });
+    }, 180);
   }
   /** Body `body`'s face nets with `moves` ([[face, n, by]]) applied, keyed `body:face`. */
   function movedNets(body, moves) {
@@ -19559,6 +19638,13 @@ export async function mount(root, backend) {
   const api = {
     // Blender Outbox uploads, as the desktop bridge hands them over (tests drive it here).
     receiveOutbox,
+    /** A B-spline sheet from splineSheet.js's flat numbers, as one undo step (tests and scripts). */
+    async addSplineSheet(data) {
+      const { ids, scene: list } = await backend.commitSplineSheet({ data, more: [] });
+      await showScene(list);
+      record('SPLINE SHEET', ids[0]);
+      return ids[0];
+    },
     /** Start push/pull with its sketch placed, as a click would. */
     async begin(origin, normal, target) {
       await startTool('pushpull', { at: { origin: new THREE.Vector3(...origin), normal: new THREE.Vector3(...normal), target } });
