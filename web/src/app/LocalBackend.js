@@ -446,6 +446,15 @@ export class LocalBackend {
     }
 
     async commitForm(req) {
+        // A live Loft or Sweep made again keeps its body's place and id (a new shape only).
+        if (req.replace != null) {
+            if (!this.shapes.has(req.replace)) throw new Error('that body no longer exists');
+            const f = this.form({ ...req, op: 'new', target: null, replace: undefined });
+            if (!f?.tool) throw new Error('nothing to do');
+            this.checkpoint();
+            this.put(req.replace, f.tool);
+            return { id: req.replace, scene: this.bodies() };
+        }
         const f = this.form(req);
         if (!f) throw new Error('nothing to do');
         this.checkpoint();

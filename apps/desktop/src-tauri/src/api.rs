@@ -550,6 +550,9 @@ pub struct FormRequest {
     /// T: after a boolean, keep the new shape as a body of its own too.
     #[serde(default, alias = "keepTools")]
     pub keep: bool,
+    /// A live Loft or Sweep made again: the body it replaces, keeping its id (a new shape only).
+    #[serde(default)]
+    pub replace: Option<BodyId>,
     /// Loft and Sweep: guide curves the sides run along.
     #[serde(default)]
     pub guides: Vec<GuideRef>,
@@ -736,6 +739,11 @@ pub fn preview_form(m: &Model, req: FormRequest) -> Option<Result<Preview, ApiEr
 /// Run a Revolve, Loft or Sweep as one undoable step.
 pub fn commit_form(m: &Model, req: FormRequest) -> Result<Committed, ApiError> {
     m.call(move |doc| {
+        if let Some(id) = req.replace {
+            let ps = req.all_params(doc)?;
+            let id = doc.commit_forms_replacing(id, &ps)?;
+            return Ok(Committed { id, scene: bodies(doc)? });
+        }
         if let Some((face, how, operation)) = req.face_form(doc)? {
             let target = req.target.filter(|_| operation != Operation::NewBody);
             let id = doc.commit_face_form_keeping(target, face.body, face.n, &how, operation, req.keep)?;
