@@ -142,6 +142,7 @@ import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, se
 import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
+import { cascadeBackend, edgeSide } from '../liveCascade.js';
 import { LinkGraph, edgeMark, faceMark, findEdge, findFace, headOf, keyOf as linkKey } from '../links.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
@@ -7547,13 +7548,76 @@ export async function mount(root, backend) {
     const stamp = c.fastStamp = (c.fastStamp ?? 0) + 1;
     clearPreview();
     showPreviewBody(fast.body);
-    liveReadout(body, fast.moved);
+    for (const b of c.cascadeShown ?? []) showPreviewBody(b);
+    // With sheets linked to it, the readout measures the seam they keep as they follow.
+    if (!liveCascade(c, body, fast.moved, stamp)) liveReadout(body, fast.moved);
     clearTimeout(c.exactTimer);
     c.exactTimer = setTimeout(() => {
       if (cmd !== c || c.fastStamp !== stamp) return;
-      livePreview(c, () => backend.previewMoveFacePoles({ body, moves }), b => { if (c.fastStamp === stamp) showPreviewBody(b); });
+      livePreview(c, () => backend.previewMoveFacePoles({ body, moves }), b => { if (c.fastStamp === stamp) { showPreviewBody(b); for (const x of c.cascadeShown ?? []) showPreviewBody(x); } });
     }, 180);
   }
+  /**
+   * Live cascade (S6): the sheets a seam link holds to `body` (Drag Edge, Edge Align), solved
+   * against `body` as its points are now (`moved`: face -> spline) and drawn from their points,
+   * so they follow during the drag. One solve at a time; the newest drag state wins.
+   */
+  function liveCascade(c, body, moved, stamp) {
+    const followers = links.links.filter(l => SEAM_KINDS.has(l.kind) && l.ins[0].body === body && l.out.body !== body && bodyOf(l.out.body));
+    if (!followers.length) { c.cascadeShown = []; return false; }
+    c.cascadeWant = stamp;
+    c.cascadeMoved = moved;
+    if (c.cascadeBusy) return true;
+    c.cascadeBusy = true;
+    (async () => {
+      const shown = [];
+      const mine = fastNow(body);
+      for (const l of followers) {
+        const out = l.out.body, theirs = fastNow(out);
+        if (!theirs || !mine) { warmFast(out); continue; }
+        const re = linkedEdge(l.ins[0]), te = findEdge(bodyOf(out)?.edges ?? [], l.options.tMark);
+        if (re < 0 || te < 0) continue;
+        const pts = edgeNow(body, re);
+        // The moved face the reference edge is a side of, by its unmoved spline.
+        let hit = null;
+        for (const [face, spline] of moved) {
+          const orig = mine.get(face);
+          if (!orig) continue;
+          const side = edgeSide(orig, pts);
+          if (!hit || side.gap < hit.side.gap) hit = { face, spline, side };
+        }
+        if (!hit) continue;
+        c.cascadeSign ??= new Map();
+        const signKey = `${body}:${re}`;
+        if (!c.cascadeSign.has(signKey)) {
+          const at = [P3(pts, Math.floor(pts.length / 6))];
+          const [f] = readEdgeFaces(await backend.edgeFaces({ body, edge: re, points: at }), 1).filter(x => x.face === hit.face);
+          c.cascadeSign.set(signKey, f?.frames?.[0]?.sign ?? 1);
+        }
+        const shim = cascadeBackend(backend, body, { spline: hit.spline, face: hit.face, sign: c.cascadeSign.get(signKey), sides: new Map([[re, hit.side]]) });
+        const { tMark: _, ...opts } = l.options;
+        try {
+          const req = await seamSolveRequest(shim, { target: { body: out, edge: te }, reference: { body, edge: re }, tension: 1, ...opts });
+          const fb = fastBody(bodyOf(out), theirs, req.moves);
+          if (fb) {
+            shown.push(fb.body);
+            let best = null;
+            for (const t of fb.moved.values()) { const n = nearestSides(hit.spline, t); if (!best || n.gap < best.n.gap) best = { t, n }; }
+            if (best && c.fastStamp === stamp) showReadout(seamReadout(hit.spline, best.t, { ka: best.n.ka, kb: best.n.kb }));
+          }
+        } catch { /* the follower can't meet it here: shown as it is */ }
+      }
+      c.cascadeBusy = false;
+      if (cmd !== c) return;
+      const current = c.cascadeWant === stamp;
+      c.cascadeShown = shown;
+      if (c.fastStamp === stamp) for (const b of shown) showPreviewBody(b);
+      // The drag moved on while solving: solve again for where it is now.
+      if (!current && c.fastStamp === c.cascadeWant) liveCascade(c, body, c.cascadeMoved ?? moved, c.cascadeWant);
+    })().catch(() => { c.cascadeBusy = false; });
+    return true;
+  }
+  const P3 = (flat, i) => [flat[3 * i], flat[3 * i + 1], flat[3 * i + 2]];
   /** Body `body`'s face nets with `moves` ([[face, n, by]]) applied, keyed `body:face`. */
   function movedNets(body, moves) {
     const out = new Map(), all = facePoleCache.get(body) ?? [];
@@ -20886,7 +20950,7 @@ export async function mount(root, backend) {
       const c = cmd;
       if (!c) return null;
       // Not every command's handle is a dot with a direction (Place carries the move gizmo).
-      const out = { id: c.id, auto: !!c.auto, dot: c.gizmo?.direction ? { at: c.gizmo.position.toArray(), dir: c.gizmo.direction.toArray(), state: c.gizmo.state } : null };
+      const out = { id: c.id, auto: !!c.auto, cascade: c.cascadeShown?.length ?? null, dot: c.gizmo?.direction ? { at: c.gizmo.position.toArray(), dir: c.gizmo.direction.toArray(), state: c.gizmo.state } : null };
       if (c.id === 'fillet') Object.assign(out, { body: c.body, edges: c.edges, value: c.value, angle: c.angle, max: c.bad !== null ? c.good : null });
       // Place carries the move gizmo without a transform of its own, so its offset may be unset.
       if (c.tc) Object.assign(out, { bodies: c.ids, offset: c.offset ? toUser(c.offset.toArray()) : null, angle: c.quat ? angleAbout(c.quat, c.axis) : 0, axis: c.axis, scale: c.scale, follow: c.follow?.name ?? null });

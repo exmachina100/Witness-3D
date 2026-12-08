@@ -100,3 +100,20 @@ test('a sheet side follows one reference, and a failed align drops it', () => {
     k.clear();
     assert.equal(k.count, 0);
 });
+
+test('a bridge between bridges is remade after the bridge it reads, in one replacement', () => {
+    const s = store(), k = new Constraints();
+    s.m.set(40, { x: 30 }); s.m.set(50, { bridge: true });
+    k.addBridge(3, 1, 1, 2, 0, {});       // 3 bridges 1 and 2
+    k.addBridge(50, 3, 1, 40, 0, {});     // 50 bridges 3 and 40
+    const reb = ([a, b]) => ({ bridge: true, x: (a.x ?? a.from ?? 0) + 1, from: a.x ?? a.from, to: b.x ?? b.to });
+    const p = k.plan([1], [{ x: 5 }], s.get, reb);
+    assert.deepEqual(p.ids, [3, 50]);
+    assert.equal(p.list[0].from, 5);
+    // The second bridge reads the first as remade, not as it was.
+    assert.equal(p.list[1].from, p.list[0].x);
+    const made = s.replace([1, ...p.ids], [{ x: 5 }, ...p.list]);
+    p.done(made);
+    const q = k.plan([40], [{ x: 40 }], s.get, reb);
+    assert.deepEqual(q.ids, [made[2]]);
+});

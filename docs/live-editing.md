@@ -48,3 +48,13 @@ G with one open edge of a B-spline sheet picked starts **Drag Edge** (instead of
 - **LIVE chip (Shift+L)** in the Loft and Sweep panel (default from Preferences › Commands › Live links). A new-body Loft or Sweep made from curves only (profiles, path, guide curves) is a `form` link over those curves; when any of them is edited, the shape is made again in place from their newest versions (same id), one undo step "(LIVE)". Backends: `replace` on commitForm (LocalBackend; desktop FormRequest.replace -> Document::commit_forms_replacing).
 - Not linked: booleans into a target, faces as profiles, body edges as guides, partial path Distance.
 - Test API: `__w3d.addCurves(list)` and `__w3d.replaceCurve(id, curve)`.
+
+## Live cascade while dragging points (S6)
+
+- Dragging control points of a sheet that a seam link reads (Drag Edge's Edge Match, Edge Align) now moves the linked sheets in the preview as you drag, not only after the drag is kept. web/src/liveCascade.js: `cascadeBackend` answers the solver's edgeCurvature/edgeFaces for the dragged sheet from its moved spline (same layout as the kernel's, `edgeSide` maps the edge to a spline side), so the Seam Solver runs unchanged; the follower is drawn from its points (fastSheets.js). One solve at a time, the newest drag state wins.
+- The seam readout then measures the seam the followers keep (e.g. "G2 · 0.000 mm · 0.00° · 0.0 %" mid-drag), instead of the seam against the unmoved sheet.
+- On release the links remake the followers exactly as before (kernel, one undo step each).
+
+## Bridge Curve chains cascade
+
+- Constraints.plan (web/src/app/constraints.js) now follows a chain: a constrained bridge (or aligned end) whose input is itself a constrained curve is remade after it, from the remade curve, in the same replacement (one undo step). The constrained curves an edit reaches are found first, then made in input order; a link that fails stops only its own branch. Input chains take the new ids of remade upstream curves.
