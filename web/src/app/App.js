@@ -2917,7 +2917,10 @@ export async function mount(root, backend) {
   // Rendered and Path traced shading (viewportRender.js), drawn in this viewport.
   let viewRender = null;
   const lastSay = { text: '', at: 0 };
-  let imageWanted = false;
+  let imageWanted = false, frameWaiters = [];
+  /** The next frame drawn, as a PNG no longer than `size` px (as drawn: Rendered and Path traced included). */
+  const nextFramePng = size => new Promise(ok => frameWaiters.push(() => ok(canvasPng(canvas, size))));
+  const nextFrame = () => new Promise(ok => frameWaiters.push(ok));
   /** Draws Rendered or Path traced; false when the mode is drawn the usual way (or fell back). */
   function drawShading() {
     if (!viewRender) return false;
@@ -18539,6 +18542,20 @@ export async function mount(root, backend) {
       { name: 'select', description: 'Replace the selection. Items: { kind: "solid", body }, { kind: "face", body, n }, { kind: "edge", body, n }, { kind: "curve", id } or { kind: "region", id }; an empty list clears it.', inputSchema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object' } } }, required: ['items'] } },
       { name: 'set_view', description: 'Look from a named view.', inputSchema: { type: 'object', properties: { view: { type: 'string', enum: ['iso', 'front', 'back', 'left', 'right', 'top', 'bottom'] } }, required: ['view'] } },
       { name: 'screenshot', description: 'A PNG of the viewport as the user sees it.', inputSchema: { type: 'object', properties: { size: { type: 'integer', minimum: 128, maximum: 1600, description: 'longest side in pixels, default 768' } } } },
+      { name: 'render_shot', description: 'Render the model and return the PNG: Material preview, Rendered (real-time reflections and shadow) or Path traced (waits for the samples, up to the timeout), from a named view or a saved camera, with a lighting preset and background. Materials, edge wear and decals show. The view goes back as it was unless keep is true.', inputSchema: { type: 'object', properties: {
+        shading: { type: 'string', enum: ['material', 'rendered', 'traced'], description: 'default rendered' },
+        view: { type: 'string', enum: ['iso', 'front', 'back', 'left', 'right', 'top', 'bottom'], description: 'look from a named view first' },
+        camera: { type: 'string', description: 'a saved camera by name (Camera › Saved view), used instead of view' },
+        lighting: { type: 'string', enum: ENVIRONMENTS.map(e => e.id), description: 'lighting preset' },
+        background: { type: 'string', enum: BACKGROUNDS.map(b => b.id), description: 'plain colour, gradient or the environment itself' },
+        samples: { type: 'integer', minimum: 1, maximum: 4096, description: 'Path traced: samples to wait for, default 64' },
+        timeout_s: { type: 'integer', minimum: 5, maximum: 540, description: 'Path traced: longest wait in seconds, default 90' },
+        size: { type: 'integer', minimum: 128, maximum: 2048, description: 'longest side in pixels, default 1024 (never more than the viewport)' },
+        keep: { type: 'boolean', description: 'leave the viewport in this shading, lighting and view' },
+      } } },
+    ]);
+    add('model', [
+      { name: 'set_material', description: 'Give bodies a library material by name (as Set Material does). Without a name, lists the library.', inputSchema: { type: 'object', properties: { bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids' }, material: { type: 'string', description: 'library material name, e.g. WORN RED PAINT' } } } },
     ]);
     add('commands', [
       { name: 'list_commands', description: 'Every command the palette (F) has: its id and name. Most act on the selection, so select first.', inputSchema: MCP_NO_ARGS },
@@ -18555,6 +18572,45 @@ export async function mount(root, backend) {
     return d;
   }
   const mcpSummary = before => ({ bodies: current.map(b => b.id), made: current.map(b => b.id).filter(id => !before.has(id)), curves: curveList.length, history: history.length });
+  /** MCP render_shot: set the look, wait for the frame (or the samples), return the PNG, put the view back. */
+  async function renderShot(args = {}) {
+    const mode = args.shading ?? 'rendered';
+    if (!['material', 'rendered', 'traced'].includes(mode)) throw new Error('shading must be material, rendered or traced');
+    if (args.lighting && !ENVIRONMENTS.some(e => e.id === args.lighting)) throw new Error(`no lighting preset ${args.lighting}`);
+    if (args.background && !BACKGROUNDS.some(b => b.id === args.background)) throw new Error(`no background ${args.background}`);
+    const cam = args.camera ? savedCameras.findIndex(c => c.name.toUpperCase() === String(args.camera).toUpperCase()) : -1;
+    if (args.camera && cam < 0) throw new Error(`no saved camera ${args.camera}; saved: ${savedCameras.map(c => c.name).join(', ') || 'none'}`);
+    const was = { shading: shadingOf(view), environment: view.environment, background: view.background, position: camera.position.clone(), target: controls.target.clone() };
+    if (cam >= 0) useCamera(cam);
+    else if (args.view) setView(args.view, { animate: false });
+    if (args.lighting) view.environment = args.lighting;
+    if (args.background) view.background = args.background;
+    setShading(view, mode);
+    applyView();
+    viewRender?.restart();
+    // Let a camera turn finish and Rendered settle (its reflections wait for the view to stop).
+    const t0 = performance.now();
+    while (turning && performance.now() - t0 < 3000) await nextFrame();
+    await new Promise(r => setTimeout(r, 400));
+    for (let i = 0; i < 3; i++) await nextFrame();
+    let samples = null;
+    if (mode === 'traced') {
+      const want = Math.min(args.samples ?? 64, viewRender?.maxSamples ?? 64), until = performance.now() + 1000 * (args.timeout_s ?? 90);
+      while (performance.now() < until && viewRender?.tracerState !== 'failed' && !((viewRender?.samples ?? 0) >= want)) await nextFrame();
+      samples = viewRender?.samples ?? 0;
+      if (viewRender?.tracerState === 'failed') throw new Error('the path tracer could not start on this graphics card; try shading rendered');
+    }
+    const png = await nextFramePng(Math.max(128, Math.min(2048, args.size ?? 1024)));
+    const info = { shading: mode, lighting: view.environment, background: view.background, width: canvas.width, height: canvas.height, ...(samples !== null && { samples }) };
+    if (!args.keep) {
+      setShading(view, was.shading);
+      view.environment = was.environment; view.background = was.background;
+      camera.position.copy(was.position); controls.target.copy(was.target); controls.update();
+      applyView();
+      viewRender?.restart();
+    }
+    return mcpResult(info, png);
+  }
   async function mcpCall(name, args) {
     if (!mcpTools().some(t => t.name === name)) throw new Error(`${name} is switched off in Preferences › MCP`);
     const before = new Set(current.map(b => b.id));
@@ -18562,6 +18618,15 @@ export async function mount(root, backend) {
     if (name === 'undo' || name === 'redo') { await doAction(name); return mcpResult(mcpSummary(before)); }
     if (name === 'select') { api.select(args.items ?? []); return mcpResult({ selection: api.context() }); }
     if (name === 'set_view') { setView(args.view, { animate: false }); return mcpResult({ view: args.view }); }
+    if (name === 'render_shot') return renderShot(args);
+    if (name === 'set_material') {
+      if (!args.material) return mcpResult(MATERIAL_LIBRARY.map(m => ({ name: m.name, category: m.category })));
+      const i = MATERIAL_LIBRARY.findIndex(m => m.name.toUpperCase() === String(args.material).toUpperCase());
+      if (i < 0) throw new Error(`no library material ${args.material}; call set_material without one for the list`);
+      if (cmd) await finish();
+      for (const id of args.bodies ?? []) giveMaterial(id, i);
+      return mcpResult({ material: MATERIAL_LIBRARY[i].name, bodies: args.bodies ?? [] });
+    }
     if (name === 'screenshot') return mcpResult({ width: renderer.domElement.width, height: renderer.domElement.height }, previewPng(Math.max(128, Math.min(1600, args.size ?? 768))));
     if (name === 'list_commands') return mcpResult(ENTRIES.map(e => ({ id: e.action, name: e.label })));
     if (name === 'run_command') {
@@ -18637,7 +18702,10 @@ export async function mount(root, backend) {
   function previewPng(size = 256) {
     thickLines();
     renderer.render(scene, camera);
-    const src = renderer.domElement, k = Math.min(1, size / Math.max(src.width, src.height));
+    return canvasPng(renderer.domElement, size);
+  }
+  function canvasPng(src, size) {
+    const k = Math.min(1, size / Math.max(src.width, src.height));
     const out = document.createElement('canvas');
     out.width = Math.max(1, Math.round(src.width * k));
     out.height = Math.max(1, Math.round(src.height * k));
@@ -19737,6 +19805,8 @@ export async function mount(root, backend) {
     placeViewChips();
     if (!drawShading()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
     if (imageWanted) saveFrame();
+    // Waiters read the frame now, while the canvas still holds it (render_shot).
+    if (frameWaiters.length) { const w = frameWaiters; frameWaiters = []; for (const f of w) f(); }
   };
   renderer.setAnimationLoop(modelFrame);
   /** Edge and curve thickness (Preferences › Appearance): thick copies of the lines past 1 px. */
