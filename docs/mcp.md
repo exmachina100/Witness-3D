@@ -20,9 +20,9 @@ told each time (`notifications/tools/list_changed`); `witness_status` says which
 
 | Group (`--tools`, Preferences) | Attached (the app) | Headless |
 | --- | --- | --- |
-| `model` | `describe_model`, every registry tool (Extrude, Fillet, Boolean, Offset Face, Revolve, Loft, Sweep, primitives, Hollow, Mirror, arrays, Hole, Cut, Imprint, Project, Bridge, Extend Sheet, Thicken, Pipe, Patch, Draft, curve tools, Move, Rotate, Scale…), `undo`, `redo` | `describe_model`, `box`, `cylinder`, `sphere`, `boolean`, `fillet`, `offset`, `shell`, `move`, `rotate`, `scale`, `mirror`, `rect-array`, `radial-array`, `delete`, `undo_last`, `redo` |
+| `model` | `describe_model`, every registry tool (Extrude, Fillet, Boolean, Offset Face, Revolve, Loft, Sweep, primitives, Hollow, Mirror, arrays, Hole, Cut, Imprint, Project, Bridge, Extend Sheet, Thicken, Pipe, Patch, Draft, curve tools, Move, Rotate, Scale…), `set_material` (library material by name), `undo`, `redo` | `describe_model`, `box`, `cylinder`, `sphere`, `boolean`, `fillet`, `offset`, `shell`, `move`, `rotate`, `scale`, `mirror`, `rect-array`, `radial-array`, `delete`, `undo_last`, `redo` |
 | `labs` | Seam Check, Seam Solver, G3 Blend, Class-A Fit, Patch Layout | the same |
-| `view` | `select`, `set_view`, `screenshot` (PNG) | none |
+| `view` | `select`, `set_view`, `screenshot` (PNG), `render_shot` (Material preview, Rendered or Path traced PNG: view or saved camera, lighting preset, background, samples; the view goes back unless `keep`) | none |
 | `commands` | `list_commands`, `run_command` (all ~200 palette commands), `keep`, `discard` | none |
 | `files` | none (use `run_command file:save`) | `open_step`, `save_step`, `new_model` |
 

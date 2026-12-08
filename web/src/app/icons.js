@@ -307,6 +307,8 @@ const ICONS = {
     'env-rim': `<path ${A} d="M4 3v9M20 3v9"/><circle cx="12" cy="15" r="5"/><path ${A} d="M7.5 12.5a5 5 0 0 1 9 0"/>`,
     'env-overcast': `<path d="M6.5 16h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.4-1A4 4 0 0 0 6.5 16z"/><path ${A} d="M3 20h18"/>`,
     'env-sunset': `<path d="M3 17h18M7 21h10"/><path ${A} d="M7 17a5 5 0 0 1 10 0"/><path ${A} d="M12 6v3M5 9.5l2 2M19 9.5l-2 2"/>`,
+    // Decal: a label laid on a surface, one corner peeling up, an image mark on it.
+    decal: `<path d="M3 17l4-12h14l-4 12z"/><path ${A} d="M8 13l2-3 2 2 2-3 2 4"/><path d="M17 17l1.5 3.5L21 17"/>`,
     'cam-save': `<path d="M3 8h4l2-3h5l2 3h1v11H3z"/><circle cx="10" cy="13" r="3"/><path ${A} d="M17 2v6l2-1.5L21 8V2z"/>`,
     'cam-delete': `<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><path ${A} d="M4 20L20 4"/>`,
     'dof': `<circle cx="12" cy="12" r="3"/><circle ${A} cx="5" cy="12" r="2.5" stroke-dasharray="1.5 1.5"/><circle ${A} cx="19" cy="12" r="2.5" stroke-dasharray="1.5 1.5"/>`,

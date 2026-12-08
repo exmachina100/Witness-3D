@@ -7,9 +7,9 @@ export const MCP_PORT = 8982;
 
 /** The tool groups Preferences › MCP can switch off, with what each holds. */
 export const MCP_GROUPS = [
-    { key: 'model', label: 'MODELLING', describe: 'every registry tool (Extrude, Fillet, Boolean, primitives, Move…), describe_model, keep, discard, undo, redo' },
+    { key: 'model', label: 'MODELLING', describe: 'every registry tool (Extrude, Fillet, Boolean, primitives, Move…), describe_model, set_material, keep, discard, undo, redo' },
     { key: 'labs', label: 'LABS SURFACING', describe: 'Seam Check, Seam Solver, G3 Blend, Class-A Fit, Patch Layout' },
-    { key: 'view', label: 'VIEW AND SELECTION', describe: 'select, set_view, screenshot' },
+    { key: 'view', label: 'VIEW AND SELECTION', describe: 'select, set_view, screenshot, render_shot (Rendered or Path traced PNG)' },
     { key: 'commands', label: 'COMMAND PALETTE', describe: 'list_commands and run_command: any command the palette (F) has' },
     { key: 'files', label: 'FILES', describe: 'headless only: open_step, save_step, new_model' },
 ];
