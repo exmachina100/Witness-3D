@@ -9,7 +9,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /** The presets, in menu order. `aliases` keeps older ids (Studio's rig names) working. */
 export const LIGHTING_PRESETS = [
-    { id: 'studio', name: 'Studio', use: 'Default appearance: an evenly lit room', aliases: ['neutral'] },
+    { id: 'studio', name: 'Studio', use: 'Default: a photo studio, light sweep floor, big soft key, top light, strip and rim lights under a dark ceiling, so paint and metal show real highlights', aliases: ['neutral'] },
+    { id: 'room', name: 'Even room', use: 'An evenly lit light-grey room: flat, low-contrast reflections' },
     { id: 'softbox', name: 'Softbox', use: 'Two large soft boxes, gentle product light' },
     { id: 'three-point', name: 'Three point', use: 'Key, fill and rim lights' },
     { id: 'strip', name: 'Strip lights', use: 'Long thin highlights along curved surfaces' },
@@ -64,7 +65,22 @@ function dome(scene, stops) {
 /** The scene for preset `id` (any alias); the caller disposes it after baking. */
 export function lightingScene(id) {
     id = presetId(id);
-    if (id === 'studio') return new RoomEnvironment();
+    if (id === 'room') return new RoomEnvironment();
+    if (id === 'studio') {
+        // Product photography: soft boxes against a dim room. Metals and clear coats need dark areas
+        // to reflect as much as bright ones, or they read as flat grey.
+        const room = new THREE.Scene();
+        // A light sweep below (what metal sees when looked at from above), a bright band at the
+        // horizon, a darker ceiling: the contrast chrome and clear coats need.
+        dome(room, [[-1, 0x75787d, 1], [-0.12, 0x8e9196, 1.1], [0.02, 0xb4b7bc, 1.3], [0.2, 0x46484c, 1], [1, 0x2a2b2e, 1]]);
+        panel(room, { w: 6, h: 7, x: -7, y: 4, z: 6, k: 16 });          // key, front left
+        panel(room, { w: 10, h: 10, x: 0, y: 12, z: 0, k: 6 });          // overhead
+        panel(room, { w: 2, h: 12, x: 8, y: 2, z: -1, k: 18 });         // strip, right
+        panel(room, { w: 2, h: 12, x: -8, y: 2, z: -3, k: 10 });        // strip, left back
+        panel(room, { w: 12, h: 1.6, x: 0, y: 3, z: -9, k: 14 });       // rim, behind
+        panel(room, { w: 7, h: 4, x: 4, y: 2, z: 9, k: 4 });            // fill, front right
+        return room;
+    }
     if (id === 'softbox' || id === 'strip') {
         const room = new RoomEnvironment();
         const panels = id === 'strip'
