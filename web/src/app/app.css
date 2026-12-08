@@ -936,3 +936,7 @@ input.scrubbing { border-color: var(--accent); }
 
 /* Dimension on hover: the size of the face or curve under the pointer. */
 .dim-hover { position: absolute; padding: 2px 6px; border-radius: 3px; color: var(--ink); background: var(--ground); border: 1px solid var(--accent); font-size: 10px; letter-spacing: 0.5px; white-space: nowrap; pointer-events: none; z-index: 5; }
+
+/* Seam bar: a live seam link's readout, held (green) or broken (red). */
+.seam-readout[data-level="held"] { border-color: #3ecf6b; color: #3ecf6b; }
+.seam-readout[data-level="broken"] { border-color: #ff4d4d; color: #ff4d4d; }

@@ -166,7 +166,7 @@ export const COMMAND = {
     // Bridge Edge (manual: Tab continuity, D tension)
     'bridge-edge': { d: 'tension', tab: 'continuity', x: 'axis-x', y: 'axis-y', z: 'axis-z' },
     // Edge Align (2026.2): B toggles boundary alignment, P partial alignment
-    'align-surface': { d: 'tension', tab: 'continuity', b: 'boundary', p: 'partial', c: 'constrain' },
+    'align-surface': { d: 'tension', tab: 'continuity', b: 'boundary', p: 'partial', c: 'constrain', l: 'live' },
     // Drag Edge (live edge blend, ours): Tab continuity at the seam, B blend, F falloff rows, L link.
     'edge-drag': { tab: 'continuity', b: 'blend', f: 'falloff', l: 'link' },
     // LABS Seam Solver (not Plasticity's): Tab cycles G0 to G3.
