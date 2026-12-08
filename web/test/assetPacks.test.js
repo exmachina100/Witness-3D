@@ -27,3 +27,13 @@ test('recent packs: newest first, one entry per name, capped', () => {
     assert.deepEqual(r.map(p => p.name), ['C', 'A']);
     assert.deepEqual(r[0].assets, ['C1']);
 });
+
+test('a pack carries group assets whose parts are all in it, and drops the rest', async () => {
+    const { makePack, readPack } = await import('../src/app/assetPacks.js');
+    const assets = [{ name: 'LAMP__P1', step: 'a' }, { name: 'LAMP__P2', step: 'b' }];
+    const text = makePack('P', assets, [], { LAMP: ['LAMP__P1', 'LAMP__P2'], GONE: ['X__P1'] }, { LAMP: 'data:image/png;base64,AA', GONE: 'z' });
+    const pack = readPack(text);
+    assert.deepEqual(pack.groups, { LAMP: ['LAMP__P1', 'LAMP__P2'] });
+    assert.deepEqual(Object.keys(pack.groupThumbs), ['LAMP']);
+    assert.deepEqual(readPack(makePack('Q', assets)).groups, {});
+});

@@ -3860,6 +3860,8 @@ export async function mount(root, backend) {
       null,
       ['DISSOLVE', () => { orgOp(`DISSOLVE ${g.name}`, () => org.dissolve(g.id)); organised(); renderOutliner(); }],
       ['DELETE RECURSIVELY', () => deleteGroup(g.id)],
+      null,
+      ['MARK AS ASSET', () => markGroupAsset(g), !backend.markAsset],
     ]);
   }
   /** Right-click an object row: Add to Isolation (manual: Outliner), and the group it is in. */
@@ -3878,6 +3880,37 @@ export async function mount(root, backend) {
   // Assets (inferred: the manual names Mark as Asset only): a solid or sheet kept in a library of
   // the app's own, outside any file, and inserted into any file later (Insert asset, in the command palette).
   const assetName = s => String(s).replace(/[^A-Za-z0-9 _-]+/g, ' ').trim().slice(0, 60).toUpperCase();
+  // A group kept as an asset (Plasticity marks groups too): each of its bodies is kept as a part
+  // NAME__P1, NAME__P2…, and the app remembers which parts make the group (w3d-asset-groups).
+  const ASSET_PART = /__P\d+$/;
+  const assetGroups = write => {
+    if (write) { try { localStorage.setItem('w3d-asset-groups', JSON.stringify(write)); } catch { /* storage off */ } return write; }
+    try { return JSON.parse(localStorage.getItem('w3d-asset-groups')) ?? {}; } catch { return {}; }
+  };
+  async function markGroupAsset(g) {
+    const ids = org.allMembers(g.id, allObjectKeys()).filter(k => typeof k === 'number' && bodyOf(k));
+    if (!ids.length) return toast('THE GROUP HAS NO SOLIDS OR SHEETS TO KEEP');
+    try {
+      const name = assetName(g.name) || `GROUP ${g.id}`, parts = [];
+      for (const [i, id] of ids.entries()) { const part = `${name}__P${i + 1}`; await backend.markAsset({ id, name: part }); parts.push(part); }
+      assetGroups({ ...assetGroups(), [name]: parts });
+      const thumb = assetThumb(ids);
+      if (thumb) assetThumbs({ ...assetThumbs(), [name]: thumb });
+      toast(`GROUP ${name} KEPT AS AN ASSET (${ids.length} BODIES)`);
+      if (!$('assets-tab').hidden) renderAssetsTab();
+    } catch (err) { toast(say(err)); }
+  }
+  /** Delete asset `name` (a group's parts with it). */
+  async function deleteAssetNamed(name) {
+    const groups = assetGroups();
+    try {
+      for (const part of groups[name] ?? [name]) await backend.deleteAsset({ name: part });
+      if (groups[name]) { delete groups[name]; assetGroups(groups); }
+      const th = assetThumbs(); delete th[name]; assetThumbs(th);
+      toast(`ASSET ${name} DELETED`);
+      renderAssetsTab();
+    } catch (err) { toast(say(err)); }
+  }
   async function markAsset(id) {
     try {
       const name = assetName(label(id)) || `BODY ${id}`;
@@ -3900,11 +3933,14 @@ export async function mount(root, backend) {
     try { return JSON.parse(localStorage.getItem('w3d-asset-packs')) ?? []; } catch { return []; }
   };
   const assetCopies = new Map();   // asset name → the bodies inserted from it this session
+  // The SubD cage of each PolySplines body (see startCageEdit), by body id; kept in the file.
+  const cages = new Map();
   /** A small picture of body `id` alone, from the iso direction, as a PNG data URL (null if it can't be drawn). */
   function assetThumb(id, size = 128) {
-    const src = bodyMesh(id);
-    if (!src || !renderer) return null;
-    const box = new THREE.Box3().setFromObject(src);
+    const srcs = [id].flat().map(bodyMesh).filter(Boolean);
+    if (!srcs.length || !renderer) return null;
+    const box = new THREE.Box3();
+    for (const m of srcs) box.expandByObject(m);
     if (box.isEmpty()) return null;
     const sphere = box.getBoundingSphere(new THREE.Sphere()), r = sphere.radius || 1;
     const s = new THREE.Scene();
@@ -3913,10 +3949,13 @@ export async function mount(root, backend) {
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(1, 2, 1.5);
     s.add(sun);
-    const copy = new THREE.Mesh(src.geometry, new THREE.MeshStandardMaterial({ color: 0xb9b6ae, roughness: 0.5, metalness: 0.05 }));
-    copy.matrixAutoUpdate = false;
-    copy.matrix.copy(src.matrixWorld);
-    s.add(copy);
+    const look = new THREE.MeshStandardMaterial({ color: 0xb9b6ae, roughness: 0.5, metalness: 0.05 });
+    for (const src of srcs) {
+      const copy = new THREE.Mesh(src.geometry, look);
+      copy.matrixAutoUpdate = false;
+      copy.matrix.copy(src.matrixWorld);
+      s.add(copy);
+    }
     const cam = new THREE.OrthographicCamera(-r, r, r, -r, 0.01, r * 10);
     cam.position.copy(sphere.center).add(new THREE.Vector3(1, 0.8, 1).normalize().multiplyScalar(r * 4));
     cam.lookAt(sphere.center);
@@ -3936,33 +3975,52 @@ export async function mount(root, backend) {
     } catch { return null; } finally {
       renderer.setRenderTarget(was);
       rt.dispose();
-      copy.material.dispose();
+      look.dispose();
     }
   }
   /** Insert asset `name` as a new body; with `at` (a point on the construction plane), standing there. */
-  async function insertAsset(name, at = null) {
+  async function insertAsset(name, at = null, normal = null) {
     if (cmd) return toast('FINISH THE COMMAND FIRST');
     await fileAction(async () => {
-      let r = await backend.insertAsset({ name });
+      const parts = assetGroups()[name] ?? [name], ids = [];
+      let r;
+      for (const part of parts) {
+        r = await backend.insertAsset({ name: part });
+        ids.push(r.id);
+        record(`INSERT ASSET ${name}`, r.id);
+      }
       sel.clear();
-      record(`INSERT ASSET ${name}`, r.id);
       await showScene(r.scene);
       if (at) {
-        // Its box's middle comes to the point, resting on the plane (inferred: Plasticity drops it under the pointer).
-        const box = new THREE.Box3().setFromObject(bodyMesh(r.id)), n = cplane.normal.clone().normalize();
-        const centre = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiply(n).length() / 2;
+        // Its box's middle comes to the point, its underside on the face there (Plasticity snaps a
+        // dropped asset to the face under the pointer), or on the construction plane.
+        const box = new THREE.Box3();
+        for (const id of ids) { const m = bodyMesh(id); if (m) box.expandByObject(m); }
+        const up = cplane.normal.clone().normalize(), n = (normal ?? up).clone().normalize();
+        const centre = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+        const half = Math.abs(size.x * up.x) / 2 + Math.abs(size.y * up.y) / 2 + Math.abs(size.z * up.z) / 2;
+        const angle = up.angleTo(n);
+        let axis = null;
+        if (angle > 1e-6) {
+          axis = up.clone().cross(n);
+          if (axis.lengthSq() < 1e-12) axis = up.clone().cross(Math.abs(up.x) < 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1));
+          axis.normalize();
+        }
         const offset = at.clone().addScaledVector(n, half).sub(centre);
-        if (offset.length() > 1e-9) {
-          r = await backend.commitMotion({ bodies: [r.id], offset: offset.toArray() });
+        if (offset.length() > 1e-9 || axis) {
+          r = await backend.commitMotion({ bodies: ids, offset: offset.toArray(), ...(axis ? { pivot: centre.toArray(), axis: axis.toArray(), angle } : {}) });
           record(`PLACE ASSET ${name}`, r.id);
           await showScene(r.scene);
         }
       }
       if (!assetCopies.has(name)) assetCopies.set(name, new Set());
-      assetCopies.get(name).add(r.id);
-      sel.add({ kind: 'solid', body: r.id });
+      for (const id of ids) assetCopies.get(name).add(id);
+      if (parts.length > 1) { orgOp(`ASSET ${name}`, () => org.makeGroup(ids, name)); organised(); renderOutliner(); }
+      for (const id of ids) sel.add({ kind: 'solid', body: id });
       selectionChanged({ quiet: true });
       toast(`INSERTED ${name}`);
+      // Dropped in the view, it comes up with Move's handles to set it right (as in the video).
+      if (at) startTransform('move');
     });
   }
   async function renderAssetsTab() {
@@ -3970,7 +4028,9 @@ export async function mount(root, backend) {
     if (!backend.listAssets) { grid.innerHTML = '<span class="pm-none">ASSETS ARE NOT IN THIS BUILD YET</span>'; return; }
     let names = [];
     try { names = await backend.listAssets(); } catch (err) { toast(say(err)); }
-    const thumbs = assetThumbs(), have = new Set(names);
+    const thumbs = assetThumbs(), have = new Set(names), groups = assetGroups();
+    names = [...names.filter(n => !ASSET_PART.test(n)), ...Object.keys(groups).filter(g => groups[g].length && groups[g].every(part => have.has(part)))].sort();
+    for (const g of Object.keys(groups)) have.add(g);
     const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
     packs.innerHTML = recentPacks().map((p, i) => `<details class="asset-pack"><summary>${icon('pack-load')}<span>${esc(p.name)}</span><span class="tag">${p.assets.filter(a => have.has(a)).length}</span></summary>${p.assets.filter(a => have.has(a)).map(a => `<button class="asset-row" data-asset="${esc(a)}" data-pack="${i}">${esc(a)}</button>`).join('') || '<span class="pm-none">ITS ASSETS ARE NO LONGER IN THE LIBRARY</span>'}</details>`).join('') || '<span class="pm-none">NONE YET: LOAD A PACK</span>';
     grid.innerHTML = names.map(n => `<div class="mat-tile asset-tile" draggable="true" data-asset="${esc(n)}" title="${esc(n)}: click to insert it, or drag it into the view · right-click to delete">${thumbs[n] ? `<img class="sw" alt="" src="${thumbs[n]}">` : `<span class="sw asset-none">${icon('tab-assets')}</span>`}<span class="nm">${esc(n)}</span></div>`).join('')
@@ -3981,7 +4041,7 @@ export async function mount(root, backend) {
       t.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-asset', name); e.dataTransfer.effectAllowed = 'copy'; };
       t.onmouseenter = () => { boxHover = [...(assetCopies.get(name) ?? [])].filter(id => bodyOf(id)).map(body => ({ kind: 'solid', body })); drawOverlays(); };
       t.onmouseleave = () => { boxHover = []; drawOverlays(); };
-      t.oncontextmenu = e => { e.preventDefault(); openOMenu(e, [['INSERT', () => insertAsset(name)], ['DELETE ASSET', () => backend.deleteAsset({ name }).then(() => { const th = assetThumbs(); delete th[name]; assetThumbs(th); toast(`ASSET ${name} DELETED`); renderAssetsTab(); }, err => toast(say(err)))]]); };
+      t.oncontextmenu = e => { e.preventDefault(); openOMenu(e, [['INSERT', () => insertAsset(name)], ['DELETE ASSET', () => deleteAssetNamed(name)]]); };
     }
   }
   /** Export Asset Pack: every asset in the library, with its picture, to one .w3dpack file. */
@@ -3993,8 +4053,10 @@ export async function mount(root, backend) {
       const thumbs = assetThumbs();
       const assets = [];
       for (const name of names) assets.push({ name, step: await backend.assetData({ name }), thumb: thumbs[name] });
+      const have = new Set(names), groups = Object.fromEntries(Object.entries(assetGroups()).filter(([, parts]) => parts.every(part => have.has(part))));
+      for (const g of Object.keys(groups)) if (thumbs[g]) assets.push({ name: g, group: true, thumb: thumbs[g] });
       const packName = ($('file-name').textContent.replace(/\.W3D$/i, '').replace(/^UNTITLED$/i, '') || 'ASSETS').toUpperCase();
-      const msg = await backend.saveExport(`${packName.toLowerCase().replace(/[^a-z0-9_-]+/g, '-')}${PACK_EXT}`, makePack(packName, assets));
+      const msg = await backend.saveExport(`${packName.toLowerCase().replace(/[^a-z0-9_-]+/g, '-')}${PACK_EXT}`, makePack(packName, assets.filter(a => !a.group), [], groups, Object.fromEntries(assets.filter(a => a.group).map(a => [a.name, a.thumb]))));
       recentPacks(rememberPack(recentPacks(), { name: packName, assets }));
       if (msg) toast(msg);
       if (!$('assets-tab').hidden) renderAssetsTab();
@@ -4012,6 +4074,15 @@ export async function mount(root, backend) {
         if (a.thumb && /^data:image\/png;base64,/.test(a.thumb)) thumbs[name] = a.thumb;
         a.name = name;
       }
+      const groups = assetGroups();
+      for (const [g, parts] of Object.entries(pack.groups)) {
+        const gname = assetName(g);
+        if (!gname) continue;
+        groups[gname] = parts.map(part => assetName(part));
+        const thumb = pack.groupThumbs[g];
+        if (thumb && /^data:image\/png;base64,/.test(thumb)) thumbs[gname] = thumb;
+      }
+      assetGroups(groups);
       assetThumbs(thumbs);
       recentPacks(rememberPack(recentPacks(), pack));
       toast(`${pack.name.toUpperCase()}: ${pack.assets.length} ASSET${pack.assets.length > 1 ? 'S' : ''} LOADED`);
@@ -10061,7 +10132,6 @@ export async function mount(root, backend) {
    * body id, for the session. Plasticity shows a PolySpline body's cage in point mode: its points
    * move without changing the topology, and Ctrl+D on some of them makes a new surface of that part.
    */
-  const cages = new Map();
   /** The cage faces whose corners are all in `picked`, as a mesh of their own. */
   function cagePart(mesh, picked) {
     const faces = mesh.faces.filter(f => f.every(v => picked.has(v)));
@@ -10179,10 +10249,11 @@ export async function mount(root, backend) {
       if (!moved || !c.data) return endCmd(null);
       try {
         const { ids, scene: list } = await backend.commitSplineSheet({ data: c.data, more: c.more, replace: body });
+        const after = { mesh: c.mesh, exact: cage.exact, merge: cage.merge };
         cages.delete(body);
-        cages.set(ids[0], { mesh: c.mesh, exact: cage.exact, merge: cage.merge });
+        cages.set(ids[0], after);
         endCmd('committed');
-        record('EDIT CAGE', ids[0], `${c.picked.size} POINT${c.picked.size === 1 ? '' : 'S'}`);
+        pushStep({ text: 'EDIT CAGE', id: ids[0], tag: `${c.picked.size} POINT${c.picked.size === 1 ? '' : 'S'}`, sources: opSources ?? [], cage: { body: ids[0], before: cage, after } });
         await showScene(list);
         sel.clear();
         sel.add({ kind: 'solid', body: ids[0] });
@@ -16871,6 +16942,7 @@ export async function mount(root, backend) {
     const h = history[dir === 'undo' ? history.length - undone - 1 : history.length - undone];
     if (!h.local) { let list; for (let i = 0; i < (h.steps ?? 1); i++) list = await backend[dir](); await showScene(list); }
     if (h.org) restoreOrg(dir === 'undo' ? h.org.before : h.org.after);
+    if (h.cage) cages.set(h.cage.body, dir === 'undo' ? h.cage.before : h.cage.after);
     undone += dir === 'undo' ? 1 : -1;
     backupDue = unsaved = true;
     renderHistory();
@@ -17459,7 +17531,12 @@ export async function mount(root, backend) {
         else if (arg === 'edges' || arg === 'faces' || arg === 'curves' || arg === 'images' || arg === 'constraints') { view[arg] = !view[arg]; applyView(); }
         else setView(arg);
         return true;
-      case 'mode': sel.setMode(arg); renderModes(); hover = null; drawOverlays(); return true;
+      case 'mode': {
+        sel.setMode(arg); renderModes(); hover = null; drawOverlays();
+        // Plasticity: point mode on a PolySplines body shows its cage, ready to edit.
+        if (arg === 'point' && !cmd) { const b = sel.solids.find(id => cages.has(id) && bodyOf(id)); if (b != null) startCageEdit(b); }
+        return true;
+      }
       case 'mode-toggle': sel.toggleMode(arg); renderModes(); return true;
       case 'convert':
         // Ctrl+1: the points of the selected curves. Ctrl+5: everything in the selection's groups.
@@ -18188,13 +18265,38 @@ export async function mount(root, backend) {
     if (radial?.key && e.code === radial.key) { radial.key = null; if (radial.hot >= 0) runRadial(radial.hot); }
   });
   // A radial menu file (Plasticity's shape, this app's command names) dropped on the viewport.
-  canvas.addEventListener('dragover', e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file') || e.dataTransfer.types.includes('application/x-w3d-material') || e.dataTransfer.types.includes('application/x-w3d-asset')) e.preventDefault(); });
+  // Where a dragged asset would land: the face under the pointer (its point and outward normal), or the construction plane.
+  function assetDropAt(e) {
+    ray(e);
+    const hit = raycaster.intersectObjects(shownMeshes(), false)[0];
+    if (hit?.face) return { point: hit.point.clone(), normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize() };
+    const p = raycaster.ray.intersectPlane(planeOf(), new THREE.Vector3());
+    return p && { point: p, normal: null };
+  }
+  const dropRing = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 48), new THREE.MeshBasicMaterial({ color: 0x3d8bff, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.9 }));
+  dropRing.renderOrder = 20;
+  dropRing.visible = false;
+  scene.add(dropRing);
+  canvas.addEventListener('dragover', e => {
+    const asset = e.dataTransfer.types.includes('application/x-w3d-asset');
+    if ([...e.dataTransfer.items].some(i => i.kind === 'file') || e.dataTransfer.types.includes('application/x-w3d-material') || asset) e.preventDefault();
+    if (!asset) return;
+    const at = assetDropAt(e);
+    dropRing.visible = !!at;
+    if (!at) return;
+    const n = at.normal ?? cplane.normal.clone().normalize();
+    dropRing.position.copy(at.point).addScaledVector(n, unitsPerPixel(at.point) * 0.5);
+    dropRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+    dropRing.scale.setScalar(unitsPerPixel(at.point) * 22);
+  });
+  canvas.addEventListener('dragleave', () => { dropRing.visible = false; });
   canvas.addEventListener('drop', async e => {
     const asset = e.dataTransfer.getData('application/x-w3d-asset');
+    dropRing.visible = false;
     if (asset) {
       e.preventDefault();
-      ray(e);
-      return insertAsset(asset, raycaster.ray.intersectPlane(planeOf(), new THREE.Vector3()));
+      const at = assetDropAt(e);
+      return insertAsset(asset, at?.point ?? null, at?.normal ?? null);
     }
     const f0 = [...e.dataTransfer.files].find(f => f.name.toLowerCase().endsWith(PACK_EXT));
     if (f0) { e.preventDefault(); return loadAssetPack(f0); }
@@ -18693,7 +18795,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, decals, nextDecal, measures, nextMeasure, ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -18728,6 +18830,13 @@ export async function mount(root, backend) {
     drawSavedPlanes();
     savedCameras = (Array.isArray(st?.cameras) ? st.cameras : []).filter(okCamera);
     drawCameras();
+    cages.clear();
+    for (const k of Array.isArray(st?.cages) ? st.cages : []) {
+      const ok = Number.isInteger(k?.id) && Array.isArray(k.mesh?.vertices) && Array.isArray(k.mesh?.faces)
+        && k.mesh.vertices.every(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite))
+        && k.mesh.faces.every(f => Array.isArray(f) && f.length >= 3 && f.every(i => Number.isInteger(i) && i >= 0 && i < k.mesh.vertices.length));
+      if (ok) cages.set(k.id, { mesh: k.mesh, exact: !!k.exact, merge: k.merge !== false });
+    }
     decals = (Array.isArray(st?.decals) ? st.decals : []).filter(d => !checkDecal(d).length);
     nextDecal = Math.max(Number.isInteger(st?.nextDecal) ? st.nextDecal : 1, ...decals.map(d => d.id + 1));
     drawDecals();
