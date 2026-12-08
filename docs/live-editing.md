@@ -26,3 +26,8 @@ G with one open edge of a B-spline sheet picked starts **Drag Edge** (instead of
 - **Seam readout** while the dialog previews (fast spline preview of the moved sheet against the reference).
 - **Seam bar**: picking a sheet held by a live seam link (Drag Edge or Edge Align) shows the chip on its seam, green with ✓ when it still reaches the link's level (G3 checked as G2), red with ✗ when not.
 - The `edge-match` recipe now passes all kept options to the Seam Solver, so both kinds share one recipe.
+
+## Bridge Surface adopts the live link
+
+- **LIVE chip (L)** in the Bridge Surface panel when two edges are bridged (default from Preferences › Commands › Live links). The bridge is a `bridge-surface` link reading both edges (by edge mark); when either input body changes, the bridge is made again in place, keeping its body id (`replace` on commitBridgeSurface, `Document::commit_bridge_surface_replacing` on desktop), as its own undo step "(LIVE)". Badge menu: Update now, Unlink.
+- Crossing-sheet bridges (Width/Shape/Trim walls) are not linked yet: they trim the input sheets, so remaking them needs the untrimmed inputs kept.

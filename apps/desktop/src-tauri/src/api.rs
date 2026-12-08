@@ -1715,6 +1715,9 @@ pub struct BridgeSurfaceRequest {
     pub b: PatchEdge,
     #[serde(default = "one")]
     pub tension: f64,
+    /// A live bridge made again: the body it replaces, keeping its id.
+    #[serde(default)]
+    pub replace: Option<BodyId>,
 }
 
 pub fn preview_bridge_surface(m: &Model, req: BridgeSurfaceRequest) -> Option<Result<Body, ApiError>> {
@@ -1726,7 +1729,11 @@ pub fn preview_bridge_surface(m: &Model, req: BridgeSurfaceRequest) -> Option<Re
 
 pub fn commit_bridge_surface(m: &Model, req: BridgeSurfaceRequest) -> Result<Committed, ApiError> {
     m.call(move |doc| {
-        let id = doc.commit_bridge_surface((req.a.body, req.a.edge), (req.b.body, req.b.edge), req.tension)?;
+        let (a, b) = ((req.a.body, req.a.edge), (req.b.body, req.b.edge));
+        let id = match req.replace {
+            Some(id) => doc.commit_bridge_surface_replacing(id, a, b, req.tension)?,
+            None => doc.commit_bridge_surface(a, b, req.tension)?,
+        };
         Ok(Committed { id, scene: bodies(doc)? })
     })
 }
