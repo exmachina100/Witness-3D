@@ -71,6 +71,19 @@ export function sunFrame(box) {
 
 const SIZE = new THREE.Vector2();
 
+/** A white disc fading to clear at its rim: the studio floor's alpha, so it has no horizon edge. */
+function fadeTexture() {
+    const n = 256, data = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const d = Math.hypot(x - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2);
+        const a = Math.round(255 * Math.max(0, Math.min(1, (1 - d) / 0.7)) ** 1.5);
+        data.set([a, a, a, 255], (y * n + x) * 4);
+    }
+    const t = new THREE.DataTexture(data, n, n);
+    t.needsUpdate = true;
+    return t;
+}
+
 export class ViewportRender {
     /**
      * @param {object} o
@@ -98,6 +111,11 @@ export class ViewportRender {
         this.sun.userData.viewportRender = true;
         scene.add(this.floor, this.sun, this.sun.target);
         this.groundShadow = true;
+        // Stage: 'studio' (Witness Studio's look: a soft grey floor that fades out, a key light from
+        // the front right casting the shadow) or 'shadow' (only a shadow on an invisible ground).
+        this.stage = 'studio';
+        this.shadowFloor = this.floor.material;
+        this.studioFloor = new THREE.MeshStandardMaterial({ color: 0x55575c, roughness: 0.45, transparent: true, depthWrite: false, alphaMap: fadeTexture() });
         this.maxSamples = 256;
         this.composer = null;
         this.ssr = null;
@@ -144,7 +162,7 @@ export class ViewportRender {
 
     /** Draws the ground shadow again only when the solids changed (it doesn't depend on the view). */
     updateShadow(meshes) {
-        const key = shadowKey(meshes, this.groundShadow);
+        const key = `${shadowKey(meshes, this.groundShadow)}:${this.stage}`;
         if (key === this.shadowState) return this.frame;
         this.shadowState = key;
         this.frame = this.fitShadow(meshes);
@@ -206,10 +224,14 @@ export class ViewportRender {
         const box = new THREE.Box3();
         for (const m of meshes) box.expandByObject(m);
         if (box.isEmpty()) { this.floor.visible = false; return null; }
-        const f = sunFrame(box);
+        const f = sunFrame(box), studio = this.stage === 'studio';
         this.floor.visible = this.groundShadow;
+        this.floor.material = studio ? this.studioFloor : this.shadowFloor;
         this.floor.position.set(f.center.x, f.floorY - 1e-3 * f.radius, f.center.z);
-        this.floor.scale.setScalar(f.radius * 8);
+        this.floor.scale.setScalar(f.radius * (studio ? 30 : 8));
+        // Studio's key light: up and to the front right (its (3, 6, 4) from a model of size 1).
+        if (studio) f.position.copy(f.center).add(new THREE.Vector3(3, 6, 4).normalize().multiplyScalar(3.5 * f.radius));
+        this.sun.intensity = studio ? 2 : 0;
         this.sun.position.copy(f.position);
         this.sun.target.position.copy(f.center);
         this.sun.target.updateMatrixWorld();
@@ -314,7 +336,7 @@ export class ViewportRender {
 
     /** A key that changes when the traced scene must be built again (geometry, placement, floor, light). */
     sceneKey(meshes, env) {
-        return meshes.map(m => `${m.uuid}:${m.geometry.uuid}:${m.matrixWorld.elements.map(v => v.toFixed(4)).join(',')}`).join('|') + `|${env?.uuid}|${this.groundShadow}`;
+        return meshes.map(m => `${m.uuid}:${m.geometry.uuid}:${m.matrixWorld.elements.map(v => v.toFixed(4)).join(',')}`).join('|') + `|${env?.uuid}|${this.groundShadow}|${this.stage}`;
     }
 
     /** A key that changes when only the materials' looks change (no new BVH needed). */
@@ -365,9 +387,19 @@ export class ViewportRender {
         }
         const f = this.fitShadow(meshes);
         if (f && this.groundShadow) {
-            const floor = new THREE.Mesh(new THREE.PlaneGeometry(f.radius * 40, f.radius * 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: this.scene.background?.isColor ? this.scene.background.clone().multiplyScalar(0.35) : 0x141416, roughness: 1 }));
+            const studio = this.stage === 'studio';
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(f.radius * (studio ? 400 : 40), f.radius * (studio ? 400 : 40)).rotateX(-Math.PI / 2), studio
+                ? new THREE.MeshStandardMaterial({ color: 0x55575c, roughness: 0.45 })
+                : new THREE.MeshStandardMaterial({ color: this.scene.background?.isColor ? this.scene.background.clone().multiplyScalar(0.35) : 0x141416, roughness: 1 }));
             floor.position.set(f.center.x, f.floorY - 1e-3 * f.radius, f.center.z);
             s.add(floor);
+            if (studio) {
+                // The same key light as Rendered, so the traced shadow falls the same way.
+                const sun = new THREE.DirectionalLight(0xffffff, this.sun.intensity);
+                sun.position.copy(this.sun.position);
+                sun.target.position.copy(f.center);
+                s.add(sun, sun.target);
+            }
         }
         s.environment = env;
         s.environmentIntensity = envIntensity;
@@ -487,7 +519,7 @@ export class ViewportRender {
         this.guide?.dispose(); this.guideMat.dispose();
         this.tracer?.dispose();
         this.scene.remove(this.floor, this.sun, this.sun.target);
-        this.floor.geometry.dispose(); this.floor.material.dispose();
+        this.floor.geometry.dispose(); this.shadowFloor.dispose(); this.studioFloor.alphaMap.dispose(); this.studioFloor.dispose();
         this.sun.dispose();
     }
 }

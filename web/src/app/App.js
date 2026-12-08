@@ -56,7 +56,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
-import { FINISH_DEFAULTS, TONE_MAPS } from './finish.js';
+import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
 import { PROJECTIONS, projectionIndex } from '../texturePlacement.js';
 import { paintSwatch } from './materialSwatch.js';
 import { PROC_TEXTURES, procKind, procPixels } from './materialTextures.js';
@@ -367,6 +367,7 @@ const SHELL = `
         <div class="field"><label for="w3d-bg-select">BACKGROUND</label><select id="w3d-bg-select" data-id="bg-select" title="Background: what shows behind the model in Material preview, Rendered and Path traced">${BACKGROUNDS.map(b => `<option value="${b.id}" title="${b.name}: ${b.use}">${b.name.toUpperCase()}</option>`).join('')}</select></div>
         <div class="field" data-bg-for="gradient" hidden><label for="w3d-bg-top">TOP / BOTTOM</label><span class="bg-cols"><input id="w3d-bg-top" data-id="bg-top" type="color" value="#3a3d44" title="Gradient top colour"><input data-id="bg-bottom" type="color" value="#121315" title="Gradient bottom colour" aria-label="Gradient bottom colour"></span></div>
         <div class="field" data-bg-for="environment" hidden><label for="w3d-bg-blur">BACKGROUND BLUR</label><input id="w3d-bg-blur" data-id="bg-blur" type="range" min="0" max="1" step="0.05" value="0.3" title="How soft the environment looks behind the model (lighting is unchanged)"></div>
+        <div class="field" data-shade-for="rendered traced"><label for="w3d-stage">STAGE</label><select id="w3d-stage" data-id="stage" title="Stage (Rendered and Path traced): Studio is Witness Studio's grey floor and key light; Shadow only keeps the viewport floor clear"><option value="studio" title="Grey floor fading out, key light from the front right: the Studio look">STUDIO</option><option value="shadow" title="Only the shadow, on a clear ground">SHADOW ONLY</option></select></div>
         <div class="field" data-shade-for="traced"><label>DENOISE</label><button class="pick" data-id="denoise" aria-pressed="true" aria-label="Denoise" title="Denoise (Path traced): filter the grain out while samples build up, keeping edges sharp">${icon('denoise')}</button></div>
         <div class="field" data-shade-for="rendered traced"><label for="w3d-fin-tone">TONE CURVE</label><select id="w3d-fin-tone" data-fin="toneMap" title="Tone curve: how bright light rolls off to white (Rendered and Path traced)">${TONE_MAPS.map(t => `<option value="${t.id}" title="${t.name}: ${t.use}">${t.name.toUpperCase()}</option>`).join('')}</select></div>
         ${[['exposure', 'EXPOSURE', 0.1, 4, 0.05, 'Brightness of the whole picture before the tone curve'], ['bloom', 'BLOOM', 0, 1, 0.05, 'A soft glow around the brightest highlights'], ['sharpen', 'SHARPEN', 0, 1, 0.05, 'Crisper edges and texture'], ['vignette', 'VIGNETTE', 0, 1, 0.05, 'Darker corners that draw the eye to the middle'], ['grain', 'GRAIN', 0, 1, 0.05, 'Fine film grain']].map(([k, label, lo, hi, step, tip]) => `<div class="field" data-shade-for="rendered traced"><label for="w3d-fin-${k}">${label}</label><input id="w3d-fin-${k}" data-fin="${k}" type="range" min="${lo}" max="${hi}" step="${step}" value="${FINISH_DEFAULTS[k]}" title="${tip} (Rendered and Path traced)"></div>`).join('')}
@@ -2178,7 +2179,9 @@ export async function mount(root, backend) {
     if (cmd.id === 'polygon') setSides(cmd.sides + (up ? 1 : -1));
     else cmd.wheel(up ? 1 : -1);
   }, { capture: true, passive: false });
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x202024, 1.4));
+  const hemiLight = new THREE.HemisphereLight(0xffffff, 0x202024, 1.4);
+  let studioLook = false, syncGrid = null;
+  scene.add(hemiLight);
   const keyLight = new THREE.DirectionalLight(0xffffff, 1.6);
   keyLight.position.set(5, 10, 7);
   scene.add(keyLight);
@@ -2342,7 +2345,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null } };
+  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio' };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -2804,6 +2807,17 @@ export async function mount(root, backend) {
     for (const el of $$('[data-bg-for]')) el.hidden = !el.dataset.bgFor.split(' ').includes(view.background);
     if ($('bg-select') && $('bg-select').value !== view.background) $('bg-select').value = view.background;
     viewRender?.finish.set(view.finish);
+    // In the lit modes the picture is graded as Witness Studio's is: its tone curve and exposure
+    // for direct draws too (moving, Material preview), and on the Studio stage only the
+    // environment and the stage's key light light it, without the modelling lights.
+    renderer.toneMapping = view.render ? toneMappingOf(view.finish.toneMap) : THREE.NoToneMapping;
+    renderer.toneMappingExposure = view.render ? view.finish.exposure : 1;
+    const studioStage = view.render && view.stage === 'studio' && shadingOf(view) !== 'material';
+    hemiLight.visible = keyLight.visible = !studioStage;
+    // The Studio stage shows the model on its floor without the drawing grid (Alt+Shift+Z still rules).
+    studioLook = studioStage;
+    syncGrid?.();
+    if (viewRender && viewRender.stage !== view.stage) { viewRender.stage = view.stage; viewRender.restart(); }
     for (const m of faceMats()) {
       // Transparent materials show at half strength outside render mode, as Plasticity does.
       const own = m.userData.opacity ?? 1, opacity = view.xray ? 0.25 : own < 1 ? (view.render ? own : 0.5) : 1;
@@ -4220,6 +4234,7 @@ export async function mount(root, backend) {
   const xfPrefs = { orient: 'world', pivot: 'bbox' };
   const grid = new THREE.GridHelper(400, 40, COLORS.gridMajor, COLORS.grid);
   scene.add(grid);
+  syncGrid = () => { grid.visible = !overlaysOff && !studioLook; };
   // Lines at every snap step with a major line every "Line every" steps (Plasticity: Grid and Units).
   let gridShape = '';
   function buildGrid(step, every, extent = 400) {
@@ -17229,7 +17244,7 @@ export async function mount(root, backend) {
         // Alt+Shift+Z: the grid, navigation cube and key hints off or on, to look at the model alone.
         const off = !overlaysOff;
         overlaysOff = off;
-        grid.visible = !off;
+        syncGrid();
         $('vh-overlays').setAttribute('aria-pressed', String(!off));
         for (const id of ['nav', 'keys']) $(id).style.visibility = off ? 'hidden' : '';
         return true;
@@ -18875,6 +18890,7 @@ export async function mount(root, backend) {
     keepAppState();
     toast(`DELETED ${gone.name}`);
   };
+  $('stage').onchange = e => { view.stage = e.target.value; applyView(); };
   $('denoise').onclick = () => {
     if (!viewRender) return;
     viewRender.denoise = !viewRender.denoise;

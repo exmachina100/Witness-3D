@@ -1,12 +1,14 @@
 /**
  * Finishing for Rendered and Path traced images: exposure, a tone curve, bloom, sharpen, vignette
  * and grain, applied to the linear (HDR) picture on its way to the screen. With the defaults it
- * draws exactly what OutputPass did before (linear to sRGB, no curve), so nothing changes until a
- * setting is moved. Idea from storytold/texturecraft's viewport post effects; written for three.js.
+ * matches Witness Studio's look (ACES, exposure 1); None draws what OutputPass did before. Idea from storytold/texturecraft's viewport post effects; written for three.js.
  */
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+/** The renderer's tone mapping for a curve id, so direct draws match the finished ones. */
+export const toneMappingOf = id => ({ aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping }[id] ?? THREE.NoToneMapping);
 
 /** Tone curves, in menu order. */
 export const TONE_MAPS = [
@@ -17,10 +19,10 @@ export const TONE_MAPS = [
 ];
 
 /** The default settings; a view's own copy lives in App.js view.finish. */
-export const FINISH_DEFAULTS = { toneMap: 'none', exposure: 1, bloom: 0, sharpen: 0, vignette: 0, grain: 0 };
+export const FINISH_DEFAULTS = { toneMap: 'aces', exposure: 1, bloom: 0, sharpen: 0, vignette: 0, grain: 0 };
 
 /** True when the settings leave the picture as it was. */
-export const plainFinish = f => !f || (f.toneMap === 'none' && f.exposure === 1 && !f.bloom && !f.sharpen && !f.vignette && !f.grain);
+export const plainFinish = f => !f || (f.toneMap === FINISH_DEFAULTS.toneMap && f.exposure === 1 && !f.bloom && !f.sharpen && !f.vignette && !f.grain);
 
 const FRAGMENT = /* glsl */`
 uniform sampler2D tDiffuse;
@@ -29,33 +31,9 @@ uniform int toneMap;
 uniform float exposure, sharpen, vignette, grain, opacity, seed;
 varying vec2 vUv;
 
-vec3 aces(vec3 c) { // Narkowicz's fit of the ACES curve
-    c *= 0.6;
-    return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
-}
-vec3 agxCurve(vec3 x) { // sixth-order fit of the AgX base contrast curve
-    vec3 x2 = x * x, x4 = x2 * x2;
-    return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
-}
-vec3 agx(vec3 c) {
-    const mat3 inset = mat3(0.842479, 0.0423282, 0.0423756, 0.0784336, 0.878468, 0.0784336, 0.0792237, 0.0791661, 0.879142);
-    const mat3 outset = mat3(1.19688, -0.0528968, -0.0529716, -0.0980209, 1.15190, -0.0980435, -0.0990297, -0.0989612, 1.15107);
-    c = inset * max(c, 1e-10);
-    c = clamp((log2(c) + 12.47393) / 16.5, 0.0, 1.0);
-    c = outset * agxCurve(c);
-    return clamp(pow(max(c, 0.0), vec3(2.2)), 0.0, 1.0); // back to linear for the sRGB step
-}
-vec3 neutral(vec3 c) { // Khronos PBR Neutral
-    float x = min(c.r, min(c.g, c.b));
-    float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
-    c -= offset;
-    float peak = max(c.r, max(c.g, c.b));
-    if (peak < 0.76) return c;
-    float d = 0.24, newPeak = 1.0 - d * d / (peak + d - 0.76);
-    c *= newPeak / peak;
-    float g = 1.0 - 1.0 / (0.15 * (peak - newPeak) + 1.0);
-    return mix(c, vec3(newPeak), g);
-}
+// three.js's own curves (the same ones its renderer applies to direct draws), so a still
+// Rendered frame, a moving one and Material preview all share one look.
+#include <tonemapping_pars_fragment>
 vec3 toSRGB(vec3 c) {
     c = max(c, 0.0);
     return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
@@ -70,10 +48,10 @@ void main() {
             + texture2D(tDiffuse, vUv + vec2(0.0, texel.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, texel.y)).rgb;
         c = max(c + sharpen * (4.0 * c - around), 0.0);
     }
-    c *= exposure;
-    if (toneMap == 1) c = aces(c);
-    else if (toneMap == 2) c = agx(c);
-    else if (toneMap == 3) c = neutral(c);
+    if (toneMap == 1) c = ACESFilmicToneMapping(c);
+    else if (toneMap == 2) c = AgXToneMapping(c);
+    else if (toneMap == 3) c = NeutralToneMapping(c);
+    else c *= exposure;
     c = toSRGB(c);
     if (vignette > 0.0) {
         vec2 d = vUv - 0.5;
@@ -124,7 +102,7 @@ export class Finisher {
         this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
             uniforms: {
                 tDiffuse: { value: null }, texel: { value: new THREE.Vector2() }, toneMap: { value: 0 },
-                exposure: { value: 1 }, sharpen: { value: 0 }, vignette: { value: 0 }, grain: { value: 0 }, opacity: { value: 1 }, seed: { value: 0 },
+                exposure: { value: 1 }, toneMappingExposure: { value: 1 }, sharpen: { value: 0 }, vignette: { value: 0 }, grain: { value: 0 }, opacity: { value: 1 }, seed: { value: 0 },
             },
             vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
             fragmentShader: FRAGMENT,
@@ -168,6 +146,7 @@ export class Finisher {
         u.texel.value.set(1 / w, 1 / h);
         u.toneMap.value = Math.max(0, TONE_MAPS.findIndex(t => t.id === f.toneMap));
         u.exposure.value = f.exposure;
+        u.toneMappingExposure.value = f.exposure;
         u.sharpen.value = f.sharpen;
         u.vignette.value = f.vignette;
         u.grain.value = f.grain;
