@@ -56,3 +56,16 @@ test('text settings keep a trimmed string and refuse anything else', () => {
     assert.equal(setPref(defaultPrefs(), 'mcp', 'server', 42).mcp.server, '');
     assert.equal(readPrefs({ mcp: { enabled: true, port: 99999 } }).mcp.port, 65535);
 });
+
+test('the Technical theme flips light and dark, and goes on the page as Soft with a tone', async () => {
+    const { toggledTheme, themeAttrs, withTheme, THEME_COLORS } = await import('../src/app/prefs.js');
+    assert.equal(toggledTheme('tech-light'), 'tech-dark');
+    assert.equal(toggledTheme('tech-dark'), 'tech-light');
+    assert.equal(toggledTheme('soft'), 'tech-light');
+    assert.deepEqual(themeAttrs('tech-light'), { theme: 'soft', tone: 'light' });
+    assert.deepEqual(themeAttrs('tech-dark'), { theme: 'soft', tone: 'dark' });
+    assert.deepEqual(themeAttrs('classic'), { theme: 'classic', tone: '' });
+    const p = withTheme(defaultPrefs(), 'tech-light');
+    assert.equal(p.appearance.background, THEME_COLORS['tech-light'].background);
+    assert.equal(p.appearance.edge, '#1c1c1a');
+});

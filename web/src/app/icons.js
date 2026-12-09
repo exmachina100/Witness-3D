@@ -155,6 +155,8 @@ const ICONS = {
     'mode-all': `<path d="M4 8l8-4 8 4v9l-8 4-8-4z M4 8l8 4 8-4M12 12v9"/><path ${A} d="M4 8l8-4 8 4-8 4zM12 12v9"/><circle ${A} cx="12" cy="21" r="1.4"/>`,
     undo: `<path d="M9 5L4 10l5 5"/><path ${A} d="M4 10h10a6 6 0 0 1 0 12h-3"/>`,
     redo: `<path d="M15 5l5 5-5 5"/><path ${A} d="M20 10H10a6 6 0 0 0 0 12h3"/>`,
+    // The Technical theme's light/dark flip: a disc half lit, half in shade (hatched).
+    'theme-tone': `<circle cx="12" cy="12" r="7.5"/><path ${A} d="M12 4.5v15M12 8h5.5M12 12h7.5M12 16h5.5"/>`,
     ask: `<path ${A} d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>`,
     import: `<path d="M4 15v5h16v-5"/><path ${A} d="M12 3v12M8 11l4 4 4-4"/>`,
     export: `<path d="M4 15v5h16v-5"/><path ${A} d="M12 15V3M8 7l4-4 4 4"/>`,

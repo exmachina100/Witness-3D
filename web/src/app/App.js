@@ -139,7 +139,7 @@ import { planeFrom } from '../cplaneFrom.js';
 import { stepSources } from './sources.js';
 import { parallelCylinders, parallelFlatFaces, relatedFaces, samePlane } from './faceGroups.js';
 import { circleTangents, closestOnScreen, commonTangents, curvePointSnaps, intersections, perpendicularFeet, tangentPoints } from '../curveSnaps.js';
-import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, setPref, viewColors, wheelSpeed, withTheme } from './prefs.js';
+import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, setPref, themeAttrs, toggledTheme, viewColors, wheelSpeed, withTheme } from './prefs.js';
 import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
@@ -293,6 +293,7 @@ const SHELL = `
     </nav>
     <nav class="ctx" data-id="ctx" aria-label="Suggested commands for the selection"></nav>
     <span class="spacer"></span>
+    <button class="side-toggle theme-toggle" data-id="theme-toggle" data-action="theme:toggle" aria-label="Light or dark" title="Light or dark: flip the Technical theme between its light and dark tone (Preferences › Appearance › Theme has every theme)">${icon('theme-tone')}</button>
     <button class="export" data-action="ask" title="Ask for a command in words (Ctrl+K)">${icon('ask')}ASK</button>
     <span class="file" data-id="file-name">UNTITLED.W3D</span>
     <button class="side-toggle" data-id="side-right" data-action="sidebar:right" aria-pressed="true" aria-label="Right panel" title="Show or hide the right panel: view, shader, camera, grid and snapping (Ctrl+Shift+B)">${icon('panel-right')}</button>
@@ -2525,9 +2526,17 @@ export async function mount(root, backend) {
   Object.assign(COLORS, viewColors(prefs.appearance));
   root.style.setProperty('--accent', prefs.appearance.accent);
   // The theme (theme.css) is on the page itself, with the accent, so dialogs outside the app take both.
-  document.documentElement.dataset.theme = prefs.appearance.theme;
+  putTheme(prefs.appearance.theme);
   document.documentElement.style.setProperty('--accent', prefs.appearance.accent);
-  setCasing(prefs.appearance.theme === 'soft');
+  /** The theme on the page (theme.css): its base rules, its tone, and the casing it shows words in. */
+  function putTheme(name) {
+    const { theme: base, tone } = themeAttrs(name), html = document.documentElement;
+    html.dataset.theme = base;
+    if (tone) html.dataset.tone = tone; else delete html.dataset.tone;
+    // Soft shows sentence case; the Technical tones keep the small monospace capitals.
+    setCasing(base === 'soft' && !tone);
+    $('theme-toggle')?.setAttribute('aria-pressed', String(name === 'tech-dark'));
+  }
   const scene = new THREE.Scene();
   const plainBackground = new THREE.Color(COLORS.ground);
   scene.background = plainBackground;
@@ -2814,6 +2823,8 @@ export async function mount(root, backend) {
     draftSin: { value: Math.sin(SHADER_OPTIONS.draft.value * DEG) }, spacing: { value: SHADER_OPTIONS.spacing.value }, bend: { value: 1 / SHADER_OPTIONS.radius.value },
     // A matcap image of your own (Load Matcap): looked up by the view-space normal, shown as it is.
     matcap: { value: new THREE.DataTexture(new Uint8Array([160, 156, 148, 255]), 1, 1) },
+    // The Technical themes' soft clay in the default shader: 0 Ceramic dark as drawn, 1 light clay.
+    clay: { value: 0 },
   };
   shadeU.matcap.value.needsUpdate = true;
   const shaderOpts = Object.fromEntries(Object.entries(SHADER_OPTIONS).map(([k, o]) => [k, o.value]));
@@ -2953,8 +2964,8 @@ export async function mount(root, backend) {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n      vCrease = crease; vCavity = cavity; vBend = bend;');
       for (const k of ['texOn', 'texMap', 'roughOn', 'roughMap', 'bumpOn', 'bumpMap2', 'bumpStrength', 'texScale', 'texBlend', 'texRot', 'texOff', 'texProj', ...SCAN_UNIFORMS, ...WEAR_UNIFORMS]) shader.uniforms[k] = { value: null };
     }
-    Object.assign(shader.uniforms, { ownColor: { value: own }, sectioned: shadeU.sectioned, shadeMode: shadeU.mode, pull: shadeU.pull, stripes: shadeU.stripes, draftSin: shadeU.draftSin, spacing: shadeU.spacing, bend: shadeU.bend, matcap: shadeU.matcap });
-    shader.fragmentShader = 'uniform bool ownColor;\nuniform bool sectioned;\nuniform int shadeMode;\nuniform vec3 pull;\nuniform float stripes;\nuniform float draftSin;\nuniform float spacing;\nuniform float bend;\nuniform sampler2D matcap;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `
+    Object.assign(shader.uniforms, { ownColor: { value: own }, sectioned: shadeU.sectioned, shadeMode: shadeU.mode, pull: shadeU.pull, stripes: shadeU.stripes, draftSin: shadeU.draftSin, spacing: shadeU.spacing, bend: shadeU.bend, matcap: shadeU.matcap, clay: shadeU.clay });
+    shader.fragmentShader = 'uniform bool ownColor;\nuniform bool sectioned;\nuniform int shadeMode;\nuniform vec3 pull;\nuniform float stripes;\nuniform float draftSin;\nuniform float spacing;\nuniform float bend;\nuniform sampler2D matcap;\nuniform float clay;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `
       // In a block of its own, so its names can't clash with the physical material's (clearcoat,
       // sheen and the rest declare their own in main).
       {
@@ -2993,7 +3004,8 @@ export async function mount(root, backend) {
       }
       #endif
       if (shadeMode == 0) gl_FragColor.rgb = ownColor ? matLit
-        : vec3(0.10, 0.10, 0.11) + vec3(0.33, 0.335, 0.345) * lam + vec3(0.22 * spec) + 0.10 * fres;
+        : mix(vec3(0.10, 0.10, 0.11) + vec3(0.33, 0.335, 0.345) * lam + vec3(0.22 * spec) + 0.10 * fres,
+          vec3(0.93, 0.925, 0.91) * (0.64 + 0.4 * lam) + vec3(0.05 * spec) - vec3(0.05 * fres), clay);
       else if (shadeMode == 1) gl_FragColor.rgb = mix(vec3(0.07, 0.10, 0.16), vec3(0.42, 0.52, 0.64), lam) + vec3(spec) + 0.35 * fres * vec3(0.6, 0.75, 1.0);
       else if (shadeMode == 2) gl_FragColor.rgb = vec3(0.03 + 0.17 * lam) + vec3(spec) * 1.2 + 0.25 * fres;
       else if (shadeMode == 3) gl_FragColor.rgb = mix(vec3(0.24, 0.23, 0.21), vec3(0.86, 0.84, 0.79), 0.5 + 0.5 * n.y);
@@ -18326,6 +18338,13 @@ export async function mount(root, backend) {
         for (const id of ['nav', 'keys']) $(id).style.visibility = off ? 'hidden' : '';
         return true;
       }
+      case 'theme': {
+        // The top bar's sun/moon: the Technical theme's light and dark tones (from any other theme, light).
+        prefs = withTheme(prefs, toggledTheme(prefs.appearance.theme));
+        keepPrefs('appearance');
+        if (!$('prefs').hidden) openPrefs();
+        return true;
+      }
       case 'sidebar': {
         // Plasticity: Ctrl+B shows or hides the left sidebar, Ctrl+Shift+B the right one.
         const shell = root.querySelector('.w3d'), cls = arg === 'right' ? 'no-right' : 'no-left';
@@ -18740,6 +18759,7 @@ export async function mount(root, backend) {
     COLORS.accent = next;
   }
   let language = 'en', theme = null;
+  const lightGround = hex => { const n = parseInt(hex.slice(1), 16); return 0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255) > 140; };
   function applyPrefs() {
     if (prefs.units.length !== lengthUnit) {
       lengthUnit = prefs.units.length;
@@ -18767,7 +18787,7 @@ export async function mount(root, backend) {
     if (!prefs.navigation.arcball && camera.up.y !== 1) { camera.up.set(0, 1, 0); camera.lookAt(controls.target); }
     const look = prefs.appearance, c = viewColors(look);
     // Soft shows the words in sentence case (i18n.js), laid over the page like a language.
-    if (theme !== look.theme) { theme = document.documentElement.dataset.theme = look.theme; setCasing(theme === 'soft'); setLanguage(document.body, language); }
+    if (theme !== look.theme) { theme = look.theme; putTheme(theme); setLanguage(document.body, language); }
     if (look.language !== language) { language = look.language; setLanguage(document.body, language); }
     // Grid and Units: the snap step and the major lines.
     const gs = prefs.units.gridSize;
@@ -18783,7 +18803,17 @@ export async function mount(root, backend) {
     edgeMat.color.set(look.edge);
     // Lines drawn in the edge colour's family: a new body's outline, and curves a step dimmer.
     phantom.add.edge.color.set(look.edge);
-    curveMat.normal.color.set(look.theme === 'soft' ? 0xaab0ba : 0x9a968c);
+    // On a light ground (Technical light, or any light background) the marks that were drawn light
+    // on dark turn dark: hovered edges, curves and points, combs, the face hover tint and the hull net.
+    const light = lightGround(look.background), ink = light ? 0x1c1c1a : COLORS.ink;
+    curveMat.normal.color.set(light ? 0x55534e : look.theme === 'soft' ? 0xaab0ba : look.theme === 'tech-dark' ? 0xa9a79f : 0x9a968c);
+    for (const m of [curveMat.hover, overlayMat.hover, vertexMat.hover, cpMat.hover, alignHandleMat.dot]) m.color.set(light ? 0x111111 : 0xffffff);
+    vertexMat.normal.color.set(light ? 0x55534e : 0x9a968c); cpMat.normal.color.set(light ? 0x3a3936 : 0x9a968c);
+    netLine.color.set(light ? 0x6f6d66 : 0x9a968c);
+    combMat.color.set(light ? 0x2a2a28 : 0xffffff); combMat.opacity = light ? 0.55 : 0.7;
+    for (const m of [overlayMat.hoverFace, phantom.add.face, regionMat.normal, regionMat.hover]) m.color.set(ink);
+    // Technical shades bodies as soft clay in the default shader (full on light, half on dark).
+    shadeU.clay.value = look.theme === 'tech-light' ? 1 : look.theme === 'tech-dark' ? 0.5 : 0;
     cpMat.normal.size = look.pointSize;
     cpMat.hover.size = cpMat.selected.size = look.pointSize + 4;
     vertexMat.normal.size = look.vertexSize;
