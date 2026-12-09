@@ -139,7 +139,7 @@ import { planeFrom } from '../cplaneFrom.js';
 import { stepSources } from './sources.js';
 import { parallelCylinders, parallelFlatFaces, relatedFaces, samePlane } from './faceGroups.js';
 import { circleTangents, closestOnScreen, commonTangents, curvePointSnaps, intersections, perpendicularFeet, tangentPoints } from '../curveSnaps.js';
-import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, setPref, themeAttrs, toggledTheme, viewColors, wheelSpeed, withTheme } from './prefs.js';
+import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, setPref, themeAttrs, toggledLayout, toggledTheme, viewColors, wheelSpeed, withTheme } from './prefs.js';
 import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
@@ -282,6 +282,35 @@ const keysHtml = id => KEYS[id].map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span
 // The Command Bar, exactly the manual's list (Plasticity Essentials › Command Bar).
 const BAR = [['palette', 'F', 'SEARCH'], ['tool:move', 'G', 'MOVE'], ['tool:rotate', 'R', 'ROTATE'], ['tool:scale', 'S', 'SCALE'], ['duplicate', '⇧D', 'DUPLICATE'], ['tool:boolean', 'Q', 'BOOLEAN'], ['tool:rect-array', '', 'RECTANGULAR ARRAY'], ['tool:radial-array', '', 'RADIAL ARRAY'], ['suggest', '⇧F', 'SUGGESTED COMMANDS']];
 
+/**
+ * The Focus layout's one top bar (focus.css): every control here is a control that already exists
+ * elsewhere in the window, in the order the Focus plan gives (outliner | selection modes | undo, redo
+ * | view switches | shading | workspaces | Ask). Selection modes, shading and workspaces carry the
+ * same data attributes as their Classic buttons, so the same handlers run them and mark them; the
+ * rest name the Classic control they press (data-fproxy) or the action they run (data-action).
+ * Each button's data-m names its motion (focus.css): it moves the way its command acts.
+ */
+function focusBarHTML() {
+  const b = (ico, label, key, attrs, m) => `<button class="fb" ${attrs} data-m="${m}" aria-label="${label}" title="${label}${key ? ` (${key})` : ''}">${icon(ico)}</button>`;
+  const sep = '<span class="fb-sep" aria-hidden="true"></span>';
+  const modes = [['point', 'Points', '1'], ['edge', 'Edges', '2'], ['face', 'Faces', '3'], ['solid', 'Solids', '4']]
+    .map(([m, name, k]) => b(`mode-${m}`, `Select ${name.toLowerCase()}`, `${k} · Shift+${k} adds or removes`, `data-mode="${m}" aria-pressed="true"`, 'mode')).join('');
+  const shades = SHADING_MODES.map(m => b(`shade-${m.id}`, m.name, m.key ?? '', `data-shading="${m.id}" aria-pressed="${m.id === 'solid'}"`, 'shade')).join('');
+  const ws = [['model', 'Model: build and edit the geometry'], ['studio', 'Studio: the visible solids under studio lighting, with the material library'], ['render', 'Render: path-traced images of the visible solids']]
+    .map(([id, label]) => `<button class="fb" role="tab" data-ws="${id}" data-m="view" aria-selected="${id === 'model'}" aria-label="${label}" title="${label}">${icon(`ws-${id}`)}</button>`).join('');
+  return `<nav class="fbar" data-id="fbar" role="toolbar" aria-label="Focus bar">
+      <div class="fb-group">${b('tab-outliner', 'Outliner, history, materials and assets', 'Ctrl+B', 'data-action="sidebar:left" aria-pressed="false"', 'view')}</div>${sep}
+      <div class="fb-group fb-slide" role="group" aria-label="Selection mode">${modes}</div>${sep}
+      <div class="fb-group">${b('undo', 'Undo', 'Ctrl+Z', 'data-fproxy="[data-id=&quot;undo&quot;]"', 'history')}${b('redo', 'Redo', 'Ctrl+Shift+Z', 'data-fproxy="[data-id=&quot;redo&quot;]" data-k="redo"', 'history')}</div>${sep}
+      <div class="fb-group">${b('nav-ortho', 'Orthographic', 'Numpad 5 · right-click for the field of view', 'data-fproxy="[data-id=&quot;vh-ortho&quot;]"', 'view')}${b('view-xray', 'X-ray', 'Alt+Z', 'data-fproxy="[data-toggle=&quot;xray&quot;]"', 'view')}${b('view-edges', 'Show edges', '', 'data-fproxy="[data-toggle=&quot;edges&quot;]"', 'view')}</div>${sep}
+      <div class="fb-group fb-slide" role="group" aria-label="Shading mode">${shades}</div>${sep}
+      <div class="fb-group fb-slide fb-ws" role="tablist" aria-label="Workspace" data-fhide="ws-tabs">${ws}</div><span class="fb-sep fb-ws-sep" aria-hidden="true"></span>
+      <div class="fb-group">${b('panel-right', 'View settings: shader, matcaps, show, camera, grid and snapping', 'Ctrl+Shift+B', 'data-action="sidebar:right" aria-pressed="false"', 'view')}${b('theme-tone', 'Light or dark', '', 'data-fproxy="[data-id=&quot;theme-toggle&quot;]"', 'shade')}${b('layout-focus', 'Back to the Classic layout', '', 'data-action="layout:toggle" aria-pressed="true"', 'view')}</div>${sep}
+      <div class="fb-group">${b('ask', 'Ask for a command in words', 'Ctrl+K', 'data-action="ask"', 'ask')}</div>
+    </nav>
+    <div class="fcrumb" data-id="fcrumb"><button class="fc-file" data-id="fc-file" aria-haspopup="menu" title="File menu">/ <span data-id="fc-name">UNTITLED.W3D</span></button><span class="fc-sel" data-id="fc-sel"></span></div>`;
+}
+
 const SHELL = `
 <div class="w3d">
   <header class="bar">
@@ -294,6 +323,7 @@ const SHELL = `
     <nav class="ctx" data-id="ctx" aria-label="Suggested commands for the selection"></nav>
     <span class="spacer"></span>
     <button class="side-toggle theme-toggle" data-id="theme-toggle" data-action="theme:toggle" aria-label="Light or dark" title="Light or dark: flip the Technical theme between its light and dark tone (Preferences › Appearance › Theme has every theme)">${icon('theme-tone')}</button>
+    <button class="side-toggle layout-toggle" data-id="layout-toggle" data-action="layout:toggle" aria-pressed="false" aria-label="Focus layout" title="Focus layout: the model in front, one floating bar at the top and the panels as drawers (Preferences › Appearance › Layout; the same button goes back to Classic)">${icon('layout-focus')}</button>
     <button class="export" data-action="ask" title="Ask for a command in words (Ctrl+K)">${icon('ask')}ASK</button>
     <span class="file" data-id="file-name">UNTITLED.W3D</span>
     <button class="side-toggle" data-id="side-right" data-action="sidebar:right" aria-pressed="true" aria-label="Right panel" title="Show or hide the right panel: view, shader, camera, grid and snapping (Ctrl+Shift+B)">${icon('panel-right')}</button>
@@ -345,6 +375,7 @@ const SHELL = `
       <div class="cd-body" data-id="cd-body"></div>
       <div class="cd-foot"><button data-id="cd-cancel" title="Cancel the command (Esc)"><kbd>ESC</kbd>CANCEL</button><button data-id="cd-ok" title="Finish the command (Enter or right-click)">OK<kbd>↵</kbd></button></div>
     </section>
+    ${focusBarHTML()}
     <div class="vtl">
       <span class="hud" data-id="hud" data-idle>SELECT · F SEARCH</span>
     </div>
@@ -2527,7 +2558,25 @@ export async function mount(root, backend) {
   root.style.setProperty('--accent', prefs.appearance.accent);
   // The theme (theme.css) is on the page itself, with the accent, so dialogs outside the app take both.
   putTheme(prefs.appearance.theme);
+  putLayout(prefs.appearance.layout);
   document.documentElement.style.setProperty('--accent', prefs.appearance.accent);
+  /** The layout on the page (focus.css): Classic, or Focus with its drawers shut. */
+  function putLayout(name) {
+    document.documentElement.dataset.layout = name;
+    for (const b of $$('[data-action="layout:toggle"]')) b.setAttribute('aria-pressed', String(name === 'focus'));
+    root.querySelector('.w3d')?.classList.toggle('f-left', false);
+    root.querySelector('.w3d')?.classList.toggle('f-right', false);
+    syncDrawers();
+  }
+  /** Whether a side panel is showing: Classic hides it with no-left/no-right, Focus opens it as a drawer. */
+  function sideShown(side) {
+    const shell = root.querySelector('.w3d');
+    if (!shell) return false;
+    return document.documentElement.dataset.layout === 'focus' ? shell.classList.contains(`f-${side}`) : !shell.classList.contains(`no-${side}`);
+  }
+  function syncDrawers() {
+    for (const side of ['left', 'right']) for (const b of $$(`[data-action="sidebar:${side}"]`)) b.setAttribute('aria-pressed', String(sideShown(side)));
+  }
   /** The theme on the page (theme.css): its base rules, its tone, and the casing it shows words in. */
   function putTheme(name) {
     const { theme: base, tone } = themeAttrs(name), html = document.documentElement;
@@ -18345,11 +18394,20 @@ export async function mount(root, backend) {
         if (!$('prefs').hidden) openPrefs();
         return true;
       }
+      case 'layout': {
+        // Classic or Focus (Preferences › Appearance › Layout): where the controls sit, nothing else.
+        prefs = setPref(prefs, 'appearance', 'layout', arg === 'toggle' ? toggledLayout(prefs.appearance.layout) : arg);
+        keepPrefs('appearance');
+        if (!$('prefs').hidden) openPrefs();
+        return true;
+      }
       case 'sidebar': {
         // Plasticity: Ctrl+B shows or hides the left sidebar, Ctrl+Shift+B the right one.
-        const shell = root.querySelector('.w3d'), cls = arg === 'right' ? 'no-right' : 'no-left';
-        const hidden = shell.classList.toggle(cls);
-        $(arg === 'right' ? 'side-right' : 'side-left')?.setAttribute('aria-pressed', String(!hidden));
+        // Focus: the same keys and buttons open and shut the panel as a drawer over the view.
+        const shell = root.querySelector('.w3d'), focusLayout = document.documentElement.dataset.layout === 'focus';
+        const cls = focusLayout ? `f-${arg === 'right' ? 'right' : 'left'}` : arg === 'right' ? 'no-right' : 'no-left';
+        shell.classList.toggle(cls);
+        syncDrawers();
         return true;
       }
       case 'view':
@@ -18788,6 +18846,7 @@ export async function mount(root, backend) {
     const look = prefs.appearance, c = viewColors(look);
     // Soft shows the words in sentence case (i18n.js), laid over the page like a language.
     if (theme !== look.theme) { theme = look.theme; putTheme(theme); setLanguage(document.body, language); }
+    if (document.documentElement.dataset.layout !== look.layout) { putLayout(look.layout); resize(true); }
     if (look.language !== language) { language = look.language; setLanguage(document.body, language); }
     // Grid and Units: the snap step and the major lines.
     const gs = prefs.units.gridSize;
@@ -20072,6 +20131,80 @@ export async function mount(root, backend) {
   });
   for (const b of $$('[data-mode]')) b.onclick = e => doAction(b.dataset.mode === 'all' ? 'mode:all' : `${e.shiftKey ? 'mode-toggle' : 'mode'}:${b.dataset.mode}`);
   for (const b of $$('[data-action]')) b.onclick = () => doAction(b.dataset.action);
+  // The Focus bar's buttons that press a Classic control: the click (and right-click) goes to that
+  // control, and its on/off and enabled state is copied back, so both always agree.
+  for (const b of $$('.fbar [data-fproxy]')) {
+    const src = $$(b.dataset.fproxy).find(x => !x.closest('.fbar'));
+    if (!src) { b.hidden = true; continue; }
+    b.onclick = e => src.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey }));
+    b.oncontextmenu = e => { if (src.oncontextmenu) src.oncontextmenu(e); };
+    const copy = () => { b.setAttribute('aria-pressed', src.getAttribute('aria-pressed') ?? 'false'); b.disabled = src.disabled; };
+    copy();
+    new MutationObserver(copy).observe(src, { attributes: true, attributeFilter: ['aria-pressed', 'disabled'] });
+  }
+  // A Focus bar group shown only while its Classic control is (the workspaces, when Studio is there).
+  for (const g of $$('.fbar [data-fhide]')) {
+    const src = $(g.dataset.fhide), sep = g.nextElementSibling;
+    const copy = () => { g.hidden = !!src?.hidden; if (sep?.classList.contains('fb-ws-sep')) sep.hidden = g.hidden; };
+    copy();
+    if (src) new MutationObserver(copy).observe(src, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  // Focus bar motion (focus.css): the one-of-a-kind groups carry a pill that glides to the choice;
+  // a selection mode switched on sends out one ring; undo and redo swing their arrow as they step.
+  for (const g of $$('.fbar .fb-slide')) {
+    const buttons = [...g.querySelectorAll('.fb')], single = g.getAttribute('aria-label') !== 'Selection mode';
+    let pill = null;
+    if (single) { pill = document.createElement('span'); pill.className = 'fb-pill'; pill.setAttribute('aria-hidden', 'true'); g.prepend(pill); }
+    const on = b => b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-selected') === 'true';
+    let was = buttons.map(on);
+    const place = () => {
+      const now = buttons.map(on);
+      if (pill) { const b = buttons[now.indexOf(true)]; pill.style.opacity = b ? '1' : '0'; if (b) pill.style.transform = `translate(${b.offsetLeft}px, ${b.offsetTop}px)`; }
+      else now.forEach((v, i) => { if (v && !was[i]) { buttons[i].classList.remove('f-ping'); void buttons[i].offsetWidth; buttons[i].classList.add('f-ping'); } });
+      was = now;
+    };
+    for (const b of buttons) new MutationObserver(place).observe(b, { attributes: true, attributeFilter: ['aria-pressed', 'aria-selected', 'hidden'] });
+    addEventListener('resize', place);
+    requestAnimationFrame(place);
+  }
+  for (const b of $$('.fbar .fb')) b.addEventListener('animationend', () => b.classList.remove('f-ping', 'f-kick'));
+  for (const b of $$('.fbar [data-m="history"]')) b.addEventListener('click', () => { b.classList.remove('f-kick'); void b.offsetWidth; b.classList.add('f-kick'); });
+  // Focus bar tooltips: the name, and the key in the accent, after a short pause (the title is held
+  // back while it shows, so the browser's own does not appear over it).
+  {
+    const tip = document.createElement('div');
+    tip.className = 'ftip'; tip.setAttribute('role', 'tooltip');
+    root.append(tip);
+    let timer = 0, held = null;
+    const hide = () => { clearTimeout(timer); tip.classList.remove('show'); if (held) { held.title = held.dataset.ftitle; held = null; } };
+    $('fbar').addEventListener('pointerover', e => {
+      const b = e.target.closest('.fb');
+      if (!b || b === held) return;
+      hide();
+      held = b; b.dataset.ftitle = b.title; b.title = '';
+      timer = setTimeout(() => {
+        const [, name, key] = /^(.*?)(?: \(([^()]*)\))?$/.exec(b.dataset.ftitle) ?? [];
+        tip.replaceChildren(name ?? '');
+        if (key) { const k = document.createElement('b'); k.textContent = key; tip.append(k); }
+        const r = b.getBoundingClientRect();
+        tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2))}px`;
+        tip.style.top = `${r.bottom + 8}px`;
+        tip.classList.add('show');
+      }, 380);
+    });
+    $('fbar').addEventListener('pointerleave', hide);
+    $('fbar').addEventListener('pointerdown', hide);
+  }
+  // The Focus top-left line: the file's name (the File menu opens from it) and what is selected.
+  {
+    const name = $('file-name'), copyName = () => { $('fc-name').textContent = name.textContent; };
+    copyName();
+    new MutationObserver(copyName).observe(name, { childList: true, characterData: true, subtree: true });
+    $('fc-file').onclick = e => { e.stopPropagation(); $('pmenu-open').click(); };
+    const count = $('sel-count'), copySel = () => { const t = count?.textContent.trim() ?? ''; $('fc-sel').textContent = t && t !== '—' ? `/ ${t}` : ''; };
+    copySel();
+    if (count) new MutationObserver(copySel).observe(count, { childList: true, characterData: true, subtree: true });
+  }
   for (const el of $$('[data-spiral-field]')) el.addEventListener('change', e => { const v = parseFloat(e.target.value); if (!isNaN(v) && cmd?.id === 'spiral') cmd.set(e.target.dataset.spiralField, v); });
   for (const b of $$('[data-spiral]')) b.onclick = () => cmd?.id === 'spiral' && cmd.key(b.dataset.spiral);
   $('off-angle').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v) && cmd?.id === 'offset') { cmd.auto = false; setOffsetAngle(v); } });
@@ -20424,7 +20557,7 @@ export async function mount(root, backend) {
   // panel's Camera section, so it opens there with the slider focused.
   $('vh-ortho').oncontextmenu = e => {
     e.preventDefault();
-    if (root.querySelector('.w3d')?.classList.contains('no-right')) doAction('sidebar:right');
+    if (!sideShown('right')) doAction('sidebar:right');
     const fov = $('fov'), section = fov?.closest('details');
     if (!fov) return;
     if (section) section.open = true;

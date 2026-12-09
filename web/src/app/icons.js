@@ -87,6 +87,8 @@ const ICONS = {
     // The side panels' show/hide switches in the top bar (Plasticity's sidebar buttons).
     'panel-left': `<path d="M4 5h16v14H4z"/><path ${A} d="M9 5v14"/><path d="M6 9h1M6 12h1"/>`,
     'panel-right': `<path d="M4 5h16v14H4z"/><path ${A} d="M15 5v14"/><path d="M17 9h1M17 12h1"/>`,
+    // The Focus layout: a full-bleed view with one floating bar on top and one dock below.
+    'layout-focus': `<path d="M3 4h18v16H3z"/><path ${A} d="M8 7h8"/><path d="M6 17h12"/><path d="M10 12.5h4" stroke-dasharray="1 1.5"/>`,
     'nav-ortho': `<path d="M5 6h14v12H5z"/><path ${A} d="M12 6v12"/>`,
     'nav-focus': `<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path ${A} d="M9 9h6v6H9z"/>`,
     // The view cube's right-click pad (Plasticity 2026.2): a cube outline and the turn in accent.
