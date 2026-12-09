@@ -105,8 +105,10 @@ export class ViewportRender {
      * @param {(msg: string) => void} [o.say] short status messages (sample count, fallbacks)
      * @param {() => Promise<object>} [o.loadTracer] imports the path tracer (for tests)
      */
-    constructor({ renderer, scene, solids, say = () => {}, loadTracer }) {
-        Object.assign(this, { renderer, scene, solids, say });
+    constructor({ renderer, scene, solids, say = () => {}, loadTracer, traceLook = () => null }) {
+        // traceLook(mesh): what the tracer should use for a textured mesh ({ key, geometry, material }
+        // with UVs and standard maps, since the viewport lays its maps on in its own shader), or null.
+        Object.assign(this, { renderer, scene, solids, say, traceLook });
         this.loadTracer = loadTracer ?? (() => import('../vendor/pathtracer.js'));
         this.floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.55, depthWrite: false }));
         this.floor.rotation.x = -Math.PI / 2;
@@ -402,7 +404,7 @@ export class ViewportRender {
 
     /** A key that changes when the traced scene must be built again (geometry, placement, floor, light). */
     sceneKey(meshes, env) {
-        return meshes.map(m => `${m.uuid}:${m.geometry.uuid}:${m.matrixWorld.elements.map(v => v.toFixed(4)).join(',')}`).join('|') + `|${env?.uuid}|${this.groundShadow}|${this.stage}`;
+        return meshes.map(m => `${m.uuid}:${m.geometry.uuid}:${m.matrixWorld.elements.map(v => v.toFixed(4)).join(',')}:${this.traceLook(m)?.key ?? ''}`).join('|') + `|${env?.uuid}|${this.groundShadow}|${this.stage}`;
     }
 
     /** A key that changes when only the materials' looks change (no new BVH needed). */
@@ -445,7 +447,8 @@ export class ViewportRender {
     traceScene(meshes, env, envIntensity, envRotation, background = this.scene.background, backgroundBlur = 0) {
         const s = new THREE.Scene();
         for (const m of meshes) {
-            const c = new THREE.Mesh(m.geometry, m.material);
+            const look = this.traceLook(m);
+            const c = new THREE.Mesh(look?.geometry ?? m.geometry, look?.material ?? m.material);
             c.matrixAutoUpdate = false;
             c.matrix.copy(m.matrixWorld);
             c.matrixWorld.copy(m.matrixWorld);

@@ -2,6 +2,7 @@
 // brushed steel, glass and rubber read as themselves rather than as flat colours. One small
 // offscreen renderer draws them all with the same physical material and studio light as Render
 // mode; each picture is cached by the material's values.
+import { scanGain, scanOf } from './scans.js';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { procKind, procPixels } from './materialTextures.js';
@@ -12,7 +13,7 @@ const cache = new Map();
 
 /** The values a swatch depends on, as a cache key. */
 export function swatchKey(m) {
-    const keys = ['color', 'roughness', 'metalness', 'ior', 'opacity', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'sheenColor', 'iridescence', 'transmission', 'thickness', 'texture', 'roughnessTexture', 'bumpTexture', 'bumpStrength', 'textureScale'];
+    const keys = ['color', 'roughness', 'metalness', 'ior', 'opacity', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'sheenColor', 'iridescence', 'transmission', 'thickness', 'texture', 'roughnessTexture', 'bumpTexture', 'bumpStrength', 'textureScale', 'scan', 'normalStrength'];
     return keys.map(k => m[k] ?? '').join('|');
 }
 
@@ -54,8 +55,16 @@ export async function swatchOf(m) {
             if (t) { if (color) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; const r = Math.min(40, Math.max(0.5, 60 / (m.textureScale ?? 100))); t.repeat.set(2 * r, r); }
             return t;
         };
-        const [map, roughnessMap, bumpMap] = await Promise.all([load(m.texture, true), load(m.roughnessTexture, false), load(m.bumpTexture, false)]);
+        // A scanned surface (scans.js): its colour, ARM (roughness in G, metalness in B) and normal.
+        const sc = scanOf(m.scan);
+        const [map, roughnessMap, bumpMap, normalMap] = sc
+            ? await Promise.all([load(sc.color, true), load(sc.arm, false), null, load(sc.normal, false)])
+            : [...await Promise.all([load(m.texture, true), load(m.roughnessTexture, false), load(m.bumpTexture, false)]), null];
         mat.color.set(m.color ?? '#9a968c');
+        if (sc) mat.color.multiplyScalar(scanGain(sc));
+        mat.metalnessMap = sc ? roughnessMap : null;
+        mat.normalMap = normalMap;
+        mat.normalScale.setScalar(m.normalStrength ?? 1);
         Object.assign(mat, {
             roughness: m.roughness ?? 0.5, metalness: m.metalness ?? 0, ior: m.ior ?? 1.5,
             clearcoat: (m.transmission ?? 0) > 0 ? Math.max(m.clearcoat ?? 0, 1 - (m.roughness ?? 0)) : m.clearcoat ?? 0, clearcoatRoughness: m.clearcoatRoughness ?? 0,
@@ -65,7 +74,7 @@ export async function swatchOf(m) {
             transmission: 0, thickness: 0,
             transparent: (m.opacity ?? 1) < 1 || (m.transmission ?? 0) > 0,
             opacity: (m.opacity ?? 1) * (1 - 0.35 * (m.transmission ?? 0)),
-            envMapIntensity: (m.transmission ?? 0) > 0 ? 1.8 : 1, map, roughnessMap, bumpMap, alphaTest: map ? 0.5 : 0, side: map ? THREE.DoubleSide : THREE.FrontSide, bumpScale: (m.bumpStrength ?? 1) * 2,
+            envMapIntensity: (m.transmission ?? 0) > 0 ? 1.8 : 1, map, roughnessMap, bumpMap, alphaTest: map && !sc ? 0.5 : 0, side: map && !sc ? THREE.DoubleSide : THREE.FrontSide, bumpScale: (m.bumpStrength ?? 1) * 2,
         });
         // Glass shows little colour of its own: mostly reflections, with a hint of its tint.
         mat.color.multiplyScalar(1 - 0.8 * (m.transmission ?? 0));
@@ -73,7 +82,7 @@ export async function swatchOf(m) {
         mat.needsUpdate = true;
         renderer.render(scene, camera);
         const url = canvas.toDataURL('image/png');
-        for (const t of [map, roughnessMap, bumpMap]) t?.dispose();
+        for (const t of [map, roughnessMap, bumpMap, normalMap]) t?.dispose();
         return url;
     })();
     cache.set(key, job);
