@@ -303,8 +303,8 @@ function focusBarHTML() {
       <div class="fb-group">${b('tab-outliner', 'Outliner, history, materials and assets', 'Ctrl+B', 'data-action="sidebar:left" aria-pressed="false"', 'view')}</div>${sep}
       <div class="fb-group fb-slide" role="group" aria-label="Selection mode">${modes}</div>${sep}
       <div class="fb-group">${b('undo', 'Undo', 'Ctrl+Z', 'data-fproxy="[data-id=&quot;undo&quot;]"', 'history')}${b('redo', 'Redo', 'Ctrl+Shift+Z', 'data-fproxy="[data-id=&quot;redo&quot;]" data-k="redo"', 'history')}</div>${sep}
-      <div class="fb-group">${b('nav-ortho', 'Orthographic', 'Numpad 5 · right-click for the field of view', 'data-fproxy="[data-id=&quot;vh-ortho&quot;]"', 'view')}${b('view-xray', 'X-ray', 'Alt+Z', 'data-fproxy="[data-toggle=&quot;xray&quot;]"', 'view')}${b('view-edges', 'Show edges', '', 'data-fproxy="[data-toggle=&quot;edges&quot;]"', 'view')}</div>${sep}
-      <div class="fb-group fb-slide" role="group" aria-label="Shading mode">${shades}</div>${sep}
+      <div class="fb-group">${b('nav-ortho', 'Orthographic', 'Numpad 5 · right-click for the field of view', 'data-fproxy="[data-id=&quot;vh-ortho&quot;]"', 'view')}${b('view-xray', 'X-ray', 'Alt+Z', 'data-fproxy="[data-toggle=&quot;xray&quot;]"', 'view')}${b('view-edges', 'Show edges', '', 'data-fproxy="[data-toggle=&quot;edges&quot;]"', 'view')}<button class="fb fb-chev" data-fpop="show" data-m="view" aria-haspopup="dialog" aria-expanded="false" aria-label="Show: faces, curves, images, curvature and more" title="Show: faces, curves, images, curvature and more">${icon('nav-more')}</button></div>${sep}
+      <div class="fb-group fb-slide" role="group" aria-label="Shading mode">${shades}</div><button class="fb fb-chev" data-fpop="shade" data-m="view" aria-haspopup="dialog" aria-expanded="false" aria-label="Shader mode, matcaps and render options" title="Shader mode, matcaps and render options">${icon('nav-more')}</button>${sep}
       <div class="fb-group fb-slide fb-ws" role="tablist" aria-label="Workspace" data-fhide="ws-tabs">${ws}</div><span class="fb-sep fb-ws-sep" aria-hidden="true"></span>
       <div class="fb-group">${b('panel-right', 'View settings: shader, matcaps, show, camera, grid and snapping', 'Ctrl+Shift+B', 'data-action="sidebar:right" aria-pressed="false"', 'view')}${b('theme-tone', 'Light or dark', '', 'data-fproxy="[data-id=&quot;theme-toggle&quot;]"', 'shade')}${b('layout-focus', 'Back to the Classic layout', '', 'data-action="layout:toggle" aria-pressed="true"', 'view')}</div>${sep}
       <div class="fb-group">${b('ask', 'Ask for a command in words', 'Ctrl+K', 'data-action="ask"', 'ask')}</div>
@@ -348,7 +348,7 @@ function focusDockHTML() {
       <div class="fd-part fd-snap"><div class="fd-snaps">
         <button class="fb" data-fproxy="[data-id=&quot;snap-object&quot;]" data-m="view" aria-label="Object snapping" title="Object snapping: points on solids, sheets and curves (Ctrl while drawing)">${icon('snap-object')}</button>
         <button class="fb" data-fproxy="[data-toggle=&quot;snap&quot;]" data-m="view" aria-label="Grid snapping" title="Grid snapping without holding Ctrl">${icon('view-snap')}</button>
-        <button class="fb" data-action="sidebar:right" data-m="view" aria-pressed="false" aria-label="Snapping, grid and planes" title="Snapping, grid and planes: the view settings drawer (Ctrl+Shift+B)">${icon('panel-right')}</button>
+        <button class="fb" data-fpop="snap" data-m="view" aria-haspopup="dialog" aria-expanded="false" aria-label="Snapping, grid, planes and units" title="Snapping, grid, planes and units">${icon('panel-right')}</button>
       </div><output class="fd-xyz" data-id="fd-xyz">X 0.00 Y 0.00 Z 0.00</output></div>
     </section>`;
 }
@@ -2605,6 +2605,7 @@ export async function mount(root, backend) {
   document.documentElement.style.setProperty('--accent', prefs.appearance.accent);
   /** The layout on the page (focus.css): Classic, or Focus with its drawers shut. */
   function putLayout(name) {
+    try { closeFpop(); } catch { /* not set up yet */ }
     document.documentElement.dataset.layout = name;
     for (const b of $$('[data-action="layout:toggle"]')) b.setAttribute('aria-pressed', String(name === 'focus'));
     root.querySelector('.w3d')?.classList.toggle('f-left', false);
@@ -2619,12 +2620,18 @@ export async function mount(root, backend) {
   function homeFocusParts(focus) {
     const view = root.querySelector('main.view'), rail = $('tools'), bar = root.querySelector('.cmdbar');
     if (!view || !rail || !bar) return;
+    // The optional context strip (Preferences) leaves the hidden top bar for the dock, where it
+    // stands in for the command bar's row while it shows.
+    const ctx = $('ctx');
+    if (ctx && !homeFocusParts.ctxMark) { homeFocusParts.ctxMark = document.createComment('ctx'); ctx.before(homeFocusParts.ctxMark); }
     if (focus) {
       root.querySelector('[data-fdpane="draw"]')?.append(rail);
       $('fd-cmd')?.append(bar);
+      if (ctx) $('fd-cmd')?.append(ctx);
     } else {
       if (rail.parentElement !== view) view.querySelector('.fail-banner')?.before(rail);
       if (bar.parentElement !== view) $('bar-more')?.before(bar);
+      if (ctx && homeFocusParts.ctxMark) homeFocusParts.ctxMark.after(ctx);
     }
   }
   /** Whether a side panel is showing: Classic hides it with no-left/no-right, Focus opens it as a drawer. */
@@ -20326,6 +20333,7 @@ export async function mount(root, backend) {
       ${views || '<div class="fnav-none">NONE SAVED</div>'}
       <button role="menuitem" data-fnav="save" title="Save camera: this view, field of view and depth of field, kept in the file">${icon('cam-save')}<span>SAVE THIS VIEW</span></button>
       <hr>
+      <button role="menuitem" data-fnav="camera" title="Camera: field of view, squish, saved views and depth of field">${icon('cam-save')}<span>CAMERA…</span></button>
       <button role="menuitem" data-fnav="plane" title="Construction plane facing the view">${icon('plane-view')}<span>PLANE FROM VIEW</span><kbd>Ctrl+Space</kbd></button>
       <div class="fnav-row"><label class="fnav-lab" for="w3d-fnav-squish" title="Squish: compresses the perspective view along the depth (1 is none)">${icon('nav-squish')}<span>SQUISH</span></label><input id="w3d-fnav-squish" data-fnav="squish" type="range" min="0.25" max="4" step="0.05" value="${squish}"><output>${Number(squish).toFixed(2)}</output></div>`;
   }
@@ -20353,6 +20361,7 @@ export async function mount(root, backend) {
     if (what === 'cam') { closeNavMore(); return useCamera(Number(b.dataset.i)); }
     if (what === 'save') { saveCamera(); return drawNavMore(); }
     if (what === 'plane') { closeNavMore(); return doAction('plane:view'); }
+    if (what === 'camera') { const at = navMoreBtn; closeNavMore(); return openFpop('camera', at); }
   });
   navMore.addEventListener('input', e => {
     if (e.target.dataset.fnav !== 'squish') return;
@@ -20368,6 +20377,51 @@ export async function mount(root, backend) {
   }, true);
   for (const b of $$('[data-mode]')) b.onclick = e => doAction(b.dataset.mode === 'all' ? 'mode:all' : `${e.shiftKey ? 'mode-toggle' : 'mode'}:${b.dataset.mode}`);
   for (const b of $$('[data-action]')) b.onclick = () => doAction(b.dataset.action);
+  // Focus: the right panel's sections open as popovers from the controls they belong to (mockups
+  // g7/g8): Show from the view toggles, Shader from the shading modes, Snapping, Grid, Planes and
+  // Units from the dock's snaps, Camera from the nav bar's "more". The sections themselves move in
+  // and back, so every control keeps its handlers; the right drawer still holds them all.
+  const FPOPS = { show: ['SHOW', 'CURVATURE'], shade: ['SHADER MODE', 'MORE MATCAPS'], snap: ['SNAPPING', 'GRID', 'PLANES', 'UNITS'], camera: ['CAMERA'] };
+  const fpop = document.createElement('div');
+  fpop.className = 'fpop';
+  fpop.dataset.id = 'fpop';
+  fpop.setAttribute('role', 'dialog');
+  fpop.hidden = true;
+  root.append(fpop);
+  let fpopKind = null, fpopBtn = null, fpopHome = [];
+  const sectionTitled = t => [...root.querySelectorAll('aside.right details')].find(d => d.querySelector(':scope > summary')?.textContent.trim().toUpperCase() === t);
+  function closeFpop() {
+    for (const [el, mark] of fpopHome) mark.replaceWith(el);
+    fpopHome = [];
+    fpop.hidden = true;
+    fpopKind = null;
+    fpopBtn?.setAttribute('aria-expanded', 'false');
+    fpopBtn = null;
+  }
+  function openFpop(kind, btn) {
+    const again = fpopKind === kind;
+    closeFpop();
+    if (again || !btn) return;
+    const secs = FPOPS[kind].map(sectionTitled).filter(Boolean);
+    if (!secs.length) return;
+    for (const el of secs) { const mark = document.createComment('fpop'); el.replaceWith(mark); fpopHome.push([el, mark]); el.open = true; }
+    fpop.replaceChildren(...secs);
+    fpop.hidden = false;
+    fpopKind = kind;
+    fpopBtn = btn;
+    btn.setAttribute('aria-expanded', 'true');
+    const r = btn.getBoundingClientRect(), w = fpop.offsetWidth, h = fpop.offsetHeight;
+    // Down from the top bar, up from the dock, to the left of the nav bar.
+    const inDock = !!btn.closest('.fdock'), inNav = !!btn.closest('.nav');
+    const left = inNav ? r.left - w - 12 : Math.min(innerWidth - w - 12, Math.max(12, inDock ? r.right - w : r.left + r.width / 2 - w / 2));
+    const top = inDock ? r.top - h - 12 : inNav ? Math.max(12, Math.min(r.top - 8, innerHeight - h - 12)) : r.bottom + 12;
+    fpop.style.left = `${Math.round(left)}px`;
+    fpop.style.top = `${Math.round(Math.max(12, top))}px`;
+    fpop.dataset.from = inDock ? 'below' : inNav ? 'right' : 'above';
+  }
+  for (const b of $$('[data-fpop]')) b.onclick = e => { e.stopPropagation(); openFpop(b.dataset.fpop, b); };
+  document.addEventListener('pointerdown', e => { if (!fpop.hidden && !fpop.contains(e.target) && !fpopBtn?.contains(e.target) && !e.target.closest?.('select, option')) closeFpop(); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !fpop.hidden) { e.stopPropagation(); closeFpop(); } }, true);
   // The Focus dock's verb tabs: one pane each, the choice kept on this browser.
   {
     const show = id => {
