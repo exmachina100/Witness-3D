@@ -19,7 +19,8 @@ const AXES = [
 export class ViewGizmo {
     /**
      * `host` is the element to fill. `on` has view(name), orbit(dx, dy) in radians, pan(dx, dy) and
-     * zoom(dy) in pixels, ortho(), focus() and home().
+     * zoom(dy) in pixels, ortho(), focus() and home(); optionally prev() and more(button) for the Focus
+     * layout's extra buttons.
      */
     constructor(host, on) {
         this.on = on;
@@ -27,6 +28,7 @@ export class ViewGizmo {
           <div class="nav-ball" data-id="nav-ball" title="Drag to orbit · click an axis to look along it">
             <svg viewBox="0 0 ${SIZE} ${SIZE}" width="${SIZE}" height="${SIZE}" aria-label="View orientation">
               <circle class="nav-bg" cx="${SIZE / 2}" cy="${SIZE / 2}" r="${R + BALL + 2}"/>
+              <circle class="nav-ring" cx="${SIZE / 2}" cy="${SIZE / 2}" r="${R}"/>
               <g data-id="nav-axes"></g>
             </svg>
           </div>
@@ -36,6 +38,8 @@ export class ViewGizmo {
             <button data-nav="ortho" aria-pressed="false" title="Perspective or orthographic (Numpad 5)">${icon('nav-persp')}</button>
             <button data-nav="focus" title="Frame the selection, or everything (/)">${icon('nav-focus')}</button>
             <button data-nav="home" title="Home view: the standard isometric view (or right-click the cube)">${icon('nav-home')}</button>
+            <button class="nav-x" data-nav="prev" disabled title="Previous view: back to where the camera rested before">${icon('nav-prev')}</button>
+            <button class="nav-x" data-nav="more" aria-haspopup="menu" aria-expanded="false" title="More views: turntable, twist, saved views, plane from view, squish">${icon('nav-more')}</button>
           </div>`;
         this.axesEl = host.querySelector('[data-id="nav-axes"]');
         this.ball = host.querySelector('[data-id="nav-ball"]');
@@ -54,6 +58,11 @@ export class ViewGizmo {
         this.orthoBtn.onclick = () => this.on.ortho();
         host.querySelector('[data-nav="focus"]').onclick = () => this.on.focus();
         host.querySelector('[data-nav="home"]').onclick = () => this.on.home();
+        // The Focus layout's extras (hidden in Classic): previous view and the "more" dropdown.
+        this.prevBtn = host.querySelector('[data-nav="prev"]');
+        this.prevBtn.onclick = () => this.on.prev?.();
+        const more = host.querySelector('[data-nav="more"]');
+        more.onclick = () => this.on.more?.(more);
         // Plasticity 2026.2: right-clicking the view cube opens a menu: a pad of 90° turns that work
         // from any view, then Home and the six named views with their keys, Focus, and a
         // construction plane facing the view.
@@ -146,7 +155,7 @@ export class ViewGizmo {
             if (sign > 0) {
                 return `<line class="nav-line ${a.name}${dim}" x1="${c}" y1="${c}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`
                     + `<g class="nav-axis ${a.name}${dim}" data-view="${view}"><title>${view.toUpperCase()} VIEW</title><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${BALL}"/>`
-                    + `<text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}">${a.name.toUpperCase()}</text></g>`;
+                    + `<text x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}">${a.name.toUpperCase()}</text></g>`;
             }
             return `<g class="nav-axis neg ${a.name}${dim}" data-view="${view}"><title>${view.toUpperCase()} VIEW</title><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${BALL - 2}"/></g>`;
         }).join('');
