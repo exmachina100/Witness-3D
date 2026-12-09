@@ -50,7 +50,12 @@ html[data-layout="focus"] .view > .modes { display: none; }
 /* The W mark, bare in the top-left corner as in Classic (opens the File menu). */
 .fbrand { display: none; }
 html[data-layout="focus"] .fbrand { display: block; position: absolute; left: 24px; top: 20px; z-index: 5; padding: 0; border: 0; background: none; cursor: pointer; transition: transform 0.25s var(--f-spring); }
-html[data-layout="focus"] .fbrand .logo { font: 400 26px/1 'Tiny5', var(--font-brand); color: var(--accent); letter-spacing: 0; }
+html[data-layout="focus"] .fbrand { display: flex; align-items: center; }
+html[data-layout="focus"] .fbrand .logo { display: inline-block; font: 400 26px/1 'Tiny5', var(--font-brand); color: var(--accent); letter-spacing: 0; }
+/* The mark reads "3D": Tiny5's W turned a quarter anticlockwise is the 3 (the user's idea), then
+   Tiny5's D; the turned W is nudged so the two sit on one line. */
+html[data-layout="focus"] .fbrand .f3 { transform: translate(var(--f3x, 0px), var(--f3y, -2px)) rotate(-90deg); }
+html[data-layout="focus"] .fbrand .fd { margin-left: var(--fdgap, -1px); }
 html[data-layout="focus"] .fbrand:hover { transform: scale(1.08) rotate(-4deg); }
 html[data-layout="focus"] .fbrand:active { transform: scale(0.92); }
 /* The path in the frame's top left: "/ LOFT / 3 CURVES". */
@@ -333,3 +338,6 @@ html[data-layout="focus"] .fdock [data-fpop][aria-expanded="true"] { background:
 html[data-layout="focus"] .fd-cmd .ctx { max-width: 420px; }
 html[data-layout="focus"] .fd-cmd:has(> .ctx:not([hidden]):not(:empty)) > .cmdbar { display: none; }
 @media (prefers-reduced-motion: reduce) { html[data-layout="focus"] .fpop, html[data-layout="focus"] .fb-chev .ico { animation: none !important; transition: none !important; } }
+
+/* The value being set, beside the pointer, as the mockup's pill: "dZ 0.00 · dX 24.00". */
+html[data-layout="focus"] .gizmo-tag { padding: 4px 11px !important; border: 1px solid var(--tx, var(--ink)) !important; border-radius: 999px !important; background: var(--f-card) !important; color: var(--tx, var(--ink)) !important; font: 500 10px var(--font-data, monospace); letter-spacing: 0.1em; box-shadow: var(--sh-float, 0 6px 16px -10px rgba(0, 0, 0, 0.4)); }

@@ -309,7 +309,7 @@ function focusBarHTML() {
       <div class="fb-group">${b('panel-right', 'View settings: shader, matcaps, show, camera, grid and snapping', 'Ctrl+Shift+B', 'data-action="sidebar:right" aria-pressed="false"', 'view')}${b('theme-tone', 'Light or dark', '', 'data-fproxy="[data-id=&quot;theme-toggle&quot;]"', 'shade')}${b('layout-focus', 'Back to the Classic layout', '', 'data-action="layout:toggle" aria-pressed="true"', 'view')}</div>${sep}
       <div class="fb-group">${b('ask', 'Ask for a command in words', 'Ctrl+K', 'data-action="ask"', 'ask')}</div>
     </nav>
-    <button class="fbrand" data-id="fbrand" aria-haspopup="menu" title="Witness 3D: File menu"><span class="logo" aria-hidden="true">W</span></button>
+    <button class="fbrand" data-id="fbrand" aria-haspopup="menu" aria-label="Witness 3D: File menu" title="Witness 3D: File menu"><span class="logo f3" aria-hidden="true">W</span><span class="logo fd" aria-hidden="true">D</span></button>
     <div class="fpath" data-id="fpath" hidden></div>
     <div class="fcrumb" data-id="fcrumb"><button class="fc-file" data-id="fc-file" aria-haspopup="menu" title="File menu">/ <span data-id="fc-name">UNTITLED.W3D</span></button><span class="fc-sel" data-id="fc-sel"></span></div>`;
 }
@@ -5462,7 +5462,7 @@ export async function mount(root, backend) {
     };
     place();
     scene.add(handle);
-    const tc = plasticityGizmo(new TransformControls(camera, canvas));
+    const tc = plasticityGizmo(new TransformControls(camera, canvas), { focus: focusGizmo() });
     tc.setSpace('world');
     tc.attach(handle);
     tc.addEventListener('dragging-changed', e => { controls.enabled = !e.value; if (!e.value) place(); });
@@ -5683,7 +5683,7 @@ export async function mount(root, backend) {
     };
     place();
     scene.add(handle);
-    const tc = plasticityGizmo(new TransformControls(camera, canvas));
+    const tc = plasticityGizmo(new TransformControls(camera, canvas), { focus: focusGizmo() });
     tc.setSpace('world');
     tc.attach(handle);
     tc.addEventListener('dragging-changed', e => { controls.enabled = !e.value; });
@@ -6713,6 +6713,12 @@ export async function mount(root, backend) {
     t.style.top = `${lastPointer.clientY - v.top + 14}px`;
   }
   let focusToolId = null; // the running tool, for Focus's path line
+  /** The Focus layout's gizmo look (dashed accent ring round the pivot dot), or null in Classic. */
+  function focusGizmo() {
+    if (document.documentElement.dataset.layout !== 'focus') return null;
+    const c = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+    return { accent: new THREE.Color(c || '#ff5a1f') };
+  }
   function showTool(id) {
     toolbar.setActive(id);
     for (const b of $$('.fdock [data-fdrun]')) b.setAttribute('aria-pressed', String(!!id && [`tool:${id}`, `start:${id}`, id].includes(b.dataset.fdrun)));
@@ -7531,7 +7537,7 @@ export async function mount(root, backend) {
     const handle = new THREE.Object3D();
     handle.position.copy(pivot);
     scene.add(handle);
-    const tc = plasticityGizmo(new TransformControls(camera, canvas));
+    const tc = plasticityGizmo(new TransformControls(camera, canvas), { focus: focusGizmo() });
     tc.setMode({ move: 'translate', rotate: 'rotate', scale: 'scale' }[kind]);
     tc.setSpace('local');
     tc.attach(handle);
