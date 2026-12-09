@@ -47,8 +47,14 @@ html[data-layout="focus"] .w3d.f-right > .right { display: flex !important; anim
 /* Moved into the bar: the viewport's own selection-mode strip. */
 html[data-layout="focus"] .view > .modes { display: none; }
 
-/* The top-left line: file name (opens the File menu) and the selection. */
-html[data-layout="focus"] .fcrumb { position: absolute; left: 18px; top: 18px; z-index: 5; display: flex; align-items: center; gap: 10px; font-size: 10px; letter-spacing: 0.12em; color: var(--ink); }
+/* The W mark, bare in the top-left corner as in Classic (opens the File menu). */
+.fbrand { display: none; }
+html[data-layout="focus"] .fbrand { display: block; position: absolute; left: 24px; top: 20px; z-index: 5; padding: 0; border: 0; background: none; cursor: pointer; transition: transform 0.25s var(--f-spring); }
+html[data-layout="focus"] .fbrand .logo { font: 400 26px/1 'Tiny5', var(--font-brand); color: var(--accent); letter-spacing: 0; }
+html[data-layout="focus"] .fbrand:hover { transform: scale(1.08) rotate(-4deg); }
+html[data-layout="focus"] .fbrand:active { transform: scale(0.92); }
+/* The bottom-left line: file name (opens the File menu) and the selection. */
+html[data-layout="focus"] .fcrumb { position: absolute; left: 18px; bottom: 16px; z-index: 5; display: flex; align-items: center; gap: 10px; font-size: 10px; letter-spacing: 0.12em; color: var(--ink); }
 html[data-layout="focus"] .fcrumb .fc-file { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 2px 0; cursor: pointer; text-transform: uppercase; }
 html[data-layout="focus"] .fcrumb .fc-file:hover { color: var(--accent); }
 html[data-layout="focus"] .pmenu { left: 14px; top: 40px; }
@@ -251,6 +257,6 @@ html[data-layout="focus"] .view > .cmd-dialog { left: 18px !important; bottom: 1
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-layout="focus"] .fbar *, html[data-layout="focus"] .fbar *::before, html[data-layout="focus"] .fbar *::after,
-  html[data-layout="focus"] .ftip, html[data-layout="focus"] .w3d > .left, html[data-layout="focus"] .w3d > .right,
+  html[data-layout="focus"] .ftip, html[data-layout="focus"] .fbrand, html[data-layout="focus"] .w3d > .left, html[data-layout="focus"] .w3d > .right,
   html[data-layout="focus"] .nav *, html[data-layout="focus"] .fnav-more, html[data-layout="focus"] .fnav-more * { animation: none !important; transition: none !important; }
 }
