@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { roundPoint } from './app/roundPoints.js';
 
 // Plasticity's distance handle: a thin line from the anchor out to a yellow dot. Behaviour follows
 // Plasticity's manual ("move the yellow dot to set the distance") and its gizmo state machine as
@@ -11,7 +15,11 @@ import * as THREE from 'three';
 //   - Ctrl while dragging snaps to `step`.
 // The value is a signed distance along `direction` from the anchor.
 
-const YELLOW = 0xffd400, HOVER = 0xfff3b0, WHITE = 0xf2f2f2;
+// Plasticity's gizmo colours (open-source 0.6 GizmoMaterials: Tailwind yellow 300, hover yellow
+// 200; the angle ring white). The shaft is a 2 px screen-space line, 3 px when hovered; the knob a
+// round point with a thin dark rim, drawn by the GPU at any size without facets.
+const YELLOW = 0xfde047, HOVER = 0xfef08a, WHITE = 0xf2f2f2, WHITE_HOVER = 0xffffff;
+const KNOB_PX = { dot: 10, square: 8, ring: 12 }, SHAFT_PX = 2, SHAFT_HOVER_PX = 3;
 const MIN_PX = 28; // the dot never sits closer than this to the anchor on screen, so it can be grabbed
 
 export class MagnitudeGizmo extends THREE.Group {
@@ -26,6 +34,10 @@ export class MagnitudeGizmo extends THREE.Group {
         this.step = step;
         this.label = label;
         this.value = 0;
+        // Plasticity's Extrude handle keeps a fixed stretch of shaft (its minShaft) between the value
+        // and the knob, so the knob stands clear of the face it pulls: `lead` is that stretch in
+        // screen pixels (0: the knob sits at the value, never nearer the anchor than MIN_PX).
+        this.lead = 0;
         this.state = 'none'; // none | hover | dragging | command
         this.text = '';
         this.onChange = () => { };
@@ -34,15 +46,26 @@ export class MagnitudeGizmo extends THREE.Group {
         this.onText = () => { };
 
         this.color = knob === 'ring' ? WHITE : YELLOW;
-        this.mat = new THREE.MeshBasicMaterial({ color: this.color, depthTest: false, transparent: true });
-        this.lineMat = new THREE.LineBasicMaterial({ color: this.color, depthTest: false, transparent: true });
-        this.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]), this.lineMat);
-        const shape = knob === 'square' ? new THREE.BoxGeometry(1.7, 1.7, 1.7) : knob === 'ring' ? new THREE.TorusGeometry(1.1, 0.28, 8, 28) : new THREE.SphereGeometry(1, 16, 12);
-        this.knob = new THREE.Mesh(shape, this.mat);
+        this.hoverColor = knob === 'ring' ? WHITE_HOVER : HOVER;
+        this.knobPx = KNOB_PX[knob] ?? KNOB_PX.dot;
+        this.mat = roundPoint(new THREE.PointsMaterial({ color: this.color, size: this.knobPx, sizeAttenuation: false, depthTest: false, transparent: true }),
+            { shape: knob === 'square' ? 'square' : knob === 'ring' ? 'ring' : 'disc' });
+        this.lineMat = new LineMaterial({ color: this.color, linewidth: SHAFT_PX, depthTest: false, transparent: true, alphaToCoverage: true });
+        // A unit shaft up the local y axis, stretched to the knob each frame.
+        this.line = new Line2(new LineGeometry().setPositions([0, 0, 0, 0, 1, 0]), this.lineMat);
+        this.line.frustumCulled = false;
+        this.line.raycast = () => { };
+        // Plasticity's angle handle is the ring alone, with no shaft.
+        this.line.visible = knob !== 'ring';
+        this.knob = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)), this.mat);
+        this.knob.frustumCulled = false;
+        // The sprite isn't what the pointer finds: the grip sphere (a few pixels wider) is.
+        this.knob.raycast = () => { };
         this.grip = new THREE.Mesh(new THREE.SphereGeometry(2.2, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
         this.knob.add(this.grip);
         this.add(this.line, this.knob);
-        this.line.renderOrder = this.knob.renderOrder = 20;
+        this.line.renderOrder = 20;
+        this.knob.renderOrder = 21;
 
         this.raycaster = new THREE.Raycaster();
         this._down = this.pointerDown.bind(this);
@@ -87,13 +110,12 @@ export class MagnitudeGizmo extends THREE.Group {
         this.value = value;
         const upp = this.unitsPerPixel();
         const min = MIN_PX * upp;
-        const shown = Math.abs(value) < min ? (value < 0 ? -min : min) : value;
+        const shown = this.lead > 0 ? value + this.lead * upp : Math.abs(value) < min ? (value < 0 ? -min : min) : value;
         this.knob.position.set(0, shown, 0);
         this.knob.scale.setScalar(4.5 * upp);
-        const pos = this.line.geometry.attributes.position;
-        pos.setXYZ(1, 0, shown, 0);
-        pos.needsUpdate = true;
-        this.line.geometry.computeBoundingSphere();
+        this.line.scale.set(1, shown, 1);
+        const r = this.dom.getBoundingClientRect();
+        if (r.width && r.height) this.lineMat.resolution.set(r.width, r.height);
     }
 
     ray(event) {
@@ -136,9 +158,16 @@ export class MagnitudeGizmo extends THREE.Group {
     setHover(on) {
         if (on !== (this.state === 'hover')) {
             this.state = on ? 'hover' : 'none';
-            this.mat.color.setHex(on ? HOVER : this.color);
-            this.lineMat.color.setHex(on ? HOVER : this.color);
+            this.paint(on);
         }
+    }
+
+    /** Plasticity's hover look: lighter, the shaft a pixel wider, the knob opaque and a little larger. */
+    paint(lit) {
+        this.mat.color.setHex(lit ? this.hoverColor : this.color);
+        this.lineMat.color.setHex(lit ? this.hoverColor : this.color);
+        this.lineMat.linewidth = lit ? SHAFT_HOVER_PX : SHAFT_PX;
+        this.mat.size = this.knobPx + (lit ? 2 : 0);
     }
 
     pointerDown(event) {
@@ -220,8 +249,7 @@ export class MagnitudeGizmo extends THREE.Group {
         this.stopListening();
         this.state = 'none';
         this.text = '';
-        this.mat.color.setHex(this.color);
-        this.lineMat.color.setHex(this.color);
+        this.paint(false);
         if (was === 'dragging' || was === 'command') this.onEnd();
     }
 
