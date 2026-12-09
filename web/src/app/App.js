@@ -5295,6 +5295,32 @@ export async function mount(root, backend) {
     placeMeasureLabels();
   }
   /** Each measurement's value sits at its middle (a radius's at its leader's end), kept there as the view moves. */
+  // Focus: Loft's sections numbered 01, 02, 03 at the frame's right, each on a dotted leader from
+  // the section's right-most point (mockup l2); the section picked last is in accent.
+  const loftCallouts = document.createElement('div');
+  loftCallouts.className = 'fcallouts';
+  loftCallouts.setAttribute('aria-hidden', 'true');
+  root.querySelector('main.view')?.appendChild(loftCallouts);
+  function placeLoftCallouts() {
+    const regions = cmd?.id !== 'loft' ? [] : cmd.curves ? cmd.curves.map(x => typeof x === 'number' ? curveById(x) : null).filter(Boolean) : cmd.regions ?? [];
+    if (document.documentElement.dataset.layout !== 'focus' || regions.length < 2) {
+      if (loftCallouts.childElementCount) loftCallouts.replaceChildren();
+      return;
+    }
+    const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
+    const card = $('cmd-dialog'), cr = card && !card.hidden ? card.getBoundingClientRect() : null;
+    const endX = Math.min(r.left - v.left + r.width * 0.8, cr ? cr.left - v.left - 44 : Infinity);
+    const rows = [];
+    regions.forEach((c, i) => {
+      let best = null;
+      try { const f = curveFrame(c); for (const q of curve2d(c)) { const p = screenOf(lift(f, q)); if (!p.behind && (!best || p.x > best.x)) best = p; } } catch { /* not a planar profile */ }
+      if (!best) return;
+      const x = best.x + r.left - v.left + 8, y = best.y + r.top - v.top;
+      rows.push(`<div class="fco${i === regions.length - 1 ? ' last' : ''}" style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;width:${Math.max(24, endX - x).toFixed(0)}px"><i></i><b>${String(i + 1).padStart(2, '0')}</b></div>`);
+    });
+    const html = rows.join('');
+    if (loftCallouts.dataset.html !== html) { loftCallouts.dataset.html = html; loftCallouts.innerHTML = html; }
+  }
   function placeMeasureLabels() {
     if (!measureLabels.length) return;
     const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
@@ -21151,6 +21177,7 @@ export async function mount(root, backend) {
     for (const g of [...Object.values(cmd?.dots ?? {}), ...(cmd?.extraGizmos?.() ?? [])]) if (g?.visible !== false) g.render(g.value);
     thickLines();
     placeMeasureLabels();
+    placeLoftCallouts();
     placeConstraintBadges();
     placeViewChips();
     if (!drawShading()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
