@@ -341,3 +341,6 @@ html[data-layout="focus"] .fd-cmd:has(> .ctx:not([hidden]):not(:empty)) > .cmdba
 
 /* The value being set, beside the pointer, as the mockup's pill: "dZ 0.00 · dX 24.00". */
 html[data-layout="focus"] .gizmo-tag { padding: 4px 11px !important; border: 1px solid var(--tx, var(--ink)) !important; border-radius: 999px !important; background: var(--f-card) !important; color: var(--tx, var(--ink)) !important; font: 500 10px var(--font-data, monospace); letter-spacing: 0.1em; box-shadow: var(--sh-float, 0 6px 16px -10px rgba(0, 0, 0, 0.4)); }
+
+/* Non-proportional view: read-only H:V chip; a short tick when it lands (step 8). */
+html[data-layout="focus"] .view > .np-chip { top: 108px; }

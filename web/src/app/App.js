@@ -154,6 +154,7 @@ import { falloff as poleFalloff } from '../poleFalloff.js';
 import { surfacePoint } from '../splineEval.js';
 import { scrubFields } from './scrub.js';
 import { ViewHistory } from './viewHistory.js';
+import { NonProp } from './nonProp.js';
 import { checkMeasure, circleOf3, measureAxis, measureShape, radiusMeasure } from './measures.js';
 import { arcPoints, circleThrough, curveFromNurbs, cvPoints, ellipsePoints, endTangent, helixPoints, loops, nurbsLoop, nurbsPoints, polygonCorners, spiralAngle, tangentArc, tangentArcEnds } from '../curves.js';
 
@@ -507,6 +508,7 @@ const SHELL = `
     <span class="gizmo-tag" data-id="gizmo-tag" hidden></span>
     <span class="dim-hover" data-id="dim-hover" hidden title="Its size: press = to type a new one"></span>
     <div class="radial" data-id="radial" hidden><div class="radial-hub" data-id="radial-hub"></div></div>
+    <output class="np-chip" data-id="np-chip" hidden title="Non-proportional view: Ctrl+Alt+drag stretches it, Ctrl+Alt+0 back to 1:1, Ctrl+Alt+N toggles">${icon('nav-np')}<span>H 1 : V 1</span></output>
     <button class="isolated" data-id="isolated" hidden title="Unisolate (Alt+.)">${icon('isolate')}<span>0 ISOLATED</span></button>
     <div class="boxsel" data-id="boxsel" hidden></div>
     <div class="pickmenu" data-id="pickmenu" role="menu" aria-label="Pick from what is under the pointer" hidden></div>
@@ -2675,6 +2677,18 @@ export async function mount(root, backend) {
     };
   }
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -4000, 4000);
+  // Non-proportional view (Alias): a screen-space stretch after the projection, H and V on their own.
+  // Picking unprojects through the same matrix, so clicks stay true; the model never changes.
+  const np = new NonProp();
+  for (const cam of [persp, ortho]) {
+    const base = cam.updateProjectionMatrix.bind(cam);
+    cam.updateProjectionMatrix = () => {
+      base();
+      if (!np.on) return;
+      cam.projectionMatrix.premultiply(new THREE.Matrix4().makeScale(np.h, np.v, 1));
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    };
+  }
   // Layer 2: locked curves and regions, drawn but out of the default raycast layer so clicks pass them.
   persp.layers.enable(2);
   ortho.layers.enable(2);
@@ -2686,6 +2700,81 @@ export async function mount(root, backend) {
   // Rotate around cursor (Preferences): a middle-drag over a body turns the view about the point
   // under the cursor; over empty space it orbits the view's centre as before.
   let pivotDrag = null, navPress = null;
+  // Non-proportional view keys. Ctrl+Alt + middle/right drag is taken at once; Ctrl+Alt + left drag
+  // only once it moves, so Ctrl+Alt+click still picks an edge ring.
+  let npDrag = null, npAnim = 0;
+  function applyNp(kick = false) {
+    persp.updateProjectionMatrix();
+    ortho.updateProjectionMatrix();
+    const chip = $('np-chip');
+    if (!chip) return;
+    chip.hidden = !np.on;
+    chip.querySelector('span').textContent = np.label();
+    if (kick && !matchMedia('(prefers-reduced-motion: reduce)').matches) { chip.classList.remove('np-kick'); void chip.offsetWidth; chip.classList.add('np-kick'); }
+  }
+  /** Eases to a ratio, like letting a stretched sheet spring back (instant with reduced motion). */
+  function npTo(t) {
+    cancelAnimationFrame(npAnim);
+    const h0 = np.h, v0 = np.v, t0 = performance.now(), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260;
+    const step = now => {
+      const u = ms ? Math.min(1, (now - t0) / ms) : 1, k = 1 - (1 - u) ** 3;
+      np.set(h0 * (t.h / h0) ** k, v0 * (t.v / v0) ** k);
+      applyNp(u === 1);
+      if (u < 1) npAnim = requestAnimationFrame(step);
+    };
+    if (!ms) { np.set(t.h, t.v); return applyNp(true); }
+    npAnim = requestAnimationFrame(step);
+  }
+  viewEl.addEventListener('pointerdown', e => {
+    if (!(e.ctrlKey && e.altKey) || e.button > 2) return;
+    npDrag = { x: e.clientX, y: e.clientY, mode: ['both', 'h', 'v'][e.button], live: e.button !== 0, id: e.pointerId };
+    if (!npDrag.live) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    controls.enabled = false;
+    viewEl.classList.add('np-dragging');
+  }, true);
+  addEventListener('pointermove', e => {
+    if (!npDrag || e.pointerId !== npDrag.id) return;
+    const dx = e.clientX - npDrag.x, dy = e.clientY - npDrag.y;
+    if (!npDrag.live) {
+      if (Math.hypot(dx, dy) < 4) return;
+      npDrag.live = true;
+      controls.enabled = false;
+      viewEl.classList.add('np-dragging');
+      if (down) { down.consumed = true; down.nav = true; down.box = null; }
+      $('boxsel').hidden = true;
+    }
+    e.stopImmediatePropagation();
+    cancelAnimationFrame(npAnim);
+    np.drag(dx, dy, npDrag.mode);
+    npDrag.x = e.clientX; npDrag.y = e.clientY;
+    applyNp();
+  }, true);
+  addEventListener('pointerup', e => {
+    if (!npDrag || e.pointerId !== npDrag.id) return;
+    const was = npDrag.live;
+    npDrag = null;
+    if (!was) return;
+    controls.enabled = true;
+    viewEl.classList.remove('np-dragging');
+    if (down) { down.consumed = true; down.nav = true; }
+  }, true);
+  viewEl.addEventListener('wheel', e => {
+    if (!(e.ctrlKey && e.altKey)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    cancelAnimationFrame(npAnim);
+    np.wheel(e.deltaY);
+    applyNp();
+  }, { capture: true, passive: false });
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey && e.altKey) || e.shiftKey || e.metaKey || (e.code !== 'Digit0' && e.code !== 'Numpad0' && e.code !== 'KeyN')) return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    npTo(e.code === 'KeyN' ? np.toggle() : np.reset());
+  }, true);
   viewEl.addEventListener('pointerdown', e => {
     // Navigation presets: which button and modifier orbit, pan and zoom (Preferences › Navigation).
     const mods = { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey }, key = ['LEFT', 'MIDDLE', 'RIGHT'][e.button];
@@ -20341,6 +20430,10 @@ export async function mount(root, backend) {
       <hr>
       <button role="menuitem" data-fnav="camera" title="Camera: field of view, squish, saved views and depth of field">${icon('cam-save')}<span>CAMERA…</span></button>
       <button role="menuitem" data-fnav="plane" title="Construction plane facing the view">${icon('plane-view')}<span>PLANE FROM VIEW</span><kbd>Ctrl+Space</kbd></button>
+      <hr>
+      <div class="fnav-head">NON-PROPORTIONAL ${np.on ? `<b>${np.label()}</b>` : ''}</div>
+      <button role="menuitem" data-fnav="np-reset" title="Back to 1:1 (Ctrl+Alt+drag stretches: left both, middle H, right V; Ctrl+Alt+wheel V)" ${np.on ? '' : 'disabled'}>${icon('nav-np')}<span>BACK TO 1:1</span><kbd>Ctrl+Alt+0</kbd></button>
+      <button role="menuitem" data-fnav="np-toggle" title="Toggle between 1:1 and the last ratio">${icon('nav-np')}<span>${np.on ? '1:1' : 'LAST RATIO'}</span><kbd>Ctrl+Alt+N</kbd></button>
       <div class="fnav-row"><label class="fnav-lab" for="w3d-fnav-squish" title="Squish: compresses the perspective view along the depth (1 is none)">${icon('nav-squish')}<span>SQUISH</span></label><input id="w3d-fnav-squish" data-fnav="squish" type="range" min="0.25" max="4" step="0.05" value="${squish}"><output>${Number(squish).toFixed(2)}</output></div>`;
   }
   function closeNavMore() {
@@ -20367,6 +20460,8 @@ export async function mount(root, backend) {
     if (what === 'cam') { closeNavMore(); return useCamera(Number(b.dataset.i)); }
     if (what === 'save') { saveCamera(); return drawNavMore(); }
     if (what === 'plane') { closeNavMore(); return doAction('plane:view'); }
+    if (what === 'np-reset') { closeNavMore(); return npTo(np.reset()); }
+    if (what === 'np-toggle') { closeNavMore(); return npTo(np.toggle()); }
     if (what === 'camera') { const at = navMoreBtn; closeNavMore(); return openFpop('camera', at); }
   });
   navMore.addEventListener('input', e => {
