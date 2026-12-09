@@ -344,3 +344,18 @@ html[data-layout="focus"] .gizmo-tag { padding: 4px 11px !important; border: 1px
 
 /* Non-proportional view: read-only H:V chip; a short tick when it lands (step 8). */
 html[data-layout="focus"] .view > .np-chip { top: 108px; }
+
+/* LIVE tools, physical feel (step 9). The seam chip eases between colours, settles with a small
+   overshoot when the seam reaches a better level, clicks in when a detent or magnet catches and
+   wobbles free when it lets go. The yellow dots' spring lives in MagnitudeGizmo.js. */
+html[data-layout="focus"] .seam-readout { transition: color .28s ease, border-color .28s ease, background-color .28s ease; }
+html[data-layout="focus"] .seam-readout.f-settle { animation: f-settle .42s cubic-bezier(.3, 1.7, .5, 1); }
+html[data-layout="focus"] .seam-readout.f-catch { animation: f-catch .3s cubic-bezier(.2, 1.9, .4, 1); }
+html[data-layout="focus"] .seam-readout.f-release { animation: f-release .36s ease-out; }
+@keyframes f-settle { 0% { scale: 1; } 35% { scale: 1.14; } 100% { scale: 1; } }
+@keyframes f-catch { 0% { scale: .86; } 100% { scale: 1; } }
+@keyframes f-release { 0% { rotate: 0deg; } 25% { rotate: -4deg; } 50% { rotate: 3deg; } 75% { rotate: -1.5deg; } 100% { rotate: 0deg; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-layout="focus"] .seam-readout { transition: none; }
+  html[data-layout="focus"] .seam-readout.f-settle, html[data-layout="focus"] .seam-readout.f-catch, html[data-layout="focus"] .seam-readout.f-release { animation: none; }
+}

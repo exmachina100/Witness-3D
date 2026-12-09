@@ -42,6 +42,11 @@ export class MagnitudeGizmo extends THREE.Group {
         this.grip = new THREE.Mesh(new THREE.SphereGeometry(2.2, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
         this.knob.add(this.grip);
         this.add(this.line, this.knob);
+        // Physical feel (Focus layout): the dot swells under the pointer, gives when pressed, springs
+        // back when let go and clicks like a detent where the value crosses zero (round becomes
+        // chamfer) or lands on a Ctrl snap. A damped spring on the knob's size, stepped each frame.
+        this._base = 1; this._s = 1; this._sv = 0; this._t = 0;
+        this.knob.onBeforeRender = () => this._feelTick();
         this.line.renderOrder = this.knob.renderOrder = 20;
 
         this.raycaster = new THREE.Raycaster();
@@ -89,11 +94,27 @@ export class MagnitudeGizmo extends THREE.Group {
         const min = MIN_PX * upp;
         const shown = Math.abs(value) < min ? (value < 0 ? -min : min) : value;
         this.knob.position.set(0, shown, 0);
-        this.knob.scale.setScalar(4.5 * upp);
+        this._base = 4.5 * upp;
+        this.knob.scale.setScalar(this._base * this._s);
         const pos = this.line.geometry.attributes.position;
         pos.setXYZ(1, 0, shown, 0);
         pos.needsUpdate = true;
         this.line.geometry.computeBoundingSphere();
+    }
+
+    /** A kick to the spring: a detent's click (positive) or a press (negative). */
+    bump(v = 7) { if (MagnitudeGizmo.feel) this._sv += v; }
+
+    _feelTick() {
+        const now = performance.now(), dt = Math.min(0.033, (now - (this._t || now)) / 1000);
+        this._t = now;
+        if (!MagnitudeGizmo.feel) { if (this._s !== 1) { this._s = 1; this._sv = 0; this.knob.scale.setScalar(this._base); } return; }
+        const target = this.busy ? 0.84 : this.state === 'hover' ? 1.32 : 1;
+        if (Math.abs(this._s - target) < 1e-3 && Math.abs(this._sv) < 1e-2) return;
+        // Underdamped (about 0.35 of critical), so a release overshoots once and settles.
+        this._sv += (-(this._s - target) * 420 - this._sv * 14) * dt;
+        this._s = Math.max(0.5, this._s + this._sv * dt);
+        this.knob.scale.setScalar(this._base * this._s);
     }
 
     ray(event) {
@@ -178,6 +199,7 @@ export class MagnitudeGizmo extends THREE.Group {
         if (this.grab === null) this.grab = t - this.value;
         let v = t - this.grab;
         if (event.ctrlKey || event.metaKey) v = Math.round(v / this.step) * this.step;
+        if (MagnitudeGizmo.feel && v !== this.value && ((v < 0) !== (this.value < 0) || ((event.ctrlKey || event.metaKey) && this.value !== this.original))) this.bump((v < 0) !== (this.value < 0) ? 9 : 4);
         this.render(v);
         this.onChange(v);
     }
@@ -234,6 +256,9 @@ export class MagnitudeGizmo extends THREE.Group {
 }
 
 /** A typed value: a number, where a trailing '-' negates ("4-" is -4), as in Plasticity. */
+/** Physical feel on or off for every dot (the app turns it on in the Focus layout, off with reduced motion). */
+MagnitudeGizmo.feel = false;
+
 export function typed(text) {
     if (text === '' || text === '-' || text === '.') return undefined;
     const trailing = /^([0-9.]+)-$/.exec(text);
