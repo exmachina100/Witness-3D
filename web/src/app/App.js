@@ -310,6 +310,7 @@ function focusBarHTML() {
       <div class="fb-group">${b('ask', 'Ask for a command in words', 'Ctrl+K', 'data-action="ask"', 'ask')}</div>
     </nav>
     <button class="fbrand" data-id="fbrand" aria-haspopup="menu" title="Witness 3D: File menu"><span class="logo" aria-hidden="true">W</span></button>
+    <div class="fpath" data-id="fpath" hidden></div>
     <div class="fcrumb" data-id="fcrumb"><button class="fc-file" data-id="fc-file" aria-haspopup="menu" title="File menu">/ <span data-id="fc-name">UNTITLED.W3D</span></button><span class="fc-sel" data-id="fc-sel"></span></div>`;
 }
 
@@ -6678,9 +6679,15 @@ export async function mount(root, backend) {
     t.style.left = `${lastPointer.clientX - v.left + 18}px`;
     t.style.top = `${lastPointer.clientY - v.top + 14}px`;
   }
+  let focusToolId = null; // the running tool, for Focus's path line
   function showTool(id) {
     toolbar.setActive(id);
-    for (const b of $$('.fdock [data-fdrun]')) b.setAttribute('aria-pressed', String(!!id && [`tool:${id}`, `start:${id}`, id].includes(b.dataset.fdrun)));
+    let inDock = false;
+    for (const b of $$('.fdock [data-fdrun]')) { const on = !!id && [`tool:${id}`, `start:${id}`, id].includes(b.dataset.fdrun); inDock ||= on && !b.closest('[data-fdpane]')?.hidden; b.setAttribute('aria-pressed', String(on)); }
+    // Focus: while one of the dock's tools runs, its family rises above the dock as a tray of tiles.
+    $('fdock')?.classList.toggle('f-tray', inDock);
+    focusToolId = id;
+    renderFpath();
     for (const el of $$('[data-panel]')) el.hidden = el.dataset.panel !== (id === 'spiral' ? 'spiral' : DRAW[id] ? 'draw' : FORMS[id] ? 'form' : PRIMS[id] ? 'primitive' : id);
     // Plasticity's command dialog: the running command's options float at the viewport's bottom
     // left, beside the toolbar, and leave the viewport working (its handles, snaps and keys).
@@ -19386,6 +19393,16 @@ export async function mount(root, backend) {
     const first = list[0]?.kind, ico = { face: 'mode-face', edge: 'mode-edge', point: 'mode-point', pole: 'mode-point', vertex: 'mode-point', curve: 'spline' }[first] ?? 'mode-solid';
     $('fd-ico').innerHTML = icon(ico);
     $('fd-ico').classList.toggle('on', !!list.length);
+    renderFpath();
+  }
+  /** Focus's path in the frame's top left: "/ LOFT / 3 CURVES", or the selection alone. */
+  function renderFpath() {
+    const el = $('fpath');
+    if (!el) return;
+    const what = $('fd-what')?.textContent ?? '', tool = focusToolId ? (toolbar.meta(focusToolId)?.name ?? focusToolId) : '';
+    const parts = [tool, what === 'NOTHING SELECTED' ? '' : what].filter(Boolean).map(t => String(t).toUpperCase());
+    el.hidden = !parts.length;
+    el.innerHTML = parts.map(t => `<span>/ ${t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}</span>`).join(' ');
   }
   /** Mark the selection-mode buttons for the kinds selected right now (and only those). */
   function markLiveModes() {
