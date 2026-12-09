@@ -2245,6 +2245,21 @@ export async function mount(root, backend) {
   // The live seam readout: one chip on the seam nearest the edited sheet, coloured by the G level
   // it reaches (Analysis's tolerances).
   let readout = null;
+  // Physical feel in the Focus layout (step 9): the chip settles when the seam reaches a better
+  // level, clicks in when a detent or magnet catches, and wobbles free when it lets go.
+  const feelOn = () => document.documentElement.dataset.layout === 'focus' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function feelPulse(el, cls) {
+    if (!el || !feelOn()) return;
+    el.classList.remove('f-settle', 'f-catch', 'f-release');
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+  const LEVEL_RANK = { open: 0, broken: 0, G0: 1, G1: 2, G2: 3, G3: 3, held: 3 };
+  function setReadoutLevel(level) {
+    const was = readout.el.dataset.level;
+    readout.el.dataset.level = level;
+    if (was && was !== level && (LEVEL_RANK[level] ?? 0) > (LEVEL_RANK[was] ?? 0)) feelPulse(readout.el, 'f-settle');
+  }
   function hideReadout() { readout?.el.remove(); readout = null; }
   function showReadout(r) {
     if (!readout) {
@@ -2257,7 +2272,7 @@ export async function mount(root, backend) {
     }
     readout.el.textContent = readoutText(r);
     readout.el.title = `Seam: gap ${r.gap.toFixed(4)} mm, angle ${r.angle.toFixed(3)}°, curvature difference ${r.bend.toFixed(1)} % (G0 ≤ 0.01 mm, G1 ≤ 0.5°, G2 ≤ 5 %)`;
-    readout.el.dataset.level = r.level ?? 'open';
+    setReadoutLevel(r.level ?? 'open');
     readout.at.set(...r.at);
     placeViewChips();
   }
@@ -2303,7 +2318,7 @@ export async function mount(root, backend) {
     const rank = g => ['G0', 'G1', 'G2', 'G3'].indexOf(g);
     r.ok = rank(have) >= Math.min(2, rank(want));
     showReadout(r);
-    readout.el.dataset.level = r.ok ? 'held' : 'broken';
+    setReadoutLevel(r.ok ? 'held' : 'broken');
     readout.el.textContent = `${LINK_NAMES[l.kind]} ${want} ${r.ok ? '✓' : '✗'} · ${readoutText(r)}`;
   }
 
@@ -2485,6 +2500,7 @@ export async function mount(root, backend) {
       const world = h => h && { ...h, edge: { ...h.edge, points: h.edge.world } };
       r.held = world(r.held); r.near = world(r.near);
       if (r.changed) c.solved = null;
+      if (!!r.held !== !!c.held) feelPulse(readout?.el, r.held ? 'f-catch' : 'f-release');
       c.held = r.held; c.near = r.near;
       drawGlow();
       let moves = free, fast = fast0;
@@ -2609,6 +2625,7 @@ export async function mount(root, backend) {
   function putLayout(name) {
     try { closeFpop(); } catch { /* not set up yet */ }
     document.documentElement.dataset.layout = name;
+    MagnitudeGizmo.feel = name === 'focus' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     for (const b of $$('[data-action="layout:toggle"]')) b.setAttribute('aria-pressed', String(name === 'focus'));
     root.querySelector('.w3d')?.classList.toggle('f-left', false);
     root.querySelector('.w3d')?.classList.toggle('f-right', false);
@@ -7964,7 +7981,7 @@ export async function mount(root, backend) {
         const snapped = [...sum.values()], f2 = fastBody(bodyOf(body), splines, snapped);
         if (f2) { c.poleMoves = snapped; shownFast = f2; c.poleRows = movedNets(body, snapped); paintShownPoints(); }
       }
-      if (!!hold !== !!c.detent) { c.detent = !!hold; if (hold) toast('G1 DETENT · PULL FURTHER TO LET GO'); }
+      if (!!hold !== !!c.detent) { c.detent = !!hold; feelPulse(readout?.el, hold ? 'f-catch' : 'f-release'); if (hold) toast('G1 DETENT · PULL FURTHER TO LET GO'); }
     }
     clearPreview();
     showPreviewBody(shownFast.body);
@@ -13234,7 +13251,7 @@ export async function mount(root, backend) {
     if (!best || best.d > size) return hideReadout();
     showReadout({ gap: best.d, angle: 0, bend: 0, at: best.at, level: best.d <= 0.01 ? 'G0' : null });
     readout.el.textContent = best.d <= 0.01 ? `MEETS ${label(best.body)}` : `GAP ${len(best.d, 2)} ${U()} TO ${label(best.body)}`;
-    readout.el.dataset.level = best.d <= 0.01 ? 'held' : 'open';
+    setReadoutLevel(best.d <= 0.01 ? 'held' : 'open');
   }
   function startExtendSheet({ auto = false } = {}) {
     if (!backend.previewExtendSheet) return toast('EXTEND SHEET IS NOT IN THIS BUILD YET');
@@ -21721,7 +21738,7 @@ export async function mount(root, backend) {
       const c = cmd;
       if (!c) return null;
       // Not every command's handle is a dot with a direction (Place carries the move gizmo).
-      const out = { id: c.id, auto: !!c.auto, cascade: c.cascadeShown?.length ?? null, dot: c.gizmo?.direction ? { at: c.gizmo.position.toArray(), dir: c.gizmo.direction.toArray(), state: c.gizmo.state } : null };
+      const out = { id: c.id, auto: !!c.auto, cascade: c.cascadeShown?.length ?? null, dot: c.gizmo?.direction ? { at: c.gizmo.position.toArray(), dir: c.gizmo.direction.toArray(), state: c.gizmo.state, feel: c.gizmo._s, knob: (() => { const p = screenOf(c.gizmo.knob.getWorldPosition(new THREE.Vector3())); return [p.x, p.y]; })() } : null };
       if (c.id === 'fillet') Object.assign(out, { body: c.body, edges: c.edges, value: c.value, angle: c.angle, max: c.bad !== null ? c.good : null });
       // Place carries the move gizmo without a transform of its own, so its offset may be unset.
       if (c.tc) Object.assign(out, { bodies: c.ids, offset: c.offset ? toUser(c.offset.toArray()) : null, angle: c.quat ? angleAbout(c.quat, c.axis) : 0, axis: c.axis, scale: c.scale, follow: c.follow?.name ?? null });
