@@ -916,6 +916,7 @@ input.scrubbing { border-color: var(--accent); }
 .asset-tile .asset-none .ico { width: 28px; height: 28px; }
 .assets-tab .pm-none { color: var(--muted); font-size: 10px; }
 .assets-tab { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.assets-tab[hidden] { display: none; }
 /* Command palette tabs and the per-row "…" (Plasticity 2026.2). */
 .palette-tabs { display: flex; gap: 2px; padding: 4px 8px 0; }
 .palette-tabs button { flex: 1; display: grid; place-items: center; height: 26px; color: var(--muted); border-bottom: 2px solid transparent; }
