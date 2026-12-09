@@ -28,15 +28,17 @@ export const PREF_FIELDS = {
     appearance: [
         // Plasticity's Language: the app's words laid over in that language (i18n.js).
         { key: 'language', label: 'LANGUAGE', type: 'choice', value: 'en', options: LANGUAGES },
-        // The look (theme.css): Soft Graphite by default, or the first Witness mockup look. Picking one
-        // also takes its viewport and accent colours (THEME_COLORS); they can still be changed after.
-        { key: 'theme', label: 'THEME', type: 'choice', value: 'soft', options: ['soft', 'classic'] },
+        // The look (theme.css): Soft Graphite by default, the first Witness mockup look, or the
+        // Technical pair (light and dark: warm grey ground, hairlines, small monospace labels; the
+        // sun/moon button in the top bar flips between them). Picking one also takes its viewport and
+        // accent colours (THEME_COLORS); they can still be changed after. Only the look changes.
+        { key: 'theme', label: 'THEME', type: 'choice', value: 'soft', options: ['soft', 'classic', 'tech-light', 'tech-dark'] },
         // Plasticity's Appearance colour groups: Accent, Supporting (the active collection and connected points),
         // Neutral (menus and toolbars), Viewport (with preset swatches), Grid, edges, Measurement.
         { key: 'accent', label: 'ACCENT', type: 'color', value: '#ff5c1f' },
         { key: 'supporting', label: 'SUPPORTING (ACTIVE GROUP, CONNECTED POINTS)', type: 'color', value: '#2ec4b6' },
         { key: 'neutral', label: 'NEUTRAL (MENUS AND TOOLBARS)', type: 'color', value: '#141417' },
-        { key: 'background', label: 'VIEWPORT BACKGROUND', type: 'color', value: '#1d1d21', presets: ['#1d1d21', '#0f0f11', '#1b1c20', '#2a2c31', '#3c3f45', '#5a5e66', '#c9c6bd'] },
+        { key: 'background', label: 'VIEWPORT BACKGROUND', type: 'color', value: '#1d1d21', presets: ['#1d1d21', '#0f0f11', '#1b1c20', '#2a2c31', '#3c3f45', '#5a5e66', '#c9c6bd', '#e8e7e2'] },
         { key: 'grid', label: 'GRID', type: 'color', value: '#25252a' },
         { key: 'gridMajor', label: 'GRID MAJOR LINES', type: 'color', value: '#303036' },
         { key: 'edge', label: 'REGULAR EDGE', type: 'color', value: '#d3d6dc' },
@@ -125,8 +127,21 @@ export const PREF_FIELDS = {
 export const THEME_COLORS = {
     // Soft: neutral greys with no warm cast (the classic bone #efebe0 reads yellow on grey faces).
     soft: { accent: '#ff5c1f', neutral: '#141417', background: '#1d1d21', grid: '#25252a', gridMajor: '#303036', edge: '#d3d6dc', instanceEdge: '#8d939e' },
+    // Technical: warm grey light ground with dark hairline edges, and its dark twin.
+    'tech-light': { accent: '#ff5a1f', neutral: '#f3f2ee', background: '#e8e7e2', grid: '#dddcd5', gridMajor: '#cfcdc5', edge: '#1c1c1a', instanceEdge: '#76746d' },
+    'tech-dark': { accent: '#ff5a1f', neutral: '#171716', background: '#1a1a19', grid: '#232321', gridMajor: '#2e2e2b', edge: '#e4e2da', instanceEdge: '#8c8a83' },
     classic: { accent: '#ff4d00', neutral: '#141416', background: '#0f0f11', grid: '#19191c', gridMajor: '#232327', edge: '#efebe0', instanceEdge: '#b4b0a6' },
 };
+
+/** The Technical theme's light/dark twin of `theme` (the top bar's sun/moon button); from any other theme, light. */
+export const toggledTheme = theme => (theme === 'tech-light' ? 'tech-dark' : 'tech-light');
+
+/** How a theme is put on the page: its base rules (data-theme) and its tone (data-tone, Technical only). */
+export function themeAttrs(theme) {
+    if (theme === 'tech-light') return { theme: 'soft', tone: 'light' };
+    if (theme === 'tech-dark') return { theme: 'soft', tone: 'dark' };
+    return { theme, tone: '' };
+}
 
 /** The prefs in `theme` with that theme's colours. */
 export function withTheme(prefs, theme) {
