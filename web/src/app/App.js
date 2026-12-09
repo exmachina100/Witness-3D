@@ -4060,8 +4060,19 @@ export async function mount(root, backend) {
   async function togglePoints() {
     if (sel.size === 1 && sel.solids.length === 1 && cages.has(sel.solids[0])) return startCageEdit(sel.solids[0]);
     const curves = [...new Set([...sel.curves, ...sel.list('vertex').map(v => v.id)])].filter(curveById);
-    const faces = sel.list('face'), solids = sel.solids.filter(b => org.shows(b));
-    if (!curves.length && !faces.length && !solids.length) return toast('SELECT CURVES, FACES OR SOLIDS TO SHOW OR HIDE THEIR POINTS');
+    // A picked face control point stands for its face, as in Plasticity ("select a face or CV point").
+    const poles = sel.list('pole');
+    const faces = [...sel.list('face'), ...poles.map(p => ({ body: p.body, n: p.face }))]
+      .filter((f, i, a) => a.findIndex(g => g.body === f.body && g.n === f.n) === i);
+    const solids = sel.solids.filter(b => org.shows(b));
+    if (!curves.length && !faces.length && !solids.length) {
+      // Nothing picked: hide every shown point, so there is always a way out (Plasticity asks for a pick).
+      if (!shownPoints.curves.size && !shownPoints.faces.size) return toast('SELECT CURVES, FACES OR SOLIDS TO SHOW OR HIDE THEIR POINTS');
+      shownPoints.curves.clear();
+      shownPoints.faces.clear();
+      paintShownPoints();
+      return toast('ALL POINTS HIDDEN');
+    }
     if ((faces.length || solids.length) && !backend.facePoles) return toast('FACE POINTS ARE NOT IN THIS BUILD YET');
     // One switch for the whole selection: everything already showing hides, otherwise all show.
     const show = ![...curves.map(id => shownPoints.curves.has(id)), ...faces.map(f => facesShown(f.body, f.n)), ...solids.map(b => shownPoints.faces.get(b) === 'all')].every(Boolean);
@@ -4078,6 +4089,8 @@ export async function mount(root, backend) {
       show ? w.add(n) : w.delete(n);
       if (w.size) shownPoints.faces.set(body, w); else shownPoints.faces.delete(body);
     }
+    // Hidden points can't stay picked.
+    if (!show && poles.length) { for (const p of poles) sel.remove(p); selectionChanged({ quiet: true }); }
     paintShownPoints();
     const what = [curves.length && `${curves.length} CURVE${curves.length > 1 ? 'S' : ''}`, faces.length && `${faces.length} FACE${faces.length > 1 ? 'S' : ''}`, solids.length && `${solids.length} SOLID${solids.length > 1 ? 'S' : ''}`].filter(Boolean).join(' · ');
     toast(`POINTS ${show ? 'SHOWN' : 'HIDDEN'} · ${what}`);
