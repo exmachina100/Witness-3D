@@ -153,6 +153,7 @@ import { g3Blend } from '../g3Blend.js';
 import { falloff as poleFalloff } from '../poleFalloff.js';
 import { surfacePoint } from '../splineEval.js';
 import { scrubFields } from './scrub.js';
+import { ViewHistory } from './viewHistory.js';
 import { checkMeasure, circleOf3, measureAxis, measureShape, radiusMeasure } from './measures.js';
 import { arcPoints, circleThrough, curveFromNurbs, cvPoints, ellipsePoints, endTangent, helixPoints, loops, nurbsLoop, nurbsPoints, polygonCorners, spiralAngle, tangentArc, tangentArcEnds } from '../curves.js';
 
@@ -2833,6 +2834,14 @@ export async function mount(root, backend) {
     if (reducedMotion.matches) { turning = t; stepTurn(t.t0 + t.ms); return; }
     turning = t;
   }
+  /** Twist (the Focus nav's more menu, after Alias's twist): roll the view `deg` about the line of sight. */
+  function rollBy(deg) {
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+    const back = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 2);
+    const t = { axis: back.normalize(), angle: deg * DEG, offset: camera.position.clone().sub(controls.target), up: up.clone(), t0: performance.now(), ms: VIEW_MS };
+    turning = t;
+    if (reducedMotion.matches) stepTurn(t.t0 + t.ms);
+  }
   function setView(name, { animate = true, closest = false } = {}) {
     const v = VIEWS[name];
     // A named view stands upright again after arcball turns rolled it.
@@ -5174,6 +5183,25 @@ export async function mount(root, backend) {
   const xfPrefs = { orient: 'world', pivot: 'bbox' };
   const grid = new THREE.GridHelper(400, 40, COLORS.gridMajor, COLORS.grid);
   scene.add(grid);
+  // A seamless grid: it fades out smoothly with distance from where the view looks, and again
+  // towards its own edge, so it melts into the background and never ends in a hard line.
+  const gridFade = { center: { value: new THREE.Vector3() }, radius: { value: 200 }, edge: { value: 200 } };
+  grid.material.transparent = true;
+  grid.material.depthWrite = false;
+  grid.material.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { fadeCenter: gridFade.center, fadeRadius: gridFade.radius, fadeEdge: gridFade.edge });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGridW;\nvarying vec3 vGridL;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGridL = position;\nvGridW = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGridW;\nvarying vec3 vGridL;\nuniform vec3 fadeCenter;\nuniform float fadeRadius;\nuniform float fadeEdge;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= (1.0 - smoothstep(0.2 * fadeRadius, fadeRadius, distance(vGridW, fadeCenter)))\n    * (1.0 - smoothstep(0.6 * fadeEdge, fadeEdge, max(abs(vGridL.x), abs(vGridL.z))));');
+  };
+  function stepGridFade() {
+    const span = camera.isOrthographicCamera ? (camera.top - camera.bottom) / camera.zoom : camera.position.distanceTo(controls.target);
+    gridFade.center.value.copy(controls.target);
+    gridFade.radius.value = THREE.MathUtils.clamp(span * 1.1, 20, gridFade.edge.value);
+  }
   syncGrid = () => { grid.visible = !overlaysOff && !studioLook; };
   // Lines at every snap step with a major line every "Line every" steps (Plasticity: Grid and Units).
   let gridShape = '';
@@ -5186,9 +5214,14 @@ export async function mount(root, backend) {
     grid.geometry.dispose();
     grid.geometry = geo;
     grid.userData.major = g.major;
+    gridFade.edge.value = extent / 2;
     // The Z axis through the origin, blue, standing up from the grid as in Plasticity's viewport.
     if (grid.userData.zAxis) { grid.remove(grid.userData.zAxis); grid.userData.zAxis.geometry.dispose(); }
-    const z = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -extent / 2, 0), new THREE.Vector3(0, extent / 2, 0)]), new THREE.LineBasicMaterial({ color: AXIS_COLORS.z, transparent: true, opacity: 0.8 }));
+    // It shares the grid's material, so it fades into the background the same way.
+    const zGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -extent / 2, 0), new THREE.Vector3(0, extent / 2, 0)]);
+    const zc = new THREE.Color(AXIS_COLORS.z);
+    zGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array([...zc.toArray(), ...zc.toArray()]), 3));
+    const z = new THREE.Line(zGeo, grid.material);
     grid.add(grid.userData.zAxis = z);
     return true;
   }
@@ -19342,6 +19375,7 @@ export async function mount(root, backend) {
   }
   /** The Focus dock's left part: what is selected, by kind and count, with the kind's icon. */
   function renderDockContext() {
+    markLiveModes();
     if (!$('fd-what')) return;
     const list = sel.list(), counts = new Map();
     for (const it of list) counts.set(it.kind, (counts.get(it.kind) ?? 0) + 1);
@@ -19351,6 +19385,11 @@ export async function mount(root, backend) {
     const first = list[0]?.kind, ico = { face: 'mode-face', edge: 'mode-edge', point: 'mode-point', pole: 'mode-point', vertex: 'mode-point', curve: 'spline' }[first] ?? 'mode-solid';
     $('fd-ico').innerHTML = icon(ico);
     $('fd-ico').classList.toggle('on', !!list.length);
+  }
+  /** Mark the selection-mode buttons for the kinds selected right now (and only those). */
+  function markLiveModes() {
+    const live = new Set(sel.list().map(it => ({ pole: 'point', vertex: 'point', point: 'point', edge: 'edge', face: 'face', region: 'face', solid: 'solid' })[it.kind]).filter(Boolean));
+    for (const b of $$('[data-mode]')) b.toggleAttribute('data-live', live.has(b.dataset.mode));
   }
   /**
    * The Command Bar's ••• (Shift+F): Plasticity's Suggested Commands window, the bar extended
@@ -20198,7 +20237,94 @@ export async function mount(root, backend) {
     ortho: () => setOrtho(!camera.isOrthographicCamera),
     focus: () => focus(),
     home: () => setView('iso'),
+    prev: () => goBackView(),
+    more: b => toggleNavMore(b),
   });
+  // The Focus layout's nav extras (hidden in Classic): previous view, turntable, and the "more"
+  // dropdown with twist, saved views, plane from view and squish.
+  const viewHist = new ViewHistory();
+  const viewNow = () => ({ position: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(), zoom: camera.zoom });
+  function goBackView() {
+    const v = viewHist.back();
+    if (!v) return;
+    if (turntable.on) setTurntable(false);
+    camera.up.fromArray(v.up);
+    if (camera.isOrthographicCamera && Math.abs(camera.zoom - v.zoom) > 1e-6) { camera.zoom = v.zoom; camera.updateProjectionMatrix(); }
+    turnTo(new THREE.Vector3(...v.target), new THREE.Vector3(...v.position));
+  }
+  const turntable = { on: false, last: 0 };
+  function setTurntable(on) {
+    turntable.on = on; turntable.last = 0;
+    $('nav')?.classList.toggle('f-spinning', on);
+    navMore.querySelector('[data-fnav="turntable"]')?.setAttribute('aria-pressed', String(on));
+  }
+  function stepTurntable(now) {
+    if (!turntable.on || turning) { turntable.last = 0; return; }
+    const dt = turntable.last ? Math.min(0.05, (now - turntable.last) / 1000) : 0;
+    turntable.last = now;
+    if (dt) orbitBy(dt * 0.45, 0);
+  }
+  // Any hand on the view stops the turntable, as a hand on a real one would.
+  canvas.addEventListener('pointerdown', () => { if (turntable.on) setTurntable(false); }, true);
+  canvas.addEventListener('wheel', () => { if (turntable.on) setTurntable(false); }, { capture: true, passive: true });
+  const navMore = document.createElement('div');
+  navMore.className = 'pmenu fnav-more';
+  navMore.dataset.id = 'fnav-more';
+  navMore.setAttribute('role', 'menu');
+  navMore.hidden = true;
+  document.body.appendChild(navMore);
+  let navMoreBtn = null;
+  const escHtml = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  function drawNavMore() {
+    const views = savedCameras.map((c, i) => `<button role="menuitem" data-fnav="cam" data-i="${i}">${icon('nav-focus')}<span>${escHtml(c.name)}</span></button>`).join('');
+    navMore.innerHTML = `
+      <button role="menuitemcheckbox" data-fnav="turntable" aria-pressed="${turntable.on}" title="Turntable: the view turns slowly about the vertical; touch the view to stop">${icon('nav-turntable')}<span>TURNTABLE</span></button>
+      <div class="fnav-row" role="group" aria-label="Twist"><span class="fnav-lab">${icon('nav-flip')}<span>TWIST</span></span><button data-fnav="twist" data-deg="-15" title="Twist the view 15° anticlockwise">${icon('nav-roll-ccw')}</button><button data-fnav="twist" data-deg="15" title="Twist the view 15° clockwise">${icon('nav-roll-cw')}</button></div>
+      <hr>
+      <div class="fnav-head">SAVED VIEWS</div>
+      ${views || '<div class="fnav-none">NONE SAVED</div>'}
+      <button role="menuitem" data-fnav="save" title="Save camera: this view, field of view and depth of field, kept in the file">${icon('cam-save')}<span>SAVE THIS VIEW</span></button>
+      <hr>
+      <button role="menuitem" data-fnav="plane" title="Construction plane facing the view">${icon('plane-view')}<span>PLANE FROM VIEW</span><kbd>Ctrl+Space</kbd></button>
+      <div class="fnav-row"><label class="fnav-lab" for="w3d-fnav-squish" title="Squish: compresses the perspective view along the depth (1 is none)">${icon('nav-squish')}<span>SQUISH</span></label><input id="w3d-fnav-squish" data-fnav="squish" type="range" min="0.25" max="4" step="0.05" value="${squish}"><output>${Number(squish).toFixed(2)}</output></div>`;
+  }
+  function closeNavMore() {
+    navMore.hidden = true;
+    navMoreBtn?.setAttribute('aria-expanded', 'false');
+  }
+  function toggleNavMore(b) {
+    if (!navMore.hidden) return closeNavMore();
+    navMoreBtn = b;
+    drawNavMore();
+    navMore.hidden = false;
+    b.setAttribute('aria-expanded', 'true');
+    const r = b.getBoundingClientRect(), w = navMore.offsetWidth, h = navMore.offsetHeight;
+    navMore.style.left = `${Math.max(4, r.left - w - 10)}px`;
+    navMore.style.top = `${Math.max(4, Math.min(r.top - 8, innerHeight - h - 4))}px`;
+  }
+  navMore.addEventListener('mousedown', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+  navMore.addEventListener('click', e => {
+    const b = e.target.closest('button[data-fnav]');
+    if (!b) return;
+    const what = b.dataset.fnav;
+    if (what === 'turntable') { setTurntable(!turntable.on); return closeNavMore(); }
+    if (what === 'twist') return rollBy(Number(b.dataset.deg));
+    if (what === 'cam') { closeNavMore(); return useCamera(Number(b.dataset.i)); }
+    if (what === 'save') { saveCamera(); return drawNavMore(); }
+    if (what === 'plane') { closeNavMore(); return doAction('plane:view'); }
+  });
+  navMore.addEventListener('input', e => {
+    if (e.target.dataset.fnav !== 'squish') return;
+    $('squish').value = e.target.value;
+    $('squish').dispatchEvent(new Event('input'));
+    e.target.nextElementSibling.textContent = Number(e.target.value).toFixed(2);
+  });
+  document.addEventListener('pointerdown', e => { if (!navMore.hidden && !navMore.contains(e.target) && !navMoreBtn?.contains(e.target)) closeNavMore(); }, true);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!navMore.hidden) { e.stopPropagation(); closeNavMore(); }
+    else if (turntable.on) { e.stopPropagation(); setTurntable(false); }
+  }, true);
   for (const b of $$('[data-mode]')) b.onclick = e => doAction(b.dataset.mode === 'all' ? 'mode:all' : `${e.shiftKey ? 'mode-toggle' : 'mode'}:${b.dataset.mode}`);
   for (const b of $$('[data-action]')) b.onclick = () => doAction(b.dataset.action);
   // The Focus dock's verb tabs: one pane each, the choice kept on this browser.
@@ -20995,8 +21121,12 @@ export async function mount(root, backend) {
     if (squish !== 1) { const f = persp.position.distanceTo(controls.target); if (Math.abs(f - (persp.userData.focus ?? 0)) > 1e-3 * f) { persp.userData.focus = f; persp.updateProjectionMatrix(); } }
     stepTurn(performance.now());
     stepSpaceMouse(performance.now());
+    stepTurntable(performance.now());
+    stepGridFade();
     if (!turning) controls.update();
     nav.update(camera, camera.isOrthographicCamera);
+    viewHist.note(viewNow(), performance.now());
+    if (nav.prevBtn.disabled === viewHist.canGoBack) nav.prevBtn.disabled = !viewHist.canGoBack;
     cmd?.guide?.userData.step();
     if (cmd?.gizmo) cmd.gizmo.render(cmd.gizmo.value);
     for (const g of [...Object.values(cmd?.dots ?? {}), ...(cmd?.extraGizmos?.() ?? [])]) if (g?.visible !== false) g.render(g.value);

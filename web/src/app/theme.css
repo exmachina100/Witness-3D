@@ -236,8 +236,8 @@ html[data-theme="soft"][data-tone="light"] {
   --tx-2: #55534e;
   --tx-3: #8b8982;
   --hover: rgba(28, 28, 26, 0.05);
-  --press: #1c1c1a;
-  --on-press: #f4f3ef;
+  --press: rgba(28, 28, 26, 0.08);
+  --on-press: #1c1c1a;
   --float: rgba(246, 245, 241, 0.86);
   --kbd: rgba(255, 255, 255, 0.7);
   --sh-float: 0 0 0 1px rgba(28, 28, 26, 0.13), 0 8px 22px -14px rgba(28, 28, 26, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.7);
@@ -261,8 +261,8 @@ html[data-theme="soft"][data-tone="dark"] {
   --tx-2: #a4a29b;
   --tx-3: #6f6d67;
   --hover: rgba(236, 234, 226, 0.05);
-  --press: #ecebe5;
-  --on-press: #151514;
+  --press: rgba(236, 235, 229, 0.12);
+  --on-press: #ecebe5;
   --float: rgba(25, 25, 24, 0.86);
   --kbd: rgba(255, 255, 255, 0.06);
   --sh-float: 0 0 0 1px rgba(236, 234, 226, 0.1), 0 10px 26px -12px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.03);
@@ -298,7 +298,7 @@ html[data-theme="soft"][data-tone] .bar .file { background: var(--sf-2); box-sha
 html[data-theme="soft"][data-tone] .rail, html[data-theme="soft"][data-tone] .modes, html[data-theme="soft"][data-tone] .nav-buttons, html[data-theme="soft"][data-tone] .vhead:not(.panel-bar), html[data-theme="soft"][data-tone] .cmdbar, html[data-theme="soft"][data-tone] .cmd-dialog, html[data-theme="soft"][data-tone] .palette, html[data-theme="soft"][data-tone] .flyout, html[data-theme="soft"][data-tone] .pmenu, html[data-theme="soft"][data-tone] .bar-more, html[data-theme="soft"][data-tone] .vpop, html[data-theme="soft"][data-tone] .prefs, html[data-theme="soft"][data-tone] .pickmenu, html[data-theme="soft"][data-tone] .recover, html[data-theme="soft"][data-tone] .sec.xdialog, html[data-theme="soft"][data-tone] .vtitle, html[data-theme="soft"][data-tone] .vshade, html[data-theme="soft"][data-tone] .radial-item { background: var(--float); color: var(--tx); box-shadow: var(--sh-float); backdrop-filter: blur(14px) saturate(1.1); }
 html[data-theme="soft"][data-tone] .ws-tabs, html[data-theme="soft"][data-tone] .tabs, html[data-theme="soft"][data-tone] .seg { background: var(--sf-2); box-shadow: inset 0 0 0 1px var(--bd); }
 /* pressed and chosen: solid ink with the icon reversed (the accent strokes stay accent) */
-html[data-theme="soft"][data-tone] .rail .family .tool[aria-pressed="true"], html[data-theme="soft"][data-tone] .modes button[aria-pressed="true"], html[data-theme="soft"][data-tone] .vhead button[aria-pressed="true"], html[data-theme="soft"][data-tone] .vhead button[aria-expanded="true"], html[data-theme="soft"][data-tone] .vshade button[aria-pressed="true"], html[data-theme="soft"][data-tone] .vshade button[aria-expanded="true"], html[data-theme="soft"][data-tone] .ws-tabs button[aria-selected="true"], html[data-theme="soft"][data-tone] .cmd-dialog .seg.icons button[aria-pressed="true"], html[data-theme="soft"][data-tone] .cmd-dialog .field .link[aria-pressed="true"], html[data-theme="soft"][data-tone] .side-toggle[aria-pressed="true"]:hover { background: var(--press); color: var(--on-press); border-color: var(--press); }
+html[data-theme="soft"][data-tone] .rail .family .tool[aria-pressed="true"], html[data-theme="soft"][data-tone] .modes button[aria-pressed="true"], html[data-theme="soft"][data-tone] .vhead button[aria-pressed="true"], html[data-theme="soft"][data-tone] .vhead button[aria-expanded="true"], html[data-theme="soft"][data-tone] .vshade button[aria-pressed="true"], html[data-theme="soft"][data-tone] .vshade button[aria-expanded="true"], html[data-theme="soft"][data-tone] .ws-tabs button[aria-selected="true"], html[data-theme="soft"][data-tone] .cmd-dialog .seg.icons button[aria-pressed="true"], html[data-theme="soft"][data-tone] .cmd-dialog .field .link[aria-pressed="true"], html[data-theme="soft"][data-tone] .side-toggle[aria-pressed="true"]:hover { background: var(--press); color: var(--on-press); border-color: transparent; box-shadow: inset 0 -2px 0 var(--accent); }
 html[data-theme="soft"][data-tone] [aria-pressed="true"] > .ico { stroke: currentColor; }
 html[data-theme="soft"][data-tone] [aria-pressed="true"] > .ico .ac { stroke: var(--accent); }
 html[data-theme="soft"][data-tone] .tabs button[aria-selected="true"], html[data-theme="soft"][data-tone] .seg button[aria-pressed="true"], html[data-theme="soft"][data-tone] .palette li[aria-selected="true"], html[data-theme="soft"][data-tone] .prefs .pf-tabs button[aria-selected="true"] { background: var(--sf); color: var(--tx); box-shadow: 0 0 0 1px var(--bd-2), 0 1px 2px rgba(0, 0, 0, 0.08); }
@@ -333,3 +333,13 @@ html[data-theme="soft"][data-tone="light"] .view::before { background: radial-gr
 html[data-theme="soft"][data-tone="dark"] .view::before { background: radial-gradient(60% 55% at 50% 52%, rgba(255, 255, 255, 0.04), transparent 70%), linear-gradient(to bottom, transparent 75%, rgba(0, 0, 0, 0.2)); }
 html[data-theme="soft"][data-tone] .theme-toggle[aria-pressed="true"] { background: transparent; color: var(--tx); }
 html[data-theme="soft"][data-tone] button:focus-visible, html[data-theme="soft"][data-tone] input:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+
+/* Selection modes (every theme, both layouts): a mode that is on is a plain icon, one that is off is
+   faded, and only the kind that is selected right now is marked, with a quiet tint and an accent
+   tick. All four modes can be on at once (Plasticity's default), so "on" must not shout. */
+.modes button[data-mode], .fbar .fb[data-mode] { background: transparent !important; color: var(--tx, var(--ink)) !important; box-shadow: none !important; transition: background-color 0.2s, opacity 0.2s, box-shadow 0.25s; }
+.modes button[data-mode][aria-pressed="false"], .fbar .fb[data-mode][aria-pressed="false"] { opacity: 0.38; }
+.modes button[data-mode][aria-pressed="true"] > .ico .ac, .fbar .fb[data-mode][aria-pressed="true"] .ico .ac { stroke: currentColor; }
+.modes button[data-mode][data-live], .fbar .fb[data-mode][data-live] { background: color-mix(in srgb, var(--tx, var(--ink)) 8%, transparent) !important; box-shadow: inset 0 -2px 0 var(--accent) !important; opacity: 1; }
+.modes button[data-mode][data-live] > .ico .ac, .fbar .fb[data-mode][data-live] .ico .ac { stroke: var(--accent); }
+.fbar .fb-slide[aria-label="Selection mode"] .fb-pill { display: none; }

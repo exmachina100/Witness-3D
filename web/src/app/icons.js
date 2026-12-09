@@ -101,6 +101,12 @@ const ICONS = {
     'nav-flip': `<path d="M9 9h6v6H9z"/><path ${A} d="M4 12a8 8 0 0 0 16 0M20 17v-5h-5"/>`,
     // Failure banner: a no-entry sign.
     fail: `<circle cx="12" cy="12" r="8"/><path ${A} d="M6.5 17.5l11-11"/>`,
+    // The Focus nav bar: previous view (a frame with a back arrow), its "more" dropdown, turntable
+    // (a plinth with a ring round it) and squish (a box pressed between two arrows).
+    'nav-prev': `<path d="M18 8.5A7 7 0 1 0 19 12"/><path ${A} d="M19 4v4.5h-4.5"/>`,
+    'nav-more': `<path ${A} d="M7 14.5l5-5 5 5"/>`,
+    'nav-turntable': `<path d="M9 9h6v7H9z"/><path d="M4 18h16"/><path ${A} d="M3.5 13a8.5 3 0 0 0 17 0M18 10.5l2.5 2.5-3 1"/>`,
+    'nav-squish': `<path d="M7 10h10v4H7z"/><path ${A} d="M12 2v5M9.5 4.5L12 7l2.5-2.5M12 22v-5M9.5 19.5L12 17l2.5 2.5"/>`,
     'nav-home': `<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path ${A} d="M10 20v-6h4v6"/>`,
     // Round 7 curve editing: the accent is the curve made, or the piece cut away.
     'offset-curve': `<path d="M4 18V9a5 5 0 0 1 5-5h11"/><path ${A} d="M8 20v-9a3 3 0 0 1 3-3h9"/>`,

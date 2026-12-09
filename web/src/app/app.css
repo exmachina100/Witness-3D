@@ -419,6 +419,7 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .nav-buttons .ico { width: 16px; height: 16px; }
 .nav-buttons [data-nav="zoom"], .nav-buttons [data-nav="pan"] { cursor: ns-resize; }
 .nav-buttons [data-nav="pan"] { cursor: move; }
+.nav-buttons .nav-x { display: none; }
 .nav-menu { width: 230px; z-index: 30; }
 .nav-pad { display: grid; grid-template-columns: repeat(3, 34px); gap: 2px; justify-content: center; padding: 6px 0 4px; }
 .nav-menu .nav-pad button { width: 34px; height: 30px; padding: 0; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--rule-soft); }
@@ -940,3 +941,4 @@ input.scrubbing { border-color: var(--accent); }
 /* Seam bar: a live seam link's readout, held (green) or broken (red). */
 .seam-readout[data-level="held"] { border-color: #3ecf6b; color: #3ecf6b; }
 .seam-readout[data-level="broken"] { border-color: #ff4d4d; color: #ff4d4d; }
+.nav-ring { display: none; }
