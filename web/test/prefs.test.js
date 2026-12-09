@@ -69,3 +69,13 @@ test('the Technical theme flips light and dark, and goes on the page as Soft wit
     assert.equal(p.appearance.background, THEME_COLORS['tech-light'].background);
     assert.equal(p.appearance.edge, '#1c1c1a');
 });
+
+test('the layout is Classic unless Focus is chosen, and the switch flips between the two', async () => {
+    const { toggledLayout } = await import('../src/app/prefs.js');
+    assert.equal(defaultPrefs().appearance.layout, 'classic');
+    assert.equal(readPrefs({ appearance: { layout: 'focus' } }).appearance.layout, 'focus');
+    assert.equal(readPrefs({ appearance: { layout: 'sideways' } }).appearance.layout, 'classic');
+    assert.deepEqual(changedPrefs(setPref(defaultPrefs(), 'appearance', 'layout', 'focus')), { appearance: { layout: 'focus' } });
+    assert.equal(toggledLayout('classic'), 'focus');
+    assert.equal(toggledLayout('focus'), 'classic');
+});

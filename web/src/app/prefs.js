@@ -33,6 +33,10 @@ export const PREF_FIELDS = {
         // sun/moon button in the top bar flips between them). Picking one also takes its viewport and
         // accent colours (THEME_COLORS); they can still be changed after. Only the look changes.
         { key: 'theme', label: 'THEME', type: 'choice', value: 'soft', options: ['soft', 'classic', 'tech-light', 'tech-dark'] },
+        // The window's layout: Classic (Plasticity's places: panels left and right, rail, command bar) or
+        // Focus (the model in front: one floating top bar, the panels as drawers on demand; focus.css).
+        // Only where controls sit changes; every command, key and option is the same in both.
+        { key: 'layout', label: 'LAYOUT', type: 'choice', value: 'classic', options: ['classic', 'focus'] },
         // Plasticity's Appearance colour groups: Accent, Supporting (the active collection and connected points),
         // Neutral (menus and toolbars), Viewport (with preset swatches), Grid, edges, Measurement.
         { key: 'accent', label: 'ACCENT', type: 'color', value: '#ff5c1f' },
@@ -142,6 +146,9 @@ export function themeAttrs(theme) {
     if (theme === 'tech-dark') return { theme: 'soft', tone: 'dark' };
     return { theme, tone: '' };
 }
+
+/** The other layout (the layout switch in the top bar, and the palette's Toggle Focus layout). */
+export const toggledLayout = layout => (layout === 'focus' ? 'classic' : 'focus');
 
 /** The prefs in `theme` with that theme's colours. */
 export function withTheme(prefs, theme) {
