@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Witness 3D: proposed dialogs (Focus command card style)</title>
+<style>
+@font-face { font-family: JBM; src: url(../../web/src/app/fonts/JetBrainsMono-latin.woff2) format('woff2'); }
+:root { --bg:#efeee9; --card:#f7f6f2; --tx:#1c1c1a; --muted:#8a8984; --line:rgba(28,28,26,.22); --soft:rgba(28,28,26,.10); --accent:#f0562b; --ok:#2e9e5b; --warn:#d98b1c; --bad:#d23f31; }
+* { box-sizing:border-box; }
+body { margin:0; padding:40px 44px 48px; background:var(--bg); color:var(--tx); font:11px/1.4 JBM, ui-monospace, monospace; letter-spacing:.04em;
+  background-image:linear-gradient(var(--soft) 1px,transparent 1px),linear-gradient(90deg,var(--soft) 1px,transparent 1px); background-size:32px 32px; }
+h1 { font-size:12px; letter-spacing:.18em; font-weight:400; margin:0 0 6px; }
+h1 b { color:var(--accent); font-weight:400; }
+.sub { color:var(--muted); font-size:10px; letter-spacing:.12em; margin:0 0 26px; }
+.row { display:flex; gap:22px; align-items:flex-start; }
+.card { width:288px; background:var(--card); border:1px solid var(--line); border-radius:14px; box-shadow:0 12px 40px rgba(0,0,0,.10); padding:14px 16px 16px; }
+.head { display:flex; align-items:center; gap:8px; font-size:10.5px; letter-spacing:.16em; margin-bottom:8px; }
+.dot { width:8px; height:8px; border-radius:50%; background:var(--accent); }
+.head .sp { flex:1; }
+.head .i { width:14px; height:14px; border:1px solid var(--muted); border-radius:50%; color:var(--muted); font-size:8px; display:grid; place-items:center; }
+.step { color:var(--accent); font-size:10px; letter-spacing:.1em; margin:2px 0 12px; line-height:1.6; }
+.lbl { font-size:9px; letter-spacing:.16em; color:var(--muted); margin:12px 0 5px; display:flex; justify-content:space-between; }
+.lbl b { color:var(--tx); font-weight:400; }
+.field { display:flex; align-items:center; justify-content:space-between; border:1px solid var(--line); border-radius:8px; height:30px; padding:0 10px; background:var(--card); }
+.field .u { color:var(--muted); }
+.field .expr { color:var(--accent); }
+.pair { display:flex; gap:6px; } .pair .field { flex:1; }
+.seg { display:flex; gap:6px; } .seg span { flex:1; height:30px; border:1px solid var(--line); border-radius:8px; display:grid; place-items:center; }
+.seg span.on { border-color:var(--tx); box-shadow:inset 0 -2px 0 var(--accent); background:#e9e8e2; }
+.sw { display:flex; align-items:center; justify-content:space-between; border:1px solid var(--line); border-radius:8px; height:30px; padding:0 10px; margin-top:6px; }
+.sw i { font-style:normal; color:var(--muted); margin-left:auto; margin-right:10px; }
+.tog { width:22px; height:12px; border-radius:6px; background:#cfcdc6; position:relative; }
+.tog::after { content:''; position:absolute; left:2px; top:2px; width:8px; height:8px; border-radius:50%; background:var(--tx); }
+.tog.on { background:var(--accent); } .tog.on::after { left:12px; background:#fff; }
+.var { display:grid; grid-template-columns:1fr 1.3fr 22px; gap:6px; align-items:center; margin-top:6px; }
+.var .n { color:var(--accent); }
+.var .used { color:var(--muted); font-size:9px; text-align:right; }
+.slider { height:18px; position:relative; margin-top:4px; }
+.slider::before { content:''; position:absolute; left:0; right:0; top:8px; height:2px; background:var(--line); }
+.slider i { position:absolute; top:3px; width:12px; height:12px; border-radius:50%; background:var(--card); border:1.5px solid var(--accent); }
+.slider b { position:absolute; left:0; top:8px; height:2px; background:var(--accent); }
+.check { display:grid; grid-template-columns:16px 1fr auto; gap:8px; align-items:center; padding:7px 0; border-bottom:1px dashed var(--soft); }
+.check .m { width:12px; height:12px; border-radius:50%; }
+.ok { background:var(--ok); } .wa { background:var(--warn); } .ba { background:var(--bad); }
+.check .v { color:var(--muted); }
+.mini { margin-top:10px; height:84px; border:1px dashed var(--line); border-radius:8px; position:relative; overflow:hidden; background:#f2f1ec; }
+.foot { display:flex; gap:8px; margin-top:16px; }
+.cancel { display:flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:8px; height:36px; padding:0 8px; font-size:9.5px; letter-spacing:.12em; }
+kbd { font:inherit; font-size:9px; border:1px solid var(--line); border-radius:4px; padding:1px 4px; }
+.okb { flex:1; height:36px; border-radius:8px; background:var(--tx); color:var(--card); display:flex; align-items:center; justify-content:space-between; padding:0 14px; font-size:10.5px; letter-spacing:.16em; }
+.okb.go { background:var(--accent); }
+.note { color:var(--muted); font-size:9.5px; margin-top:10px; line-height:1.5; }
+.tag { display:inline-block; border:1px solid var(--accent); color:var(--accent); border-radius:4px; padding:0 4px; font-size:8.5px; letter-spacing:.12em; margin-left:6px; }
+.keys { margin-top:28px; color:var(--muted); font-size:10px; letter-spacing:.12em; }
+.keys span { color:var(--accent); }
+</style>
+</head>
+<body>
+<h1><b>W</b> &nbsp;PROPOSED DIALOGS / FOCUS COMMAND CARD STYLE</h1>
+<p class="sub">MOCKUP ONLY · NOT WIRED · SAME TOKENS AS FOCUS.CSS (CARD 288PX, RADIUS 14/8, ACCENT TICK, DARK OK BAR)</p>
+
+<div class="row">
+
+  <!-- 1 VARIABLES -->
+  <div class="card">
+    <div class="head"><span class="dot"></span>VARIABLES<span class="tag">NEW TAB</span><span class="sp"></span><span class="i">i</span></div>
+    <div class="step">TYPE =NAME IN ANY FIELD · CHANGES REMAKE EVERY RESULT THAT USES IT</div>
+    <div class="lbl">NAME / VALUE<b>USED BY</b></div>
+    <div class="var"><span class="field n">W</span><span class="field">80 <span class="u">mm</span></span><span class="used">1</span></div>
+    <div class="var"><span class="field n">D</span><span class="field">50 <span class="u">mm</span></span><span class="used">1</span></div>
+    <div class="var"><span class="field n">H</span><span class="field">30 <span class="u">mm</span></span><span class="used">1</span></div>
+    <div class="var"><span class="field n">wall</span><span class="field">3 <span class="u">mm</span></span><span class="used">2</span></div>
+    <div class="var"><span class="field n">r</span><span class="field"><span class="expr">wall*1.5</span><span class="u">4.5</span></span><span class="used">1</span></div>
+    <div class="lbl">WALL<b>3.00 MM</b></div>
+    <div class="slider"><b style="width:42%"></b><i style="left:40%"></i></div>
+    <div class="sw">+ ADD VARIABLE<i>N</i></div>
+    <div class="note">Rows highlight their results on hover. A variable still in use can't be deleted (the hint names its users).</div>
+  </div>
+
+  <!-- 2 HISTORY REOPEN -->
+  <div class="card">
+    <div class="head"><span class="dot"></span>HOLLOW<span class="tag">EDIT HISTORY</span><span class="sp"></span><span class="i">i</span></div>
+    <div class="step">REOPENED FROM RESULT · 2 RESULTS DOWNSTREAM WILL REMAKE (FILLET, ARRAY)</div>
+    <div class="lbl">INPUT BODY<b>BOX-01</b></div>
+    <div class="field">BOX-01 <span class="u">swap ⟲</span></div>
+    <div class="lbl">OPEN FACES<b>1</b></div>
+    <div class="field">TOP FACE <span class="u">pick ⟲</span></div>
+    <div class="lbl">THICKNESS</div>
+    <div class="field"><span class="expr">=wall</span><span class="u">3 mm</span></div>
+    <div class="sw">LINKED<i>L</i><span class="tog on"></span></div>
+    <div class="sw">BAKE (DROP HISTORY)<i>B</i><span class="tog"></span></div>
+    <div class="foot"><span class="cancel"><kbd>ESC</kbd>CANCEL</span><span class="okb">REMAKE 3 <span>↵</span></span></div>
+  </div>
+
+  <!-- 3 PATCH NETWORK -->
+  <div class="card">
+    <div class="head"><span class="dot"></span>PATCH<span class="sp"></span><span class="i">i</span></div>
+    <div class="step">C-01 … C-07 · NETWORK FOUND: 3 × 4 CURVES · BOUNDARY = OUTER 4</div>
+    <div class="lbl">METHOD</div>
+    <div class="seg"><span>FILL</span><span class="on">NETWORK</span><span>HOLE</span></div>
+    <div class="lbl">CONTINUITY (EDGES)<b>TAB</b></div>
+    <div class="seg"><span>G0</span><span class="on">G1</span><span>G2</span></div>
+    <div class="lbl">TOLERANCE</div>
+    <div class="field">0.01 <span class="u">mm</span></div>
+    <div class="sw">ANALYSIS<i>A</i><span class="tog on"></span></div>
+    <div class="check"><span class="m ok"></span>CURVES MET<span class="v">0.004 mm</span></div>
+    <div class="check"><span class="m ok"></span>TANGENT TO FACES<span class="v">0.21°</span></div>
+    <div class="foot"><span class="cancel"><kbd>ESC</kbd>CANCEL</span><span class="okb">OK <span>↵</span></span></div>
+  </div>
+
+</div>
+<div class="row" style="margin-top:22px">
+
+  <!-- 4 ARRAY ON FACE + ATTRACTOR -->
+  <div class="card">
+    <div class="head"><span class="dot"></span>RECTANGULAR ARRAY<span class="sp"></span><span class="i">i</span></div>
+    <div class="step">ON FACE: F-03 · ATTRACTOR: POINT P-01</div>
+    <div class="lbl">MODE<b>M</b></div>
+    <div class="seg"><span>SPACING</span><span>EXTENT</span><span class="on">ON FACE</span></div>
+    <div class="lbl">COUNT U / V<b>↑ ↓</b></div>
+    <div class="pair"><span class="field">12</span><span class="field">8</span></div>
+    <div class="sw">ATTRACTOR<i>T</i><span class="tog on"></span></div>
+    <div class="lbl">RADIUS / FALLOFF</div>
+    <div class="pair"><span class="field">40 <span class="u">mm</span></span><span class="field">SMOOTH</span></div>
+    <div class="lbl">SCALE NEAR → FAR</div>
+    <div class="pair"><span class="field">0.2</span><span class="field">1.0</span></div>
+    <div class="mini">
+      <svg width="256" height="84" viewBox="0 0 256 84">
+        <g fill="none" stroke="#1c1c1a" stroke-width="1">
+          <!-- circles sized by distance to attractor at (70,42) -->
+          <script>/* static */</script>
+        </g>
+      </svg>
+    </div>
+    <div class="foot"><span class="cancel"><kbd>ESC</kbd>CANCEL</span><span class="okb">OK <span>↵</span></span></div>
+  </div>
+
+  <!-- 5 POLYSPLINES REMESH -->
+  <div class="card">
+    <div class="head"><span class="dot"></span>POLYSPLINES<span class="sp"></span><span class="i">i</span></div>
+    <div class="step">SCAN-01.STL · 184,220 TRIANGLES → REMESH TO QUADS FIRST</div>
+    <div class="sw">REMESH<i>R</i><span class="tog on"></span></div>
+    <div class="lbl">TARGET QUADS</div>
+    <div class="field">2,000</div>
+    <div class="slider"><b style="width:30%"></b><i style="left:28%"></i></div>
+    <div class="lbl">FEATURE ANGLE</div>
+    <div class="field">30 <span class="u">°</span></div>
+    <div class="sw">SYMMETRY X<i>X</i><span class="tog"></span></div>
+    <div class="sw">MERGE PATCHES<i>M</i><span class="tog on"></span></div>
+    <div class="check"><span class="m ok"></span>DEVIATION (MAX)<span class="v">0.08 mm</span></div>
+    <div class="foot"><span class="cancel"><kbd>ESC</kbd>CANCEL</span><span class="okb">OK <span>↵</span></span></div>
+  </div>
+
+  <!-- 6 PRINT CHECK -->
+  <div class="card">
+    <div class="head"><span class="dot"></span>EXPORT MESH · PRINT CHECK<span class="sp"></span><span class="i">i</span></div>
+    <div class="step">3MF · 2 BODIES · CHECKED BEFORE WRITING</div>
+    <div class="check"><span class="m ok"></span>WATERTIGHT<span class="v">2 / 2</span></div>
+    <div class="check"><span class="m ok"></span>MANIFOLD<span class="v">yes</span></div>
+    <div class="check"><span class="m wa"></span>OVERHANG &gt; 45°<span class="v">12 % · show</span></div>
+    <div class="check"><span class="m ba"></span>THINNEST WALL<span class="v">0.6 mm · show</span></div>
+    <div class="check"><span class="m ok"></span>SIZE<span class="v">80 × 50 × 30 mm</span></div>
+    <div class="lbl">MIN WALL / OVERHANG</div>
+    <div class="pair"><span class="field">1.0 <span class="u">mm</span></span><span class="field">45 <span class="u">°</span></span></div>
+    <div class="note">"show" paints the problem faces red in the viewport, as Hollow failures already are.</div>
+    <div class="foot"><span class="cancel"><kbd>ESC</kbd>CANCEL</span><span class="okb go">EXPORT ANYWAY <span>↵</span></span></div>
+  </div>
+
+</div>
+<p class="keys">KEY LIST (BOTTOM RIGHT, AS TODAY): <span>TAB</span> CONTINUITY · <span>M</span> MODE · <span>T</span> ATTRACTOR · <span>R</span> REMESH · <span>A</span> ANALYSIS · <span>RMB / ↵</span> OK · <span>ESC</span> CANCEL — ALL INFERRED, NO PLASTICITY EQUIVALENT</p>
+<script>
+// draw the attractor preview grid
+const g = document.querySelector('.mini svg g');
+g.innerHTML = '';
+for (let i = 0; i < 12; i++) for (let j = 0; j < 4; j++) {
+  const x = 14 + i * 20, y = 12 + j * 20, d = Math.hypot(x - 70, y - 42);
+  const s = 0.2 + 0.8 * Math.min(1, d / 120) ** 0.8;
+  const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', (7 * s).toFixed(2));
+  g.appendChild(c);
+}
+const p = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+p.setAttribute('cx', 70); p.setAttribute('cy', 42); p.setAttribute('r', 3); p.setAttribute('fill', '#f0562b'); p.setAttribute('stroke', 'none');
+g.appendChild(p);
+</script>
+</body>
+</html>
