@@ -6708,10 +6708,7 @@ export async function mount(root, backend) {
   let focusToolId = null; // the running tool, for Focus's path line
   function showTool(id) {
     toolbar.setActive(id);
-    let inDock = false;
-    for (const b of $$('.fdock [data-fdrun]')) { const on = !!id && [`tool:${id}`, `start:${id}`, id].includes(b.dataset.fdrun); inDock ||= on && !b.closest('[data-fdpane]')?.hidden; b.setAttribute('aria-pressed', String(on)); }
-    // Focus: while one of the dock's tools runs, its family rises above the dock as a tray of tiles.
-    $('fdock')?.classList.toggle('f-tray', inDock);
+    for (const b of $$('.fdock [data-fdrun]')) b.setAttribute('aria-pressed', String(!!id && [`tool:${id}`, `start:${id}`, id].includes(b.dataset.fdrun)));
     focusToolId = id;
     renderFpath();
     for (const el of $$('[data-panel]')) el.hidden = el.dataset.panel !== (id === 'spiral' ? 'spiral' : DRAW[id] ? 'draw' : FORMS[id] ? 'form' : PRIMS[id] ? 'primitive' : id);

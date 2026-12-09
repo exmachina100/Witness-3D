@@ -300,15 +300,17 @@ html[data-layout="focus"] .fco.last i { border-top-color: var(--accent); }
   html[data-layout="focus"] .nav *, html[data-layout="focus"] .fnav-more, html[data-layout="focus"] .fnav-more * { animation: none !important; transition: none !important; }
 }
 
-/* While a dock tool runs, its family rises above the dock as a tray of tiles (mockup l2), the
-   running one lifted and inked; the dock keeps its tabs, context and snaps. */
-html[data-layout="focus"] .fdock.f-tray .fd-pane:not([hidden]) { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); display: flex; gap: 8px; padding: 8px; width: max-content; background: var(--f-card); border: 1px solid var(--f-line); border-radius: 14px; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: var(--sh-float, 0 8px 22px -14px rgba(0, 0, 0, 0.5)); animation: f-tray 0.3s var(--f-spring) both; }
-html[data-layout="focus"] .fdock.f-tray .fd-pane:not([hidden]) > .fb { width: 50px; height: 44px; border: 1px solid var(--f-line); border-radius: 10px; background: var(--f-card); }
-html[data-layout="focus"] .fdock.f-tray .fd-pane:not([hidden]) > .fb .ico { width: 18px; height: 18px; }
-html[data-layout="focus"] .fdock.f-tray .fd-pane:not([hidden]) > .fb[aria-pressed="true"] { transform: translateY(-3px); border-color: var(--tx, var(--ink)); background: var(--f-press); color: var(--tx, var(--ink)); box-shadow: inset 0 -2px 0 var(--accent); }
-html[data-layout="focus"] .fdock.f-tray .fd-pane:not([hidden]) > .fb[aria-pressed="true"]::after { display: none; }
-html[data-layout="focus"] .fdock.f-tray .fd-pane:not([hidden]) > .fb-sep { height: 28px; align-self: center; }
-@keyframes f-tray { from { opacity: 0; transform: translate(-50%, 10px) scale(0.97); } }
 @media (prefers-reduced-motion: reduce) {
   html[data-layout="focus"] .fpath, html[data-layout="focus"] .view > .keys, html[data-layout="focus"] .fdock .fd-pane, html[data-layout="focus"] .cmd-dialog, html[data-layout="focus"] .cmd-dialog *, html[data-layout="focus"] .fco { animation: none !important; transition: none !important; }
 }
+
+/* The outliner drawer: the same panel as Classic's (outliner, history, materials, assets, with
+   hide, lock, disable, groups, active collection, isolate and search), its tabs named under their
+   icons so Materials is easy to find; the path line steps aside while the drawer is out. */
+html[data-layout="focus"] .w3d > .left .tabs button { flex-direction: column; gap: 3px; height: auto; padding: 6px 0 5px; }
+html[data-layout="focus"] .w3d > .left .tabs button .sr-only { position: static; width: auto; height: auto; clip-path: none; overflow: visible; font-size: 8px; letter-spacing: 0.14em; color: var(--muted); }
+html[data-layout="focus"] .w3d > .left .tabs button[aria-selected="true"] .sr-only { color: var(--tx, var(--ink)); }
+html[data-layout="focus"] .w3d > .left .tabs [data-id="history-count"] { position: absolute; top: 3px; right: 8px; font-size: 8px; color: var(--accent); }
+html[data-layout="focus"] .w3d > .left .tabs button { position: relative; }
+html[data-layout="focus"] .w3d.f-left .fpath { left: 304px; }
+html[data-layout="focus"] .view > .isolated { top: 82px; }
