@@ -57,12 +57,13 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
 import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
-import { PROJECTIONS, projectionIndex } from '../texturePlacement.js';
+import { PROJECTIONS, placeTriangle, projectionIndex, textureTurn } from '../texturePlacement.js';
+import { SCANS, loadScanBytes, scanOf, scanGain } from './scans.js';
 import { wearGeometry } from '../wearMask.js';
 import { checkDecal, decalBox, decalSize, facingTriangles } from '../decals.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { paintSwatch } from './materialSwatch.js';
-import { PROC_TEXTURES, procKind, procPixels } from './materialTextures.js';
+import { PROC_HOLES, PROC_TEXTURES, procKind, procPixels } from './materialTextures.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -1114,7 +1115,8 @@ const SHELL = `
       </details>
       <details class="advanced" data-id="mat-texture">
         <summary title="An image laid on the body from three sides (Plasticity's Texture)">TEXTURE</summary>
-        ${MAP_SLOTS.map(([k, label]) => `<div class="field mat-map"><label>${label}</label><select data-mapname="${k}" aria-label="${label} map" title="One of our own textures, or an image you load"><option value="">NONE</option>${PROC_TEXTURES.map(([p, name]) => `<option value="proc:${p}">${name}</option>`).join('')}<option value="image" disabled>IMAGE</option></select><button data-mapload="${k}" title="Load an image (PNG, JPEG) as the ${label.toLowerCase()} map">${icon('matcap-load')}</button><button data-mapclear="${k}" title="Take the ${label.toLowerCase()} map off">${icon('delete')}</button></div>`).join('')}
+        <div class="field"><label for="w3d-mat-scan">SURFACE</label><select id="w3d-mat-scan" data-mat="scan" title="A scanned surface (CC0, Poly Haven and ambientCG): colour, normal, ambient occlusion, roughness and metalness at its real size"><option value="">NONE</option>${SCANS.map(sc => `<option value="${sc.id}" title="${sc.source} ${sc.asset} · ${sc.size} MM">${sc.name}</option>`).join('')}</select></div>
+        ${MAP_SLOTS.map(([k, label]) => `<div class="field mat-map"><label>${label}</label><select data-mapname="${k}" aria-label="${label} map" title="An image you load, or one of the older generated textures (Legacy procedural)"><option value="">NONE</option><optgroup label="LEGACY PROCEDURAL">${PROC_TEXTURES.map(([p, name]) => `<option value="proc:${p}">${name}</option>`).join('')}</optgroup><option value="image" disabled>IMAGE</option></select><button data-mapload="${k}" title="Load an image (PNG, JPEG) as the ${label.toLowerCase()} map">${icon('matcap-load')}</button><button data-mapclear="${k}" title="Take the ${label.toLowerCase()} map off">${icon('delete')}</button></div>`).join('')}
         <input data-id="mat-tex-file" type="file" accept="image/*" hidden>
         ${TEXTURE_FIELDS.map(([k, label, lo, hi, step]) => `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="number" step="${step}" min="${lo}" max="${hi}" value="0"></div>`).join('')}
         <div class="field"><label for="w3d-mat-proj">PROJECTION</label><select id="w3d-mat-proj" data-mat="textureProjection" title="How the maps are laid on: Box (tri-planar), Planar, Cylindrical or Spherical, along the turned axes">${PROJECTIONS.map(p => `<option value="${p.id}" title="${p.use}">${p.name.toUpperCase()}</option>`).join('')}</select></div>
@@ -1808,6 +1810,7 @@ export function closestViewDir(name, offset) {
   const along = Math.abs(x) > Math.abs(z) ? [Math.sign(x), 0] : [0, Math.sign(z)];
   return [along[0] * 0.0001, v.dir[1], along[1] * 0.0001];
 }
+const SCAN_UNIFORMS = ['scanOn', 'scanColor', 'scanNormal', 'scanArm', 'scanGain', 'normalStrength'];
 const WEAR_UNIFORMS = ['wearAmt', 'wearWidth', 'wearColor', 'dirtAmt', 'dirtWidth', 'dirtColor'];
 const VIEWS = {
   top: { dir: [0, 1, 0.0001], plane: 'XY' }, bottom: { dir: [0, -1, 0.0001], plane: 'XY' },
@@ -2825,7 +2828,7 @@ export async function mount(root, backend) {
   // break where faces only touch (G0). In render mode the faces keep the lit physical material.
   const shade = (own = false) => shader => {
     if (own) {
-      shader.fragmentShader = 'uniform bool texOn;\nuniform sampler2D texMap;\nuniform bool roughOn;\nuniform sampler2D roughMap;\nuniform bool bumpOn;\nuniform sampler2D bumpMap2;\nuniform float bumpStrength;\nuniform float texScale;\nuniform float texBlend;\nuniform mat3 texRot;\nuniform vec3 texOff;\nuniform int texProj;\nuniform float wearAmt;\nuniform float wearWidth;\nuniform vec3 wearColor;\nuniform float dirtAmt;\nuniform float dirtWidth;\nuniform vec3 dirtColor;\nvarying vec3 vCrease;\nvarying vec3 vCavity;\nvarying vec2 vBend;\n' + shader.fragmentShader
+      shader.fragmentShader = 'uniform bool texOn;\nuniform sampler2D texMap;\nuniform bool roughOn;\nuniform sampler2D roughMap;\nuniform bool bumpOn;\nuniform sampler2D bumpMap2;\nuniform float bumpStrength;\nuniform float texScale;\nuniform float texBlend;\nuniform mat3 texRot;\nuniform vec3 texOff;\nuniform int texProj;\nuniform float wearAmt;\nuniform float wearWidth;\nuniform vec3 wearColor;\nuniform float dirtAmt;\nuniform float dirtWidth;\nuniform vec3 dirtColor;\nuniform bool scanOn;\nuniform sampler2D scanColor;\nuniform sampler2D scanNormal;\nuniform sampler2D scanArm;\nuniform float scanGain;\nuniform float normalStrength;\nvarying vec3 vCrease;\nvarying vec3 vCavity;\nvarying vec2 vBend;\n' + shader.fragmentShader
         .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>
       // Box mapping: each map projected along each world axis of the turned frame, mixed by how
       // squarely the face looks along it.
@@ -2856,6 +2859,36 @@ export async function mount(root, backend) {
         vec3 grad = sign(det) * (dH.x * r1 + dH.y * r2);
         return normalize(abs(det) * n - grad);
       }
+      // Scanned surfaces (scans.js): their AO, roughness and metalness, read once per pixel.
+      vec4 armS = vec4(1.0);
+      // A scanned normal map laid on with the same mapping. Box: each side's tangent-space normal
+      // put on the world axes it was projected along and joined with the face normal (whiteout
+      // blend), then mixed by the box weights. Other projections: a tangent frame from how the
+      // position and the map's coordinates change across the pixel.
+      vec3 scanNormalView(vec3 nView) {
+        vec3 tw = boxAt();
+        vec3 N = texRot * normalize((vec4(nView, 0.0) * viewMatrix).xyz);
+        vec3 n;
+        if (texProj == 0) {
+          vec3 wt = boxWeights();
+          vec3 tx = texture2D(scanNormal, tw.zy).xyz * 2.0 - 1.0, ty = texture2D(scanNormal, tw.xz).xyz * 2.0 - 1.0, tz = texture2D(scanNormal, tw.xy).xyz * 2.0 - 1.0;
+          tx.xy *= normalStrength; ty.xy *= normalStrength; tz.xy *= normalStrength;
+          vec3 nx = vec3(tx.xy + N.zy, abs(tx.z) * N.x), ny = vec3(ty.xy + N.xz, abs(ty.z) * N.y), nz = vec3(tz.xy + N.xy, abs(tz.z) * N.z);
+          n = normalize(nx.zyx * wt.x + ny.xzy * wt.y + nz * wt.z);
+        } else {
+          float r = texProj == 2 ? length(tw.xy) : max(length(tw), 1e-5);
+          vec2 uv = texProj == 1 ? tw.xy : texProj == 2 ? vec2(atan(tw.y, tw.x) * r, tw.z) : vec2(atan(tw.y, tw.x) * r, asin(clamp(tw.z / r, -1.0, 1.0)) * r);
+          vec3 t = boxSample(scanNormal, tw, vec3(1.0)).xyz * 2.0 - 1.0;
+          t.xy *= normalStrength;
+          vec3 dp1 = dFdx(tw), dp2 = dFdy(tw);
+          vec2 du1 = dFdx(uv), du2 = dFdy(uv);
+          vec3 p2 = cross(dp2, N), p1 = cross(N, dp1);
+          vec3 T = p2 * du1.x + p1 * du2.x, B = p2 * du1.y + p1 * du2.y;
+          float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+          n = normalize(mat3(T * k, B * k, N) * t);
+        }
+        return normalize((viewMatrix * vec4(transpose(texRot) * n, 0.0)).xyz);
+      }
       // Edge wear and dirt (wearMask.js): distance in mm to the nearest crease side, or the bend,
       // broken up by value noise in model space.
       float wearMix = 0.0, dirtMix = 0.0;
@@ -2877,6 +2910,11 @@ export async function mount(root, backend) {
         // Grilles and meshes: their holes are cut out.
         if (tc.a < 0.5) discard;
       }
+      if (scanOn) {
+        vec3 tw = boxAt(), wt = boxWeights();
+        diffuseColor.rgb *= boxSample(scanColor, tw, wt).rgb * scanGain;
+        armS = boxSample(scanArm, tw, wt);
+      }
       if (wearAmt > 0.0 || dirtAmt > 0.0) {
         vec3 wp = (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz;
         if (wearAmt > 0.0) {
@@ -2896,18 +2934,24 @@ export async function mount(root, backend) {
       }`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       if (roughOn) roughnessFactor *= boxSample(roughMap, boxAt(), boxWeights()).g;
+      if (scanOn) roughnessFactor *= armS.g;
       roughnessFactor = mix(mix(roughnessFactor, 1.0, dirtMix), 0.42, wearMix);`)
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
       // Worn through the coat to bare metal.
+      if (scanOn) metalnessFactor *= armS.b;
       metalnessFactor = mix(metalnessFactor, 0.85, wearMix);`)
+        .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      // The scan's ambient occlusion darkens light from the surroundings in its crevices.
+      if (scanOn) { reflectedLight.indirectDiffuse *= armS.r; reflectedLight.indirectSpecular *= mix(1.0, armS.r, 0.7); }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (scanOn && normalStrength > 0.0) normal = scanNormalView(normal);
       if (bumpOn) {
         float h = boxSample(bumpMap2, boxAt(), boxWeights()).r * bumpStrength;
         normal = bumpNormal(-vViewPosition, normal, vec2(dFdx(h), dFdy(h)), faceDirection);
       }`);
       shader.vertexShader = 'attribute vec3 crease;\nattribute vec3 cavity;\nattribute vec2 bend;\nvarying vec3 vCrease;\nvarying vec3 vCavity;\nvarying vec2 vBend;\n' + shader.vertexShader
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n      vCrease = crease; vCavity = cavity; vBend = bend;');
-      for (const k of ['texOn', 'texMap', 'roughOn', 'roughMap', 'bumpOn', 'bumpMap2', 'bumpStrength', 'texScale', 'texBlend', 'texRot', 'texOff', 'texProj', ...WEAR_UNIFORMS]) shader.uniforms[k] = { value: null };
+      for (const k of ['texOn', 'texMap', 'roughOn', 'roughMap', 'bumpOn', 'bumpMap2', 'bumpStrength', 'texScale', 'texBlend', 'texRot', 'texOff', 'texProj', ...SCAN_UNIFORMS, ...WEAR_UNIFORMS]) shader.uniforms[k] = { value: null };
     }
     Object.assign(shader.uniforms, { ownColor: { value: own }, sectioned: shadeU.sectioned, shadeMode: shadeU.mode, pull: shadeU.pull, stripes: shadeU.stripes, draftSin: shadeU.draftSin, spacing: shadeU.spacing, bend: shadeU.bend, matcap: shadeU.matcap });
     shader.fragmentShader = 'uniform bool ownColor;\nuniform bool sectioned;\nuniform int shadeMode;\nuniform vec3 pull;\nuniform float stripes;\nuniform float draftSin;\nuniform float spacing;\nuniform float bend;\nuniform sampler2D matcap;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `
@@ -3055,6 +3099,7 @@ export async function mount(root, backend) {
       const own = shade(true);
       // Its texture's uniforms are the material's own; the program is shared.
       mat.userData.tex = { texOn: { value: false }, texMap: { value: null }, roughOn: { value: false }, roughMap: { value: null }, bumpOn: { value: false }, bumpMap2: { value: null }, bumpStrength: { value: 1 }, texScale: { value: 100 }, texBlend: { value: 0.5 }, texRot: { value: new THREE.Matrix3() }, texOff: { value: new THREE.Vector3() }, texProj: { value: 0 },
+        scanOn: { value: false }, scanColor: { value: null }, scanNormal: { value: null }, scanArm: { value: null }, scanGain: { value: 1 }, normalStrength: { value: 1 },
         wearAmt: { value: 0 }, wearWidth: { value: 1 }, wearColor: { value: new THREE.Color() }, dirtAmt: { value: 0 }, dirtWidth: { value: 1 }, dirtColor: { value: new THREE.Color() } };
       mat.onBeforeCompile = shader => { own(shader); Object.assign(shader.uniforms, mat.userData.tex); };
       mat.customProgramCacheKey = () => 'own';
@@ -3078,6 +3123,15 @@ export async function mount(root, backend) {
     t.texRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((m.textureRotX ?? 0) * DEG, (m.textureRotY ?? 0) * DEG, (m.textureRotZ ?? 0) * DEG)));
     t.texOff.value.set(m.textureOffsetX ?? 0, m.textureOffsetY ?? 0, m.textureOffsetZ ?? 0);
     t.texProj.value = projectionIndex(m.textureProjection);
+    const sc = scanOf(m.scan);
+    t.scanOn.value = !!sc;
+    // Its files, ready for a GLB export or a Studio snapshot that embeds them.
+    if (sc) loadScanBytes(sc.id).catch(() => {});
+    t.scanColor.value = sc ? textureOf(sc.color) : null;
+    t.scanNormal.value = sc ? textureOf(sc.normal, false) : null;
+    t.scanArm.value = sc ? textureOf(sc.arm, false) : null;
+    t.scanGain.value = scanGain(sc);
+    t.normalStrength.value = m.normalStrength ?? 1;
     const w = { ...WEAR_DEFAULTS, ...m };
     t.wearAmt.value = w.wear; t.wearWidth.value = w.wearWidth; t.wearColor.value.set(w.wearColor);
     t.dirtAmt.value = w.dirt; t.dirtWidth.value = w.dirtWidth; t.dirtColor.value.set(w.dirtColor);
@@ -3236,6 +3290,54 @@ export async function mount(root, backend) {
       matTextures.set(key, t);
     }
     return t;
+  }
+  // Path traced: the tracer reads standard three.js maps and UVs, not this app's own box-mapping
+  // shader, so a textured body is handed over as a copy with UVs laid on the way texturePlacement.js
+  // does for exports (from world mm) and its maps as map / normalMap / roughnessMap / metalnessMap
+  // (ARM packs roughness in green and metalness in blue, as three.js reads them).
+  const traceLooks = new Map();
+  function traceLook(mesh) {
+    const t = mesh.material?.userData?.tex;
+    if (!t || !(t.scanOn.value || t.texOn.value || t.roughOn.value)) return null;
+    const id = [...bodyMats].find(([, mt]) => mt === mesh.material)?.[0];
+    const m = materials.get(materialOf.get(id));
+    if (!m) return null;
+    mesh.updateWorldMatrix(true, false);
+    const fields = ['scan', 'texture', 'roughnessTexture', 'normalStrength', 'textureScale', 'textureProjection', 'textureRotX', 'textureRotY', 'textureRotZ', 'textureOffsetX', 'textureOffsetY', 'textureOffsetZ', 'color', 'roughness', 'metalness', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'ior', 'transmission', 'thickness', 'iridescence', 'opacity'];
+    const key = `${mesh.geometry.uuid}:${mesh.geometry.attributes.position.version}:${mesh.matrixWorld.elements.map(v => v.toFixed(3))}:${fields.map(f => m[f]).join(',')}`;
+    const had = traceLooks.get(mesh.uuid);
+    if (had?.key === key) return had;
+    had?.geometry.dispose(); had?.material.dispose();
+    const g0 = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    const pos = g0.attributes.position, nor = g0.attributes.normal, n = pos.count;
+    const uv = new Float32Array(2 * n), R = textureTurn(m), w = mesh.matrixWorld, nm = new THREE.Matrix3().getNormalMatrix(w);
+    const a = new THREE.Vector3(), fn = new THREE.Vector3();
+    for (let i = 0; i + 2 < n; i += 3) {
+      const corners = [0, 1, 2].map(k => a.fromBufferAttribute(pos, i + k).applyMatrix4(w).toArray());
+      fn.set(0, 0, 0);
+      for (let k = 0; k < 3; k++) fn.add(a.fromBufferAttribute(nor, i + k));
+      fn.applyMatrix3(nm).normalize();
+      const tri = placeTriangle(corners, fn.toArray(), m, R);
+      for (let k = 0; k < 3; k++) { uv[2 * (i + k)] = tri[k][0]; uv[2 * (i + k) + 1] = tri[k][1]; }
+    }
+    g0.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    for (const k of Object.keys(g0.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g0.deleteAttribute(k);
+    const src = mesh.material, mat = new THREE.MeshPhysicalMaterial({ side: src.side });
+    for (const k of ['roughness', 'metalness', 'ior', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'iridescence', 'transmission', 'thickness', 'opacity', 'transparent']) mat[k] = src[k];
+    mat.color.copy(src.color); mat.sheenColor.copy(src.sheenColor);
+    const sc = scanOf(m.scan);
+    if (sc) {
+      mat.color.multiplyScalar(scanGain(sc));
+      mat.map = t.scanColor.value;
+      mat.normalMap = t.scanNormal.value; mat.normalScale.setScalar(m.normalStrength ?? 1);
+      mat.roughnessMap = mat.metalnessMap = mat.aoMap = t.scanArm.value;
+    } else {
+      if (t.texOn.value) { mat.map = t.texMap.value; if (PROC_HOLES.has(procKind(m.texture)?.kind)) mat.alphaTest = 0.5; }
+      if (t.roughOn.value) mat.roughnessMap = t.roughMap.value;
+    }
+    const look = { key, geometry: g0, material: mat };
+    traceLooks.set(mesh.uuid, look);
+    return look;
   }
   /** Every face material bodies use now. */
   const faceMats = () => [faceMat, ...bodyMats.values()];
@@ -14239,14 +14341,16 @@ export async function mount(root, backend) {
         pick.value = !c.mat[k] ? '' : procKind(c.mat[k]) ? c.mat[k] : 'image';
         root.querySelector(`[data-mapclear="${k}"]`).disabled = !c.mat[k];
       }
-      for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat] ?? TEXTURE_DEFAULTS[input.dataset.mat] ?? WEAR_DEFAULTS[input.dataset.mat];
+      for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat] ?? TEXTURE_DEFAULTS[input.dataset.mat] ?? WEAR_DEFAULTS[input.dataset.mat] ?? '';
       const g = ids.reduce((sum, id) => sum + massOf(bodyOf(id)?.volume ?? 0, c.mat.density), 0);
       $('mat-mass').textContent = showMass(g, prefs.units.mass);
       drawDecalList();
       materialsChanged();
     };
     c.edit = (key, value) => {
-      const next = { ...c.mat, [key]: isColorKey(key) || key === 'textureProjection' ? value : parseFloat(value) };
+      const next = { ...c.mat, [key]: isColorKey(key) || key === 'textureProjection' ? value : key === 'scan' ? value || null : parseFloat(value) };
+      // A scanned surface is laid on at its real size, as scanned (roughness as a multiplier of its own).
+      if (key === 'scan' && scanOf(value)) Object.assign(next, { textureScale: scanOf(value).size, roughness: 1 });
       if (checkMaterial(next).length) return false;
       Object.assign(c.mat, next);
       sync();
@@ -14409,6 +14513,7 @@ export async function mount(root, backend) {
         const triangles = meshes.reduce((n, m) => n + m.indices.length / 3, 0), polygons = meshes.reduce((n, m) => n + (m.polygons?.length ?? m.indices.length / 3), 0);
         const name = `witness3d-${ids.length === 1 ? label(ids[0]).toLowerCase() : 'model'}.${c.format}`;
         const write = { obj: toObj, stl: toStl, glb: toGlb, '3mf': to3mf }[c.format];
+        if (c.format === 'glb') await Promise.all(meshes.map(m => loadScanBytes(m.mat?.scan)));
         const msg = await backend.saveExport(name, c.format === 'obj' ? toObj(meshes, undefined, { scale: num('mx-scale') || 1, up: c.up }) : write(meshes));
         endCmd(msg ? 'committed' : 'cancelled');
         if (msg) toast(`${msg} · ${c.format === 'obj' && c.topology !== 'tris' ? `${polygons} POLYGONS` : `${triangles} TRIANGLES`}`);
@@ -21110,7 +21215,7 @@ export async function mount(root, backend) {
   // Viewport shading in the top strip: Wireframe, Solid, Material preview, Rendered and Path traced,
   // plus Save image, Studio snapshot (GLB) and Open Studio. The Render toggle and the shader
   // swatches keep working: they set the same switches (shadingOf reads the mode back from them).
-  viewRender = new ViewportRender({ renderer, scene, solids: [bodies, instanceGroup], say: msg => { const now = performance.now(); if (msg !== lastSay.text || now - lastSay.at > 4000) { lastSay.text = msg; lastSay.at = now; toast(msg); } } });
+  viewRender = new ViewportRender({ renderer, scene, solids: [bodies, instanceGroup], traceLook, say: msg => { const now = performance.now(); if (msg !== lastSay.text || now - lastSay.at > 4000) { lastSay.text = msg; lastSay.at = now; toast(msg); } } });
   for (const b of $$('[data-shading]')) b.onclick = () => { setShading(view, b.dataset.shading); applyView(); };
   const shadePop = $('shade-pop'), shadeMore = $('shade-more');
   const placeShadePop = () => {

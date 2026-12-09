@@ -1,3 +1,4 @@
+import { scanBytes, scanGain, scanOf } from './app/scans.js';
 import { placeTriangle, textureTurn } from './texturePlacement.js';
 // Mesh export (Plasticity's Export OBJ, and STL, glTF and 3MF): text OBJ, binary STL, binary glTF
 // (.glb) and 3MF from triangle meshes, shared by the browser and desktop builds. Meshes come from the backend at the chosen tolerance; this
@@ -342,7 +343,10 @@ export function toGlb(meshes, { smoothNormals = false } = {}) {
             if (!imageAt.has(key)) {
                 let bytes = null, mimeType = 'image/png';
                 const proc = procKind(url);
-                if (proc) {
+                if (role === 'scan') {
+                    bytes = scanBytes(url);
+                    mimeType = 'image/jpeg';
+                } else if (proc) {
                     const px = procPixels(proc.kind, { size: EXPORT_MAP, seed: proc.seed, role: role === 'color' ? 'color' : 'data' });
                     bytes = pngOf(role === 'normal' ? normalFromHeight(px, EXPORT_MAP, (mat.bumpStrength ?? 1) * 4) : role === 'rough' ? withBlue(px) : px, EXPORT_MAP, EXPORT_MAP);
                 } else if (role !== 'normal') {
@@ -357,9 +361,13 @@ export function toGlb(meshes, { smoothNormals = false } = {}) {
             const at = imageAt.get(key);
             return at == null ? null : { index: at };
         };
-        const colorTex = mat.texture ? texture(mat.texture, 'color') : null;
-        const roughTex = mat.roughnessTexture ? texture(mat.roughnessTexture, 'rough') : null;
-        const normalTex = mat.bumpTexture ? texture(mat.bumpTexture, 'normal') : null;
+        // A scanned surface (scans.js) goes in as it is: colour, normal, and its ARM picture as both
+        // metallicRoughness (G, B) and occlusion (R), glTF's own packing. Its files must be in the
+        // cache (loadScanBytes) or it goes without maps.
+        const sc = scanOf(mat.scan), scanTex = sc && scanBytes(sc.color) && scanBytes(sc.normal) && scanBytes(sc.arm);
+        const colorTex = scanTex ? texture(sc.color, 'scan') : mat.texture ? texture(mat.texture, 'color') : null;
+        const roughTex = scanTex ? texture(sc.arm, 'scan') : mat.roughnessTexture ? texture(mat.roughnessTexture, 'rough') : null;
+        const normalTex = scanTex ? texture(sc.normal, 'scan') : mat.bumpTexture ? texture(mat.bumpTexture, 'normal') : null;
         if (colorTex || roughTex || normalTex) {
             // The viewport's mapping (texturePlacement.js): one repeat per Texture scale mm, turned,
             // offset and projected as the TEXTURE section says (box picks one axis per triangle; the
@@ -372,7 +380,7 @@ export function toGlb(meshes, { smoothNormals = false } = {}) {
             }
             attributes.TEXCOORD_0 = accessors.push({ bufferView: view(new Uint8Array(uv.buffer), 34962), componentType: 5126, count: n, type: 'VEC2' }) - 1;
         }
-        const [r, g, b] = hexRgb(m.color ?? '#9a968c').map(srgbToLinear);
+        const [r, g, b] = hexRgb(m.color ?? '#9a968c').map(srgbToLinear).map(c => Math.min(1, c * (scanTex ? scanGain(sc) : 1)));
         const ext = {};
         if (mat.clearcoat > 0) { ext.KHR_materials_clearcoat = { clearcoatFactor: mat.clearcoat, clearcoatRoughnessFactor: mat.clearcoatRoughness ?? 0 }; }
         if (mat.sheen > 0) { ext.KHR_materials_sheen = { sheenColorFactor: hexRgb(mat.sheenColor ?? '#ffffff').map(srgbToLinear).map(c => c * mat.sheen), sheenRoughnessFactor: mat.sheenRoughness ?? 1 }; }
@@ -384,7 +392,8 @@ export function toGlb(meshes, { smoothNormals = false } = {}) {
         materials.push({
             name: mat.name ?? m.name,
             pbrMetallicRoughness: { baseColorFactor: [r, g, b, m.opacity ?? 1], metallicFactor: m.metalness ?? 0, roughnessFactor: m.roughness ?? 0.5, ...(colorTex ? { baseColorTexture: colorTex } : {}), ...(roughTex ? { metallicRoughnessTexture: roughTex } : {}) },
-            ...(normalTex ? { normalTexture: normalTex } : {}),
+            ...(normalTex ? { normalTexture: scanTex ? { ...normalTex, scale: mat.normalStrength ?? 1 } : normalTex } : {}),
+            ...(scanTex ? { occlusionTexture: roughTex } : {}),
             ...(colorTex && PROC_HOLES.has(procKind(mat.texture)?.kind) ? { alphaMode: 'MASK', alphaCutoff: 0.5 } : m.opacity < 1 ? { alphaMode: 'BLEND' } : {}),
             doubleSided: !!m.sheet || (!!colorTex && PROC_HOLES.has(procKind(mat.texture)?.kind)),
             ...(Object.keys(ext).length ? { extensions: ext } : {}),
