@@ -311,6 +311,45 @@ function focusBarHTML() {
     <div class="fcrumb" data-id="fcrumb"><button class="fc-file" data-id="fc-file" aria-haspopup="menu" title="File menu">/ <span data-id="fc-name">UNTITLED.W3D</span></button><span class="fc-sel" data-id="fc-sel"></span></div>`;
 }
 
+/**
+ * The Focus layout's one bottom dock (focus.css), three parts as one: what is selected with the
+ * Command Bar under it | verb tabs with their tools | snapping and the pointer's XYZ. The DRAW tab
+ * holds the tool rail itself (its families and their variant strips, moved here in Focus), and the
+ * Command Bar is moved into the left part, so both keep everything they do. The other tabs are
+ * filled at mount from the palette's commands (FOCUS_TABS).
+ */
+const FOCUS_TABS = [
+  ['draw', 'DRAW', 'line', 'Draw: the tool rail’s curves, shapes, primitives and measures'],
+  ['solid', 'SOLID', 'extrude', 'Solid: make and shape solids'],
+  ['surface', 'SURFACE', 'patch', 'Surface: make and fit sheets'],
+  ['edit', 'EDIT', 'offset-curve', 'Edit: change curves, faces and edges'],
+  ['transform', 'TRANSFORM', 'move', 'Transform: move, copy and arrange'],
+  ['analyze', 'ANALYZE', 'measure', 'Analyze: measure and check the shape'],
+  ['labs', 'LABS', 'labs-agent', 'Labs: the AI surfacing tools and Ask'],
+];
+/** Each tab's commands, by palette action ('|' a gap); 'start:<id>' starts a command by its id. */
+const FOCUS_TOOLS = {
+  solid: ['tool:extrude', 'tool:revolve', 'tool:loft', 'tool:sweep', 'tool:pipe', '|', 'tool:fillet', 'tool:shell', 'tool:hole', 'tool:draft', 'tool:offset', '|', 'tool:boolean', 'tool:cut', 'tool:imprint', 'tool:project'],
+  surface: ['tool:patch', 'tool:bridge-surface', 'square', 'xnurbs', 'constrained-surface', '|', 'tool:extend-sheet', 'tool:thicken', 'untrim', 'reverse-sheet', '|', 'match-face', 'align-surface', 'project-align', 'polysplines'],
+  edit: ['tool:offset-curve', 'tool:fillet-curve', 'tool:bridge', 'bridge-edge', 'extend', 'cut-curve', 'trim', '|', 'align-curve', 'rebuild', 'deform-curve', 'slide', 'insert-knot', '|', 'join', 'explode', 'unjoin:faces', 'tool:remove-face', 'remove-fillets', 'dissolve'],
+  transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', '|', 'create-instance', 'realize-instance'],
+  analyze: ['measure:distance', 'measure:radius', 'measure:continuity', 'dimension', '|', 'view:curvature', 'view:surface-curvature', 'view:zebra', 'view:draft', 'view:reflection-zebra', 'section'],
+  labs: ['start:seam-check', 'start:seam-solver', 'start:g3-blend', 'start:class-a-fit', 'start:patch-layout', 'start:labs-agent', '|', 'ask'],
+};
+function focusDockHTML() {
+  const tab = ([id, name, ico, tip], i) => `<button role="tab" class="fd-tab" data-fdtab="${id}" aria-selected="${i === 1}" title="${tip}">${icon(ico)}<span>${name}</span></button>`;
+  return `<section class="fdock" data-id="fdock" aria-label="Dock">
+      <div class="fd-part fd-ctx"><div class="fd-what"><span class="fd-ico" data-id="fd-ico">${icon('mode-solid')}</span><span data-id="fd-what">NOTHING SELECTED</span></div><div class="fd-cmd" data-id="fd-cmd"></div></div>
+      <div class="fd-part fd-verbs"><div class="fd-tabs" role="tablist" aria-label="Tools by verb">${FOCUS_TABS.map(tab).join('')}</div>
+        <div class="fd-panes">${FOCUS_TABS.map(([id], i) => `<div class="fd-pane" role="tabpanel" data-fdpane="${id}"${i === 1 ? '' : ' hidden'}></div>`).join('')}</div></div>
+      <div class="fd-part fd-snap"><div class="fd-snaps">
+        <button class="fb" data-fproxy="[data-id=&quot;snap-object&quot;]" data-m="view" aria-label="Object snapping" title="Object snapping: points on solids, sheets and curves (Ctrl while drawing)">${icon('snap-object')}</button>
+        <button class="fb" data-fproxy="[data-toggle=&quot;snap&quot;]" data-m="view" aria-label="Grid snapping" title="Grid snapping without holding Ctrl">${icon('view-snap')}</button>
+        <button class="fb" data-action="sidebar:right" data-m="view" aria-pressed="false" aria-label="Snapping, grid and planes" title="Snapping, grid and planes: the view settings drawer (Ctrl+Shift+B)">${icon('panel-right')}</button>
+      </div><output class="fd-xyz" data-id="fd-xyz">X 0.00 Y 0.00 Z 0.00</output></div>
+    </section>`;
+}
+
 const SHELL = `
 <div class="w3d">
   <header class="bar">
@@ -376,6 +415,7 @@ const SHELL = `
       <div class="cd-foot"><button data-id="cd-cancel" title="Cancel the command (Esc)"><kbd>ESC</kbd>CANCEL</button><button data-id="cd-ok" title="Finish the command (Enter or right-click)">OK<kbd>↵</kbd></button></div>
     </section>
     ${focusBarHTML()}
+    ${focusDockHTML()}
     <div class="vtl">
       <span class="hud" data-id="hud" data-idle>SELECT · F SEARCH</span>
     </div>
@@ -2567,6 +2607,22 @@ export async function mount(root, backend) {
     root.querySelector('.w3d')?.classList.toggle('f-left', false);
     root.querySelector('.w3d')?.classList.toggle('f-right', false);
     syncDrawers();
+    homeFocusParts(name === 'focus');
+  }
+  /**
+   * Focus moves two Classic toolbars into its dock and Classic takes them back: the tool rail into
+   * the DRAW tab and the Command Bar under the selection. The elements move with their handlers.
+   */
+  function homeFocusParts(focus) {
+    const view = root.querySelector('main.view'), rail = $('tools'), bar = root.querySelector('.cmdbar');
+    if (!view || !rail || !bar) return;
+    if (focus) {
+      root.querySelector('[data-fdpane="draw"]')?.append(rail);
+      $('fd-cmd')?.append(bar);
+    } else {
+      if (rail.parentElement !== view) view.querySelector('.fail-banner')?.before(rail);
+      if (bar.parentElement !== view) $('bar-more')?.before(bar);
+    }
   }
   /** Whether a side panel is showing: Classic hides it with no-left/no-right, Focus opens it as a drawer. */
   function sideShown(side) {
@@ -6590,6 +6646,7 @@ export async function mount(root, backend) {
   }
   function showTool(id) {
     toolbar.setActive(id);
+    for (const b of $$('.fdock [data-fdrun]')) b.setAttribute('aria-pressed', String(!!id && [`tool:${id}`, `start:${id}`, id].includes(b.dataset.fdrun)));
     for (const el of $$('[data-panel]')) el.hidden = el.dataset.panel !== (id === 'spiral' ? 'spiral' : DRAW[id] ? 'draw' : FORMS[id] ? 'form' : PRIMS[id] ? 'primitive' : id);
     // Plasticity's command dialog: the running command's options float at the viewport's bottom
     // left, beside the toolbar, and leave the viewport working (its handles, snaps and keys).
@@ -18359,7 +18416,7 @@ export async function mount(root, backend) {
   /** Run a named action (keymap.js); returns false for names it doesn't know. */
   async function doAction(a) {
     const [kind, arg] = a.split(':');
-    if (!['select', 'view', 'plane', 'sources', 'sidebar', 'grid', 'snap', 'constraints', 'overlays', 'undo', 'redo', 'app', 'radial'].includes(kind)) keepSources();
+    if (!['select', 'view', 'plane', 'sources', 'sidebar', 'layout', 'grid', 'snap', 'constraints', 'overlays', 'undo', 'redo', 'app', 'radial'].includes(kind)) keepSources();
     switch (kind) {
       case 'sources': selectSources(arg === 'forward' ? 1 : -1); return true;
       case 'constraints':
@@ -19281,6 +19338,19 @@ export async function mount(root, backend) {
       + groups.get(g).map(e => { const k = keyLabel(e.action); return `<button data-ctx="${e.action}" aria-label="${e.label}" title="${e.label}${k ? ` (${k})` : ''}">${iconFor(e.action)}</button>`; }).join('')
       + '</div>').join('');
     for (const b of el.querySelectorAll('[data-ctx]')) b.onclick = () => doAction(b.dataset.ctx);
+    renderDockContext();
+  }
+  /** The Focus dock's left part: what is selected, by kind and count, with the kind's icon. */
+  function renderDockContext() {
+    if (!$('fd-what')) return;
+    const list = sel.list(), counts = new Map();
+    for (const it of list) counts.set(it.kind, (counts.get(it.kind) ?? 0) + 1);
+    const words = { solid: ['SOLID', 'SOLIDS'], face: ['FACE', 'FACES'], edge: ['EDGE', 'EDGES'], curve: ['CURVE', 'CURVES'], point: ['POINT', 'POINTS'], pole: ['POINT', 'POINTS'], vertex: ['VERTEX', 'VERTICES'], region: ['REGION', 'REGIONS'], group: ['GROUP', 'GROUPS'], image: ['IMAGE', 'IMAGES'] };
+    const text = [...counts].map(([k, n]) => `${n} ${(words[k] ?? [k.toUpperCase(), `${k.toUpperCase()}S`])[n === 1 ? 0 : 1]}`).join(' · ');
+    $('fd-what').textContent = text || 'NOTHING SELECTED';
+    const first = list[0]?.kind, ico = { face: 'mode-face', edge: 'mode-edge', point: 'mode-point', pole: 'mode-point', vertex: 'mode-point', curve: 'spline' }[first] ?? 'mode-solid';
+    $('fd-ico').innerHTML = icon(ico);
+    $('fd-ico').classList.toggle('on', !!list.length);
   }
   /**
    * The Command Bar's ••• (Shift+F): Plasticity's Suggested Commands window, the bar extended
@@ -20131,6 +20201,36 @@ export async function mount(root, backend) {
   });
   for (const b of $$('[data-mode]')) b.onclick = e => doAction(b.dataset.mode === 'all' ? 'mode:all' : `${e.shiftKey ? 'mode-toggle' : 'mode'}:${b.dataset.mode}`);
   for (const b of $$('[data-action]')) b.onclick = () => doAction(b.dataset.action);
+  // The Focus dock's verb tabs: one pane each, the choice kept on this browser.
+  {
+    const show = id => {
+      for (const t of $$('[data-fdtab]')) t.setAttribute('aria-selected', String(t.dataset.fdtab === id));
+      for (const p of $$('[data-fdpane]')) p.hidden = p.dataset.fdpane !== id;
+      store.set('w3d-focus-tab', id);
+    };
+    for (const [id, list] of Object.entries(FOCUS_TOOLS)) {
+      const pane = root.querySelector(`[data-fdpane="${id}"]`);
+      pane.innerHTML = list.map(a => {
+        if (a === '|') return '<span class="fb-sep" aria-hidden="true"></span>';
+        const start = a.startsWith('start:') ? a.slice(6) : null;
+        const e = start ? { label: toolbar.meta(start).name } : ENTRIES.find(x => x.action === a);
+        if (!e) return '';
+        const key = start ? toolbar.meta(start).key : keyLabel(a), ico = start ? toolbar.meta(start).icon : iconFor(a);
+        const m = /^tool:(move)$/.test(a) ? 'move' : /rotate/.test(a) ? 'rotate' : /scale/.test(a) ? 'scale' : id === 'transform' ? (/array/.test(a) ? 'array' : 'copy') : id === 'analyze' ? 'analyze' : id === 'labs' ? 'ask' : id;
+        return `<button class="fb" data-fdrun="${a}" data-m="${m}" aria-pressed="false" aria-label="${e.label}" title="${e.label.charAt(0)}${e.label.slice(1).toLowerCase()}${key ? ` (${key})` : ''}">${ico}</button>`;
+      }).join('');
+    }
+    for (const b of $$('[data-fdrun]')) b.onclick = () => { const a = b.dataset.fdrun; if (a.startsWith('start:')) startTool(a.slice(6)); else doAction(a); };
+    for (const t of $$('[data-fdtab]')) t.onclick = () => show(t.dataset.fdtab);
+    const kept = store.get('w3d-focus-tab', 'solid');
+    show(FOCUS_TABS.some(([id]) => id === kept) ? kept : 'solid');
+  }
+  // The Focus dock's left part follows the selection; its XYZ follows the status line's.
+  {
+    const cur = $('cursor'), copy = () => { $('fd-xyz').textContent = cur.textContent; };
+    copy();
+    new MutationObserver(copy).observe(cur, { childList: true, characterData: true, subtree: true });
+  }
   // The Focus bar's buttons that press a Classic control: the click (and right-click) goes to that
   // control, and its on/off and enabled state is copied back, so both always agree.
   for (const b of $$('.fbar [data-fproxy]')) {
@@ -20201,7 +20301,7 @@ export async function mount(root, backend) {
     copyName();
     new MutationObserver(copyName).observe(name, { childList: true, characterData: true, subtree: true });
     $('fc-file').onclick = e => { e.stopPropagation(); $('pmenu-open').click(); };
-    const count = $('sel-count'), copySel = () => { const t = count?.textContent.trim() ?? ''; $('fc-sel').textContent = t && t !== '—' ? `/ ${t}` : ''; };
+    const count = $('sel-count'), copySel = () => { const t = count?.textContent.trim() ?? ''; $('fc-sel').textContent = t && t !== '—' ? `/ ${t}` : ''; renderDockContext(); };
     copySel();
     if (count) new MutationObserver(copySel).observe(count, { childList: true, characterData: true, subtree: true });
   }
