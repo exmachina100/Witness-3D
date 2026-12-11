@@ -111,3 +111,18 @@ test('PolySplines Merge Patches: a regular open grid is one surface with simple 
     }
     assert.ok(worst < 0.2, `off by ${worst}`);
 });
+
+test('PolySplines: Rounded Corners pulls an open mesh\'s corners in, and leaves them alone when off', () => {
+    // A flat 3 x 3 grid of quads, 10 apart.
+    const vertices = [], faces = [];
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) vertices.push([10 * i, 10 * j, 0]);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) faces.push([4 * j + i, 4 * j + i + 1, 4 * j + i + 5, 4 * j + i + 4]);
+    const sharp = polySplines({ vertices, faces }), round = polySplines({ vertices, faces }, { round: true });
+    assert.deepEqual(sharp[0].poles[0][0].map(x => +x.toFixed(9)), [0, 0, 0]);
+    // (a + b + 4v) / 6 with a = (10, 0, 0), b = (0, 10, 0), v = 0.
+    assert.deepEqual(round[0].poles[0][0].map(x => +x.toFixed(9)), [+(10 / 6).toFixed(9), +(10 / 6).toFixed(9), 0]);
+    // Away from the corners nothing moves.
+    assert.deepEqual(round[4].poles, sharp[4].poles);
+    // Interpolate Boundary Exactly wins: the corner stays on the vertex.
+    assert.deepEqual(polySplines({ vertices, faces }, { round: true, exact: true })[0].poles[0][0], [0, 0, 0]);
+});

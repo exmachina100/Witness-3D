@@ -4,6 +4,7 @@
 // for the picked body (roughness, metal, clearcoat, transmission arcs round a swatch). Each one only
 // drives the panel's own inputs (input while dragging, change on release), so every value stays in
 // the panel too and nothing exists only here.
+import { icon } from '../icons.js';
 import { arcPath, arcScale, detent, discToSun, fovToFocal, focalToFov, kelvinToHex, polar, PRIMES, screenAngle, sunToDisc } from './instrument-math.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -227,6 +228,7 @@ function materialCard($, nameOf) {
  * `picked()` says whether a body (or the sample) takes the material now.
  */
 export function mountInstruments(view, $, { nameOf, picked, icons = null }) {
+    icons = { lens: icon('inst-lens'), light: icon('inst-light'), orbit: icon('nav-turntable'), ...(icons ?? {}) };
     const dock = document.createElement('div');
     dock.className = 'inst-dock';
     const lens = lensDial($, icons?.orbit ?? null), light = lightBall($), mat = materialCard($, nameOf);

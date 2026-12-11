@@ -15,7 +15,7 @@ import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { MATERIAL_LIBRARY, newMaterial } from '../src/app/shading.js';
-import { materialFor,disposeMaterial } from './studio-material.js';
+import { materialFor,disposeMaterial,tuneMaterial } from './studio-material.js';
 import { boxProject } from './studio-material-data.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
@@ -116,6 +116,11 @@ try {
   function collectMeshes(root){const out=[];root.traverse(o=>{if(o.isMesh)out.push(o);});return out;}
   // The editor applies as a value is set (no Apply step); the swatches, search and category are the list.
   for(const id of ['mat-color','mat-rough','mat-metal','mat-coat','mat-trans'])$(id).addEventListener('change',()=>{try{apply()}catch(e){status.textContent=String(e)}});
+  // While a slider moves, the bodies it would land on follow it at once (the values go straight
+  // onto their materials); letting go applies it in full and writes it back to Model.
+  function liveTargets(){if(link||embedded){const chosen=$('body').value,all=[...liveBodies.values()];return (chosen?[liveBodies.get(embedded?chosen:Number(chosen))].filter(Boolean):all.length===1?all:[]).map(i=>i.mesh.material);}if(imported)return collectMeshes(imported).map(o=>o.material);return sampleBundle?[mesh.material]:[];}
+  function preview(){if(!preset())return;const targets=liveTargets();if(!targets.length){apply();return;}for(const m of targets)tuneMaterial(THREE,m,preset(),overrides());}
+  for(const id of ['mat-color','mat-rough','mat-metal','mat-coat','mat-trans'])$(id).addEventListener('input',()=>{try{preview()}catch(e){status.textContent=String(e)}});
   select.style.display='none';$('apply-material').style.display='none';
   // Focus layout: the lens dial, light ball and material card (instruments.js) drive the panel's inputs.
   const instruments=mountInstruments(canvas.parentElement,$,{nameOf:()=>preset()?.name??'',picked:()=>liveRoot&&liveBodies.size?!!$('body').value:true});

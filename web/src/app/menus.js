@@ -49,6 +49,24 @@ export const RADIALS = [
             { command: 'view:reflection-isophote', label: 'REFLECTION ISOPHOTE' },
         ],
     },
+    // Display mode: the shaders round the cursor, the one in use marked, and its options. Plasticity
+    // loads radial menus from files and ships the two above; this third one is ours (after Skeema's
+    // display ring), built from the same parts, so it is beyond parity.
+    {
+        name: 'Display mode', command: 'display-mode', items: [
+            { command: 'shader:ceramic-dark', label: 'CERAMIC DARK' },
+            { command: 'shader:metal-carpaint', label: 'METAL CARPAINT' },
+            { command: 'shader:dark-shiny', label: 'DARK SHINY' },
+            { command: 'view:render', icon: 'material', label: 'RENDER' },
+            { command: 'shader:zebra-v', label: 'ZEBRA' },
+            { command: 'shader:zebra-ref', label: 'REFLECTION ZEBRA' },
+            { command: 'shader:isophote', label: 'ISOPHOTE' },
+            { command: 'shader:gaussian', label: 'GAUSSIAN CURVATURE' },
+            { command: 'view:xray', icon: 'view-xray', label: 'X-RAY' },
+            { command: 'view:edges', icon: 'view-edges', label: 'EDGES' },
+            { command: 'shader:options', icon: 'view-shader', label: 'SHADER OPTIONS' },
+        ],
+    },
 ];
 
 /**

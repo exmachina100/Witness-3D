@@ -88,3 +88,43 @@ xNURBS fills link as Square does (L, the LIVE chip): the `square` link carries `
 satisfy, sides }`, and its recipe runs the command's own steps again on the newest sides (a closed
 curve cut at its corners, gaps bridged, five sides or more as patches round a centre, Quad sided,
 profile guides, which are extra curve inputs after the sides), then replaces the sheet in place.
+
+## Thicken Face adopts the live link (2026-12-11)
+
+Thicken with faces picked (Thicken Face) makes a new solid and leaves the body the faces are on, so
+it can follow that body. With LIVE on (L, the chip shows only while faces are picked) the solid is
+linked to the body: any edit of the body finds the faces again by where they lie (`faceMark`) and
+makes the solid again in place (`remakeInto`), one undo step. A whole sheet thickened becomes the
+solid itself, so there is nothing left to follow and L says so. Beyond Plasticity; off by default.
+
+
+## Extend Sheet up to a body adopts the live link (2026-12-11)
+
+Extend Sheet with a body to reach (Ctrl+click) has a LIVE chip (L). With it on, and Modify on, the
+finished extension is linked to that body (`extend-sheet`): whenever the body is edited, the sheet
+as it was before the extension (kept in the link as spline data) is put back in place and carried on
+up to the body again with the same shape and Minimal / Outside / Inside choice. Both kernel steps are
+one undo step (`steps: 2`). The link starts from one untrimmed, non-rational spline sheet; any other
+sheet is extended without the link and says so. Editing the extended sheet itself lets the link go
+(its start sheet would be stale), with a message. Off by default, as the other LIVE chips are. Beyond
+Plasticity, whose Extend Sheet Limit is applied once.
+
+Fixed on the way: Ctrl+clicking a body to reach threw in the dot code before the preview was asked
+for, so the preview up to a body never showed.
+
+## G2 detent on control-point drags (2026-12-11)
+
+One step on from the G1 detent, with Live links on. While control points are dragged and the seam
+with the neighbour is in G1 (held by the G1 detent, or dragged there), a curvature difference across
+the seam within 15 % catches: the third row of control points is moved along the sheet's normal so
+the curvature across the seam is the neighbour's (`poleDetent.js` `g2Detent`: the curvature is linear
+in those moves, one least-squares solve). It lets go past 30 %. The readout says `DETENT · G2`, with
+the same catch and release pulse as G1. A sheet with fewer than three rows across (or degree 1
+across) has no G2 detent. Beyond Plasticity; thresholds are ours (inferred feel).
+
+## Square Refit and Quad sided links (2026-12-11)
+
+Square Refit of a solid's face (one face picked, no curves or edges) now links like any Square on
+edges when LIVE is on: the new sheet follows the face's edges, found again by their marks, when the
+solid is edited. A sheet refitted in place has only itself to read, so it is not linked and says so.
+Quad sided exists on xNURBS only and links through the `square` link's `xnurbs.quad` option.

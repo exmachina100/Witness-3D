@@ -47,6 +47,26 @@ Project Outline from Alt+D on solids, group instances, measurements that follow 
 instances inversely, Network's Bridge Host field and SpaceMouse's separate Pan and Zoom speeds,
 Unwrap Face's extra dialog. About 30 manual pages were not fetched again on the day (a fetch limit);
 their rows rest on the 2026-11-24 reading until re-read.
+- Bridge Surface, separated surfaces (manual: Bridge Surface): two sheets picked that do not cross are
+  now bridged, from the edge of one to the edge of the other that face each other most closely, with
+  Tension. Position, UX match; behaviour inferred (which edges Plasticity picks is not documented) and
+  differs in that Width, Shape and Trim stay with the crossing case.
+- Delete Redundant Topology leaves no undo step when nothing was merged. Offset Curve's S chip reads
+  LOCK DISTANCES, the manual's name.
+- Thicken Face has a LIVE chip (beyond Plasticity, off by default; see `live-editing.md`).
+- Project Align: Create constraints (C, on by default, as seen in the Plasticity dialog in the
+  2026-12-07 videos). The projected side is linked to the reference face (and the reference curve)
+  and projected again with the same options when either is edited; the link is kept in the file and
+  shown with the other link badges. How long Plasticity's own constraint lasts is not documented, so
+  that part is inferred. Projection reads Normal | Vector as in the manual, the axes and Screen in a
+  row under Vector (keys N, X Y Z, S unchanged).
+- PolySplines: Rounded Corners added, first in the dialog as in the manual ("Rounds off the corners
+  of an open body"). A corner vertex of an open mesh is rounded as the rest of the boundary is,
+  instead of staying sharp. Off by default (Plasticity's default is not documented: inferred), and
+  Interpolate Boundary Exactly keeps the corners on the mesh.
+- Match Face, Side: Front (manual: "the Face will be matched to the front Face of the selected
+  surface"): still missing. What the option changes cannot be told from the manual line or its
+  video, so it is left as unknown rather than guessed.
 
 ## 1. Sketching and primitive tools
 

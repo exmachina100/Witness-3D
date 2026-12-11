@@ -1061,6 +1061,32 @@ export class LocalBackend {
     }
 
     /**
+     * Live Trim (beyond Plasticity): one-face sheet `body` taken back to its whole surface and cut
+     * again by Cut's `curves` and `tools`, keeping the piece nearest `keepAt` (where the kept piece
+     * was). The piece, or throws when the cutters no longer cross the sheet.
+     */
+    retrimResult({ body, curves = [], tools = {}, keepAt }) {
+        const s = this.shapes.get(body);
+        if (!s) throw new Error('that body no longer exists');
+        if (!isSheet(s) || count(s, 'TopAbs_FACE') !== 1) throw new Error('a live trim holds a sheet of one face');
+        const full = untrimFace(s, 0);
+        const sheets = this.toolSheets(curves, tools, this.sheetSize());
+        const { pieces } = splitWithHistory(full, [...sheets, ...this.toolBodies(tools, body)]);
+        if (pieces.length < 2) throw new Error('the cutters no longer cross the sheet');
+        // By centre of area: a trimmed face's bounding box is its whole surface's.
+        const o = oc(), far = p => { const g = new o.GProp_GProps(); o.BRepGProp.SurfaceProperties(p, g, false, false); const c = g.CentreOfMass(); return Math.hypot(c.X() - keepAt[0], c.Y() - keepAt[1], c.Z() - keepAt[2]); };
+        return pieces.reduce((best, p) => far(p) < far(best) ? p : best);
+    }
+
+    /** Live Trim as one undo step: the sheet keeps its id. */
+    async commitRetrim(req) {
+        const piece = this.retrimResult(req);
+        this.checkpoint();
+        this.put(req.body, piece);
+        return { id: req.body, scene: this.bodies() };
+    }
+
+    /**
      * Plasticity's Project, by `mode`: curves onto a body ('curve-body', along `dir`, `both` ways,
      * `hide` occluded), where two bodies meet ('body-body') or two curves' sheets cross
      * ('curve-curve'). The curves it would make; Add Curves keeps them.

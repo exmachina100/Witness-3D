@@ -13,11 +13,21 @@ const ICONS = {
     // LABS G3 Blend: two separate surfaces, an S-shaped blend sheet flowing from one into the other.
     'g3-blend': `<path d="M2 18h5"/><path d="M17 6h5"/><path ${A} d="M7 18c4 0 6-12 10-12"/><path d="M7 15v6M17 3v6" stroke-dasharray="1.5 1.5"/>`,
     // LABS Class-A Fit: a rippled patch outline and the one smooth patch fitted over it, its corner points marked.
+    // Surface Check: a patch with a highlight band across it and a tick.
+    'surface-check': `<path d="M4 8c4-3 12-3 16 0v9c-4-3-12-3-16 0z"/><path ${A} d="M7 14c3-4 7-4 10-2"/><path ${A} d="M14.5 18.5l1.5 1.5 3-3.5"/>`,
+    // Heal Slivers: two faces with a thin strip between them closing up.
+    'heal-slivers': `<path d="M4 6h6v12H4z"/><path d="M14 6h6v12h-6z"/><path ${A} d="M12 4v16"/><path ${A} d="M10.5 10l1.5 2-1.5 2M13.5 10l-1.5 2 1.5 2"/>`,
+    // LABS Quality Gate: a part outline passing a gate with a tick.
+    'quality-gate': `<path d="M4 20V8l8-4 8 4v12"/><path d="M4 20h16"/><path ${A} d="M8 13l3 3 5-6"/>`,
     'class-a-fit': `<path d="M4 16c2-1 3 1 5 0s3-2 5-1 3 1 6 0" stroke-dasharray="2 1.5"/><path ${A} d="M4 13c5-6 11-6 16 0"/><path ${A} d="M4 13h0M20 13h0M9 9h0M15 9h0" stroke-width="3"/>`,
     // LABS Patch Layout: a panel split into four-sided patches along a curved feature line.
     'patch-layout': `<path d="M4 5h16v14H4z"/><path ${A} d="M11 5c2 4 2 10 0 14"/><path d="M4 12h16" stroke-dasharray="2 1.5"/>`,
     // LABS Surfacing Agent: a speech bubble with a surface curve inside it, the measured point marked.
     'labs-agent': `<path d="M4 5h16v11H10l-4 3v-3H4z"/><path ${A} d="M7 13c3-5 7-5 10 0"/><path ${A} d="M12 9.3h0" stroke-width="3"/>`,
+    // Apply a node (bake): a tick landing on a settled surface line.
+    apply: `<path d="M4 19h16"/><path ${A} d="M6 11l4 4 8-9"/>`,
+    // Nodes: a body's stack of live operations, the newest marked.
+    nodes: `<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h0M4.5 12h0" stroke-width="3"/><path ${A} d="M4.5 18h0" stroke-width="3"/>`,
     close: `<path d="M6 6l12 12M18 6L6 18"/>`,
     // Copy text to the clipboard: a sheet behind, the copy in front.
     copy: `<rect x="8" y="8" width="12" height="13"/><path d="M5 16V4h11"/><path ${A} d="M11 12h6M11 16h4"/>`,
@@ -534,6 +544,50 @@ const ICONS = {
     'slide-v': `<path d="M8 4L16 20" stroke-dasharray="2 2"/><path ${A} d="M10 8l4 8M11 14l3 2 1-3"/>`,
     'slide-vback': `<path d="M8 4L16 20" stroke-dasharray="2 2"/><path ${A} d="M14 16l-4-8M13 10l-3-2-1 3"/>`,
     'slide-n': `<path d="M4 16L20 8" stroke-dasharray="2 2"/><path ${A} d="M12 12l-3-6M7 8l2-2 2 1"/>`,
+    // UI consistency pass (2026-12-11): options that were still text-only chips.
+    live: `<path d="M9 15l6-6"/><path d="M11 6l1-1a4.2 4.2 0 0 1 6 6l-1 1M13 18l-1 1a4.2 4.2 0 0 1-6-6l1-1"/><circle ${A} cx="19.5" cy="19.5" r="1.8"/>`,
+    concave: `<path d="M4 6v12h16V6"/><path ${A} d="M4 6c4 6 12 6 16 0"/>`,
+    'conv-any': `<path d="M3 15c3-8 6-8 9 0s6 8 9 0"/><path ${A} d="M3 20h18"/>`,
+    planar: `<path d="M3 16l7-4 11 4-7 4z"/><path ${A} d="M6 8h12"/>`,
+    'through-all': `<path d="M5 5h14v14H5z"/><path ${A} d="M12 1v22M9.5 20.5L12 23l2.5-2.5"/>`,
+    'extend-arc': `<path d="M4 18h8"/><path ${A} d="M12 18a8 8 0 0 0 8-8" stroke-dasharray="2 2"/>`,
+    asymmetric: `<path d="M12 3v18" stroke-dasharray="2 2"/><path d="M10 7H5v10h5"/><path ${A} d="M14 9h6v6h-6"/>`,
+    perp: `<path d="M3 19h18"/><path ${A} d="M12 19V5M12 15h4v4"/>`,
+    'solver-xnurbs': `<path d="M4 4h16v16H4z"/><path ${A} d="M4 12c4-5 12 5 16 0M12 4c-5 4 5 12 0 16"/>`,
+    'new-body': `<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path ${A} d="M12 9v6M9 12h6"/>`,
+    repeat: `<path d="M5 12a7 7 0 0 1 12-5l2 2M19 12a7 7 0 0 1-12 5"/><path ${A} d="M19 4v5h-5"/>`,
+    key: `<circle cx="8" cy="12" r="4"/><path ${A} d="M12 12h9M18 12v3M21 12v2"/>`,
+    play: `<path ${A} d="M8 5l11 7-11 7z"/>`,
+    stop: `<rect ${A} x="6" y="6" width="12" height="12"/>`,
+    reset: `<path d="M5 12a7 7 0 1 0 2-5"/><path ${A} d="M4 4v4h4"/>`,
+    cancel: `<path ${A} d="M6 6l12 12M18 6L6 18"/>`,
+    check: `<path ${A} d="M5 12l5 5 9-10"/>`,
+    preferences: `<circle cx="12" cy="12" r="3"/><path ${A} d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>`,
+    'guide-pick': `<path d="M4 20c2-8 6-12 16-14"/><path ${A} d="M13 13l7 2.5-3 1.2-1.2 3z"/>`,
+    clear: `<path d="M4 20c2-8 6-12 16-14" stroke-dasharray="2 2"/><path ${A} d="M14 14l5 5M19 14l-5 5"/>`,
+    fair: `<path d="M3 15c3-9 6 6 9-2s6 5 9-3" stroke-dasharray="2 2"/><path ${A} d="M3 16c6-6 12-6 18-4"/>`,
+    closest: `<path d="M3 16c6-6 12-6 18-4"/><circle ${A} cx="7" cy="9" r="1.2"/><circle ${A} cx="13" cy="15" r="1.2"/><circle ${A} cx="18" cy="8" r="1.2"/>`,
+    'faces-single': `<path ${A} d="M4 6h16v12H4z"/>`,
+    'faces-minimal': `<path d="M4 6h16v12H4z"/><path ${A} d="M12 6v12"/>`,
+    'faces-quality': `<path d="M4 6h16v12H4z"/><path ${A} d="M9.3 6v12M14.7 6v12M4 12h16"/>`,
+    'end-start': `<path d="M5 18c4-10 10-12 14-12"/><circle ${A} cx="5" cy="18" r="2"/>`,
+    'end-end': `<path d="M5 18c4-10 10-12 14-12"/><circle ${A} cx="19" cy="6" r="2"/>`,
+    'opt-centre': `<rect x="4" y="6" width="16" height="12"/><path ${A} d="M12 9v6M9 12h6"/>`,
+    'opt-square': `<rect x="5" y="5" width="14" height="14"/><path ${A} d="M5 19L19 5"/>`,
+    'opt-vertical': `<path d="M4 20h16"/><path ${A} d="M12 20V4M9.5 6.5L12 4l2.5 2.5"/>`,
+    swap: `<path d="M8 4v16M16 20V4"/><path ${A} d="M5 7l3-3 3 3M13 17l3 3 3-3"/>`,
+    'quality-auto': `<path d="M4 18h16"/><path ${A} d="M6 18l6-12 6 12M8.5 13h7"/>`,
+    'quality-high': `<path d="M4 20h16"/><path ${A} d="M7 20v-6M12 20V9M17 20v-4" /><path d="M17 16v-9" stroke-dasharray="2 2"/>`,
+    'quality-max': `<path d="M4 20h16"/><path ${A} d="M7 20v-8M12 20V8M17 20V4"/>`,
+    'face-top': `<path d="M4 8l8 4 8-4M12 12v8M4 8v8l8 4 8-4V8"/><path ${A} d="M4 8l8-4 8 4-8 4z"/>`,
+    'face-front': `<path d="M4 8l8-4 8 4-8 4M20 8v8l-8 4"/><path ${A} d="M4 8l8 4v8l-8-4z"/>`,
+    'face-right': `<path d="M12 12L4 8l8-4 8 4M4 8v8l8 4"/><path ${A} d="M12 12l8-4v8l-8 4z"/>`,
+    'face-bottom': `<path d="M4 8l8-4 8 4v8M4 8v8M4 8l8 4 8-4M12 12v8"/><path ${A} d="M4 16l8 4 8-4" /><path ${A} d="M4 16l8-4 8 4" stroke-dasharray="2 2"/>`,
+    'face-back': `<path d="M4 8l8 4 8-4M12 12v8M4 8v8l8 4 8-4"/><path ${A} d="M12 4l8 4v8" /><path ${A} d="M12 4v8l8 4" stroke-dasharray="2 2"/>`,
+    'face-left': `<path d="M4 8l8 4 8-4M12 12v8M20 8v8l-8 4-8-4"/><path ${A} d="M12 4L4 8v8"/><path ${A} d="M12 4v8l-8 4" stroke-dasharray="2 2"/>`,
+    // Studio instruments: the lens dial and the key light's ball.
+    lens: `<circle cx="12" cy="12" r="8.5"/><circle ${A} cx="12" cy="12" r="3.5"/><path d="M12 3.5v2.5M12 18v2.5M3.5 12H6M18 12h2.5"/>`,
+    'key-light': `<circle cx="11" cy="14" r="6.5"/><circle ${A} cx="17.5" cy="6.5" r="2"/><path ${A} d="M17.5 1.8v1.4M22.2 6.5h-1.4M20.8 3.2l-1 1"/>`,
     isolate: `<rect x="3" y="5" width="18" height="14" stroke-dasharray="2 2"/><rect ${A} x="8" y="8" width="8" height="8"/>`,
     'plane-face': `<path d="M3 15l7-4 11 4-7 4z"/><path ${A} d="M6 11l6-3 8 3-6 3z"/>`,
     'plane-view': `<path d="M4 6h16v12H4z" stroke-dasharray="2 2"/><path ${A} d="M7 9h10v6H7z"/>`,
