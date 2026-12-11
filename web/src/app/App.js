@@ -632,7 +632,7 @@ const SHELL = `
       </div>
     </div>
     <div class="sec" data-panel="extrude" hidden>
-      <span class="hint" data-id="ex-hint">DRAG THE DOT, OR D AND TYPE</span>
+      <span class="hint" data-id="ex-hint">MOVE THE DOT.</span>
       <div class="field"><label for="w3d-ex-distance">DISTANCE</label><input id="w3d-ex-distance" data-id="ex-distance" type="number" step="2.5" value="0"></div>
       <div class="field"><label for="w3d-ex-back">DISTANCE 2</label><input id="w3d-ex-back" data-id="ex-back" type="number" step="2.5" min="0" value="0" title="How far it also goes the other way (S locks it to the distance)"></div>
       <div class="chips"><button data-id="ex-swap" title="Swap Distance 1 and Distance 2 (Plasticity's ⇅)">⇅ SWAP DISTANCES</button></div>
@@ -680,7 +680,7 @@ const SHELL = `
       <div class="chips"><button data-id="bool-keep" aria-pressed="false"><kbd>T</kbd>KEEP TOOLS</button></div>
     </div>
     <div class="sec" data-panel="offset" hidden>
-      <span class="hint" data-id="off-hint">DRAG THE DOT, OR D AND TYPE</span>
+      <span class="hint" data-id="off-hint">MOVE THE DOT.</span>
       <div class="field"><label for="w3d-off-distance">DISTANCE</label><input id="w3d-off-distance" data-id="off-distance" type="number" step="0.5" value="0"></div>
       <div class="field"><label for="w3d-off-angle">ANGLE ADJACENT °</label><input id="w3d-off-angle" data-id="off-angle" type="number" step="1" value="0"></div>
       <span class="label">GROW</span>
@@ -9009,9 +9009,9 @@ export async function mount(root, backend) {
     placeOutline(origin, normal);
     showSnap(null);
     $('distance').disabled = false;
-    $('pp-hint').textContent = 'DRAG THE DOT · Q JOIN · W CUT · B NEW';
+    $('pp-hint').textContent = 'MOVE THE DOT.';
     setTarget(target ? label(target) : cplane.name);
-    setHud('+0.00');
+    setHud(`${len(0)} ${U()}`);
     renderOutliner();
   }
   function setOps(outcome) { for (const b of $$('[data-op]')) b.setAttribute('aria-pressed', b.dataset.op === outcome); }
@@ -9050,7 +9050,7 @@ export async function mount(root, backend) {
       previewGroup.add(m);
     }
     setOps(p.outcome);
-    setHud(p.outcome === 'none' ? fmt(c.distance) : `${fmt(c.distance)} ${p.outcome.toUpperCase()}`);
+    setHud(`${len(c.distance)} ${U()}`);
     if (n === c.sent) setState('updated');
   }
   function setOperation(op) {
@@ -10234,7 +10234,7 @@ export async function mount(root, backend) {
     c.finish = () => commitExtrude();
     c.abort = () => endCmd('cancelled');
     c.cleanup = () => { c.gizmo?.dispose(); c.thickDot?.dispose(); clearPreview(); };
-    setHud(auto ? 'DRAG THE DOT · E EXTRUDE' : 'DRAG THE DOT · D · A ⇧T S · Q W ⇧E ⇧Q B');
+    setHud('MOVE THE DOT');
   }
   function setExtrudeOps() {
     for (const b of $$('[data-xop]')) b.setAttribute('aria-pressed', cmd?.id === 'extrude' && cmd.op === b.dataset.xop);
@@ -10286,7 +10286,7 @@ export async function mount(root, backend) {
   async function previewExtrude() {
     const c = cmd;
     const n = ++c.sent;
-    if (!c.distance) { clearPreview(); setState('none'); return setHud('+0.00'); }
+    if (!c.distance) { clearPreview(); setState('none'); return setHud(`${len(0)} ${U()}`); }
     setState('updating');
     const t0 = performance.now();
     let p;
@@ -10318,7 +10318,7 @@ export async function mount(root, backend) {
     // An extrude of several curves: a sheet for each.
     for (const more of p.more ?? []) { const m = meshOf(more, phantom.add.face, phantom.add.edge); m.renderOrder = 5; previewGroup.add(m); }
     $('ex-outcome').textContent = p.outcome.toUpperCase();
-    setHud(`${fmt(c.distance)} ${p.outcome === 'none' ? '' : p.outcome.toUpperCase()}`.trim());
+    setHud(`${len(c.distance)} ${U()}`);
     if (n === c.sent) setState('updated');
   }
   async function commitExtrude() {
@@ -10593,7 +10593,7 @@ export async function mount(root, backend) {
     $('off-angle').value = 0;
     renderGrow();
     c.onSelection();
-    setHud(auto ? 'DRAG THE DOT · D' : 'DRAG THE DOT, OR D AND TYPE');
+    setHud('MOVE THE DOT');
   }
   function setOffsetDistance(d, fromGizmo = true) {
     const c = cmd;
@@ -10625,7 +10625,7 @@ export async function mount(root, backend) {
   function renderGrow() {
     for (const b of root.querySelectorAll('[data-grow]')) b.setAttribute('aria-pressed', String(b.dataset.grow === (cmd?.grow ?? 'moving')));
   }
-  const offsetText = c => `${fmt(c.distance)}${c.angle ? ` · ${c.angle}°` : ''}${c.grow !== 'moving' ? ` · ${c.grow.toUpperCase()}` : ''}`;
+  const offsetText = c => `${len(c.distance)} ${U()}${c.angle ? ` · ${c.angle}°` : ''}`;
   async function previewOffsetCmd() {
     const c = cmd;
     if (c?.id !== 'offset') return;
@@ -10854,7 +10854,7 @@ export async function mount(root, backend) {
         c.out = c.compute();
         showCurvePreview(c.out);
         $('ov-hint').textContent = `${picked.length} VERT${picked.length > 1 ? 'ICES' : 'EX'} ON ${curves.length} CURVE${curves.length > 1 ? 'S' : ''}`;
-        setHud(`OFFSET VERTEX ${len(num('ov-d'))} ${U()}`);
+        setHud(`${len(num('ov-d'))} ${U()}`);
         setState('updated');
       } catch (e) { c.out = null; $('ov-hint').textContent = say(e); setHud('OFFSET VERTEX FAILED'); setState('failed'); }
     };
@@ -12030,7 +12030,7 @@ export async function mount(root, backend) {
           const [first, ...more] = rims.map(run), count = rims.reduce((k, r) => k + r.length, 0);
           c.any = { body: c.body, edges: first.edges, distance: d, side: 0, away: first.away, ...(more.length && { more }) };
           $('oe-hint').textContent = `${count} EDGE${count > 1 ? 'S' : ''} ROUND ${picked.length > 1 ? `${picked.length} FACES` : `CURVED FACE ${picked[0]}`} · ROUND CORNERS`;
-          livePreview(c, () => backend.previewOffsetEdges(c.any), b => { showPreviewBody(b); setHud(`OFFSET FACE LOOP ${len(d)} ${U()} · CURVED FACE`); }, 'oe-hint');
+          livePreview(c, () => backend.previewOffsetEdges(c.any), b => { showPreviewBody(b); setHud(`${len(d)} ${U()}`); }, 'oe-hint');
           return;
         }
         if (!loop && (!sides.length || (sides.length === 1 && (d < 0 || c.both)))) {
@@ -12040,7 +12040,7 @@ export async function mount(root, backend) {
           c.any = { body: c.body, edges: picked, distance: Math.abs(d), side: c.both ? 2 : !sides.length && d < 0 ? 1 : 0, away: !c.both && sides.length ? sides[0] : null };
           const how = c.both ? 'BOTH SIDES' : sides.length ? 'THE CURVED SIDE' : d < 0 ? 'THE OTHER SIDE' : 'ONE SIDE';
           $('oe-hint').textContent = `${picked.length} EDGE${picked.length > 1 ? 'S' : ''} ON ${how} · ROUND CORNERS${c.both ? '' : ' · − FOR THE OTHER SIDE, S FOR BOTH'}`;
-          livePreview(c, () => backend.previewOffsetEdges(c.any), b => { showPreviewBody(b); setHud(`OFFSET EDGE ${len(d)} ${U()} · ${how}`); }, 'oe-hint');
+          livePreview(c, () => backend.previewOffsetEdges(c.any), b => { showPreviewBody(b); setHud(`${len(d)} ${U()}`); }, 'oe-hint');
           return;
         }
         if (c.both) {
@@ -12058,7 +12058,7 @@ export async function mount(root, backend) {
       } catch (e) { c.shapes = null; $('oe-hint').textContent = say(e); setState('failed'); return; }
       showCurvePreview(c.shapes);
       $('oe-hint').textContent = `${c.shapes.length} ${loop ? 'LOOP' : 'OFFSET'}${c.shapes.length > 1 ? 'S' : ''} ON FACE${c.faces.length > 1 ? 'S' : ''} ${c.faces.join(' AND ')}${loop ? (picked.length > 1 ? ` · I FOR ${c.individual ? 'COMBINED' : 'INDIVIDUAL'}` : '') : (sides.length > 1 || backend.previewOffsetEdges) && !c.both ? ' · − FOR THE OTHER FACE, S FOR BOTH' : ''}`;
-      livePreview(c, () => backend.previewImprint(c.request()), b => { showPreviewBody(b); showCurvePreview(c.shapes); setHud(`${loop ? 'OFFSET FACE LOOP' : 'OFFSET EDGE'} ${len(d)} ${U()} · ${c.both ? 'BOTH SIDES' : c.corner.toUpperCase()}`); }, 'oe-hint');
+      livePreview(c, () => backend.previewImprint(c.request()), b => { showPreviewBody(b); showCurvePreview(c.shapes); setHud(`${len(d)} ${U()}`); }, 'oe-hint');
     };
     c.request = () => ({ body: c.body, faces: c.faces, curves: [], tools: { shapes: c.shapes } });
     // As in Plasticity, the pointer sets the distance until one is typed: how far the point under it
@@ -17595,7 +17595,7 @@ export async function mount(root, backend) {
     c.preview = () => livePreview(c, async () => {
       try { const b = await backend.previewShell(c.request()); showFailed([]); return b; }
       catch (e) { if (cmd === c) shellCulprits(c.body, num('shell-t')).then(parts => { if (cmd === c) showFailed(parts, `Hollow failed. ${say(e)}`); }); throw e; }
-    }, b => { showPreviewBody(b); setHud(`HOLLOW ${len(num('shell-t'))} ${U()}`); }, 'shell-hint');
+    }, b => { showPreviewBody(b); setHud(`${len(num('shell-t'))} ${U()}`); }, 'shell-hint');
     // Plasticity's yellow dot for the wall: on the first open face (or the solid's first face),
     // dragged inward, D grabbing it from the cursor.
     const setThickness = v => {
