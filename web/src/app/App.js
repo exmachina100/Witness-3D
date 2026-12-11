@@ -118,7 +118,7 @@ import { CULLING, DEPTHS, checkImage, imageLook, newImage } from './images.js';
 import { asNurbs as curveAsNurbs } from '../curveEdit.js';
 import { CLOUD_EXTENSIONS, checkCloud, cloudBounds, fromBase64, isCloudFile, newCloud, parsePointCloud } from '../pointCloud.js';
 import { newInstance, checkInstance, matrixOf, motionOf, instanceFromMotion, mirroredInstance } from './instances.js';
-import { arrayMotions, radialSpec, rectangularSpec } from '../arrayMotions.js';
+import { arrayMotions, attractMotions, radialSpec, rectangularSpec } from '../arrayMotions.js';
 import { FREE_STEPS, freeMove as freeMove3, freeRotate, freeScale } from '../freestyle.js';
 import { Constraints, bridgeGesture } from './constraints.js';
 import { OBJECT_SNAPS, SNAP_KINDS, allowed as snapAllowed, kindOf as snapKindOf, parseSnaps } from './snapKinds.js';
@@ -263,8 +263,8 @@ const KEYS = {
   sphere: [['CLICK', 'CENTRE · SIZE'], ['TAB', 'TYPE'], ['D', 'DIAMETER'], ['Q W ⇧E ⇧Q', 'BOOLEAN'], ['B', 'NEW BODY'], ['⏎ / RMB', 'OK']],
   shell: [['D', 'THICKNESS'], ['⇧ CLICK', 'FACES'], ['⏎ / RMB', 'OK']],
   mirror: [['X Y Z', 'PLANE'], ['⇧ X Y Z', 'NEGATIVE'], ['CLICK', 'ARROW OR FACE PLANE'], ['DRAG DOT', 'MOVE PLANE'], ['F', 'FREESTYLE'], ['Q', 'UNION'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
-  'rect-array': [['CLICK', 'ENDPOINT'], ['⇧', 'REFERENCE LINES'], ['TYPE', 'DISTANCE · NUMBER'], ['TAB', 'EXTENT / SPACING'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['X Y', 'WHICH DIRECTION'], ['I', 'TOGGLE MAKE INSTANCES'], ['J', 'JOIN'], ['⏎ / RMB', 'OK']],
-  'radial-array': [['CLICK', 'CENTRE POINT'], ['X Y Z', 'AXIS'], ['TAB', 'TOTAL / SPACING'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
+  'rect-array': [['CLICK', 'ENDPOINT'], ['⇧', 'REFERENCE LINES'], ['TYPE', 'DISTANCE · NUMBER'], ['TAB', 'EXTENT / SPACING'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['X Y', 'WHICH DIRECTION'], ['T', 'ATTRACTOR'], ['I', 'TOGGLE MAKE INSTANCES'], ['J', 'JOIN'], ['⏎ / RMB', 'OK']],
+  'radial-array': [['CLICK', 'CENTRE POINT'], ['X Y Z', 'AXIS'], ['TAB', 'TOTAL / SPACING'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['T', 'ATTRACTOR'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   'curve-array': [['CLICK', 'CURVE'], ['A', 'ALIGN'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   'face-array': [['CLICK', 'FACE'], ['T', 'ATTRACTOR, THEN CLICK ITS POINT'], ['SHIFT+CLICK', 'ANOTHER FACE'], ['A', 'ALIGN'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   pushpull: [['CLICK', 'PLACE'], ['DRAG DOT', 'DISTANCE'], ['Q', 'JOIN'], ['W', 'CUT'], ['B', 'NEW'], ['R C', 'SHAPE'], ['⏎ / RMB', 'OK']],
@@ -1281,6 +1281,9 @@ const SHELL = `
       <div class="duo"><div class="field"><label for="w3d-ra-sx">DISTANCE 1</label><input id="w3d-ra-sx" data-id="ra-sx" type="number" step="1" value="30" aria-label="Distance along the first direction"></div><div class="field"><label for="w3d-ra-cx">NUMBER 1</label><input id="w3d-ra-cx" data-id="ra-cx" type="number" step="1" min="1" value="3" aria-label="Number along the first direction"></div></div>
       <div class="duo"><div class="field"><label for="w3d-ra-sy">DISTANCE 2</label><input id="w3d-ra-sy" data-id="ra-sy" type="number" step="1" value="30" aria-label="Distance along the second direction"></div><div class="field"><label for="w3d-ra-cy">NUMBER 2</label><input id="w3d-ra-cy" data-id="ra-cy" type="number" step="1" min="1" value="1" aria-label="Number along the second direction"></div></div>
       <input data-id="ra-cz" type="number" value="1" hidden><input data-id="ra-sz" type="number" value="30" hidden>
+      <div class="chips"><button data-id="ra-attr" aria-pressed="false" title="Attractor: click a point; copies near it shrink to the near scale, easing back to full size at the radius (T; beyond Plasticity)"><kbd>T</kbd>ATTRACTOR</button></div>
+      <div class="field" data-id="ra-attr-near-row" hidden><label for="w3d-ra-near">NEAR SCALE</label><input id="w3d-ra-near" data-id="ra-near" type="number" step="0.1" min="0.01" value="0.3" title="The size of a copy right at the attractor point (above 1 grows them instead)"></div>
+      <div class="field" data-id="ra-attr-radius-row" hidden><label for="w3d-ra-radius">RADIUS</label><input id="w3d-ra-radius" data-id="ra-radius" type="number" step="5" min="0.1" value="50" title="How far the attractor reaches; copies beyond it keep their size"></div>
       <div class="chips"><button data-id="ra-instance" aria-pressed="false" title="Make instances of the solids, sharing their geometry, rather than copies (I)"><kbd>I</kbd>MAKE INSTANCES</button><button data-id="ra-join" aria-pressed="false"><kbd>J</kbd>JOIN</button></div>
     </div>
     <div class="sec" data-panel="radial-array" hidden>
@@ -1293,6 +1296,9 @@ const SHELL = `
       <div class="field"><label for="w3d-rr-rstep">RING STEP</label><input id="w3d-rr-rstep" data-id="rr-rstep" type="number" step="1" value="10" title="How far out each ring is from the one inside it, in mm (Step 1)"></div>
       <span class="label">AXIS</span>
       <div class="seg" role="group" aria-label="Radial array axis"><button data-rx="x" aria-pressed="false"><kbd>X</kbd>X</button><button data-rx="y" aria-pressed="false"><kbd>Y</kbd>Y</button><button data-rx="z" aria-pressed="true"><kbd>Z</kbd>Z</button></div>
+      <div class="chips"><button data-id="rr-attr" aria-pressed="false" title="Attractor: click a point; copies near it shrink to the near scale, easing back to full size at the radius (T; beyond Plasticity)"><kbd>T</kbd>ATTRACTOR</button></div>
+      <div class="field" data-id="rr-attr-near-row" hidden><label for="w3d-rr-near">NEAR SCALE</label><input id="w3d-rr-near" data-id="rr-near" type="number" step="0.1" min="0.01" value="0.3" title="The size of a copy right at the attractor point (above 1 grows them instead)"></div>
+      <div class="field" data-id="rr-attr-radius-row" hidden><label for="w3d-rr-radius">RADIUS</label><input id="w3d-rr-radius" data-id="rr-radius" type="number" step="5" min="0.1" value="50" title="How far the attractor reaches; copies beyond it keep their size"></div>
       <div class="chips"><button data-id="rr-join" aria-pressed="false"><kbd>J</kbd>JOIN</button><button data-id="rr-instance" aria-pressed="false" title="Make instances of the solids, sharing their geometry, rather than copies (I)"><kbd>I</kbd>INSTANCE</button></div>
     </div>
     <div class="sec" data-panel="curve-array" hidden>
@@ -1969,7 +1975,7 @@ export async function mount(root, backend) {
     const name = (b.dataset.proj && (b.dataset.proj === 'screen' ? 'view-screen' : `proj-${b.dataset.proj}`)) ?? (b.dataset.imp && (b.dataset.imp === 'screen' ? 'view-screen' : `proj-${b.dataset.imp}`)) ?? (b.dataset.impcomp && `completion-${b.dataset.impcomp}`) ?? b.dataset.draw ?? b.dataset.bop ?? (b.dataset.xforient && `orient-${b.dataset.xforient}`) ?? (b.dataset.xfpivot && `pivot-${b.dataset.xfpivot}`) ?? (b.dataset.btmat && `mat-${b.dataset.btmat}`) ?? (b.dataset.bumat && `mat-${b.dataset.bumat}`) ?? b.dataset.xop ?? b.dataset.fop ?? b.dataset.spiral ?? (b.dataset.toggle && `view-${b.dataset.toggle}`)
       ?? (b.dataset.gmethod && `guide-${b.dataset.gmethod}`) ?? (b.dataset.galign && `align-${b.dataset.galign}`) ?? (b.dataset.caalign && `align-${b.dataset.caalign}`) ?? (b.dataset.camethod && `array-${b.dataset.camethod}`) ?? (b.dataset.gcorner && (b.dataset.gcorner === 'round' ? 'corner-round' : 'corner-linear')) ?? (b.dataset.grow && `grow-${b.dataset.grow}`) ?? (b.dataset.mfgrow && `grow-${b.dataset.mfgrow}`) ?? (b.dataset.mvgrow && `grow-${b.dataset.mvgrow}`) ?? (b.dataset.mfstep && `step-${b.dataset.mfstep}`) ?? (b.dataset.drgrow && `grow-${b.dataset.drgrow}`) ?? (b.dataset.eslimit && `limit-${b.dataset.eslimit}`) ?? (b.dataset.flshape && `fillet-${b.dataset.flshape}`) ?? (b.dataset.chshape && `chamfer-${b.dataset.chshape}`) ?? (b.dataset.drtaper && `taper-${b.dataset.drtaper}`) ?? (b.dataset.avaxis && `axis-${b.dataset.avaxis}`) ?? (b.dataset.extshape && `extend-${b.dataset.extshape}`) ?? (b.dataset.esshape && `extend-${b.dataset.esshape}`) ?? (b.dataset.isodir && `iso-${b.dataset.isodir}`) ?? (b.dataset.rbmethod && `rebuild-${b.dataset.rbmethod}`) ?? (b.dataset.rcmethod && `rebuild-${b.dataset.rcmethod}`) ?? (b.dataset.oecorner && `corner-${b.dataset.oecorner}`) ?? (b.dataset.saplane && `section-${b.dataset.saplane}`) ?? (b.dataset.plaxis && (b.dataset.plaxis === 'normal' ? 'place-normal' : `axis-${b.dataset.plaxis}`)) ?? b.dataset.plop ?? b.dataset.pipeop
       ?? (b.dataset.txfont && `font-${b.dataset.txfont}`) ?? (b.dataset.txalign && `txalign-${b.dataset.txalign}`) ?? (b.dataset.sldir && { u: 'slide-u', '-u': 'slide-back', v: 'slide-v', '-v': 'slide-vback', n: 'slide-n' }[b.dataset.sldir]) ?? (b.dataset.dcflip && { mirror: 'mirror', swap: 'swap-uv', normal: 'reverse-sheet' }[b.dataset.dcflip]) ?? (b.dataset.imdepth && `depth-${b.dataset.imdepth}`) ?? (b.dataset.imcull && `cull-${b.dataset.imcull}`) ?? b.dataset.inmode ?? (b.dataset.bsshape && `bridge-${b.dataset.bsshape}`) ?? (b.dataset.bstrim && `trimwall-${b.dataset.bstrim}`) ?? (b.dataset.mxtopo && `topo-${b.dataset.mxtopo}`) ?? (b.dataset.pmethod && (b.dataset.pmethod === 'fill' ? 'patch-fill' : `trim-${b.dataset.pmethod}`)) ?? (b.dataset.pfmode && `falloff-${b.dataset.pfmode}`) ?? ((b.dataset.sqbound ?? b.dataset.asbound) && `bound-${b.dataset.sqbound ?? b.dataset.asbound}`) ?? (b.dataset.pfmirror && `mirror-${b.dataset.pfmirror}`) ?? (b.dataset.assolver && `solver-${b.dataset.assolver}`)
-      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'rb-fair': 'fair', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'ps-remesh': 'remesh', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'fa-instance': 'instance', 'fa-align': 'align-normal', 'fa-attr': 'attractor', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
+      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'rb-fair': 'fair', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'ps-remesh': 'remesh', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'fa-instance': 'instance', 'fa-align': 'align-normal', 'fa-attr': 'attractor', 'ra-attr': 'attractor', 'rr-attr': 'attractor', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
     b.insertAdjacentHTML('afterbegin', icon(name));
   }
   const $ = id => root.querySelector(`[data-id="${id}"]`);
@@ -17915,16 +17921,40 @@ export async function mount(root, backend) {
     };
     // A clicked direction, scaled by its spacing (or extent) field.
     const along = (c, i, a) => c.dirs[i] ? c.dirs[i].toArray().map(v => v * num(`ra-s${a}`)) : toWorld(userAxis(a).map(v => v * num(`ra-s${a}`)));
+    const pre = radial ? 'rr' : 'ra';
+    // ATTRACTOR (beyond Plasticity, as Array On Face): each copy scaled by its distance to a point.
+    const attracted = (c, spec) => {
+      if (!c.attrOn || !c.attract) return spec;
+      const box = new THREE.Box3();
+      for (const b of c.ids) { const m = bodyMesh(b); if (m) box.expandByObject(m); }
+      const mid = box.isEmpty() ? cplane.origin.clone() : box.getCenter(new THREE.Vector3());
+      return { kind: 'motions', motions: attractMotions(arrayMotions(spec), mid.toArray(), { at: c.attract, radius: Math.max(1e-6, num(`${pre}-radius`) || 50), near: num(`${pre}-near`) > 0 ? num(`${pre}-near`) : 0.3 }) };
+    };
     const c = startCopies(id, c => radial
-      ? (c.centre ? { spec: radialSpec(c.centre.toArray(), toWorld(userAxis(c.axis)), num('rr-angle') * DEG, Math.round(num('rr-count')), c.mode, ringsOf(c)) } : null)
-      : { spec: rectangularSpec(['x', 'y', 'z'].map((a, i) => along(c, i, a)), ['x', 'y', 'z'].map(a => Math.round(num(`ra-c${a}`))), c.mode) },
+      ? (c.centre ? { spec: attracted(c, radialSpec(c.centre.toArray(), toWorld(userAxis(c.axis)), num('rr-angle') * DEG, Math.round(num('rr-count')), c.mode, ringsOf(c))) } : null)
+      : { spec: attracted(c, rectangularSpec(['x', 'y', 'z'].map((a, i) => along(c, i, a)), ['x', 'y', 'z'].map(a => Math.round(num(`ra-c${a}`))), c.mode)) },
     (c, n) => radial && !c.centre ? 'RADIAL ARRAY · CLICK THE CENTRE POINT'
-      : `${n} ${n === 1 ? 'COPY' : 'COPIES'}${c.mode === 'extent' ? ' · EXTENT' : radial && c.mode === 'spacing' ? ' · SPACING' : ''}${!radial ? ` · CLICK ENDPOINT ${c.endpoint2 ? 2 : 1}` : ''}`);
+      : `${n} ${n === 1 ? 'COPY' : 'COPIES'}${c.mode === 'extent' ? ' · EXTENT' : radial && c.mode === 'spacing' ? ' · SPACING' : ''}${c.attrOn ? (c.attract ? ' · ATTRACTOR' : ' · CLICK THE ATTRACTOR POINT') : !radial ? ` · CLICK ENDPOINT ${c.endpoint2 ? 2 : 1}` : ''}`);
     if (!c) return;
     c.axis = radial ? 'z' : 'x';
     c.centre = null;
     c.dirs = [];
     c.endpoint2 = false;
+    c.attrOn = false; c.attract = null;
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: COLORS.accent, depthTest: false }));
+    marker.renderOrder = 20;
+    marker.visible = false;
+    scene.add(marker);
+    const syncAttr = () => {
+      $(`${pre}-attr`).setAttribute('aria-pressed', String(c.attrOn));
+      $(`${pre}-attr-near-row`).hidden = $(`${pre}-attr-radius-row`).hidden = !c.attrOn;
+      marker.visible = c.attrOn && !!c.attract;
+      if (c.attract) { marker.position.fromArray(c.attract); marker.scale.setScalar(Math.max(0.5, camera.position.distanceTo(marker.position) * 0.008)); }
+    };
+    syncAttr();
+    $(`${pre}-attr`).onclick = () => c.key('attractor');
+    const cleanupCopies = c.cleanup;
+    c.cleanup = () => { scene.remove(marker); marker.geometry.dispose(); marker.material.dispose(); cleanupCopies?.(); };
     const syncEnds = () => {
       if (radial) return;
       $('ra-end1').setAttribute('aria-pressed', String(!c.endpoint2));
@@ -17942,6 +17972,15 @@ export async function mount(root, backend) {
     // to pick the endpoints along [Basics of Plasticity 03:29].
     c.move = e => { const h = placeAt(e); showSnap(h ? (h.curved ? h.touching?.snap : h.snap) ?? null : null, e); };
     c.click = e => {
+      // With the attractor on (and a radial array's centre set), a click places its point: on a
+      // body under the pointer, else in the construction plane.
+      if (c.attrOn && (!radial || c.centre)) {
+        ray(e);
+        const hit = raycaster.intersectObjects(shownMeshes(), false)[0];
+        const at = hit?.point ?? raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(cplane.normal, cplane.origin), new THREE.Vector3());
+        if (at) { c.attract = at.toArray(); syncAttr(); c.preview(); }
+        return true;
+      }
       const p = axisPointAt(e);
       if (!p) return true;
       if (radial) { c.centre = p; c.preview(); return true; }
@@ -17970,6 +18009,7 @@ export async function mount(root, backend) {
     syncMode();
     const key = c.key;
     c.key = action => {
+      if (action === 'attractor') { c.attrOn = !c.attrOn; syncAttr(); c.preview(); if (c.attrOn && !c.attract) setHud(radial && !c.centre ? 'CLICK THE CENTRE POINT, THEN THE ATTRACTOR POINT' : 'CLICK THE ATTRACTOR POINT'); return true; }
       if (action === 'mode') { c.mode = modes[(modes.indexOf(c.mode) + 1) % 2]; syncMode(); c.preview(); return true; }
       if ((action === 'endpoint1' || action === 'endpoint2') && !radial) { c.endpoint2 = action === 'endpoint2'; syncEnds(); c.preview(); return true; }
       if (modes.includes(action)) { c.mode = action; syncMode(); c.preview(); return true; }

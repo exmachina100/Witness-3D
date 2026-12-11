@@ -106,3 +106,24 @@ function ringsSpec(pivot, axis, angle, count, mode, { count: rn, step, out }) {
     }
     return { kind: 'motions', motions };
 }
+
+/**
+ * Attractor on any array (beyond Plasticity; plan "Rhino-class parametric", as Array On Face):
+ * each copy of `motions` is scaled about its own middle by its distance to `attractor.at`, `near`
+ * at the point easing to full size at `radius` (smoothstep). `centre` is the sources' middle. A
+ * motion scales and turns about its pivot, then moves; the scaled one pivots on the centre instead,
+ * keeping where the copy's middle lands.
+ */
+export function attractMotions(motions, centre, { at, radius, near }) {
+    const f = d => { if (!(radius > 0)) return 1; const t = Math.min(1, Math.max(0, d / radius)); return near + (1 - near) * t * t * (3 - 2 * t); };
+    return motions.map(({ offset = [0, 0, 0], pivot = [0, 0, 0], axis = [0, 1, 0], angle = 0, scale = 1 }) => {
+        const len = Math.hypot(...axis) || 1, k = axis.map(v => v / len);
+        // Where the centre lands: turned about pivot (Rodrigues), scaled about it, then moved.
+        const v = centre.map((x, i) => x - pivot[i]);
+        const c = Math.cos(angle), s = Math.sin(angle), kv = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+        const kx = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]];
+        const land = v.map((x, i) => pivot[i] + scale * (x * c + kx[i] * s + k[i] * kv * (1 - c)) + offset[i]);
+        const d = Math.hypot(...land.map((x, i) => x - at[i]));
+        return { offset: land.map((x, i) => x - centre[i]), pivot: [...centre], axis: k, angle, scale: scale * f(d) };
+    });
+}

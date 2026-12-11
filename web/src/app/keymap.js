@@ -204,8 +204,8 @@ export const COMMAND = {
     // Round 6: Shell's D types the thickness; Mirror and Radial Array take X/Y/Z for the axis and J to join.
     shell: { d: 'thickness' },
     mirror: { x: 'x', y: 'y', z: 'z', 'shift-x': '-x', 'shift-y': '-y', 'shift-z': '-z', q: 'join', j: 'join', i: 'instance', f: 'freestyle' },
-    'rect-array': { x: 'x', y: 'y', z: 'z', tab: 'mode', j: 'join', i: 'instance', arrowup: 'more', arrowdown: 'fewer' },
-    'radial-array': { x: 'x', y: 'y', z: 'z', tab: 'mode', j: 'join', i: 'instance', arrowup: 'more', arrowdown: 'fewer' },
+    'rect-array': { x: 'x', y: 'y', z: 'z', tab: 'mode', j: 'join', i: 'instance', t: 'attractor', arrowup: 'more', arrowdown: 'fewer' },
+    'radial-array': { x: 'x', y: 'y', z: 'z', tab: 'mode', j: 'join', i: 'instance', t: 'attractor', arrowup: 'more', arrowdown: 'fewer' },
     'curve-array': { a: 'align', m: 'method', j: 'join', i: 'instance' },
     'face-array': { a: 'align', t: 'attractor', j: 'join', i: 'instance' },
     // Place (manual: S scale, A angle, D offset, F flip, X/Y/Z axis, Q W Shift+E Shift+Q B boolean)
