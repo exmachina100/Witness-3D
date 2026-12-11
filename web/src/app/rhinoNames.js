@@ -12,7 +12,7 @@ export const RHINO_NAMES = {
   BlendCrv: 'tool:bridge', MatchCrv: 'align-curve', ExtendCrv: 'extend', Extend: 'extend', Trim: 'trim', Split: 'split', Explode: 'explode',
   Dir: 'reverse', Flip: 'reverse-sheet', Rebuild: 'rebuild', RebuildUV: 'rebuild', Fair: 'rebuild', ChangeDegree: 'raise-degree',
   InsertKnot: 'insert-knot', RemoveKnot: 'insert-knot', InsertControlPoint: 'insert-knot', PointsOn: 'toggle-points', PointsOff: 'toggle-points',
-  Project: 'tool:project', Pull: 'tool:project', Intersect: 'cut-curve', DupEdge: 'duplicate', DupBorder: 'boundary-edges', ShowEdges: 'boundary-edges',
+  Project: 'tool:project', Pull: 'tool:project', Intersect: 'cut-curve', DupEdge: 'duplicate', DupBorder: 'boundary-edges', ShowEdges: 'view:continuity', EdgeContinuity: 'view:continuity',
   CurveBoolean: 'cut-curve', Text: 'text', TextObject: 'text', CurvatureGraph: 'view:curvature',
   // surfaces
   ExtrudeCrv: 'tool:extrude', ExtrudeSrf: 'tool:extrude', ExtrudeCrvTapered: 'tool:extrude', Revolve: 'tool:revolve', RailRevolve: 'tool:revolve',

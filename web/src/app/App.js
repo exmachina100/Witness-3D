@@ -57,6 +57,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
 import { rhinoMatch } from './rhinoNames.js';
 import { printCheck } from '../printCheck.js';
+import { measureContinuity, continuityTally, CONTINUITY_COLOURS, CONTINUITY_NAMES, CONTINUITY_LEVELS } from '../continuityOverlay.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
 import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
 import { PROJECTIONS, placeTriangle, projectionIndex, textureTurn } from '../texturePlacement.js';
@@ -339,7 +340,7 @@ const FOCUS_TOOLS = {
   surface: ['tool:patch', 'tool:bridge-surface', 'square', 'xnurbs', 'constrained-surface', '|', 'tool:extend-sheet', 'tool:thicken', 'untrim', 'reverse-sheet', '|', 'match-face', 'align-surface', 'project-align', 'polysplines'],
   edit: ['tool:offset-curve', 'tool:fillet-curve', 'tool:bridge', 'bridge-edge', 'extend', 'cut-curve', 'trim', '|', 'align-curve', 'rebuild', 'deform-curve', 'slide', 'insert-knot', '|', 'join', 'explode', 'unjoin:faces', 'tool:remove-face', 'remove-fillets', 'dissolve'],
   transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', '|', 'create-instance', 'realize-instance'],
-  analyze: ['measure:distance', 'measure:radius', 'measure:continuity', 'dimension', '|', 'view:curvature', 'view:surface-curvature', 'view:zebra', 'view:draft', 'view:reflection-zebra', 'section'],
+  analyze: ['measure:distance', 'measure:radius', 'measure:continuity', 'dimension', '|', 'view:curvature', 'view:surface-curvature', 'view:continuity', 'view:zebra', 'view:draft', 'view:reflection-zebra', 'section'],
   labs: ['start:seam-check', 'start:seam-solver', 'start:g3-blend', 'start:class-a-fit', 'start:patch-layout', 'start:labs-agent', '|', 'ask'],
 };
 function focusDockHTML() {
@@ -510,6 +511,7 @@ const SHELL = `
     <span class="gizmo-tag" data-id="gizmo-tag" hidden></span>
     <span class="dim-hover" data-id="dim-hover" hidden title="Its size: press = to type a new one"></span>
     <div class="radial" data-id="radial" hidden><div class="radial-hub" data-id="radial-hub"></div></div>
+    <output class="cont-legend" data-id="cont-legend" hidden title="Edge continuity (Toggle edge continuity): red kinks and gaps, purple naked edges, grey creases, orange G1, green G2, blue G3"></output>
     <output class="np-chip" data-id="np-chip" hidden title="Non-proportional view: Ctrl+Alt+drag stretches it, Ctrl+Alt+0 back to 1:1, Ctrl+Alt+N toggles">${icon('nav-np')}<span>H 1 : V 1</span></output>
     <button class="isolated" data-id="isolated" hidden title="Unisolate (Alt+.)">${icon('isolate')}<span>0 ISOLATED</span></button>
     <div class="boxsel" data-id="boxsel" hidden></div>
@@ -3049,7 +3051,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio', renderEdges: false };
+  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, continuity: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio', renderEdges: false };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -3904,7 +3906,49 @@ export async function mount(root, backend) {
     decals = decals.filter(d => list.some(b => b.id === d.body));
     drawDecals();
     drawInstances();
+    if (view.continuity) refreshContinuity();
     return loadCurves();
+  }
+
+  // CONTINUITY overlay (beyond Plasticity; Seam Check out of LABS, continuityOverlay.js): every edge
+  // of the shown bodies coloured by how its faces meet, with a legend in the viewport.
+  const continuityGroup = new THREE.Group();
+  continuityGroup.renderOrder = 12;
+  scene.add(continuityGroup);
+  const continuityCache = new Map();
+  const continuityMats = Object.fromEntries(Object.entries(CONTINUITY_COLOURS).map(([k, c]) => [k, thickness(new THREE.LineBasicMaterial({ color: c, depthTest: true, transparent: true, opacity: k === 'crease' ? 0.55 : 1 }), 'edge')]));
+  let continuityRun = 0, continuityTallyNow = null;
+  async function refreshContinuity() {
+    const run = ++continuityRun;
+    for (const m of [...continuityGroup.children]) { m.geometry.dispose(); continuityGroup.remove(m); }
+    const legend = $('cont-legend');
+    if (!view.continuity) { continuityTallyNow = null; if (legend) legend.hidden = true; return; }
+    if (!backend.edgeFaces || !backend.edgeCurvature) { view.continuity = false; return toast('EDGE CONTINUITY IS NOT IN THIS BUILD YET'); }
+    if (legend) { legend.hidden = false; legend.innerHTML = '<span>MEASURING EDGES…</span>'; }
+    const list = current.filter(b => b.edges?.length);
+    const results = await measureContinuity(backend, list, { cache: continuityCache, alive: () => run === continuityRun && view.continuity });
+    if (run !== continuityRun || !view.continuity) return;
+    if (continuityCache.size > 20000) continuityCache.clear();
+    const segs = {};
+    for (const r of results) {
+      if (!r.level) continue;
+      const e = list.find(b => b.id === r.body)?.edges[r.edge];
+      if (!e) continue;
+      const out = segs[r.level] ??= {};
+      (out[r.body] ??= []);
+      for (let i = 3; i < e.length; i += 3) out[r.body].push(e[i - 3], e[i - 2], e[i - 1], e[i], e[i + 1], e[i + 2]);
+    }
+    for (const [level, byBody] of Object.entries(segs)) for (const [body, pts] of Object.entries(byBody)) {
+      const l = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), continuityMats[level]);
+      l.userData = { body: Number(body), level };
+      l.renderOrder = 12;
+      continuityGroup.add(l);
+    }
+    continuityTallyNow = continuityTally(results);
+    if (legend) {
+      const t = continuityTallyNow;
+      legend.innerHTML = CONTINUITY_LEVELS.filter(k => t[k]).map(k => `<span title="${CONTINUITY_NAMES[k]}"><i style="background:${CONTINUITY_COLOURS[k]}"></i>${k === 'kink' || k === 'gap' || k === 'naked' || k === 'crease' ? CONTINUITY_NAMES[k].split(' ')[0] : k} ${t[k]}</span>`).join('') || '<span>NO EDGES</span>';
+    }
   }
 
   // --- drawn curves and their regions ----------------------------------------
@@ -5170,7 +5214,7 @@ export async function mount(root, backend) {
     });
     // Plasticity lists each curvature measurement under Measurements: an eye shows or hides it, a
     // click selects its edge or face, and × takes it off.
-    if (surfaceCombs.length || view.curvature || measures.length) out.insertAdjacentHTML('beforeend', '<div class="group-title">▾ MEASUREMENTS</div>');
+    if (surfaceCombs.length || view.curvature || view.continuity || measures.length) out.insertAdjacentHTML('beforeend', '<div class="group-title">▾ MEASUREMENTS</div>');
     for (const m of measures) {
       const row = document.createElement('div');
       row.className = 'row-item curve measurement' + (m.hidden ? ' off' : '');
@@ -5185,6 +5229,13 @@ export async function mount(root, backend) {
         drawMeasures();
         renderOutliner();
       };
+      out.append(row);
+    }
+    if (view.continuity) {
+      const row = document.createElement('div');
+      row.className = 'row-item curve measurement';
+      row.innerHTML = `${icon('view-continuity')}<span class="name" title="Every edge coloured by how its faces meet (Toggle edge continuity)">CONTINUITY</span><span class="tag">EDGES</span><button class="eye" aria-pressed="true" aria-label="Hide">${icon('eye')}</button>`;
+      row.onclick = () => doAction('view:continuity');
       out.append(row);
     }
     if (view.curvature) {
@@ -18791,6 +18842,7 @@ export async function mount(root, backend) {
         else if (arg === 'xray') { view.xray = !view.xray; applyView(); }
         else if (arg === 'curvature') { view.curvature = !view.curvature; applyView(); renderOutliner(); }
         else if (arg === 'surface-curvature') await toggleSurfaceCurvature();
+        else if (arg === 'continuity') { view.continuity = !view.continuity; refreshContinuity(); renderOutliner(); }
         else if (arg === 'zebra' || arg === 'draft') { view.shader = view.shader === (arg === 'zebra' ? 'zebra-v' : 'draft') ? 'ceramic-dark' : arg === 'zebra' ? 'zebra-v' : 'draft'; view.render = false; applyView(); }
         else if (arg === 'reflection-zebra') { view.shader = view.shader === 'zebra-ref' ? 'ceramic-dark' : 'zebra-ref'; view.render = false; applyView(); }
         else if (arg === 'reflection-check') { view.shader = view.shader === 'reflection' ? 'ceramic-dark' : 'reflection'; view.render = false; applyView(); }
@@ -19625,7 +19677,7 @@ export async function mount(root, backend) {
   const ICON_ALIAS = {
     unjoin: 'explode', 'unjoin:pieces': 'explode', 'unjoin:faces': 'explode', 'unjoin:curves': 'explode', select: 'mode-all', 'select:invert': 'mode-all', 'select:all': 'mode-all',
     convert: 'mode-solid', export: 'export', 'export:drawing': 'export-drawing', material: 'material', 'material:set': 'material', 'material:fork': 'fork-material', measure: 'measure',
-    'view:focus': 'nav-focus', 'view:surface-curvature': 'view-curvature', 'plane:selection': 'plane-face', 'plane:selection-keep-view': 'plane-face', 'plane:view': 'plane-view',
+    'view:focus': 'nav-focus', 'view:surface-curvature': 'view-curvature', 'view:continuity': 'view-continuity', 'plane:selection': 'plane-face', 'plane:selection-keep-view': 'plane-face', 'plane:view': 'plane-view',
     hide: 'view-faces', 'unhide-all': 'view-faces', 'tool:shell': 'shell', 'tool:offset': 'offset', 'tool:hole': 'hole', unify: 'unify', lock: 'padlock', 'unlock-all': 'unlock',
   };
   /**
@@ -21490,6 +21542,7 @@ export async function mount(root, backend) {
     placeConstraintBadges();
     placeViewChips();
     drawStaged();
+    for (const l of continuityGroup.children) l.visible = org.shows(l.userData.body);
     if (!drawShading()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
     if (imageWanted) saveFrame();
     // Waiters read the frame now, while the canvas still holds it (render_shot).
