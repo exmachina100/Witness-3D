@@ -432,9 +432,10 @@ const SHELL = `
     <nav class="tools rail" data-id="tools" aria-label="Tools" aria-orientation="vertical"></nav>
     <div class="fail-banner" data-id="fail-banner" role="alert" hidden>${icon('fail')}<span></span><button data-id="fail-close" aria-label="Close" title="Close">×</button></div>
     <section class="cmd-dialog" data-id="cmd-dialog" aria-label="Command options" hidden>
-      <div class="cd-head"><span data-id="cd-name">—</span><span class="cd-tools"><button data-id="cd-help" aria-expanded="false" aria-label="Help" title="What this command does, and how to finish it">${icon('info')}</button><button data-id="cd-fold" aria-expanded="true" aria-label="Fold" title="Fold the options away (the command keeps running)">${icon('fold')}</button></span></div>
+      <div class="cd-head"><span data-id="cd-name">—</span><span class="cd-alert" data-id="cd-alert" role="img" aria-label="The command is failing" hidden>${icon('alert')}</span><span class="cd-tools"><button data-id="cd-help" aria-expanded="false" aria-label="Help" title="What this command does, and how to finish it">${icon('info')}</button><button data-id="cd-fold" aria-expanded="true" aria-label="Fold" title="Fold the options away (the command keeps running)">${icon('fold')}</button></span></div>
       <p class="cd-help" data-id="cd-help-text" hidden></p>
       <div class="cd-body" data-id="cd-body"></div>
+      <p class="cd-reason" data-id="cd-reason" hidden></p>
       <div class="cd-foot"><button data-id="cd-cancel" title="Cancel the command (Esc)"><kbd>ESC</kbd>CANCEL</button><button data-id="cd-ok" title="Finish the command (Enter or right-click)">OK<kbd>↵</kbd></button></div>
     </section>
     ${focusBarHTML()}
@@ -1953,11 +1954,22 @@ export async function mount(root, backend) {
   }), id => (id === 'explode' ? explodeSelected() : RAIL_ACTIONS[id] ? doAction(RAIL_ACTIONS[id]) : startTool(id)));
   const say = e => String(e?.message ?? e).toUpperCase();
 
+  // Notices ("nothing selected") show as a pill at the top of the viewport; a click puts one
+  // away. A command's own failure is marked on its dialog instead, as Plasticity marks it (see
+  // setState): said while the dialog is failing, the message becomes the dialog's reason.
   const toast = msg => {
-    const t = $('toast'); t.textContent = msg; t.hidden = false;
     $('announcement').textContent = msg;
+    toast.msg = msg; toast.at = performance.now();
+    if (dialogFailing()) { failReason(msg); return; }
+    const t = $('toast'); t.textContent = msg; t.hidden = false;
     clearTimeout(toast.timer); toast.timer = setTimeout(() => t.hidden = true, 2600);
   };
+  const dialogFailing = () => { const d = $('cmd-dialog'); return !!d && !d.hidden && d.classList.contains('failed'); };
+  function failReason(msg) {
+    const a = $('cd-alert'), r = $('cd-reason');
+    a.title = msg || 'The command is failing: change a value or the selection';
+    r.textContent = msg ?? ''; r.hidden = !msg;
+  }
   $('kernel').textContent = `KERNEL: ${backend.info.kernel}`;
   // Plasticity's Constraint System (constraints.js): every curve replacement also remakes the
   // constrained bridges hanging on the replaced curves, in the same undo step.
@@ -6388,7 +6400,8 @@ export async function mount(root, backend) {
     const el = $('fail-banner'), dialog = $('cmd-dialog');
     el.hidden = !message;
     if (el.hidden) return;
-    el.querySelector('span').textContent = message;
+    // All in capitals, as every message is written, so the theme's casing reads it as one line.
+    el.querySelector('span').textContent = message.replace(/ failed\. /i, ' failed: ').toUpperCase();
     // Over the dialog; where the dialog is still out of sight (a quiet command), where it will be.
     el.style.left = el.style.width = el.style.bottom = '';
     if (!dialog || dialog.hidden) return;
@@ -6795,7 +6808,23 @@ export async function mount(root, backend) {
   let cmd = null, lastTool = null, pointerHeld = false;
   /** An action Shift+R runs instead of lastTool (Duplicate, whose Move is not what repeats). */
   let lastRepeat = null;
-  function setState(s) { for (const li of $('states').children) li.setAttribute('aria-current', li.dataset.s === s); }
+  // A failing command marks its dialog, where Plasticity marks it (bottom left): a red dashed
+  // border and an alert icon beside the title, until the next value that works. The reason,
+  // which Plasticity leaves to the developer console, is the icon's tooltip and a quiet line in
+  // the dialog (ours). With no dialog showing (drawing tools) the notice pill still says it.
+  function setState(s) {
+    for (const li of $('states').children) li.setAttribute('aria-current', li.dataset.s === s);
+    if (s === 'failed' && cmd?.quiet) commandUsed(cmd);   // a failure brings a quiet command's dialog out
+    const d = $('cmd-dialog'), failing = s === 'failed' && !!cmd && !d.hidden;
+    if (!failing && s === 'updating' && d.classList.contains('failed')) return;   // stays until a result
+    d.classList.toggle('failed', failing);
+    $('cd-alert').hidden = !failing;
+    if (!failing) { failReason(null); return; }
+    // The reason said just before (toast, then setState) moves from the pill to the dialog.
+    const said = performance.now() - (toast.at ?? -1e9) < 60 ? toast.msg : null;
+    if (said) { $('toast').hidden = true; failReason(said); }
+    else if ($('cd-reason').hidden) failReason(null);
+  }
   function setHud(text) {
     const h = $('hud');
     if (text) { h.textContent = text; delete h.dataset.idle; }
@@ -21075,6 +21104,7 @@ export async function mount(root, backend) {
   $('fov').oninput = () => { prefs = setPref(prefs, 'navigation', 'fov', $('fov').value); keepPrefs('navigation'); $('fov-value').textContent = `${prefs.navigation.fov}°`; };
   $('vh-overlays').onclick = () => doAction('overlays:toggle');
   $('fail-close').onclick = () => failBanner(null);
+  $('toast').onclick = () => { $('toast').hidden = true; };
   $('pl-flip').onclick = () => cmd?.id === 'place' && cmd.key('flip');
   $('pl-instance').onclick = () => cmd?.id === 'place' && cmd.key('instance');
   for (const id of ['pl-scale', 'pl-angle', 'pl-d']) $(id).oninput = () => cmd?.id === 'place' && cmd.preview();
