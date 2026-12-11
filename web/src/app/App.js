@@ -7038,6 +7038,81 @@ export async function mount(root, backend) {
     for (const m of [...previewGroup.children]) dispose(m);
     for (const m of bodies.children) m.visible = org.shows(m.userData.id);
   }
+  // Staged AI changes (beyond Plasticity, an idea from Serpentine3D): while a command an AI started
+  // (Ask box or an MCP client) waits to be kept, what it adds is drawn green and what it takes away
+  // red, so the change reads at a glance before ⏎ keeps it or Esc throws it away.
+  const STAGED = { add: 0x2e9e5b, cut: 0xd23f31 };
+  const stagedGroup = new THREE.Group();
+  scene.add(stagedGroup);
+  const stagedFace = {
+    add: new THREE.MeshStandardMaterial({ color: STAGED.add, roughness: 0.7, metalness: 0, transparent: true, opacity: 0.88, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    cut: new THREE.MeshBasicMaterial({ color: STAGED.cut, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }),
+  };
+  const stagedLines = new WeakMap();
+  const stagedLine = (m, kind) => {
+    const key = stagedLines.get(m) ?? {};
+    if (!key[kind]) { key[kind] = m.clone(); key[kind].color?.setHex(STAGED[kind]); if ('opacity' in key[kind]) key[kind].opacity = 1; stagedLines.set(m, key); }
+    return key[kind];
+  };
+  const isStagedMat = m => m === stagedFace.add || m === stagedFace.cut || m?.userData?.staged;
+  function tintStaged(root, kind) {
+    root.traverse(o => {
+      if (o.isPoints || isStagedMat(o.material)) return;
+      const k = kind ?? (o.material === phantom.cut.face || o.material === phantom.cut.edge ? 'cut' : 'add');
+      if (o.isMesh) o.material = stagedFace[k];
+      else if (o.isLine && o.material) { const t = stagedLine(o.material, k); t.userData.staged = true; o.material = t; }
+    });
+  }
+  let stagedKey = '';
+  /** Each frame while an AI-started command waits: tint its preview and ghost the bodies it hides. */
+  let stagedSwap = [];
+  function drawStaged() {
+    if (!cmd?.staged) {
+      if (stagedGroup.children.length) { stagedGroup.clear(); stagedKey = ''; }
+      for (const [o, m] of stagedSwap) o.material = m;
+      stagedSwap = [];
+      return;
+    }
+    tintStaged(previewGroup);
+    // Move, Rotate and Scale carry the bodies themselves: the bodies turn green, their old place red.
+    if (/^(move|rotate|scale)$/.test(cmd.id)) {
+      if (cmd.stagedMoved) return;
+      cmd.stagedMoved = true;
+      const ids = new Set(sel.list('solid').map(it => it.body));
+      stagedGroup.clear();
+      for (const m of bodies.children.filter(m => ids.has(m.userData.id) && m.visible)) {
+        const ghost = m.clone();
+        // Body meshes hold world positions; the command moves them by their transform.
+        ghost.position.set(0, 0, 0); ghost.quaternion.identity(); ghost.scale.set(1, 1, 1);
+        ghost.matrix.identity(); ghost.updateMatrixWorld(true);
+        ghost.renderOrder = 4;
+        tintStaged(ghost, 'cut');
+        stagedGroup.add(ghost);
+        m.traverse(o => { if (o.material && !o.isPoints) stagedSwap.push([o, o.material]); });
+        tintStaged(m, 'add');
+      }
+      return;
+    }
+    const hidden = bodies.children.filter(m => !m.visible && org.shows(m.userData.id));
+    const key = hidden.map(m => m.userData.id).join();
+    if (key === stagedKey) return;
+    stagedKey = key;
+    stagedGroup.clear();
+    for (const m of hidden) {
+      const ghost = m.clone();
+      ghost.visible = true;
+      ghost.renderOrder = 4;
+      ghost.traverse(o => { o.visible = true; });
+      tintStaged(ghost, 'cut');
+      stagedGroup.add(ghost);
+    }
+  }
+  /** Mark the running command as an AI's staged change and say what the colours mean. */
+  function stageCmd(c) {
+    if (!c) return;
+    c.staged = true;
+    toast('AI PREVIEW · GREEN ADDS, RED REMOVES · ⏎ KEEPS, ESC DISCARDS');
+  }
   function showPreviewBody(body, faces = faceMat, edges = edgeMat) {
     for (const m of bodies.children) if (m.userData.id === body.id) m.visible = false;
     const m = meshOf(body, faces, edges);
@@ -19996,7 +20071,7 @@ export async function mount(root, backend) {
     const steps = history.length;
     await api.run(name, args);
     if (prefs.mcp.confirm === 'ask') {
-      toast(`${toolInfo(name)?.label ?? name.toUpperCase()} FROM AN AI CLIENT · ⏎ TO KEEP, ESC TO DISCARD`);
+      toast(`${toolInfo(name)?.label ?? name.toUpperCase()} FROM AN AI CLIENT · GREEN ADDS, RED REMOVES · ⏎ TO KEEP, ESC TO DISCARD`);
       while (cmd) await new Promise(r => setTimeout(r, 150));
     } else if (cmd) await finish();
     if (cmd) { const id = cmd.id; abort(); throw new Error(`${id} could not finish with those arguments; nothing changed`); }
@@ -21414,6 +21489,7 @@ export async function mount(root, backend) {
     placeLoftCallouts();
     placeConstraintBadges();
     placeViewChips();
+    drawStaged();
     if (!drawShading()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
     if (imageWanted) saveFrame();
     // Waiters read the frame now, while the canvas still holds it (render_shot).
@@ -21789,6 +21865,7 @@ export async function mount(root, backend) {
         setForm(id === 'revolve' ? { angle: p.angle, thickness: p.thickness } : id === 'sweep' ? { twist: p.twist, scale: p.scale, method: p.method, align: p.align } : {});
         setGuideChips(cmd);
       }
+      stageCmd(cmd);
     },
     /** Where a point (viewport coordinates) is on the page, in CSS pixels. */
     project(p) {
