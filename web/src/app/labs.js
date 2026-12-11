@@ -41,7 +41,7 @@ export const LABS_PANELS = `
     <div class="sec" data-panel="seam-check" hidden>
       <span class="hint" data-id="sc-hint">SELECT SEAM EDGES</span>
       <span class="label">TARGETS</span>
-      <span class="hint" data-id="sc-targets" title="Class-A targets: gap, angle between the faces, curvature difference (G2) and its rate of change (G3) across the seam; how much highlight lines bend crossing it (6 studio lights)">GAP ${CLASS_A.g0} mm · ${CLASS_A.g1}° · G2 ${CLASS_A.g2}% · G3 ${CLASS_A.g3}% · HIGHLIGHT ${HIGHLIGHT_KINK}°</span>
+      <span class="hint" data-id="sc-targets" title="Class-A targets. The limits for the gap, the angle, G2, G3 and the highlight lines across the seam.">GAP ${CLASS_A.g0} mm · ${CLASS_A.g1}° · G2 ${CLASS_A.g2}% · G3 ${CLASS_A.g3}% · HIGHLIGHT ${HIGHLIGHT_KINK}°</span>
       <ol class="sc-list" data-id="sc-list"></ol>
     </div>
     <div class="sec" data-panel="seam-solver" hidden>
