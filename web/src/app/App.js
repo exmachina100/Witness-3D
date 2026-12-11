@@ -488,6 +488,7 @@ const SHELL = `
         <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-el">HEIGHT</label><input id="w3d-key-el" data-id="key-el" type="range" min="5" max="90" step="0.5" value="50.2" title="Height of the key light above the floor, in degrees."></div>
         <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-int">POWER</label><input id="w3d-key-int" data-id="key-int" type="range" min="0" max="4" step="0.05" value="2" title="Power of the key light."></div>
         <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-k">KELVIN</label><input id="w3d-key-k" data-id="key-k" type="range" min="2000" max="10000" step="50" value="6600" title="Colour temperature of the key light, in kelvin. 6600 is white."></div>
+        <div class="field" data-shade-for="rendered"><label for="w3d-bounce">BOUNCE</label><input id="w3d-bounce" data-id="bounce" type="range" min="0" max="1" step="0.05" value="0.5" title="Bounce light. Near surfaces light each other with their colour. 0 is off."></div>
         <div class="field" data-shade-for="rendered traced"><label>EDGES</label><button class="pick" data-id="render-edges" aria-pressed="false" aria-label="Edges in the render" title="Edges in the render (Rendered and Path traced): draw the model's edge lines over the picture. Off for a clean product shot">${icon('view-edges')}</button></div>
         <div class="field" data-shade-for="traced"><label>DENOISE</label><button class="pick" data-id="denoise" aria-pressed="true" aria-label="Denoise" title="Denoise (Path traced): filter the grain out while samples build up, keeping edges sharp">${icon('denoise')}</button></div>
         <div class="field" data-shade-for="rendered traced"><label for="w3d-fin-tone">TONE CURVE</label><select id="w3d-fin-tone" data-fin="toneMap" title="Tone curve: how bright light rolls off to white (Rendered and Path traced)">${TONE_MAPS.map(t => `<option value="${t.id}" title="${t.name}: ${t.use}">${t.name.toUpperCase()}</option>`).join('')}</select></div>
@@ -4211,6 +4212,7 @@ export async function mount(root, backend) {
     syncGrid?.();
     showDecals();
     if (viewRender && viewRender.stage !== view.stage) { viewRender.stage = view.stage; viewRender.restart(); }
+    if (viewRender && viewRender.bounceStrength !== (view.bounce ?? 0.5)) { viewRender.bounceStrength = view.bounce ?? 0.5; viewRender.kept.key = ''; }
     if (viewRender && Object.keys(view.key).some(k => viewRender.key[k] !== view.key[k])) { viewRender.key = { ...view.key }; viewRender.kept.key = ''; }
     for (const m of faceMats()) {
       // Transparent materials show at half strength outside render mode, as Plasticity does.
@@ -21636,6 +21638,7 @@ export async function mount(root, backend) {
   };
   $('stage').onchange = e => { view.stage = e.target.value; applyView(); };
   $('render-edges').onclick = () => { view.renderEdges = !view.renderEdges; applyView(); };
+  $('bounce').addEventListener('input', e => { view.bounce = parseFloat(e.target.value); applyView(); });
   $('denoise').onclick = () => {
     if (!viewRender) return;
     viewRender.denoise = !viewRender.denoise;

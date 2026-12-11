@@ -115,3 +115,12 @@ test('moving view: smooth edges unless the GPU is at its lowest scale', async ()
     assert.equal(moveSamples(0.7), 2);
     assert.equal(moveSamples(MIN_SCALE), 0);
 });
+
+test('bounce light: the sample pattern turns every still frame', async () => {
+    const { bounceTurn, BOUNCE_DEFAULT, BouncePass } = await import('../src/app/bouncePass.js');
+    const turns = new Set(Array.from({ length: 16 }, (_, n) => bounceTurn(n).toFixed(4)));
+    assert.equal(turns.size, 16);
+    assert.ok([...turns].every(t => t >= 0 && t < 2 * Math.PI));
+    const pass = new BouncePass(new THREE.PerspectiveCamera(), { depthTexture: null, normalTexture: null });
+    assert.equal(pass.strength, BOUNCE_DEFAULT);
+});
