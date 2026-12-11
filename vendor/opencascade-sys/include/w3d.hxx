@@ -6586,7 +6586,11 @@ inline std::unique_ptr<TopoDS_Shape> w3d_raise_faces(const TopoDS_Shape &shape, 
       double dev = 0.0;
       if (!bs.IsNull() && by == 0) throw std::runtime_error("that face is already a B-spline with its control points");
       if (!bs.IsNull()) bs = Handle(Geom_BSplineSurface)::DownCast(bs->Copy());
-      else {
+      else if (!Handle(Geom_Plane)::DownCast(s).IsNull()) {
+        // A flat face is exactly the simplest spline, 2 x 2 points of degree 1 (as Plasticity's
+        // kernel converts a plane, inferred), so the first raise gives 3 x 3.
+        bs = w3d_refit(s, u0, u1, v0, v1, 1, 1, 1, 1);
+      } else {
         for (int k : {1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48}) {
           bs = w3d_refit(s, u0, u1, v0, v1, 3, 3, k, k);
           dev = 0.0;

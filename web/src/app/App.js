@@ -165,10 +165,10 @@ const KEYS = {
   // Plasticity's Fillet hints, in its words and order; then ours (the dot, loops, copying a radius).
   fillet: [['A', 'CHAMFER ANGLE'], ['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['CTRL', 'MODIFY SELECTION'], ['V', 'ADD VARIABLE POINT'], ['L', 'ADD LIMIT POINT'], ['T', 'TOGGLE TANGENT EDGES'], ['DRAG DOT', 'ROUND OR CHAMFER'], ['⌥ CLICK', 'LOOP'], ['CLICK ROUND', 'COPY RADIUS'], ['⏎ / RMB', 'OK']],
   move: [['X Y Z', 'AXIS'], ['⇧ X Y Z', 'PLANE'], ['G', 'SCREEN'], ['CTRL', 'SNAP'], ['⏎ / RMB', 'OK']],
-  rotate: [['X Y Z', 'AXIS'], ['R', 'SCREEN'], ['CTRL', '15°'], ['⏎ / RMB', 'OK']],
-  scale: [['S', 'UNIFORM'], ['X Y Z', 'ONE AXIS'], ['CTRL', '0.1'], ['⏎ / RMB', 'OK']],
+  rotate: [['X Y Z', 'AXIS'], ['G', 'SCREEN'], ['F', 'FREESTYLE'], ['V', 'PIVOT'], ['CTRL', '5°'], ['⏎ / RMB', 'OK']],
+  scale: [['S', 'UNIFORM'], ['X Y Z', 'ONE AXIS'], ['⇧ X Y Z', 'PLANE'], ['F', 'FREESTYLE'], ['CTRL', '0.1'], ['⏎ / RMB', 'OK']],
   extrude: [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['F', 'FREESTYLE: CLICK START · END'], ['V', 'PIVOT: CLICK'], ['I', 'INDIVIDUAL'], ['A', 'ANGLE'], ['⇧T', 'THICKNESS'], ['S', 'BOTH SIDES'], ['Q', 'UNION'], ['W', 'DIFFERENCE'], ['⇧E', 'INTERSECT'], ['⇧Q', 'SLICE'], ['B', 'NEW BODY'], ['⏎ / RMB', 'OK']],
-  boolean: [['Q', 'UNION'], ['W', 'DIFFERENCE'], ['⇧E', 'INTERSECT'], ['⇧Q', 'SLICE'], ['T', 'KEEP TOOLS'], ['G R S', 'MOVE THE TOOL'], ['⏎ / RMB', 'OK']],
+  boolean: [['Q', 'UNION'], ['W', 'DIFFERENCE'], ['⇧E', 'INTERSECT'], ['⇧Q', 'MERGE'], ['T', 'KEEP TOOLS'], ['G R S', 'MOVE THE TOOL'], ['⏎ / RMB', 'OK']],
   offset: [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['A', 'ANGLE ADJACENT'], ['TAB', 'GROW MODE'], ['⇧ CLICK', 'FACES'], ['ALT+CLICK', 'A FACE TO MATCH'], ['⏎ / RMB', 'OK']],
   revolve: [['CLICK', 'AXIS START · END'], ['A', 'ANGLE'], ['⇧T', 'THICKNESS'], ['Q', 'UNION'], ['W', 'DIFFERENCE'], ['⇧E', 'INTERSECT'], ['B', 'NEW BODY'], ['⏎ / RMB', 'OK']],
   loft: [['CLICK', 'GUIDES (OPTIONAL)'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
@@ -257,6 +257,24 @@ const KEYS = {
   'curve-array': [['CLICK', 'CURVE'], ['A', 'ALIGN'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   pushpull: [['CLICK', 'PLACE'], ['DRAG DOT', 'DISTANCE'], ['Q', 'JOIN'], ['W', 'CUT'], ['B', 'NEW'], ['R C', 'SHAPE'], ['⏎ / RMB', 'OK']],
 };
+// Keys the manual lists on each tool page that the lists above leave out (re-check 2026-12-11):
+// placed before Alt (or Esc, or the last entry) so the click step stays first.
+for (const [id, extra] of Object.entries({
+  circle: [['X Y', 'AXIS']], circle2: [['V', 'VERTICAL/HORIZONTAL'], ['X Y Z', 'AXIS']],
+  circle3: [['TAB', 'TYPE CHORD · RADIUS'], ['X Y Z', 'AXIS']], arc3: [['TAB', 'TYPE CHORD · RADIUS'], ['X Y Z', 'AXIS']],
+  arc: [['X Y Z', 'AXIS']], polygon: [['X Y', 'AXIS']], rect3: [['X Y Z', 'AXIS']], 'tangent-arc': [['X Y Z', 'AXIS']],
+  ellipse: [['TAB', 'TYPE LENGTH · WIDTH'], ['X Y', 'AXIS']], ellipse3: [['TAB', 'TYPE LENGTH · WIDTH']],
+  box: [['X Y Z', 'AXIS'], ['T', 'KEEP TOOLS']], 'center-box': [['X Y Z', 'AXIS'], ['T', 'KEEP TOOLS']], box3: [['T', 'KEEP TOOLS']],
+  cylinder: [['X Y Z', 'AXIS'], ['T', 'KEEP TOOLS']], sphere: [['X Y Z', 'AXIS'], ['T', 'KEEP TOOLS']],
+})) {
+  const list = KEYS[id];
+  if (!list) continue;
+  for (const e of extra) {
+    if (list.some(([k]) => k === e[0])) continue;
+    let at = list.findIndex(([k]) => k === 'ALT' || k === 'ESC' || k === '⏎ / RMB');
+    list.splice(at < 0 ? list.length : at, 0, e);
+  }
+}
 // Plasticity lists K Knife among a drawing tool's hints [Basics of Plasticity 00:08]: before Esc (or last).
 for (const id of ['rect', 'circle', 'line', 'center-rect', 'rect3', 'circle2', 'circle3', 'arc3', 'arc', 'polygon', 'spline', 'cv', 'tangent-arc', 'ellipse', 'ellipse3']) {
   const list = KEYS[id];
@@ -271,14 +289,13 @@ const DRAW = {
   polygon: 'REGULAR POLYGON', spline: 'SPLINE CURVE', ellipse: 'CENTER ELLIPSE', ellipse3: 'THREE POINT ELLIPSE',
   'tangent-arc': 'TANGENT ARC', spiral: 'SPIRAL', cv: 'CONTROL POINT CURVE',
 };
-for (const id of Object.keys(DRAW)) KEYS[id]?.splice(-1, 0, ['K', 'KNIFE']);
 // Clicks that finish each drawing; lines and splines go on until closed or finished.
 const CLICKS = { rect: 2, 'center-rect': 2, rect3: 3, circle: 2, circle2: 2, circle3: 3, arc3: 3, arc: 3, polygon: 2, ellipse: 3, ellipse3: 3, 'tangent-arc': 2 };
 // Commands that grow a solid from drawn regions, sharing one panel.
 const FORMS = { revolve: true, loft: true, sweep: true };
 const PRIMS = { box: true, 'center-box': true, box3: true, cylinder: true, sphere: true };
 // Commands that aren't tools in the registry (they act on a click, not on settings).
-const EDITS = { 'remove-fillets': 'REMOVE FILLETS', isoparam: 'ISOPARAM', 'offset-vertex': 'OFFSET VERTEX', slide: 'SLIDE CURVE CV', 'fillet-vertex': 'FILLET VERTEX', 'align-vertex': 'ALIGN VERTEX', 'align-curve': 'ALIGN CURVE', rebuild: 'REBUILD CURVE', 'rebuild-face': 'REBUILD FACE', 'match-face': 'MATCH FACE', 'deform-curve': 'DEFORM', image: 'REFERENCE IMAGE', instance: 'INSTANCE', untrim: 'UNTRIM', unwrap: 'UNWRAP FACE', section: 'SECTION ANALYSIS', place: 'PLACE', dimension: 'DIMENSION', text: 'TEXT', 'insert-knot': 'INSERT KNOT', 'offset-edge': 'OFFSET EDGE', material: 'SET MATERIAL', export: 'EXPORT', 'export-mesh': 'EXPORT MESH', 'export-drawing': 'EXPORT DRAWING', 'measure-continuity': 'MEASURE CONTINUITY', trim: 'TRIM', 'cut-curve': 'CUT CURVE', 'bridge-edge': 'BRIDGE EDGE', 'align-surface': 'ALIGN SURFACE', 'project-align': 'PROJECT ALIGN', 'constrained-surface': 'CONSTRAINED SURFACE', polysplines: 'POLYSPLINES', 'edit-cage': 'EDIT CAGE', square: 'SQUARE', extend: 'EXTEND CURVE', 'tangent-circle': 'TANGENT CIRCLE', split: 'SPLIT CURVE', 'measure-distance': 'MEASURE DISTANCE', 'measure-radius': 'MEASURE RADIUS', 'move-measure': 'MOVE MEASUREMENT' };
+const EDITS = { 'remove-fillets': 'REMOVE FILLETS FROM SHELL', isoparam: 'ISOPARAM', 'offset-vertex': 'OFFSET VERTEX', slide: 'SLIDE CURVE CV', 'fillet-vertex': 'FILLET VERTEX', 'align-vertex': 'VERTEX ALIGN', 'align-curve': 'ALIGN CURVE', rebuild: 'REBUILD CURVE', 'rebuild-face': 'REBUILD FACE', 'match-face': 'MATCH FACE', 'deform-curve': 'DEFORM', image: 'REFERENCE IMAGE', instance: 'INSTANCE', untrim: 'UNTRIM', unwrap: 'UNWRAP FACE', section: 'SECTION ANALYSIS', place: 'PLACE', dimension: 'DIMENSION', text: 'TEXT', 'insert-knot': 'INSERT KNOT', 'offset-edge': 'OFFSET EDGE', material: 'SET MATERIAL', export: 'EXPORT', 'export-mesh': 'EXPORT MESH', 'export-drawing': 'EXPORT DRAWING', 'measure-continuity': 'MEASURE CONTINUITY', trim: 'TRIM', 'cut-curve': 'CUT CURVE', 'bridge-edge': 'BRIDGE EDGE', 'align-surface': 'EDGE ALIGN', 'project-align': 'PROJECT ALIGN', 'constrained-surface': 'CONSTRAINED SURFACE', polysplines: 'POLYSPLINES', 'edit-cage': 'EDIT CAGE', square: 'SQUARE', extend: 'EXTEND CURVE', 'tangent-circle': 'TANGENT CIRCLE', split: 'SPLIT SEGMENT', 'measure-distance': 'MEASURE DISTANCE', 'measure-radius': 'MEASURE RADIUS', 'move-measure': 'MOVE MEASUREMENT' };
 // The LABS commands (labs.js) share the command dialog's titles and the key strip.
 Object.assign(EDITS, LABS_NAMES);
 Object.assign(KEYS, LABS_KEYS);
@@ -338,7 +355,7 @@ const FOCUS_TOOLS = {
   solid: ['tool:extrude', 'tool:revolve', 'tool:loft', 'tool:sweep', 'tool:pipe', '|', 'tool:fillet', 'tool:shell', 'tool:hole', 'tool:draft', 'tool:offset', '|', 'tool:boolean', 'tool:cut', 'tool:imprint', 'tool:project'],
   surface: ['tool:patch', 'tool:bridge-surface', 'square', 'xnurbs', 'constrained-surface', '|', 'tool:extend-sheet', 'tool:thicken', 'untrim', 'reverse-sheet', '|', 'match-face', 'align-surface', 'project-align', 'polysplines'],
   edit: ['tool:offset-curve', 'tool:fillet-curve', 'tool:bridge', 'bridge-edge', 'extend', 'cut-curve', 'trim', '|', 'align-curve', 'rebuild', 'deform-curve', 'slide', 'insert-knot', '|', 'join', 'explode', 'unjoin:faces', 'tool:remove-face', 'remove-fillets', 'dissolve'],
-  transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', '|', 'create-instance', 'realize-instance'],
+  transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', 'paste-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', '|', 'create-instance', 'realize-instance'],
   analyze: ['measure:distance', 'measure:radius', 'measure:continuity', 'dimension', '|', 'view:curvature', 'view:surface-curvature', 'view:zebra', 'view:draft', 'view:reflection-zebra', 'section'],
   labs: ['start:seam-check', 'start:seam-solver', 'start:g3-blend', 'start:class-a-fit', 'start:patch-layout', 'start:labs-agent', '|', 'ask'],
 };
@@ -415,9 +432,10 @@ const SHELL = `
     <nav class="tools rail" data-id="tools" aria-label="Tools" aria-orientation="vertical"></nav>
     <div class="fail-banner" data-id="fail-banner" role="alert" hidden>${icon('fail')}<span></span><button data-id="fail-close" aria-label="Close" title="Close">×</button></div>
     <section class="cmd-dialog" data-id="cmd-dialog" aria-label="Command options" hidden>
-      <div class="cd-head"><span data-id="cd-name">—</span><span class="cd-tools"><button data-id="cd-help" aria-expanded="false" aria-label="Help" title="What this command does, and how to finish it">${icon('info')}</button><button data-id="cd-fold" aria-expanded="true" aria-label="Fold" title="Fold the options away (the command keeps running)">${icon('fold')}</button></span></div>
+      <div class="cd-head"><span data-id="cd-name">—</span><span class="cd-alert" data-id="cd-alert" role="img" aria-label="The command is failing" hidden>${icon('alert')}</span><span class="cd-tools"><button data-id="cd-help" aria-expanded="false" aria-label="Help" title="What this command does, and how to finish it">${icon('info')}</button><button data-id="cd-fold" aria-expanded="true" aria-label="Fold" title="Fold the options away (the command keeps running)">${icon('fold')}</button></span></div>
       <p class="cd-help" data-id="cd-help-text" hidden></p>
       <div class="cd-body" data-id="cd-body"></div>
+      <p class="cd-reason" data-id="cd-reason" hidden></p>
       <div class="cd-foot"><button data-id="cd-cancel" title="Cancel the command (Esc)"><kbd>ESC</kbd>CANCEL</button><button data-id="cd-ok" title="Finish the command (Enter or right-click)">OK<kbd>↵</kbd></button></div>
     </section>
     ${focusBarHTML()}
@@ -636,7 +654,7 @@ const SHELL = `
         <button data-bop="union" aria-pressed="false" title="Union (Q): join the tools into the targets"><kbd class="sr-only">Q</kbd><span class="sr-only">UNION</span></button>
         <button data-bop="difference" aria-pressed="true" title="Difference (W): cut the tools out of the targets"><kbd class="sr-only">W</kbd><span class="sr-only">DIFF</span></button>
         <button data-bop="intersect" aria-pressed="false" title="Intersect (Shift+E): keep only where targets and tools overlap"><kbd class="sr-only">⇧E</kbd><span class="sr-only">INTER</span></button>
-        <button data-bop="slice" aria-pressed="false" title="Slice (Shift+Q): split the targets where the tools cross them, keeping every piece"><kbd class="sr-only">⇧Q</kbd><span class="sr-only">SLICE</span></button>
+        <button data-bop="slice" aria-pressed="false" title="Merge (Shift+Q, Slice in the shortcut list): split the targets where the tools cross them, keeping every piece"><kbd class="sr-only">⇧Q</kbd><span class="sr-only">MERGE</span></button>
         <button data-bop="region" aria-pressed="false" title="Region: a solid for each part of space the bodies (solids and sheets) close off"><span class="sr-only">REGION</span></button>
       </div>
       <details class="advanced"><summary>ADVANCED</summary>
@@ -986,7 +1004,7 @@ const SHELL = `
       <span class="label">FACES</span>
       <div class="seg" role="group" aria-label="Faces"><button data-pfaces="single" aria-pressed="true" title="One face fills the whole loop">SINGLE</button><button data-pfaces="minimal" aria-pressed="false" title="As few four-sided B-spline faces as fit well: one for a loop of up to four sides, one round a centre per side for more">MINIMAL</button><button data-pfaces="quality" aria-pressed="false" title="Four-sided B-spline faces round a centre, one per side of the loop, so no face is pinched at a corner">QUALITY</button></div>
       <span class="label">METHOD</span>
-      <div class="seg" role="group" aria-label="Method"><button data-pmethod="fill" aria-pressed="true" title="Fill the loop with a new sheet">FILL</button><button data-pmethod="hole" aria-pressed="false" title="Trim to hole: trim the selected target sheet to the hole the base sheet's edges make">HOLE</button><button data-pmethod="sheet" aria-pressed="false" title="Trim to sheet: trim the selected target sheet where the base sheet ends">SHEET</button></div>
+      <div class="seg" role="group" aria-label="Method"><button data-pmethod="fill" aria-pressed="true" title="Fill the loop with a new sheet">FILL</button><button data-pmethod="hole" aria-pressed="false" title="Trim to hole: trim the selected target sheet to the hole the base sheet's edges make">TRIM TO HOLE</button><button data-pmethod="sheet" aria-pressed="false" title="Trim to sheet: trim the selected target sheet where the base sheet ends">TRIM TO SHEET</button></div>
       <div class="field"><label>CURVES</label><output data-id="patch-curves">0</output></div>
       <div class="field"><label>EDGES</label><output data-id="patch-edges">0</output></div>
       <div class="field" title="Open curves selected with one closed loop: the sheet passes through them"><label>GUIDES</label><output data-id="patch-guides">0</output></div>
@@ -1034,9 +1052,9 @@ const SHELL = `
     <div class="sec" data-panel="pipe" hidden>
       <span class="hint" data-id="pipe-hint">—</span>
       <div class="field"><label>PATHS</label><output data-id="pipe-curves">0</output></div>
-      <div class="field"><label for="w3d-pipe-r">RADIUS</label><input id="w3d-pipe-r" data-id="pipe-r" type="number" step="0.5" min="0.01" value="1"></div>
+      <div class="field"><label for="w3d-pipe-r">DIAMETER</label><input id="w3d-pipe-r" data-id="pipe-r" type="number" step="0.5" min="0.01" value="2"></div>
       <div class="field"><label for="w3d-pipe-t">THICKNESS</label><input id="w3d-pipe-t" data-id="pipe-t" type="number" step="0.1" min="0" value="0"></div>
-      <div class="field"><label for="w3d-pipe-v">SIDES</label><input id="w3d-pipe-v" data-id="pipe-v" type="number" step="1" min="0" max="256" value="0" title="0 for a round pipe, or 3 to 256 for a polygon"></div>
+      <div class="field"><label for="w3d-pipe-v">VERTEX COUNT</label><input id="w3d-pipe-v" data-id="pipe-v" type="number" step="1" min="0" max="256" value="0" title="0 for a round pipe, or 3 to 256 for a polygon"></div>
       <div class="field"><label for="w3d-pipe-a">ANGLE</label><input id="w3d-pipe-a" data-id="pipe-a" type="number" step="15" value="0" title="Turns a polygon section about the path, in degrees (A)"></div>
       <div class="field"><label for="w3d-pipe-s">SCALE</label><input id="w3d-pipe-s" data-id="pipe-s" type="number" step="0.1" min="0.01" value="1" title="The section's size at the far end; 1 keeps it the same (S)"></div>
       <div class="field"><label for="w3d-pipe-d1">DISTANCE 1</label><input id="w3d-pipe-d1" data-id="pipe-d1" type="number" step="0.05" min="0.01" value="1" title="Where the pipe starts, as a fraction of the path: 1 at its start, less pulls it in, more carries it on past (Shift+1)"></div>
@@ -1098,7 +1116,7 @@ const SHELL = `
     <div class="sec" data-panel="align-surface" hidden>
       <span class="hint" data-id="as-hint">—</span>
       <!-- Plasticity 2026.2 Edge Align: solver tabs, continuity, then collapsible sections. -->
-      <div class="seg" role="group" aria-label="Solver" data-id="as-solver"><button data-assolver="constrained" aria-pressed="true" title="Constrained: the side is fitted to the reference edge and face">CONSTRAINED</button><button data-assolver="collinear" aria-pressed="false" title="Collinear: the control points line up one for one across the edge, the hulls running straight on (G0 or G1; Symmetric moves both sheets)">COLLINEAR</button></div>
+      <div class="seg" role="group" aria-label="Solver" data-id="as-solver"><button data-assolver="constrained" aria-pressed="true" title="XNurbs: the side is fitted to the reference edge and face">XNURBS</button><button data-assolver="collinear" aria-pressed="false" title="Collinear: the control points line up one for one across the edge, the hulls running straight on (G0 or G1; Symmetric moves both sheets)">COLLINEAR</button></div>
       <span class="label">CONTINUITY</span>
       <div class="seg" role="group" aria-label="Continuity with the reference"><button data-ascont="G0" aria-pressed="false" title="Meet the reference edge (G0)">G0</button><button data-ascont="G1" aria-pressed="true" title="Meet it and its tangent plane (G1)">G1</button><button data-ascont="G2" aria-pressed="false" title="Meet it, its tangent plane and its curvature (G2)">G2</button><button data-ascont="G3" aria-pressed="false" title="Meet it in G2 and in how its curvature changes across the edge (G3, Seam Solver; beyond Plasticity, asymmetric Constrained only)">G3</button></div>
       <details class="advanced as-sec"><summary>BLENDING</summary>
@@ -1928,10 +1946,10 @@ export async function mount(root, backend) {
   const $$ = sel => [...root.querySelectorAll(sel)];
 
   // The toolbar: Plasticity's families of tools, each one button with its variants a click away.
-  const NAMES = { rect: 'CORNER RECTANGLE', circle: 'CENTER CIRCLE', line: 'LINE', explode: 'EXPLODE', 'offset-curve': 'OFFSET CURVE', 'fillet-curve': 'FILLET CURVE', bridge: 'BRIDGE CURVES' };
+  const NAMES = { rect: 'CORNER RECTANGLE', circle: 'CENTER CIRCLE', line: 'LINE', explode: 'EXPLODE', 'offset-curve': 'OFFSET CURVE', 'fillet-curve': 'FILLET CURVE', bridge: 'BRIDGE CURVE' };
   // Rail entries that are actions rather than tools (Insert CV, Slot, Toggle Curvature), and their names.
   const RAIL_ACTIONS = { 'insert-knot': 'insert-knot', slot: 'slot', 'view-curvature': 'view:curvature' };
-  const RAIL_ACTION_NAMES = { 'insert-knot': 'INSERT CV', slot: 'SLOT', 'view-curvature': 'TOGGLE CURVATURE', trim: 'TRIM', split: 'SPLIT CURVE' };
+  const RAIL_ACTION_NAMES = { 'insert-knot': 'INSERT KNOT', slot: 'SLOT', 'view-curvature': 'TOGGLE CURVATURE', trim: 'TRIM', split: 'SPLIT SEGMENT' };
   const ICON_OF = { 'measure-distance': 'measure', 'measure-radius': 'measure', 'measure-continuity': 'measure' };
   const toolbar = new Toolbar(root.querySelector('[data-id="tools"]'), root, id => ({
     name: NAMES[id] ?? EDITS[id] ?? DRAW[id] ?? toolInfo(id)?.label ?? RAIL_ACTION_NAMES[id] ?? id.toUpperCase(),
@@ -1940,11 +1958,22 @@ export async function mount(root, backend) {
   }), id => (id === 'explode' ? explodeSelected() : RAIL_ACTIONS[id] ? doAction(RAIL_ACTIONS[id]) : startTool(id)));
   const say = e => String(e?.message ?? e).toUpperCase();
 
+  // Notices ("nothing selected") show as a pill at the top of the viewport; a click puts one
+  // away. A command's own failure is marked on its dialog instead, as Plasticity marks it (see
+  // setState): said while the dialog is failing, the message becomes the dialog's reason.
   const toast = msg => {
-    const t = $('toast'); t.textContent = msg; t.hidden = false;
     $('announcement').textContent = msg;
+    toast.msg = msg; toast.at = performance.now();
+    if (dialogFailing()) { failReason(msg); return; }
+    const t = $('toast'); t.textContent = msg; t.hidden = false;
     clearTimeout(toast.timer); toast.timer = setTimeout(() => t.hidden = true, 2600);
   };
+  const dialogFailing = () => { const d = $('cmd-dialog'); return !!d && !d.hidden && d.classList.contains('failed'); };
+  function failReason(msg) {
+    const a = $('cd-alert'), r = $('cd-reason');
+    a.title = msg || 'The command is failing: change a value or the selection';
+    r.textContent = msg ?? ''; r.hidden = !msg;
+  }
   $('kernel').textContent = `KERNEL: ${backend.info.kernel}`;
   // Plasticity's Constraint System (constraints.js): every curve replacement also remakes the
   // constrained bridges hanging on the replaced curves, in the same undo step.
@@ -4102,7 +4131,7 @@ export async function mount(root, backend) {
     drawSurfaceCombs();
     for (const o of [...combGroup.children]) dispose(o);
     if (!view.curvature || !curveList.length) return;
-    const combs = curveList.filter(c => c.kind !== 'spiral' && c.kind !== 'nurbs').map(c => { try { return { c, comb: curvatureComb(c) }; } catch { return null; } }).filter(Boolean);
+    const combs = curveList.filter(c => c.kind !== 'spiral').map(c => { try { return { c, comb: curvatureComb(c) }; } catch { return null; } }).filter(Boolean);
     const kMax = Math.max(1e-12, ...combs.flatMap(x => x.comb.map(t => t.k)));
     const box = new THREE.Box3();
     for (const o of curveGroup.children) box.expandByObject(o);
@@ -5882,6 +5911,7 @@ export async function mount(root, backend) {
     if (!ids.length && !curves.length) return toast('SELECT A SOLID, SHEET OR CURVE TO INSTANCE');
     if (cmd) await finish();
     let last = null;
+    const was = JSON.stringify(instances);
     for (const id of ids) {
       const centre = new THREE.Box3().setFromObject(bodyMesh(id)).getCenter(new THREE.Vector3());
       last = newInstance(nextInstance++, id, centre.toArray());
@@ -5895,10 +5925,10 @@ export async function mount(root, backend) {
     }
     drawInstances();
     renderOutliner();
-    startInstance(last.id, { fresh: true });
+    startInstance(last.id, { fresh: true, was });
   }
   /** One instance open: a handle moves, turns or scales it (G R S); Realize, Duplicate, Remove. */
-  function startInstance(id, { fresh = false } = {}) {
+  function startInstance(id, { fresh = false, was = null } = {}) {
     const n = instances.find(m => m.id === id);
     if (!n) return;
     const before = JSON.parse(JSON.stringify(n));
@@ -6001,7 +6031,13 @@ export async function mount(root, backend) {
         toast(`${instanceLabel(id)} IS NOW ${label(ids[0])}, AN ORDINARY BODY`);
       } catch (e) { setState('failed'); toast(say(e)); }
     };
-    c.finish = async () => { endCmd('committed'); renderOutliner(); };
+    c.finish = async () => {
+      endCmd('committed');
+      // Create Instance is an undo step of its own (the app's, not the kernel's): Ctrl+Z takes the
+      // new instances away again (that Plasticity undoes it is inferred from every command doing so).
+      if (was !== null && JSON.stringify(instances) !== was) pushStep({ text: 'CREATE INSTANCE', tag: instanceLabel(id), sources: [], local: true, inst: { before: was, after: JSON.stringify(instances) } });
+      renderOutliner();
+    };
     c.abort = () => {
       if (fresh) instances = instances.filter(m => m.id !== id);
       else Object.assign(n, before);
@@ -6484,7 +6520,8 @@ export async function mount(root, backend) {
     const el = $('fail-banner'), dialog = $('cmd-dialog');
     el.hidden = !message;
     if (el.hidden) return;
-    el.querySelector('span').textContent = message;
+    // All in capitals, as every message is written, so the theme's casing reads it as one line.
+    el.querySelector('span').textContent = message.replace(/ failed\. /i, ' failed: ').toUpperCase();
     // Over the dialog; where the dialog is still out of sight (a quiet command), where it will be.
     el.style.left = el.style.width = el.style.bottom = '';
     if (!dialog || dialog.hidden) return;
@@ -6892,7 +6929,23 @@ export async function mount(root, backend) {
   let cmd = null, lastTool = null, pointerHeld = false;
   /** An action Shift+R runs instead of lastTool (Duplicate, whose Move is not what repeats). */
   let lastRepeat = null;
-  function setState(s) { for (const li of $('states').children) li.setAttribute('aria-current', li.dataset.s === s); }
+  // A failing command marks its dialog, where Plasticity marks it (bottom left): a red dashed
+  // border and an alert icon beside the title, until the next value that works. The reason,
+  // which Plasticity leaves to the developer console, is the icon's tooltip and a quiet line in
+  // the dialog (ours). With no dialog showing (drawing tools) the notice pill still says it.
+  function setState(s) {
+    for (const li of $('states').children) li.setAttribute('aria-current', li.dataset.s === s);
+    if (s === 'failed' && cmd?.quiet) commandUsed(cmd);   // a failure brings a quiet command's dialog out
+    const d = $('cmd-dialog'), failing = s === 'failed' && !!cmd && !d.hidden;
+    if (!failing && s === 'updating' && d.classList.contains('failed')) return;   // stays until a result
+    d.classList.toggle('failed', failing);
+    $('cd-alert').hidden = !failing;
+    if (!failing) { failReason(null); return; }
+    // The reason said just before (toast, then setState) moves from the pill to the dialog.
+    const said = performance.now() - (toast.at ?? -1e9) < 60 ? toast.msg : null;
+    if (said) { $('toast').hidden = true; failReason(said); }
+    else if ($('cd-reason').hidden) failReason(null);
+  }
   function setHud(text) {
     const h = $('hud');
     if (text) { h.textContent = text; delete h.dataset.idle; }
@@ -8725,7 +8778,7 @@ export async function mount(root, backend) {
     setState('none');
     $('draw-rect').hidden = kind !== 'rect' && kind !== 'center-rect';
     $('draw-polygon').hidden = kind !== 'polygon';
-    $('draw-vertical').hidden = kind !== 'polygon' && kind !== 'circle';
+    $('draw-vertical').hidden = kind !== 'polygon' && kind !== 'circle' && kind !== 'circle2';
     for (const b of $$('[data-draw]')) b.setAttribute('aria-pressed', b.dataset.draw === 'centre' && c.centre);
     c.knife = false;
     c.move = e => {
@@ -8769,7 +8822,7 @@ export async function mount(root, backend) {
         return true;
       }
       if (action === 'more' || action === 'fewer') { setSides(c.sides + (action === 'more' ? 1 : -1)); return true; }
-      if (action === 'vertical' && (c.id === 'polygon' || c.id === 'circle')) {
+      if (action === 'vertical' && (c.id === 'polygon' || c.id === 'circle' || c.id === 'circle2')) {
         c.vertical = !c.vertical;
         $('draw-vertical').querySelector('[data-draw="vertical"]').setAttribute('aria-pressed', c.vertical);
         drawShape();
@@ -9064,8 +9117,10 @@ export async function mount(root, backend) {
         return { show: [...k, k[0]], size: `${d(a, b).toFixed(2)} × ${Math.abs(w).toFixed(2)}`, curve: d(a, b) > 1e-6 && Math.abs(w) > 1e-6 ? { kind: 'polyline', points: k, closed: true } : 'THE RECTANGLE NEEDS A WIDTH AND A HEIGHT', text: `RECTANGLE ${d(a, b).toFixed(2)} × ${Math.abs(w).toFixed(2)}` };
       }
       case 'circle': case 'circle2': {
-        const up = c.id === 'circle' && c.vertical;
-        const o = up ? [0, 0] : c.id === 'circle' ? a : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], r = c.id === 'circle' ? d(a, b) : d(a, b) / 2;
+        // V stands either circle up (manual: Center Circle, Two Point Circle): on the line to the
+        // second point, square to the plane; a two point circle then has that line as its diameter.
+        const up = c.vertical, r = c.id === 'circle' ? d(a, b) : d(a, b) / 2;
+        const o = up ? (c.id === 'circle' ? [0, 0] : [0, r]) : c.id === 'circle' ? a : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
         return { show: ring(o, r), frame: up ? standing(c, pts) : null, size: `⌀ ${(2 * r).toFixed(2)}`, curve: r > 1e-6 ? { kind: 'circle', center: o, radius: r } : 'THE CIRCLE NEEDS A RADIUS', text: `CIRCLE ⌀ ${(2 * r).toFixed(2)}${up ? ' VERTICAL' : ''}` };
       }
       case 'circle3': {
@@ -9159,6 +9214,7 @@ export async function mount(root, backend) {
       : c.axis ? `CLICK THE NEXT POINT · ALONG ${c.axis.toUpperCase()} (${c.axis.toUpperCase()} AGAIN FREES IT)`
       : c.id === 'rect' || c.id === 'center-rect' ? 'CLICK THE OTHER CORNER · TAB TYPES'
       : c.id === 'circle' ? `CLICK FOR THE RADIUS · TAB TYPES · V ${c.vertical ? 'FLAT' : 'VERTICAL'}`
+      : c.id === 'circle2' ? `CLICK THE OTHER END · TAB TYPES · V ${c.vertical ? 'FLAT' : 'VERTICAL'}`
       : c.id === 'polygon' ? `CLICK FOR THE SIZE · ↑ ↓ SIDES · V ${c.vertical ? 'FLAT' : 'VERTICAL'}`
       : c.id === 'arc' ? (left === 2 ? 'CLICK THE START · TAB TYPES THE RADIUS' : 'CLICK THE END · TAB TYPES THE ANGLE')
       : c.id === 'arc3' ? (left === 2 ? 'CLICK THE END' : 'CLICK A POINT ON THE ARC')
@@ -9476,13 +9532,21 @@ export async function mount(root, backend) {
           if (snapping(e)) t = Math.round(t / gridStep()) * gridStep();
           return { origin: c.p1.clone().addScaledVector(d, t) };
         }
-        const at = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(c.plane.n, c.p1), new THREE.Vector3());
+        const at = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...c.plane.normal), c.p1), new THREE.Vector3());
         if (at && snapping(e)) at.set(...at.toArray().map(v => Math.round(v / gridStep()) * gridStep()));
         return at && { origin: at };
       }
       const n = c.p2.clone().sub(c.p1).normalize();
-      const at = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, c.p2), new THREE.Vector3());
-      if (!at) return null;
+      let at = Math.abs(raycaster.ray.direction.dot(n)) > 0.05 ? raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, c.p2), new THREE.Vector3()) : null;
+      if (!at) {
+        // Seen side on (the axis lies across the view): the plane holding the axis that faces the
+        // view, its point brought square to the axis at the end.
+        const m = raycaster.ray.direction.clone().addScaledVector(n, -raycaster.ray.direction.dot(n));
+        if (m.lengthSq() < 1e-12) return null;
+        at = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(m.normalize(), c.p2), new THREE.Vector3());
+        if (!at) return null;
+        at.addScaledVector(n, -at.clone().sub(c.p2).dot(n));
+      }
       const off = at.clone().sub(c.p2);
       let r = off.length();
       if (snapping(e)) r = Math.round(r / gridStep()) * gridStep();
@@ -11194,7 +11258,7 @@ export async function mount(root, backend) {
             if (l) { const b = bodyOf(ids[0]); if (b?.positions?.length) l.badgeAt = [0, 1, 2].map(k => { let t = 0; for (let i = k; i < b.positions.length; i += 3) t += b.positions[i]; return t / (b.positions.length / 3); }); drawConstraintMarks(); }
           }, 0);
         } else if (squareConstrain && c.fit && c.onCurves) constraints.addSheet(ids[0], c.onCurves, c.opts);
-        else if (squareConstrain) toast('CONSTRAINTS HOLD A SQUARE ON CURVES ONLY: THIS SHEET STAYS AS IT IS');
+        else if (squareConstrain && !c.xnurbs && c.items?.some(it => it.kind === 'curve')) toast('CONSTRAINTS HOLD A SQUARE ON CURVES ONLY: THIS SHEET STAYS AS IT IS');
         await showScene(list);
         sel.clear();
         sel.add({ kind: 'solid', body: ids[0] });
@@ -13686,15 +13750,17 @@ export async function mount(root, backend) {
       return c.edgeCurves.get(key);
     }).filter(Boolean);
     lastTool = 'pipe';
+    // The field holds the Diameter (manual: Pipe); the kernel takes the radius.
+    const rad = () => num('pipe-r') / 2;
     showTool('pipe');
     setState('none');
     const sides = () => Math.round(num('pipe-v'));
     const scale = () => num('pipe-s') || 1;
     const OPS = { new: 'NEW', union: 'UNION', difference: 'DIFFERENCE', intersect: 'INTERSECT', slice: 'SLICE' };
-    const describe = () => `PIPE${c.profile !== null ? '' : ` R${num('pipe-r')}`}${num('pipe-t') && c.profile === null ? ` · WALL ${num('pipe-t')}` : ''}${sides() ? ` · ${sides()} SIDES` : ''}${num('pipe-a') && sides() ? ` · ${num('pipe-a')}°` : ''}${scale() !== 1 ? ` · ×${scale()}` : ''}${untrimmed(num('pipe-d1'), num('pipe-d2')) ? '' : ` · DISTANCE ${num('pipe-d1')}/${num('pipe-d2')}`}${c.profile !== null ? ` · PROFILE ${profLabel()}` : ''}${c.op !== 'new' && c.target !== null ? ` · ${OPS[c.op]} ${label(c.target)}` : ''}${c.keep && c.op !== 'new' ? ' · KEEP TOOLS' : ''}`;
+    const describe = () => `PIPE${c.profile !== null ? '' : ` ⌀${num('pipe-r')}`}${num('pipe-t') && c.profile === null ? ` · WALL ${num('pipe-t')}` : ''}${sides() ? ` · ${sides()} SIDES` : ''}${num('pipe-a') && sides() ? ` · ${num('pipe-a')}°` : ''}${scale() !== 1 ? ` · ×${scale()}` : ''}${untrimmed(num('pipe-d1'), num('pipe-d2')) ? '' : ` · DISTANCE ${num('pipe-d1')}/${num('pipe-d2')}`}${c.profile !== null ? ` · PROFILE ${profLabel()}` : ''}${c.op !== 'new' && c.target !== null ? ` · ${OPS[c.op]} ${label(c.target)}` : ''}${c.keep && c.op !== 'new' ? ' · KEEP TOOLS' : ''}`;
     // Distance 1 and 2 move the path's ends; the moved paths go to the backends whole.
     const paths = () => untrimmed(num('pipe-d1'), num('pipe-d2')) ? c.curves : c.curves.map(id => pipePath(path(id), num('pipe-d1'), num('pipe-d2')));
-    c.request = () => ({ curves: paths(), ...(c.profile !== null && { profile: c.profile.curve ?? c.profile }), radius: num('pipe-r'), thickness: c.profile !== null ? 0 : num('pipe-t'), sides: sides(), angle: num('pipe-a') * DEG, scale: scale(),
+    c.request = () => ({ curves: paths(), ...(c.profile !== null && { profile: c.profile.curve ?? c.profile }), radius: rad(), thickness: c.profile !== null ? 0 : num('pipe-t'), sides: sides(), angle: num('pipe-a') * DEG, scale: scale(),
       ...(c.op !== 'new' && c.target !== null && { op: c.op, target: c.target, keepTools: c.keep }) });
     // The target: a solid selected with the curves, else the first shown solid the curves run through.
     const findTarget = () => {
@@ -13703,7 +13769,7 @@ export async function mount(root, backend) {
       const reach = new THREE.Box3();
       for (const id of c.curves) { const src = path(id), f = curveFrame(src); for (const q of curve2d(src)) reach.expandByPoint(lift(f, q)); }
       if (reach.isEmpty()) return null;
-      reach.expandByScalar(num('pipe-r'));
+      reach.expandByScalar(rad());
       return shownMeshes().map(m => m.userData.id).find(id => !bodyOf(id)?.sheet && new THREE.Box3().setFromObject(bodyMesh(id)).intersectsBox(reach)) ?? null;
     };
     const syncOps = () => {
@@ -13727,29 +13793,29 @@ export async function mount(root, backend) {
       c.frame = { p0, dir, tangent: along.clone().normalize().cross(dir).normalize() };
       // The wall square: from the outside of the tube inward, its distance the wall thickness.
       c.wall = dot(p0, dir.clone().negate(), v => {
-        const t = Math.min(Math.max(0, snapping(lastPointer) ? Math.round(v / gridStep()) * gridStep() : v), num('pipe-r') * 0.999);
+        const t = Math.min(Math.max(0, snapping(lastPointer) ? Math.round(v / gridStep()) * gridStep() : v), rad() * 0.999);
         $('pipe-t').value = +t.toFixed(4);
         c.preview();
       }, null, 'square');
       // The angle circle: on the section's rim, dragged round it (along its tangent), the arc over the radius the turn.
       c.turn = dot(p0, c.frame.tangent, v => {
-        $('pipe-a').value = +(v / Math.max(1e-9, num('pipe-r')) / DEG).toFixed(2);
+        $('pipe-a').value = +(v / Math.max(1e-9, rad()) / DEG).toFixed(2);
         c.preview();
       }, null, 'ring');
       c.gizmo = dot(p0, dir, v => {
         const r = snapping(lastPointer) ? Math.round(v / gridStep()) * gridStep() : v;
         if (!(r > 1e-6)) return;
-        $('pipe-r').value = +r.toFixed(4);
+        $('pipe-r').value = +(2 * r).toFixed(4);
         c.gizmo?.render(r);
         c.preview();
       });
-      c.gizmo?.render(num('pipe-r'));
+      c.gizmo?.render(rad());
     };
     // The square and circle sit on the rim at the current radius and show the current values; the
     // wall only for a round or polygon tube, the circle only for a polygon one.
     const placeHandles = () => {
       if (!c.frame) return;
-      const r = num('pipe-r'), rim = c.frame.p0.clone().addScaledVector(c.frame.dir, r);
+      const r = rad(), rim = c.frame.p0.clone().addScaledVector(c.frame.dir, r);
       if (c.wall && !c.wall.busy) { c.wall.setFrame(rim, c.frame.dir.clone().negate()); c.wall.value = num('pipe-t') || 0; }
       if (c.turn && !c.turn.busy) { c.turn.setFrame(rim, c.frame.tangent); c.turn.value = (num('pipe-a') || 0) * DEG * r; }
       if (c.wall) c.wall.visible = c.profile === null;
@@ -13811,7 +13877,7 @@ export async function mount(root, backend) {
         setHud('CLICK A CLOSED CURVE OR A FLAT FACE FOR THE PROFILE · C ROUND AGAIN');
         return true;
       }
-      const field = { radius: ['pipe-r', 'RADIUS', v => v > 0, 'THE RADIUS MUST BE ABOVE ZERO'], thickness: ['pipe-t', 'THICKNESS', v => v >= 0, "THE THICKNESS CAN'T BE BELOW ZERO"], sides: ['pipe-v', 'SIDES', v => v === 0 || (v >= 3 && v <= 256), 'SIDES ARE 0 (ROUND) OR 3 TO 256'],
+      const field = { radius: ['pipe-r', 'DIAMETER', v => v > 0, 'THE DIAMETER MUST BE ABOVE ZERO'], thickness: ['pipe-t', 'THICKNESS', v => v >= 0, "THE THICKNESS CAN'T BE BELOW ZERO"], sides: ['pipe-v', 'SIDES', v => v === 0 || (v >= 3 && v <= 256), 'SIDES ARE 0 (ROUND) OR 3 TO 256'],
         angle: ['pipe-a', 'ANGLE', v => Number.isFinite(v), 'THE ANGLE MUST BE A NUMBER'], scale: ['pipe-s', 'SCALE', v => v > 0, 'THE SCALE MUST BE ABOVE ZERO'],
         distance1: ['pipe-d1', 'DISTANCE 1', v => v > 0, 'THE DISTANCE MUST BE ABOVE ZERO'], distance2: ['pipe-d2', 'DISTANCE 2', v => v > 0, 'THE DISTANCE MUST BE ABOVE ZERO'] }[action];
       if (!field) return false;
@@ -15681,6 +15747,8 @@ export async function mount(root, backend) {
     setTarget(`${label(target.body)} → ${label(reference.body)}`);
     const buttons = () => {
       for (const b of $$('[data-ascont]')) b.setAttribute('aria-pressed', String(b.dataset.ascont === c.continuity));
+      // G3 is ours (Seam Solver), beyond Plasticity's G0-G2: shown only with live links on.
+      $$('[data-ascont="G3"]')[0].hidden = !(c.live || prefs.commands.liveLinks) && c.continuity !== 'G3';
       $('as-symmetric').setAttribute('aria-pressed', String(c.symmetric));
       $('as-asymmetric').setAttribute('aria-pressed', String(!c.symmetric));
       $('as-ratio').setAttribute('aria-pressed', String(!!c.matchRatio));
@@ -16098,7 +16166,9 @@ export async function mount(root, backend) {
   async function reverseSelected() {
     if (cmd) await finish();
     const ids = sel.curves.filter(curveById);
-    if (!ids.length) return toast('SELECT A CURVE TO REVERSE');
+    // One Reverse as in the manual: curves turn round, sheets face the other way.
+    if (!ids.length && sel.solids.some(id => current.find(b => b.id === id)?.sheet)) return reverseSheets();
+    if (!ids.length) return toast('SELECT A CURVE OR SHEET TO REVERSE');
     if (!backend.replaceCurves) return toast('REVERSE IS NOT IN THIS BUILD YET');
     try {
       const list = ids.map(id => reverseCurve(curveById(id)));
@@ -16136,7 +16206,7 @@ export async function mount(root, backend) {
       if (n) sel.modes.add('edge');
       renderModes();
       selectionChanged();
-      toast(n ? `${n} BOUNDARY EDGE${n === 1 ? '' : 'S'} ON ${found.filter(f => f.edges.length).length} BODY${found.filter(f => f.edges.length).length === 1 ? '' : 'IES'}` : 'NO BOUNDARY EDGES: EVERY EDGE IS SHARED');
+      toast(n ? `${n} BOUNDARY EDGE${n === 1 ? '' : 'S'} ON ${found.filter(f => f.edges.length).length} BOD${found.filter(f => f.edges.length).length === 1 ? 'Y' : 'IES'}` : 'NO BOUNDARY EDGES: EVERY EDGE IS SHARED');
     } catch (e) { toast(say(e)); }
   }
 
@@ -16280,7 +16350,14 @@ export async function mount(root, backend) {
         }
         paintShownPoints();
       }
-      sel.replace({ kind: 'solid', body: last });
+      // Plasticity raises only the selected faces and keeps them selected, so each Shift+S adds
+      // points to those faces again; a whole solid stays selected as a solid.
+      sel.clear();
+      for (const [body, faces] of byBody) {
+        if (faces.length) for (const n of faces) sel.add({ kind: 'face', body, n });
+        else sel.add({ kind: 'solid', body });
+      }
+      if (!sel.size && last != null) sel.add({ kind: 'solid', body: last });
       selectionChanged({ quiet: true });
       const degrees = [...new Set(done.map(f => `${f.degree[0]}×${f.degree[1]}`))].join(', ');
       toast(`${done.length} FACE${done.length > 1 ? 'S' : ''} RAISED TO DEGREE ${degrees}`);
@@ -18189,6 +18266,7 @@ export async function mount(root, backend) {
     const h = history[dir === 'undo' ? history.length - undone - 1 : history.length - undone];
     if (!h.local) { let list; for (let i = 0; i < (h.steps ?? 1); i++) list = await backend[dir](); await showScene(list); }
     if (h.org) restoreOrg(dir === 'undo' ? h.org.before : h.org.after);
+    if (h.inst) { instances = JSON.parse(dir === 'undo' ? h.inst.before : h.inst.after); drawInstances(); renderOutliner(); }
     if (h.cage) cages.set(h.cage.body, dir === 'undo' ? h.cage.before : h.cage.after);
     undone += dir === 'undo' ? 1 : -1;
     backupDue = unsaved = true;
@@ -18693,10 +18771,11 @@ export async function mount(root, backend) {
     org.isolate(ids);
     organised();
   }
-  function groupSelected() {
+  function groupSelected({ root = false } = {}) {
     // Ctrl+G groups the selected solids, curves and groups (a selected group nests in the new one).
+    // Group Selected at Root (manual: Outliner) puts the new group at the top of the outliner.
     const ids = [...sel.solids, ...selectedCurveKeys()], groups = sel.groups;
-    const g = orgOp('GROUP', () => org.makeGroup(ids, undefined, groups));
+    const g = orgOp('GROUP', () => org.makeGroup(ids, undefined, groups, { root }));
     if (!g) return toast('SELECT SOLIDS, CURVES OR GROUPS TO GROUP');
     toast(`${g.name} · ${ids.length + groups.length} ITEMS`);
     sel.clear();
@@ -18745,6 +18824,7 @@ export async function mount(root, backend) {
     if (!['select', 'view', 'plane', 'sources', 'sidebar', 'layout', 'grid', 'snap', 'constraints', 'overlays', 'undo', 'redo', 'app', 'radial'].includes(kind)) keepSources();
     switch (kind) {
       case 'sources': selectSources(arg === 'forward' ? 1 : -1); return true;
+      case 'measure': await startTool(arg === 'radius' ? 'measure-radius' : arg === 'continuity' ? 'measure-continuity' : 'measure-distance'); return true;
       case 'constraints':
         // Remove constraints: the bridges stay as they are and no longer follow their curves.
         toast(constraints.count ? `${constraints.count} CONSTRAINT${constraints.count > 1 ? 'S' : ''} REMOVED` : 'NO CONSTRAINTS');
@@ -19023,12 +19103,24 @@ export async function mount(root, backend) {
       }
       case 'square': await startSquare(); return true;
       case 'xnurbs': await startSquare({ xnurbs: true }); return true;
-      case 'realize-instance': if (cmd?.id === 'instance') await cmd.realize(); else toast('CLICK AN INSTANCE, THEN REALIZE IT'); return true;
+      case 'realize-instance': {
+        if (cmd?.id === 'instance') { await cmd.realize(); return true; }
+        // Realize Instances on a selection (manual: select one or more instances, then the command).
+        // Instances here open on a click rather than joining the selection, so the selection names
+        // them by their masters (inferred): every instance of a selected solid, sheet or curve.
+        const masters = new Set([...sel.solids, ...sel.curves]);
+        const todo = instances.filter(n => masters.has(n.master) && masterOf(n)).map(n => n.id);
+        if (!todo.length) { toast('CLICK AN INSTANCE, OR SELECT ITS MASTER, THEN REALIZE INSTANCES'); return true; }
+        if (cmd) await finish();
+        for (const id of todo) { startInstance(id); if (cmd?.id === 'instance') await cmd.realize(); }
+        renderOutliner();
+        if (todo.length > 1) toast(`${todo.length} INSTANCES ARE NOW ORDINARY OBJECTS`);
+        return true;
+      }
       case 'join': await joinSelected(); return true;
       case 'trim': await startTool('trim'); return true;
       case 'extend': await startTool('extend'); return true;
       case 'split': await startTool('split'); return true;
-      case 'measure': await startTool(arg === 'radius' ? 'measure-radius' : arg === 'continuity' ? 'measure-continuity' : 'measure-distance'); return true;
       case 'explode': await explodeSelected(); return true;
       case 'reverse': await reverseSelected(); return true;
       case 'align-vertex': await startAlignVertex(); return true;
@@ -19069,6 +19161,7 @@ export async function mount(root, backend) {
       case 'isolate': isolateSelected(); return true;
       case 'unisolate': org.unisolate(); organised(); return true;
       case 'group': groupSelected(); return true;
+      case 'group-root': groupSelected({ root: true }); return true;
       case 'ungroup': ungroupSelected(); return true;
       case 'rename': renameSelected(); return true;
       case 'lock': lockSelected(); return true;
@@ -19619,6 +19712,9 @@ export async function mount(root, backend) {
     ACTIONS[`radial:${m.command}`] = `Radial menu: ${m.name}`;
     ENTRIES.push({ action: `radial:${m.command}`, label: `RADIAL MENU: ${m.name.toUpperCase()}` });
   }
+  // The manual's own names for commands we run under another name: each finds its command in the palette.
+  for (const [label, action] of [['BRIDGE VERTEX', 'tool:bridge'], ['OFFSET VERTEX', 'tool:offset-curve'], ['OFFSET REGION', 'tool:offset-curve'], ['OFFSET PLANAR CURVE', 'tool:offset-curve'], ['PROJECT OUTLINE', 'tool:project'], ['SHELL (HOLLOW)', 'tool:shell']])
+    if (ENTRIES.some(e => e.action === action) && !ENTRIES.some(e => e.label === label)) ENTRIES.push({ action, label });
   // IGES needs a kernel build with its reader and writer (the desktop's; the browser's has none).
   if (!backend.exportIGES || backend.igesSupported === false) ENTRIES.splice(ENTRIES.findIndex(e => e.action === 'export:iges'), 1);
   /**
@@ -19737,7 +19833,8 @@ export async function mount(root, backend) {
     const out = [];
     if (sel.solids.length > 1) out.push('tool:boolean');
     if (sel.solids.length === 2) out.push('tool:project');
-    if (kinds.has('solid')) out.push('tool:move', 'tool:rotate', 'tool:scale', 'duplicate', 'create-outline', 'toggle-points', 'place', 'copy-place', 'dimension', 'tool:mirror', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', 'unify', 'boundary-edges', 'remove-fillets', 'raise-degree', 'deform-curve', 'create-instance', 'delete', 'hide', 'isolate', 'group', 'lock', 'material:set', 'export:step', ...(backend.exportIGES && backend.igesSupported !== false ? ['export:iges'] : []), 'export:mesh', 'export:drawing');
+    if (instances.some(n => sel.solids.includes(n.master) || sel.curves.includes(n.master))) out.push('realize-instance');
+    if (kinds.has('solid')) out.push('tool:move', 'tool:rotate', 'tool:scale', 'duplicate', 'create-outline', 'toggle-points', 'place', 'copy-place', 'dimension', 'tool:mirror', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', 'unify', 'boundary-edges', 'remove-fillets', 'raise-degree', 'deform-curve', 'create-instance', 'delete', 'hide', 'isolate', 'group', 'lock', 'material:set', 'material:fork', 'material:remove', 'export:step', ...(backend.exportIGES && backend.igesSupported !== false ? ['export:iges'] : []), 'export:mesh', 'export:drawing');
     if (kinds.has('face')) out.push('tool:extrude', 'tool:offset', 'tool:thicken', 'tool:shell', 'tool:hole', 'tool:remove-face', 'alt-duplicate', 'remove-fillets', 'isoparam', 'rebuild', 'raise-degree', 'remove-nominal', 'subdivide', 'match-face', 'untrim', 'unwrap', 'toggle-points', 'view:surface-curvature', 'plane:selection', 'plane:selection-keep-view');
     if (sel.list('face').length >= 2) out.push('tool:loft');
     if (sel.list('edge').length === 1 && sel.list('face').length === 1) out.push('project-align');
@@ -19791,7 +19888,10 @@ export async function mount(root, backend) {
     // Whole-word starts first, then anywhere in the name, then letters in order.
     const rank = e => {
       const l = e.label.replace(/[^A-Z0-9 ]/g, '');
-      if (!q || l.split(' ').some(w => w.startsWith(q)) || l.startsWith(q)) return 0;
+      if (!q) return 0;
+      // A name starting with what was typed first (SHELL finds Shell (Hollow) before Unjoin Shells).
+      if (l.replace(/\s+/g, '').startsWith(q)) return -1;
+      if (l.split(' ').some(w => w.startsWith(q))) return 0;
       if (l.replace(/\s+/g, '').includes(q)) return 1;
       return fuzzy(q, l.replace(/\s+/g, '')) ? 2 : 3;
     };
@@ -21153,6 +21253,7 @@ export async function mount(root, backend) {
   $('fov').oninput = () => { prefs = setPref(prefs, 'navigation', 'fov', $('fov').value); keepPrefs('navigation'); $('fov-value').textContent = `${prefs.navigation.fov}°`; };
   $('vh-overlays').onclick = () => doAction('overlays:toggle');
   $('fail-close').onclick = () => failBanner(null);
+  $('toast').onclick = () => { $('toast').hidden = true; };
   $('pl-flip').onclick = () => cmd?.id === 'place' && cmd.key('flip');
   $('pl-instance').onclick = () => cmd?.id === 'place' && cmd.key('instance');
   for (const id of ['pl-scale', 'pl-angle', 'pl-d']) $(id).oninput = () => cmd?.id === 'place' && cmd.preview();
@@ -21766,7 +21867,7 @@ export async function mount(root, backend) {
         sel.clear();
         for (const cid of cs) sel.add({ kind: 'curve', id: cid });
         selectionChanged({ quiet: true });
-        $('pipe-r').value = p.radius;
+        $('pipe-r').value = 2 * p.radius;
         $('pipe-t').value = p.thickness;
         $('pipe-v').value = p.sides;
         $('pipe-a').value = p.angle ?? 0;

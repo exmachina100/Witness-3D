@@ -4,6 +4,7 @@
 // normal. Shared by the browser and desktop builds: both take the motions as an array spec.
 
 import { samples } from './curveEdit.js';
+import { helixPoints, nurbsPoints } from './curves.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -51,6 +52,13 @@ export function placesAlong(c, count, { extent = 1, method = 'ratio' } = {}) {
 
 /** The curve's length in mm, as the array measures it. */
 export function curveLength(c) {
+    // A spiral, or a projected NURBS curve, may not lie in its plane; its length doesn't depend on the frame.
+    if (c.kind === 'spiral' || (c.kind === 'nurbs' && c.poles?.some(q => Math.abs(q[2] ?? 0) > 1e-7))) {
+        const pts = c.kind === 'spiral' ? helixPoints(c, 96) : nurbsPoints(c, 64);
+        let total = 0;
+        for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]);
+        return total;
+    }
     const { points, closed } = samples(c, 256);
     const pts = closed ? [...points, points[0]] : points;
     let total = 0;
