@@ -182,7 +182,9 @@ function navMenuHtml() {
     const pad = PAD.map(p => p
         ? `<button role="menuitem" data-turn="${p[0]}" aria-label="${p[1]}" title="${p[1]}">${icon(p[2])}</button>`
         : '<span></span>').join('');
-    const rows = NAV_MENU_VIEWS.map(([id, label, key]) => `<button role="menuitem" data-view="${id}"><span>${label.toUpperCase()}</span><kbd>${key}</kbd></button>`);
+    // Every row leads with its icon, as the Focus nav menu's rows do.
+    const VIEW_ICONS = { home: 'nav-home', front: 'face-front', back: 'face-back', left: 'face-left', right: 'face-right', top: 'face-top', bottom: 'face-bottom', focus: 'nav-focus', plane: 'plane-view' };
+    const rows = NAV_MENU_VIEWS.map(([id, label, key]) => `<button role="menuitem" data-view="${id}">${icon(VIEW_ICONS[id] ?? '')}<span>${label.toUpperCase()}</span><kbd>${key}</kbd></button>`);
     rows.splice(7, 0, '<hr>');
     return `<div class="nav-pad" role="group" aria-label="Turn the view">${pad}</div><hr>${rows.join('')}`;
 }
