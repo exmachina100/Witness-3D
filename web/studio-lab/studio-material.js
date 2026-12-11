@@ -9,11 +9,12 @@ export function materialFor(THREE,preset,overrides={}, {bakedUV=false}={}){
  const mat=new THREE.MeshPhysicalMaterial({color:p.color,metalness:p.metalness,roughness:p.roughness,ior:p.ior,opacity:p.opacity,transparent:p.opacity<1,depthWrite:p.opacity>=1,clearcoat:p.clearcoat,clearcoatRoughness:p.clearcoatRoughness,sheen:p.sheen,sheenColor:p.sheenColor,sheenRoughness:p.sheenRoughness,iridescence:p.iridescence,transmission:p.transmission,thickness:p.thickness/1000,side:THREE.DoubleSide,anisotropy:brushed?.7:0});
  const maps=[];
  // A scanned surface (scans.js): its colour, normal and ARM (AO, roughness, metalness) pictures.
- const sc=scanOf(p.scan);
+ const sc=p.scanSet??scanOf(p.scan);
  if(sc){
   const load=(url,color)=>{const t=new THREE.TextureLoader().load(url);t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.setScalar(bakedUV?1:Math.min(80,100/p.textureScale));maps.push(t);return t;};
   mat.color.multiplyScalar(scanGain(sc));mat.map=load(sc.color,true);mat.normalMap=load(sc.normal,false);mat.normalScale.setScalar(p.normalStrength??1);
   mat.roughnessMap=mat.metalnessMap=mat.aoMap=load(sc.arm,false);
+  if(sc.holes){mat.alphaTest=0.5;mat.side=THREE.DoubleSide;}
   return {mat,maps};
  }
  for(const [field,slot,role] of [['texture','map','color'],['roughnessTexture','roughnessMap','data'],['bumpTexture','normalMap','data']]){

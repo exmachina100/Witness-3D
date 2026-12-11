@@ -77,7 +77,7 @@ export async function swatchOf(m) {
             transmission: 0, thickness: 0,
             transparent: (m.opacity ?? 1) < 1 || (m.transmission ?? 0) > 0,
             opacity: (m.opacity ?? 1) * (1 - 0.35 * (m.transmission ?? 0)),
-            envMapIntensity: (m.transmission ?? 0) > 0 ? 1.8 : 1, map, roughnessMap, bumpMap, alphaTest: map && !sc ? 0.5 : 0, side: map && !sc ? THREE.DoubleSide : THREE.FrontSide, bumpScale: (m.bumpStrength ?? 1) * 2,
+            envMapIntensity: (m.transmission ?? 0) > 0 ? 1.8 : 1, map, roughnessMap, bumpMap, alphaTest: map && (!sc || sc.holes) ? 0.5 : 0, side: map && (!sc || sc.holes) ? THREE.DoubleSide : THREE.FrontSide, bumpScale: (m.bumpStrength ?? 1) * 2,
         });
         // Glass shows little colour of its own: mostly reflections, with a hint of its tint.
         mat.color.multiplyScalar(1 - 0.8 * (m.transmission ?? 0));
