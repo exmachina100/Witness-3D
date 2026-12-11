@@ -18,6 +18,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { Finisher } from './finish.js';
 import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 /** How long the view must be still before the reflections are drawn (ms). */
@@ -61,6 +62,13 @@ export function nextScale(scale, ms) {
     if (ms < 20 && scale < 1) return Math.min(1, +(scale * 1.08).toFixed(3));
     return scale;
 }
+
+/**
+ * The real-time depth of field's strength for an f-number: the blur grows with the distance from
+ * the focus plane and reaches about 1% of the picture's width one model radius away at f/2.8
+ * (half that at f/5.6), so a product shot has a soft background without losing the subject.
+ */
+export const bokehAperture = (fStop, radius) => 0.01 * (2.8 / Math.max(0.5, fStop)) / Math.max(1e-6, radius);
 
 /** Witness Studio's key light: from the front right and above ((3, 6, 4) from the model), white. */
 export const KEY_DEFAULTS = { azimuth: 36.9, elevation: 50.2, intensity: 2, kelvin: 6600 };
@@ -258,7 +266,7 @@ export class ViewportRender {
         this.composer.passes.forEach(p => p.dispose?.());
         this.composer.renderTarget1.dispose();
         this.composer.renderTarget2.dispose();
-        this.composer = null; this.ssr = null; this.ao = null; this.ssrCamera = null;
+        this.composer = null; this.ssr = null; this.ao = null; this.bokeh = null; this.ssrCamera = null;
         this.acc?.target.dispose(); this.acc = null;
         this.moveTarget?.dispose(); this.moveTarget = null;
     }
@@ -323,7 +331,7 @@ export class ViewportRender {
      * One Rendered frame of the solids (reflections and ground shadow), without the overlays.
      * fast: the view is moving, so the reflections wait (the shadow is kept from before).
      */
-    beauty(camera, meshes, { fast = false } = {}) {
+    beauty(camera, meshes, { fast = false, dof = null } = {}) {
         const r = this.renderer;
         const f = this.updateShadow(meshes);
         const w = r.domElement.width, h = r.domElement.height;
@@ -347,13 +355,17 @@ export class ViewportRender {
             this.ao.blendIntensity = 1;
             this.composer.addPass(this.ao);
             this.aoRadius = 0;
+            // Depth of field in real time: what is nearer or farther than the focus distance blurs.
+            this.bokeh = new BokehPass(this.scene, camera, { focus: 1, aperture: 0, maxblur: 0.012 });
+            this.bokeh.enabled = false;
+            this.composer.addPass(this.bokeh);
             // Left linear: the finish draws it to the screen.
             this.ssrCamera = camera;
             this.kept.key = '';
         }
         if (this.composer.renderTarget1.width !== w || this.composer.renderTarget1.height !== h) { this.composer.setSize(w, h); this.kept.key = ''; }
         const now = performance.now();
-        const key = `${this.camKey}#${this.shadowState.length}:${this.shadowState === this.kept.shadow}#${this.looksKey(meshes)}`;
+        const key = `${this.camKey}#${this.shadowState.length}:${this.shadowState === this.kept.shadow}#${this.looksKey(meshes)}#${dof ? `${dof.fStop}:${dof.focusDistance.toFixed(3)}` : ''}`;
         if (!this.acc || this.acc.target.width !== w || this.acc.target.height !== h) {
             this.acc?.target.dispose();
             this.acc = { target: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), n: 0, quad: this.acc?.quad ?? new FullScreenQuad(new THREE.ShaderMaterial({
@@ -393,6 +405,15 @@ export class ViewportRender {
                 if (!camera.isPerspectiveCamera || camera.far <= camera.near) [camera.near, camera.far] = keep;
                 this.ssr.depthRenderMaterial.uniforms.cameraNear.value = camera.near;
                 this.ssr.depthRenderMaterial.uniforms.cameraFar.value = camera.far;
+            }
+            this.bokeh.enabled = !!dof;
+            if (dof) {
+                const u = this.bokeh.uniforms;
+                u.focus.value = dof.focusDistance;
+                u.aperture.value = bokehAperture(dof.fStop, f?.radius ?? dof.focusDistance);
+                u.aspect.value = camera.aspect;
+                u.nearClip.value = camera.near;
+                u.farClip.value = camera.far;
             }
             if (n > 0) camera.setViewOffset(w, h, jx, jy, w, h);
             else camera.updateProjectionMatrix();
@@ -451,7 +472,7 @@ export class ViewportRender {
     }
 
     /** Draws a Rendered frame with overlays. Returns false when it couldn't (the caller draws as usual). */
-    renderRendered(camera, { busy = false } = {}) {
+    renderRendered(camera, { busy = false, dof = null } = {}) {
         try {
             const meshes = this.meshes();
             if (this.moving(camera, busy)) {
@@ -464,7 +485,7 @@ export class ViewportRender {
                 return true;
             }
             this.lastMoving = 0;
-            this.beauty(camera, meshes);
+            this.beauty(camera, meshes, { dof });
             this.overlays(camera);
             return true;
         } catch (e) {

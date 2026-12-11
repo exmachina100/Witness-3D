@@ -64,3 +64,5 @@ html[data-layout="focus"] .inst-zone .inst-bar { order: 3; flex-direction: row; 
 html[data-layout="focus"] .inst-zone .inst-bar button { border-radius: 9px; }
 html[data-layout="focus"] .inst-zone .inst-bar button[aria-pressed="true"] { box-shadow: none; color: var(--accent); }
 @media (max-width: 1100px) { html:not([data-layout="focus"]) .inst-zone { top: 60px; } html:not([data-layout="focus"]) .inst-zone .inst-dock { flex-direction: column; } }
+.inst-chip.inst-chip-ico { padding: 2px 6px; line-height: 0; }
+.inst-chip.inst-chip-ico .ico { width: 15px; height: 15px; margin: 0; }

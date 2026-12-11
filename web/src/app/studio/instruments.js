@@ -110,7 +110,7 @@ function card(cls, title, w, h) {
 }
 
 /** The lens dial: focal length (FOV) ring with prime detents, EV ring (exposure), auto orbit. */
-function lensDial($) {
+function lensDial($, orbitIcon = null) {
     const { box, svg } = card('inst-lens', 'LENS', 200, 196);
     const cx = 100, cy = 100;
     for (const r of [22, 30, 38]) el('circle', { cx, cy, r, class: 'inst-glass' }, svg);
@@ -129,7 +129,7 @@ function lensDial($) {
     const orbit = document.createElement('button');
     orbit.className = 'inst-chip';
     orbit.title = 'Auto orbit: the view turns slowly about the model';
-    orbit.textContent = 'ORBIT';
+    if (orbitIcon) { orbit.innerHTML = orbitIcon; orbit.classList.add('inst-chip-ico'); orbit.setAttribute('aria-label', 'Turntable'); orbit.title = 'Turntable. The view turns around the model.'; } else orbit.textContent = 'ORBIT';
     orbit.onclick = () => { const r = $('rotate'); r.checked = !r.checked; r.dispatchEvent(new Event('change', { bubbles: true })); draw(); };
     box.appendChild(orbit);
     function draw() { focal.draw(); ev.draw(); mm.textContent = `${Math.round(fovToFocal(Number(fov.value)))} mm`; orbit.setAttribute('aria-pressed', String($('rotate').checked)); }
@@ -222,14 +222,14 @@ function materialCard($, nameOf) {
 }
 
 /**
- * Mounts the instruments in `view`. `icons` ({ lens, light } as SVG markup) draws the toggles as icon
+ * Mounts the instruments in `view`. `icons` ({ lens, light, orbit } as SVG markup) draws the toggles as icon
  * buttons (the main app); without it they carry their names (Studio Lab). `nameOf()` is the material's name;
  * `picked()` says whether a body (or the sample) takes the material now.
  */
 export function mountInstruments(view, $, { nameOf, picked, icons = null }) {
     const dock = document.createElement('div');
     dock.className = 'inst-dock';
-    const lens = lensDial($), light = lightBall($), mat = materialCard($, nameOf);
+    const lens = lensDial($, icons?.orbit ?? null), light = lightBall($), mat = materialCard($, nameOf);
     dock.append(light.box, lens.box);
     view.append(mat.box, dock);
     const bar = view.querySelector('.studio-toolbar');
@@ -239,7 +239,7 @@ export function mountInstruments(view, $, { nameOf, picked, icons = null }) {
         b.className = 'studio-action inst-toggle';
         b.dataset.inst = key;
         b.title = title;
-        if (icons?.[key]) { b.innerHTML = icons[key]; b.setAttribute('aria-label', title.split(':')[0]); } else b.textContent = label;
+        if (icons?.[key]) { b.innerHTML = icons[key]; b.setAttribute('aria-label', title.split(':')[0]); b.title = icons[`${key}Title`] ?? title; } else b.textContent = label;
         b.setAttribute('aria-pressed', 'false');
         b.onclick = () => { inst.box.hidden = !inst.box.hidden; b.setAttribute('aria-pressed', String(!inst.box.hidden)); if (!inst.box.hidden) { inst.draw(); pulse(inst.box, 'f-rise'); } };
         bar?.prepend(b);

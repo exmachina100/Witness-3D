@@ -482,11 +482,11 @@ const SHELL = `
         <div class="field" data-bg-for="gradient" hidden><label for="w3d-bg-top">TOP / BOTTOM</label><span class="bg-cols"><input id="w3d-bg-top" data-id="bg-top" type="color" value="#3a3d44" title="Gradient top colour"><input data-id="bg-bottom" type="color" value="#121315" title="Gradient bottom colour" aria-label="Gradient bottom colour"></span></div>
         <div class="field" data-bg-for="environment" hidden><label for="w3d-bg-blur">BACKGROUND BLUR</label><input id="w3d-bg-blur" data-id="bg-blur" type="range" min="0" max="1" step="0.05" value="0.3" title="How soft the environment looks behind the model (lighting is unchanged)"></div>
         <div class="field" data-shade-for="rendered traced"><label for="w3d-stage">STAGE</label><select id="w3d-stage" data-id="stage" title="Stage (Rendered and Path traced): Studio is Witness Studio's grey floor and key light; Shadow only keeps the viewport floor clear"><option value="studio" title="Grey floor fading out, key light from the front right: the Studio look">STUDIO</option><option value="shadow" title="Only the shadow, on a clear ground">SHADOW ONLY</option></select></div>
-        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label>KEY LIGHT</label><button class="pick" data-id="key-reset" aria-label="Reset key light" title="Key light back to Witness Studio's: front right, above, white">${icon('reset')}</button></div>
-        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-az">ROUND</label><input id="w3d-key-az" data-id="key-az" type="range" min="0" max="360" step="0.5" value="36.9" title="Key light direction round the model, in degrees (the light ball's sun, left and right)"></div>
-        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-el">HEIGHT</label><input id="w3d-key-el" data-id="key-el" type="range" min="5" max="90" step="0.5" value="50.2" title="Key light height above the floor, in degrees (the light ball's sun, rim to centre)"></div>
-        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-int">POWER</label><input id="w3d-key-int" data-id="key-int" type="range" min="0" max="4" step="0.05" value="2" title="Key light intensity (the light ball's INT ring)"></div>
-        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-k">KELVIN</label><input id="w3d-key-k" data-id="key-k" type="range" min="2000" max="10000" step="50" value="6600" title="Key light colour temperature in kelvin (the light ball's K ring): 3200 tungsten, 5600 daylight, 6600 white"></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label>KEY LIGHT</label><button class="pick" data-id="key-reset" aria-label="Reset key light" title="Reset the key light.">${icon('reset')}</button></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-az">ROUND</label><input id="w3d-key-az" data-id="key-az" type="range" min="0" max="360" step="0.5" value="36.9" title="Direction of the key light around the model, in degrees."></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-el">HEIGHT</label><input id="w3d-key-el" data-id="key-el" type="range" min="5" max="90" step="0.5" value="50.2" title="Height of the key light above the floor, in degrees."></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-int">POWER</label><input id="w3d-key-int" data-id="key-int" type="range" min="0" max="4" step="0.05" value="2" title="Power of the key light."></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-k">KELVIN</label><input id="w3d-key-k" data-id="key-k" type="range" min="2000" max="10000" step="50" value="6600" title="Colour temperature of the key light, in kelvin. 6600 is white."></div>
         <div class="field" data-shade-for="rendered traced"><label>EDGES</label><button class="pick" data-id="render-edges" aria-pressed="false" aria-label="Edges in the render" title="Edges in the render (Rendered and Path traced): draw the model's edge lines over the picture. Off for a clean product shot">${icon('view-edges')}</button></div>
         <div class="field" data-shade-for="traced"><label>DENOISE</label><button class="pick" data-id="denoise" aria-pressed="true" aria-label="Denoise" title="Denoise (Path traced): filter the grain out while samples build up, keeping edges sharp">${icon('denoise')}</button></div>
         <div class="field" data-shade-for="rendered traced"><label for="w3d-fin-tone">TONE CURVE</label><select id="w3d-fin-tone" data-fin="toneMap" title="Tone curve: how bright light rolls off to white (Rendered and Path traced)">${TONE_MAPS.map(t => `<option value="${t.id}" title="${t.name}: ${t.use}">${t.name.toUpperCase()}</option>`).join('')}</select></div>
@@ -503,7 +503,7 @@ const SHELL = `
       <div class="field"><label for="w3d-squish">SQUISH</label><input id="w3d-squish" data-id="squish" type="range" min="0.25" max="4" step="0.05" value="1" title="Squish: compresses the perspective view along the depth (1 is none)"></div>
       <output data-id="squish-value">1.00</output>
       <div class="field cam-saved"><label for="w3d-cam-select">SAVED VIEW</label><select id="w3d-cam-select" data-id="cam-select" title="Saved cameras: pick one to fly to it (kept in the file)"><option value="">NONE SAVED</option></select><button class="pick" data-id="cam-save" aria-label="Save camera" title="Save camera: this view, field of view and depth of field, kept in the file">${icon('cam-save')}</button><button class="pick" data-id="cam-delete" aria-label="Delete camera" title="Delete the chosen saved camera">${icon('cam-delete')}</button></div>
-      <div class="field dof-row"><label>DEPTH OF FIELD</label><button class="pick" data-id="dof" aria-pressed="false" aria-label="Depth of field" title="Depth of field (Path traced): what is nearer or farther than the focus point blurs, as through a real lens">${icon('dof')}</button><button class="pick" data-id="dof-focus" aria-pressed="false" aria-label="Pick focus point" title="Pick focus point: click a solid to focus on it (without one, the orbit pivot is in focus)">${icon('focus-pick')}</button></div>
+      <div class="field dof-row"><label>DEPTH OF FIELD</label><button class="pick" data-id="dof" aria-pressed="false" aria-label="Depth of field" title="Depth of field. Objects away from the focus point become soft (Rendered and Path traced).">${icon('dof')}</button><button class="pick" data-id="dof-focus" aria-pressed="false" aria-label="Pick focus point" title="Pick focus point: click a solid to focus on it (without one, the orbit pivot is in focus)">${icon('focus-pick')}</button></div>
       <div class="field" data-dof-row hidden><label for="w3d-dof-fstop">F-STOP</label><select id="w3d-dof-fstop" data-id="dof-fstop" title="Aperture: a low f-number blurs more (at the model's real size)">${[1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22].map(f => `<option value="${f}"${f === 2.8 ? ' selected' : ''}>F/${f}</option>`).join('')}</select></div>
     </div>
     <div class="nav" data-id="nav" aria-label="View navigation"></div>
@@ -3838,7 +3838,7 @@ export async function mount(root, backend) {
     const mode = shadingOf(view);
     const out = $('shade-samples');
     if (mode !== 'traced' && out && !out.hidden) out.hidden = true;
-    if (mode === 'rendered') return viewRender.renderRendered(camera);
+    if (mode === 'rendered') return viewRender.renderRendered(camera, { dof: dofNow() });
     if (mode !== 'traced') return false;
     const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness, dof: dofNow() });
     if (out) {
@@ -22311,7 +22311,8 @@ export async function mount(root, backend) {
   const instruments = mountInstruments($('inst-zone'), id => instInputs[id], {
     nameOf: () => (cmd?.id === 'material' ? cmd.mat.name : ''),
     picked: () => cmd?.id === 'material',
-    icons: { lens: icon('inst-lens'), light: icon('inst-light') },
+    // Icon buttons only, each with a short tooltip in Simplified Technical English.
+    icons: { lens: icon('inst-lens'), light: icon('inst-light'), orbit: icon('nav-turntable'), lensTitle: 'Lens dial. Set the focal length and the exposure.', lightTitle: 'Light ball. Aim the key light. Set its power and colour.' },
   });
   for (const b of Object.values(instruments.toggles)) b.className = 'inst-toggle';
   // Which instruments stand open is kept for next time; the first time, both do.
@@ -22327,7 +22328,7 @@ export async function mount(root, backend) {
   const matToggle = document.createElement('button');
   matToggle.className = 'inst-toggle';
   matToggle.dataset.inst = 'material';
-  matToggle.title = 'Material card: Set Material on the selected solids, with roughness, metal, clearcoat and transmission rings (M)';
+  matToggle.title = 'Material card. Set the material of the selected solids (M).';
   matToggle.setAttribute('aria-label', 'Material card');
   matToggle.setAttribute('aria-pressed', 'false');
   matToggle.innerHTML = icon('inst-material');

@@ -102,3 +102,9 @@ test('the moving view\'s resolution follows the frame rate and settles', async (
     assert.equal(k, 1, 'and back to full size when there is room');
     assert.equal(nextScale(0.7, 28), 0.7, 'steady between the two thresholds');
 });
+
+test('real-time depth of field blurs more at a lower f-number and the same at any model size', async () => {
+    const { bokehAperture } = await import('../src/app/viewportRender.js');
+    assert.ok(bokehAperture(1.4, 50) > bokehAperture(2.8, 50) && bokehAperture(2.8, 50) > bokehAperture(8, 50));
+    assert.ok(Math.abs(bokehAperture(2.8, 50) * 50 - bokehAperture(2.8, 5000) * 5000) < 1e-12);
+});
