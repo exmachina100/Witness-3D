@@ -11,7 +11,7 @@ import * as THREE from 'three';
 //   - Ctrl while dragging snaps to `step`.
 // The value is a signed distance along `direction` from the anchor.
 
-const YELLOW = 0xffd400, HOVER = 0xfff3b0, WHITE = 0xf2f2f2;
+const YELLOW = 0xffd400, HOVER = 0xfff3b0, WHITE = 0xf2f2f2, RING = 0xd9d9d9, RING_HOVER = 0xffffff;
 const MIN_PX = 28; // the dot never sits closer than this to the anchor on screen, so it can be grabbed
 
 export class MagnitudeGizmo extends THREE.Group {
@@ -42,12 +42,20 @@ export class MagnitudeGizmo extends THREE.Group {
         this.grip = new THREE.Mesh(new THREE.SphereGeometry(2.2, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
         this.knob.add(this.grip);
         this.add(this.line, this.knob);
-        // Physical feel (Focus layout): the dot swells under the pointer, gives when pressed, springs
+        // Physical feel (Focus layout only; Classic keeps Plasticity's plain dot, which only lightens on hover): the dot swells under the pointer, gives when pressed, springs
         // back when let go and clicks like a detent where the value crosses zero (round becomes
         // chamfer) or lands on a Ctrl snap. A damped spring on the knob's size, stepped each frame.
         this._base = 1; this._s = 1; this._sv = 0; this._t = 0;
         this.knob.onBeforeRender = () => this._feelTick();
         this.line.renderOrder = this.knob.renderOrder = 20;
+        // Plasticity's axis helper: while the dot is dragged (or follows the cursor), a long thin
+        // line through the anchor shows the axis the value is measured along.
+        this.guideMat = new THREE.LineBasicMaterial({ color: this.color, depthTest: false, transparent: true, opacity: 0.45 });
+        this.guide = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 1, 0)]), this.guideMat);
+        this.guide.renderOrder = 19;
+        this.guide.visible = false;
+        this.add(this.guide);
+        this.ring = null;
 
         this.raycaster = new THREE.Raycaster();
         this._down = this.pointerDown.bind(this);
@@ -77,7 +85,24 @@ export class MagnitudeGizmo extends THREE.Group {
     }
 
     get direction() { return new THREE.Vector3(0, 1, 0).applyQuaternion(this.quaternion) }
-    get busy() { return this.state === 'dragging' || this.state === 'command' }
+    get busy() { return this.state === 'dragging' || this.state === 'command' || this.state === 'angle' }
+
+    /**
+     * Plasticity's fillet angle handle: a small white ring round the dot, shown once the dot has a
+     * value; dragging round it turns the chamfer angle (degrees, 1 to 89; Ctrl in 5° steps).
+     * `onAngle(deg)` gets each new angle; `angle` is where it starts.
+     */
+    enableAngle(angle, onAngle) {
+        this.angle = angle;
+        this.onAngle = onAngle;
+        if (this.ring) return;
+        this.ringMat = new THREE.MeshBasicMaterial({ color: RING, depthTest: false, transparent: true });
+        this.ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.16, 6, 48), this.ringMat);
+        this.ringGrip = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.75, 6, 24), new THREE.MeshBasicMaterial({ visible: false }));
+        this.ring.add(this.ringGrip);
+        this.ring.renderOrder = 21;
+        this.add(this.ring);
+    }
 
     /** World units per screen pixel at the anchor. */
     unitsPerPixel() {
@@ -100,6 +125,22 @@ export class MagnitudeGizmo extends THREE.Group {
         pos.setXYZ(1, 0, shown, 0);
         pos.needsUpdate = true;
         this.line.geometry.computeBoundingSphere();
+        this.guide.visible = this.state === 'dragging' || this.state === 'command';
+        if (this.guide.visible) {
+            const g = this.guide.geometry.attributes.position, far = 4000 * upp;
+            g.setXYZ(0, 0, -far, 0);
+            g.setXYZ(1, 0, far, 0);
+            g.needsUpdate = true;
+            this.guide.geometry.computeBoundingSphere();
+        }
+        if (this.ring) {
+            this.ring.visible = value !== 0 && this.visible;
+            this.ring.position.copy(this.knob.position);
+            this.ring.scale.setScalar(this._base);
+            // Facing the camera, whatever way the axis points.
+            this.updateMatrixWorld(true);
+            this.ring.quaternion.copy(this.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.camera.quaternion));
+        }
     }
 
     /** A kick to the spring: a detent's click (positive) or a press (negative). */
@@ -151,9 +192,19 @@ export class MagnitudeGizmo extends THREE.Group {
         return Math.hypot(event.clientX - x, event.clientY - y) <= 18;
     }
 
+    /** Whether the pointer is on the angle ring (and not on the dot inside it). */
+    overRing(event) {
+        if (!this.ring?.visible || !this.visible || event.pointerType === 'touch') return false;
+        this.updateMatrixWorld(true);
+        this.ray(event);
+        return this.raycaster.intersectObject(this.ringGrip, false).length > 0;
+    }
+
     hover(event) {
         if (this.busy || !this.visible) return;
-        this.setHover(event.pointerType !== 'touch' && this.over(event));
+        const dot = event.pointerType !== 'touch' && this.over(event);
+        this.setHover(dot);
+        if (this.ring) this.ringMat.color.setHex(!dot && this.overRing(event) ? RING_HOVER : RING);
     }
 
     setHover(on) {
@@ -167,10 +218,36 @@ export class MagnitudeGizmo extends THREE.Group {
     pointerDown(event) {
         if (event.button !== 0 || !this.visible || this.state === 'dragging') return;
         if (this.state === 'command') { event.stopPropagation(); event.preventDefault(); return; }
-        if (!this.over(event)) return;
+        if (!this.over(event)) {
+            if (!this.overRing(event)) return;
+            event.stopPropagation();
+            event.preventDefault();
+            return this.beginAngle(event);
+        }
         event.stopPropagation();
         event.preventDefault();
         this.begin('dragging', event);
+    }
+
+    /** The ring's centre on screen, in client pixels. */
+    ringCentre() {
+        const c = this.knob.getWorldPosition(new THREE.Vector3()).project(this.camera);
+        const r = this.dom.getBoundingClientRect();
+        return { x: r.left + (c.x + 1) * r.width / 2, y: r.top + (1 - c.y) * r.height / 2 };
+    }
+
+    beginAngle(event) {
+        this.state = 'angle';
+        this.dragPointer = event.pointerId;
+        this.angleFrom = this.angle;
+        const c = this.ringCentre();
+        this.turnFrom = Math.atan2(event.clientY - c.y, event.clientX - c.x);
+        this.ringMat.color.setHex(RING_HOVER);
+        this.onStart('angle');
+        window.addEventListener('pointermove', this._move);
+        window.addEventListener('pointerup', this._up);
+        window.addEventListener('pointercancel', this._cancel);
+        window.addEventListener('blur', this._blur);
     }
 
     /** Start following the cursor from the keyboard (Plasticity's D, C and the like). */
@@ -194,6 +271,17 @@ export class MagnitudeGizmo extends THREE.Group {
     }
 
     pointerMove(event) {
+        if (this.state === 'angle') {
+            if (event.pointerId !== this.dragPointer || event.buttons === 0) return;
+            const c = this.ringCentre();
+            let turn = (Math.atan2(event.clientY - c.y, event.clientX - c.x) - this.turnFrom) * 180 / Math.PI;
+            turn = ((turn + 540) % 360) - 180;
+            let a = this.angleFrom - turn;
+            if (event.ctrlKey || event.metaKey) a = Math.round(a / 5) * 5;
+            a = Math.min(89, Math.max(1, a));
+            if (a !== this.angle) { this.angle = a; this.onAngle?.(a); }
+            return;
+        }
         if (!this.busy || this.text) return;
         if (this.state === 'dragging' && (event.pointerId !== this.dragPointer || event.buttons === 0)) return;
         const t = this.axisParam(this.ray(event));
@@ -207,15 +295,20 @@ export class MagnitudeGizmo extends THREE.Group {
     }
 
     pointerUp(event) {
-        if (event.button !== 0 || (this.state === 'dragging' && event.pointerId !== this.dragPointer)) return;
-        if (this.state === 'dragging' || this.state === 'command') this.finish();
+        if (event.button !== 0 || ((this.state === 'dragging' || this.state === 'angle') && event.pointerId !== this.dragPointer)) return;
+        if (this.busy) this.finish();
     }
 
     pointerCancel(event) {
-        if (this.state === 'dragging' && event.pointerId === this.dragPointer) this.cancel();
+        if ((this.state === 'dragging' || this.state === 'angle') && event.pointerId === this.dragPointer) this.cancel();
     }
 
     cancel() {
+        if (this.state === 'angle') {
+            this.angle = this.angleFrom;
+            this.onAngle?.(this.angleFrom);
+            return this.finish();
+        }
         this.render(this.original);
         this.onChange(this.original);
         this.finish();
@@ -225,6 +318,7 @@ export class MagnitudeGizmo extends THREE.Group {
     key(event) {
         if (!this.busy) return false;
         if (event.key === 'Escape') { this.cancel(); return true; }
+        if (this.state === 'angle') { if (event.key === 'Enter') this.finish(); return event.key === 'Enter'; }
         if (event.key === 'Enter') {
             if (!this.parseInput || !this.text || this.parseInput(this.text) !== undefined) this.finish();
             return true;
@@ -246,7 +340,9 @@ export class MagnitudeGizmo extends THREE.Group {
         this.text = '';
         this.mat.color.setHex(this.color);
         this.lineMat.color.setHex(this.color);
-        if (was === 'dragging' || was === 'command') this.onEnd();
+        this.guide.visible = false;
+        if (this.ring) this.ringMat.color.setHex(RING);
+        if (was === 'dragging' || was === 'command' || was === 'angle') this.onEnd(was);
     }
 
     stopListening() {

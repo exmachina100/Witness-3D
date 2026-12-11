@@ -361,3 +361,10 @@ html[data-layout="focus"] .seam-readout.f-release { animation: f-release .36s ea
   html[data-layout="focus"] .seam-readout { transition: none; }
   html[data-layout="focus"] .seam-readout.f-settle, html[data-layout="focus"] .seam-readout.f-catch, html[data-layout="focus"] .seam-readout.f-release { animation: none; }
 }
+/* Fillet's Shape keeps one row of four (Conic | G2 | Chordal | Full), as Plasticity's does. */
+html[data-layout="focus"] .cmd-dialog [data-id="blend-fillet-row"]:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html[data-layout="focus"] .cmd-dialog [data-id="blend-fillet-row"] { gap: 4px; }
+html[data-layout="focus"] .cmd-dialog [data-id="blend-fillet-row"] button { min-width: 0; padding-left: 0; padding-right: 0; font-size: 11px; letter-spacing: 0; overflow: visible; text-overflow: clip; }
+/* Tighter hint line, so long ones (Fillet's seven Plasticity hints and ours) still fit. */
+html[data-layout="focus"] .view > .keys { letter-spacing: 0.05em; max-width: calc(100% - 300px); }
+html[data-layout="focus"] .view > .keys span:not(:last-child)::after { margin: 0 6px; }
