@@ -83,3 +83,8 @@ html[data-layout="focus"] .inst { background: var(--float, var(--raised)); borde
 html:not([data-layout="focus"]) .inst-knob, html:not([data-layout="focus"]) .inst-sun { transition: transform .12s ease-out; }
 html:not([data-layout="focus"]) .inst-ring:hover .inst-knob, html:not([data-layout="focus"]) .inst-sun:hover { transform: scale(1.15); }
 html:not([data-layout="focus"]) .f-catch, html:not([data-layout="focus"]) .f-settle, html:not([data-layout="focus"]) .inst.f-rise { animation: none; }
+
+/* Instrument toggles and the orbit chip are icons (the shared set), named by their tooltips. */
+.inst-toggle .ico, .inst-chip .ico { width: 16px; height: 16px; display: block; }
+.inst-toggle { padding: 6px 8px !important; }
+.inst-chip { padding: 3px 8px; line-height: 0; }

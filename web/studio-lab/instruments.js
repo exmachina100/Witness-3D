@@ -4,6 +4,7 @@
 // for the picked body (roughness, metal, clearcoat, transmission arcs round a swatch). Each one only
 // drives the panel's own inputs (input while dragging, change on release), so every value stays in
 // the panel too and nothing exists only here.
+import { icon } from '../src/app/icons.js';
 import { arcPath, arcScale, detent, discToSun, fovToFocal, focalToFov, kelvinToHex, polar, PRIMES, screenAngle, sunToDisc } from './instrument-math.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -129,7 +130,8 @@ function lensDial($) {
     const orbit = document.createElement('button');
     orbit.className = 'inst-chip';
     orbit.title = 'Auto orbit: the view turns slowly about the model';
-    orbit.textContent = 'ORBIT';
+    orbit.innerHTML = icon('nav-turntable');
+    orbit.setAttribute('aria-label', 'Auto orbit');
     orbit.onclick = () => { const r = $('rotate'); r.checked = !r.checked; r.dispatchEvent(new Event('change', { bubbles: true })); draw(); };
     box.appendChild(orbit);
     function draw() { focal.draw(); ev.draw(); mm.textContent = `${Math.round(fovToFocal(Number(fov.value)))} mm`; orbit.setAttribute('aria-pressed', String($('rotate').checked)); }
@@ -233,12 +235,13 @@ export function mountInstruments(view, $, { nameOf, picked }) {
     view.append(mat.box, dock);
     const bar = view.querySelector('.studio-toolbar');
     const toggles = {};
-    for (const [key, label, title, inst] of [['lens', 'LENS', 'Lens dial: focal length, exposure, auto orbit', lens], ['light', 'LIGHT', 'Light ball: key light direction, intensity and colour', light]]) {
+    for (const [key, label, title, inst] of [['lens', 'lens', 'Lens dial: focal length, exposure, auto orbit', lens], ['light', 'key-light', 'Light ball: key light direction, intensity and colour', light]]) {
         const b = document.createElement('button');
         b.className = 'studio-action inst-toggle';
         b.dataset.inst = key;
         b.title = title;
-        b.textContent = label;
+        b.innerHTML = icon(label);
+        b.setAttribute('aria-label', title);
         b.setAttribute('aria-pressed', 'false');
         b.onclick = () => { inst.box.hidden = !inst.box.hidden; b.setAttribute('aria-pressed', String(!inst.box.hidden)); if (!inst.box.hidden) { inst.draw(); pulse(inst.box, 'f-rise'); } };
         bar?.prepend(b);

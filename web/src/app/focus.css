@@ -273,7 +273,12 @@ html[data-layout="focus"] .view > .cmd-dialog { left: auto !important; right: 86
 html[data-layout="focus"] .cmd-dialog .cd-head { padding: 14px 16px 6px; border: 0 !important; background: none !important; font-size: 10.5px; letter-spacing: 0.16em; }
 html[data-layout="focus"] .cmd-dialog .cd-body { padding: 6px 16px 10px; }
 html[data-layout="focus"] .cmd-dialog .field > label, html[data-layout="focus"] .cmd-dialog .cd-body .label { font-size: 9px; letter-spacing: 0.16em; color: var(--muted); }
-html[data-layout="focus"] .cmd-dialog .seg { gap: 6px; }
+html[data-layout="focus"] .cmd-dialog .seg { gap: 4px; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); }
+/* Polish: four choices stay on one row, long names wrap inside their box, switch rows get the card's
+   padding, and the fade above the footer is the card's own colour (it was the dark panel's). */
+html[data-layout="focus"] .cmd-dialog .seg button { white-space: normal; line-height: 1.15; padding-left: 2px; padding-right: 2px; font-size: 9px; letter-spacing: 0.04em; }
+html[data-layout="focus"] .cmd-dialog .chips button.sw { padding: 5px 10px !important; }
+html[data-layout="focus"] .cmd-dialog.more .cd-foot::before { background: linear-gradient(to bottom, transparent, var(--f-card)); }
 html[data-layout="focus"] .cmd-dialog .seg button, html[data-layout="focus"] .cmd-dialog .chips button { min-height: 30px; border: 1px solid var(--f-line) !important; border-radius: 8px !important; background: var(--f-card) !important; color: var(--tx, var(--ink)) !important; box-shadow: none !important; transition: transform 0.18s var(--f-spring), border-color 0.15s, background-color 0.15s; }
 html[data-layout="focus"] .cmd-dialog .seg button:hover:not(:disabled), html[data-layout="focus"] .cmd-dialog .chips button:hover { border-color: var(--muted) !important; transform: translateY(-1px); }
 html[data-layout="focus"] .cmd-dialog .seg button:active, html[data-layout="focus"] .cmd-dialog .chips button:active { transform: scale(0.95); }
