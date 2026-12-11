@@ -296,6 +296,10 @@ const ICONS = {
     'drawing-sheet': `<rect x="3" y="4" width="18" height="16"/><path d="M3 16h18M12 4v12M3 10h18"/><path ${A} d="M5.5 6.5h4v2h-4zM14.5 12h4v2h-4z"/>`,
     // Remesh: an uneven triangle patch on the left becoming an even quad grid in accent.
     remesh: `<path d="M3 5l6 2-2 7-4-3zM9 7l-2 7 5 1M3 11l1 8 3-5"/><path ${A} d="M13 5h8v14h-8zM17 5v14M13 12h8"/>`,
+    // Point cloud: scattered scan dots over a faint curved surface they sample.
+    'point-cloud': `<path d="M3 17c4-6 14-6 18 0" stroke-dasharray="1.5 2"/><path ${A} d="M6 13h0M10 10.5h0M14 10.5h0M18 13h0M8 7h0M12 5h0M16 7h0M12 14h0" stroke-width="2.6" stroke-linecap="round"/>`,
+    // Recipe view: two input boxes wired through a round recipe node into a result box.
+    recipe: `<rect x="2.5" y="4" width="6" height="5"/><rect x="2.5" y="15" width="6" height="5"/><path d="M8.5 6.5c3 0 2 5.5 4 5.5M8.5 17.5c3 0 2-5.5 4-5.5"/><circle ${A} cx="14.5" cy="12" r="2"/><rect ${A} x="17.5" y="9.5" width="4" height="5"/>`,
     image: `<rect x="3" y="5" width="18" height="14"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle ${A} cx="16" cy="9" r="1.6"/>`,
     'depth-normal': `<rect x="4" y="8" width="10" height="10"/><path ${A} d="M10 4h10v10h-6"/>`,
     'depth-front': `<rect x="4" y="8" width="10" height="10"/><path ${A} d="M10 4h10v10H10z"/>`,

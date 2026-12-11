@@ -158,6 +158,7 @@ import { fastBody, loadFaceSplines } from '../fastSheets.js';
 import { cascadeBackend, edgeSide } from '../liveCascade.js';
 import { DETENT, g1Detent } from '../poleDetent.js';
 import { LinkGraph, edgeMark, faceMark, findEdge, findFace, headOf, keyOf as linkKey } from '../links.js';
+import { recipeLayout, recipeSvg } from '../recipeView.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
 import { SOLVER_CONTINUITY, seamSolveRequest } from '../seamSolver.js';
@@ -529,6 +530,7 @@ const SHELL = `
     <span class="gizmo-tag" data-id="gizmo-tag" hidden></span>
     <span class="dim-hover" data-id="dim-hover" hidden title="Its size: press = to type a new one"></span>
     <div class="radial" data-id="radial" hidden><div class="radial-hub" data-id="radial-hub"></div></div>
+    <section class="recipe-view" data-id="recipe-view" hidden aria-label="Recipe view"><header>${icon('recipe')}<span>RECIPES</span><output data-id="recipe-count"></output><button data-id="recipe-close" aria-label="Close the recipe view" title="Close (Esc)">${icon('close')}</button></header><div class="rv-body" data-id="recipe-body"></div></section>
     <output class="cont-legend" data-id="cont-legend" hidden title="Edge continuity (Toggle edge continuity): red kinks and gaps, purple naked edges, grey creases, orange G1, green G2, blue G3"></output>
     <output class="np-chip" data-id="np-chip" hidden title="Non-proportional view: Ctrl+Alt+drag stretches it, Ctrl+Alt+0 back to 1:1, Ctrl+Alt+N toggles">${icon('nav-np')}<span>H 1 : V 1</span></output>
     <button class="isolated" data-id="isolated" hidden title="Unisolate (Alt+.)">${icon('isolate')}<span>0 ISOLATED</span></button>
@@ -2122,6 +2124,7 @@ export async function mount(root, backend) {
     return out;
   }
   function drawConstraintMarks() {
+    renderRecipeView();
     for (const o of [...constraintMarks.children]) dispose(o);
     for (const b of constraintBadges) b.el.remove();
     constraintBadges = [];
@@ -2190,8 +2193,54 @@ export async function mount(root, backend) {
       ...kinds.map(g => [`${g === l.options.continuity ? '✓ ' : ''}CONTINUITY ${g}`, () => { l.options.continuity = g; relink(l.ins.map(r => linkKey(r, curveExists))); }, g === l.options.continuity]),
       ...(kinds.length ? [null] : []),
       ['UPDATE NOW', () => relink(l.ins.map(r => linkKey(r, curveExists)))],
-      ['UNLINK', () => { links.drop(l); toast('UNLINKED · THE RESULT STAYS AS IT IS'); drawConstraintMarks(); }],
+      ['UNLINK', () => { links.drop(l); toast('UNLINKED · THE RESULT STAYS AS IT IS'); drawConstraintMarks(); renderOutliner(); }],
     ]);
+  }
+  // --- recipe view (beyond Plasticity; plan "Rhino-class parametric"): the live links as a graph --
+  /** The outliner name of link key `k` ('b:3' or 'c:7'). */
+  function recipeName(k) {
+    if (k.startsWith('c:')) { const id = Number(k.slice(2)); return org.names.get(k) ?? curveLabel(id); }
+    const id = Number(k.slice(2)), b = bodyOf(id);
+    return org.names.get(id) ?? `${b?.sheet ? 'SHEET' : 'BODY'} ${id}`;
+  }
+  /** Select the object of link key `k` alone (a click on a recipe row or node). */
+  function selectRecipeKey(k) {
+    const it = k.startsWith('c:') ? { kind: 'curve', id: Number(k.slice(2)) } : { kind: 'solid', body: Number(k.slice(2)) };
+    if (it.kind === 'curve' ? !curveById(it.id) : !bodyOf(it.body)) return toast('NO LONGER IN THE FILE');
+    sel.clear();
+    applySelect(it, 'add');
+    selectionChanged();
+  }
+  function renderRecipeView() {
+    const host = $('recipe-view');
+    if (!host || host.hidden) return;
+    const layout = recipeLayout(links.links, { nameOf: recipeName, kindName: k => LINK_NAMES[k] ?? k.toUpperCase(), exists: curveExists });
+    $('recipe-count').textContent = `${links.count} LIVE`;
+    $('recipe-close').onclick = () => toggleRecipeView(false);
+    host.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); toggleRecipeView(false); } };
+    const body = $('recipe-body');
+    body.innerHTML = links.count ? recipeSvg(layout) : '<p class="rv-empty">NO LIVE RESULTS YET · TURN ON LIVE (L) IN LOFT, SWEEP, BRIDGE, MATCH FACE, SQUARE OR EDGE ALIGN AND ITS RESULT SHOWS HERE</p>';
+    const picked = new Set([...sel.solids].map(id => `b:${id}`).concat(selectedCurveKeys()));
+    for (const g of body.querySelectorAll('[data-key]')) {
+      g.classList.toggle('on', picked.has(g.dataset.key));
+      const go = () => selectRecipeKey(g.dataset.key);
+      g.onclick = go;
+      g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+      // Hover an object: light the recipes reading it and the one making it.
+      g.onpointerenter = () => body.querySelectorAll('.rv-recipe').forEach(r => { const l = links.links.find(x => x.id === Number(r.dataset.link)); r.classList.toggle('lit', !!l && (linkKey(l.out, curveExists) === g.dataset.key || l.ins.some(i => linkKey(i, curveExists) === g.dataset.key))); });
+      g.onpointerleave = () => body.querySelectorAll('.rv-recipe.lit').forEach(r => r.classList.remove('lit'));
+    }
+    for (const g of body.querySelectorAll('[data-link]')) {
+      const l = () => links.links.find(x => x.id === Number(g.dataset.link));
+      g.onclick = e => { const k = l(); if (k) linkMenu(e, k); };
+      g.onkeydown = e => { if (e.key === 'Enter') { const k = l(), b = g.getBoundingClientRect(); if (k) linkMenu({ clientX: b.left, clientY: b.bottom, preventDefault() {}, stopPropagation() {} }, k); } };
+    }
+  }
+  function toggleRecipeView(show) {
+    const host = $('recipe-view');
+    host.hidden = show == null ? !host.hidden : !show;
+    renderRecipeView();
+    renderOutliner();
   }
   /** EDIT SURFACE CONSTRAINT (Plasticity 2026.2, 10:52): the continuity it holds, or let it go. */
   function editConstraintMenu(e, j) {
@@ -2261,11 +2310,12 @@ export async function mount(root, backend) {
         } catch (e) { links.drop(l); toast(`${LINK_NAMES[l.kind] ?? 'THE LINKED RESULT'} NO LONGER FOLLOWS: ${say(e)} · UNLINKED`); }
       }
       drawConstraintMarks();
+      if (links.count !== $('outliner').querySelectorAll('.recipe-row').length) renderOutliner();
     }).catch(e => console.warn('relink failed', e));
   }
   /** Add a link (refused loops are reported, not thrown); null when it was not made. */
   function addLink(spec) {
-    try { const l = links.add(spec, curveExists); setTimeout(drawConstraintMarks, 0); return l; }
+    try { const l = links.add(spec, curveExists); setTimeout(() => { drawConstraintMarks(); renderOutliner(); }, 0); return l; }
     catch (e) { toast(say(e)); return null; }
   }
   /** Whether new results of commands with a LIVE chip start linked (Preferences › Commands). */
@@ -5063,7 +5113,7 @@ export async function mount(root, backend) {
     list.addEventListener('pointerdown', e => {
       // Rows with their own clicks (measurements, planes) are not empty space: capturing the
       // pointer here would send their click to the list instead.
-      if (e.button !== 0 || e.target.closest('[data-okey], .measurement, .plane-row, button, input, .sec-head, [contenteditable="true"]')) return;
+      if (e.button !== 0 || e.target.closest('[data-okey], .recipe-open, .recipe-row, .measurement, .plane-row, button, input, .sec-head, [contenteditable="true"]')) return;
       const r = list.getBoundingClientRect();
       box = { x0: e.clientX, y0: e.clientY, mod: e.shiftKey ? 'add' : (e.ctrlKey || e.metaKey) ? 'remove' : 'replace', el: document.createElement('div'), moved: false };
       box.el.className = 'obox';
@@ -5385,6 +5435,28 @@ export async function mount(root, backend) {
         ]);
       };
       out.append(row);
+    }
+    // RECIPES: one row per live link (what makes what); the first row opens the recipe view.
+    if (links.count) {
+      out.insertAdjacentHTML('beforeend', '<div class="group-title">▾ RECIPES</div>');
+      const open = document.createElement('div');
+      open.className = 'row-item curve recipe-open';
+      open.innerHTML = `${icon('recipe')}<span class="name">RECIPE VIEW</span><span class="tag">${links.count} LIVE</span>`;
+      open.title = 'Open the recipe view: every live result and the inputs it follows, as a graph (beyond Plasticity)';
+      open.setAttribute('aria-pressed', !$('recipe-view').hidden);
+      open.onclick = () => toggleRecipeView();
+      out.append(open);
+      for (const l of links.links) {
+        const row = document.createElement('div'), outKey = linkKey(l.out, curveExists);
+        row.className = 'row-item curve recipe-row';
+        row.innerHTML = `${icon('link')}<span class="name"></span><span class="tag">${l.ins.length} IN</span>`;
+        const nm = row.querySelector('.name');
+        nm.textContent = `${LINK_NAMES[l.kind] ?? l.kind.toUpperCase()} → ${recipeName(outKey)}`;
+        nm.title = `${nm.textContent} · follows ${l.ins.map(r => recipeName(linkKey(r, curveExists))).join(', ')}`;
+        row.onclick = () => selectRecipeKey(outKey);
+        row.oncontextmenu = e => { e.preventDefault(); linkMenu(e, l); };
+        out.append(row);
+      }
     }
     // A click on a section title folds it away or opens it again (the rows stay as they are).
     let folded = false;
@@ -6910,6 +6982,7 @@ export async function mount(root, backend) {
     drawOverlays();
     openToSelection();
     renderOutliner();
+    renderRecipeView();
     renderContext();
     renderMore();
     const n = sel.size;
@@ -19431,6 +19504,7 @@ export async function mount(root, backend) {
         else if (arg === 'curvature') { view.curvature = !view.curvature; applyView(); renderOutliner(); }
         else if (arg === 'surface-curvature') await toggleSurfaceCurvature();
         else if (arg === 'continuity') { view.continuity = !view.continuity; refreshContinuity(); renderOutliner(); }
+        else if (arg === 'recipes') toggleRecipeView();
         else if (arg === 'zebra' || arg === 'draft') { view.shader = view.shader === (arg === 'zebra' ? 'zebra-v' : 'draft') ? 'ceramic-dark' : arg === 'zebra' ? 'zebra-v' : 'draft'; view.render = false; applyView(); }
         else if (arg === 'reflection-zebra') { view.shader = view.shader === 'zebra-ref' ? 'ceramic-dark' : 'zebra-ref'; view.render = false; applyView(); }
         else if (arg === 'reflection-check') { view.shader = view.shader === 'reflection' ? 'ceramic-dark' : 'reflection'; view.render = false; applyView(); }
@@ -20293,7 +20367,7 @@ export async function mount(root, backend) {
   const ICON_ALIAS = {
     unjoin: 'explode', 'unjoin:pieces': 'explode', 'unjoin:faces': 'explode', 'unjoin:curves': 'explode', select: 'mode-all', 'select:invert': 'mode-all', 'select:all': 'mode-all',
     convert: 'mode-solid', export: 'export', 'export:drawing': 'export-drawing', material: 'material', 'material:set': 'material', 'material:fork': 'fork-material', measure: 'measure',
-    'view:focus': 'nav-focus', 'view:surface-curvature': 'view-curvature', 'view:continuity': 'view-continuity', 'plane:selection': 'plane-face', 'plane:selection-keep-view': 'plane-face', 'plane:view': 'plane-view',
+    'view:focus': 'nav-focus', 'view:surface-curvature': 'view-curvature', 'view:continuity': 'view-continuity', 'view:recipes': 'recipe', 'plane:selection': 'plane-face', 'plane:selection-keep-view': 'plane-face', 'plane:view': 'plane-view',
     hide: 'view-faces', 'unhide-all': 'view-faces', 'tool:shell': 'shell', 'tool:offset': 'offset', 'tool:hole': 'hole', unify: 'unify', lock: 'padlock', 'unlock-all': 'unlock',
   };
   /**
@@ -22304,6 +22378,8 @@ export async function mount(root, backend) {
     setDistance: d => setDistance(d),
     commit: () => finish(), cancel: () => abort(), finish: () => finish(), abort: () => abort(), step,
     doAction, startTool, setView, setOrtho,
+    /** The live links (links.js), copied (tests). */
+    get links() { return JSON.parse(JSON.stringify(links.links)); },
     /** Select edges by number on one body, as clicks would. */
     selectEdges(body, edges) {
       sel.clear();

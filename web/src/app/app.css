@@ -978,9 +978,9 @@ input.scrubbing { border-color: var(--accent); }
 .vars-row .drop { padding: 0; background: none; border: 0; opacity: .6; }
 .vars-row .drop:hover { opacity: 1; }
 .vars-add { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; }
-input.bound { box-shadow: inset 0 -2px 0 var(--accent, #ff5a1f); font-style: italic; }
+input.bound { box-shadow: inset 0 -2px 0 var(--accent); font-style: italic; }
 .w3d:has(> .expr-box) { position: relative; }
-.expr-box { position: absolute; z-index: 60; display: grid; gap: 4px; padding: 6px; border: 1px solid var(--accent, #ff5a1f); border-radius: 6px; background: var(--panel, #16171a); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.expr-box { position: absolute; z-index: 60; display: grid; gap: 4px; padding: 6px; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel, #16171a); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
 .expr-box input { font: 12px/1.4 var(--mono, monospace); padding: 4px 6px; }
 .expr-box output { font: 11px/1.3 var(--mono, monospace); opacity: .8; }
 .expr-box output.bad { color: #d23f31; opacity: 1; }
@@ -993,3 +993,25 @@ input.bound { box-shadow: inset 0 -2px 0 var(--accent, #ff5a1f); font-style: ita
 .hist .hist-edit { padding: 0 4px; background: none; border: 0; opacity: 0; }
 .hist:hover .hist-edit, .hist .hist-edit:focus-visible { opacity: .8; }
 .hist .hist-edit svg { width: 14px; height: 14px; }
+
+/* Recipe view (beyond Plasticity): the live links as a graph, floating over the viewport's top left. */
+.recipe-view[hidden] { display: none; }
+.recipe-view { position: absolute; left: 84px; top: 56px; max-width: min(760px, calc(100% - 100px)); max-height: calc(100% - 140px); display: flex; flex-direction: column; border: 1px solid var(--rule); border-radius: 6px; background: var(--raised); color: var(--ink); font: 10.5px/1.4 var(--font-data); letter-spacing: .06em; text-transform: uppercase; pointer-events: auto; z-index: 6; box-shadow: 0 6px 24px rgba(0,0,0,.12); }
+.recipe-view header { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border-bottom: 1px solid var(--rule-soft); }
+.recipe-view header .ico { width: 16px; height: 16px; }
+.recipe-view header span { font-weight: 700; }
+.recipe-view header output { margin-left: auto; opacity: .6; }
+.recipe-view header button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.recipe-view header button .ico { width: 14px; height: 14px; }
+.rv-body { overflow: auto; }
+.rv-empty { margin: 0; padding: 14px; max-width: 360px; opacity: .7; text-transform: none; letter-spacing: .02em; }
+.rv-svg { display: block; }
+.rv-svg text { font: 10px var(--font-data); letter-spacing: .06em; fill: currentColor; }
+.rv-wire { fill: none; stroke: currentColor; stroke-opacity: .35; stroke-width: 1.2; }
+.rv-node { cursor: pointer; outline: none; }
+.rv-node rect { fill: var(--raised); stroke: currentColor; stroke-opacity: .45; stroke-width: 1; }
+.rv-object.made rect { stroke: var(--accent); stroke-opacity: 1; }
+.rv-recipe rect { fill: none; stroke: var(--accent); stroke-opacity: 1; stroke-dasharray: 3 2; }
+.rv-recipe .rv-g { fill: var(--accent); }
+.rv-node:hover rect, .rv-node:focus-visible rect, .rv-recipe.lit rect { stroke-width: 2; stroke-opacity: 1; }
+.rv-object.on rect { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-opacity: 1; }
