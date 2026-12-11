@@ -383,12 +383,12 @@ const SHELL = `
     <nav class="ws-tabs" data-id="ws-tabs" role="tablist" aria-label="Workspace" hidden>
       <button role="tab" data-ws="model" aria-selected="true" title="Model: build and edit the geometry (this CAD view)">${icon('ws-model')}<span>MODEL</span></button>
       <button role="tab" data-ws="studio" aria-selected="false" title="Studio: the visible solids under studio lighting, with the material library and real-time effects (the model stays open)">${icon('ws-studio')}<span>STUDIO</span></button>
-      <button role="tab" data-ws="render" aria-selected="false" title="Render: path-traced images of the visible solids (from Studio, with Studio's materials and camera)">${icon('ws-render')}<span>RENDER</span></button>
+      <button role="tab" data-ws="render" aria-selected="false" title="Render. Make path-traced images of the visible solids. Render uses the materials and the camera of Studio.">${icon('ws-render')}<span>RENDER</span></button>
     </nav>
     <nav class="ctx" data-id="ctx" aria-label="Suggested commands for the selection"></nav>
     <span class="spacer"></span>
-    <button class="side-toggle theme-toggle" data-id="theme-toggle" data-action="theme:toggle" aria-label="Light or dark" title="Light or dark: flip the Technical theme between its light and dark tone (Preferences › Appearance › Theme has every theme)">${icon('theme-tone')}</button>
-    <button class="side-toggle layout-toggle" data-id="layout-toggle" data-action="layout:toggle" aria-pressed="false" aria-label="Focus layout" title="Focus layout: the model in front, one floating bar at the top and the panels as drawers (Preferences › Appearance › Layout; the same button goes back to Classic)">${icon('layout-focus')}</button>
+    <button class="side-toggle theme-toggle" data-id="theme-toggle" data-action="theme:toggle" aria-label="Light or dark" title="Light or dark. Change the tone of the Technical theme.">${icon('theme-tone')}</button>
+    <button class="side-toggle layout-toggle" data-id="layout-toggle" data-action="layout:toggle" aria-pressed="false" aria-label="Focus layout" title="Focus layout. Show one bar at the top and open the panels when you need them. Click again for Classic.">${icon('layout-focus')}</button>
     <button class="export" data-action="ask" title="Ask for a command in words (Ctrl+K)">${icon('ask')}ASK</button>
     <span class="file" data-id="file-name">UNTITLED.W3D</span>
     <button class="side-toggle" data-id="side-right" data-action="sidebar:right" aria-pressed="true" aria-label="Right panel" title="Show or hide the right panel: view, shader, camera, grid and snapping (Ctrl+Shift+B)">${icon('panel-right')}</button>
@@ -496,8 +496,8 @@ const SHELL = `
       <output data-id="fov-value">50°</output>
       <div class="field"><label for="w3d-squish">SQUISH</label><input id="w3d-squish" data-id="squish" type="range" min="0.25" max="4" step="0.05" value="1" title="Squish: compresses the perspective view along the depth (1 is none)"></div>
       <output data-id="squish-value">1.00</output>
-      <div class="field cam-saved"><label for="w3d-cam-select">SAVED VIEW</label><select id="w3d-cam-select" data-id="cam-select" title="Saved cameras: pick one to fly to it (kept in the file)"><option value="">NONE SAVED</option></select><button class="pick" data-id="cam-save" aria-label="Save camera" title="Save camera: this view, field of view and depth of field, kept in the file">${icon('cam-save')}</button><button class="pick" data-id="cam-delete" aria-label="Delete camera" title="Delete the chosen saved camera">${icon('cam-delete')}</button></div>
-      <div class="field dof-row"><label>DEPTH OF FIELD</label><button class="pick" data-id="dof" aria-pressed="false" aria-label="Depth of field" title="Depth of field (Path traced): what is nearer or farther than the focus point blurs, as through a real lens">${icon('dof')}</button><button class="pick" data-id="dof-focus" aria-pressed="false" aria-label="Pick focus point" title="Pick focus point: click a solid to focus on it (without one, the orbit pivot is in focus)">${icon('focus-pick')}</button></div>
+      <div class="field cam-saved"><label for="w3d-cam-select">SAVED VIEW</label><select id="w3d-cam-select" data-id="cam-select" title="Saved cameras. Select a camera to go to it. The file keeps the cameras."><option value="">NONE SAVED</option></select><button class="pick" data-id="cam-save" aria-label="Save camera" title="Save camera: this view, field of view and depth of field, kept in the file">${icon('cam-save')}</button><button class="pick" data-id="cam-delete" aria-label="Delete camera" title="Delete the selected camera">${icon('cam-delete')}</button></div>
+      <div class="field dof-row"><label>DEPTH OF FIELD</label><button class="pick" data-id="dof" aria-pressed="false" aria-label="Depth of field" title="Depth of field (Path traced): what is nearer or farther than the focus point blurs, as through a real lens">${icon('dof')}</button><button class="pick" data-id="dof-focus" aria-pressed="false" aria-label="Select focus point" title="Select focus point. Click a solid to focus on it.">${icon('focus-pick')}</button></div>
       <div class="field" data-dof-row hidden><label for="w3d-dof-fstop">F-STOP</label><select id="w3d-dof-fstop" data-id="dof-fstop" title="Aperture: a low f-number blurs more (at the model's real size)">${[1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22].map(f => `<option value="${f}"${f === 2.8 ? ' selected' : ''}>F/${f}</option>`).join('')}</select></div>
     </div>
     <div class="nav" data-id="nav" aria-label="View navigation"></div>
@@ -508,7 +508,7 @@ const SHELL = `
       <span class="vs-sep" aria-hidden="true"></span>
       <button data-id="save-image" aria-label="Save image" title="Save image: the viewport as shown, a PNG (Rendered and Path traced included)">${icon('save-image')}</button>
       <button data-id="studio-snapshot" aria-label="Studio snapshot" title="Studio snapshot: save the visible solids with their materials as a GLB for Witness Studio or other renderers">${icon('studio-snapshot')}</button>
-      <button data-id="open-studio" aria-label="Open Studio" title="Open Studio: the visible solids in the Studio workspace (lighting rigs, material library, path-traced Render); the model stays open" hidden>${icon('open-studio')}</button>
+      <button data-id="open-studio" aria-label="Open Studio" title="Open Studio. Show the visible solids in Studio. The model stays open." hidden>${icon('open-studio')}</button>
     </div>
     <div class="vpop shade-pop" data-id="shade-pop" role="dialog" aria-label="Shading options" hidden>
       <span class="label">ENVIRONMENT</span>
@@ -534,11 +534,11 @@ const SHELL = `
     <output class="np-chip" data-id="np-chip" hidden title="Non-proportional view: Ctrl+Alt+drag stretches it, Ctrl+Alt+0 back to 1:1, Ctrl+Alt+N toggles">${icon('nav-np')}<span>H 1 : V 1</span></output>
     <button class="isolated" data-id="isolated" hidden title="Unisolate (Alt+.)">${icon('isolate')}<span>0 ISOLATED</span></button>
     <div class="boxsel" data-id="boxsel" hidden></div>
-    <div class="pickmenu" data-id="pickmenu" role="menu" aria-label="Pick from what is under the pointer" hidden></div>
+    <div class="pickmenu" data-id="pickmenu" role="menu" aria-label="Select from what is under the pointer" hidden></div>
     <div class="palette" data-id="palette" hidden>
       <div class="palette-title" data-id="palette-title">SEARCH COMMANDS</div>
       <div class="palette-search"><input data-id="palette-input" placeholder="SEARCH" autocomplete="off" spellcheck="false"><kbd class="palette-use" data-id="palette-use" hidden title="Enter runs the highlighted command">USE ↵</kbd></div>
-      <div class="palette-tabs" role="tablist" aria-label="Which commands"><button role="tab" data-pltab="all" aria-selected="true" title="All commands">${icon('search')}</button><button role="tab" data-pltab="fav" aria-selected="false" title="Favourites only (right-click a command, or its … button, to add it)">${icon('star')}</button></div>
+      <div class="palette-tabs" role="tablist" aria-label="Which commands"><button role="tab" data-pltab="all" aria-selected="true" title="All commands">${icon('search')}</button><button role="tab" data-pltab="fav" aria-selected="false" title="Favourites only. Right-click a command to add it.">${icon('star')}</button></div>
       <div class="palette-favs" data-id="palette-favs"></div>
       <ul data-id="palette-list" role="listbox"></ul>
       <div class="palette-foot">RIGHT-CLICK A COMMAND TO SET ITS KEY</div>
@@ -588,7 +588,7 @@ const SHELL = `
       <div class="field"><label>EDGES</label><output data-id="blend-count">0</output></div>
       <div class="field"><label>VARIABLE POINTS</label><output data-id="blend-vars" title="V adds one on a rounded edge; drag its dot for the radius there">0</output></div>
       <div class="field"><label>LIMIT POINTS</label><output data-id="blend-limits" title="L adds one on a rounded edge; with two the round runs only between them">0</output></div>
-      <div class="chips"><button data-id="blend-tangent" aria-pressed="true" title="Add tangent edges to selection: the round runs on along edges tangent to the picked ones. Off, it stops at the ends of the picked edges"><kbd>T</kbd>ADD TANGENT EDGES</button><button data-id="blend-yblend" aria-pressed="false" title="Attempt to create Y-Blend: where three or more rounds meet at a corner the kernel can't close, try corner patches instead of failing">Y-BLEND</button></div>
+      <div class="chips"><button data-id="blend-tangent" aria-pressed="true" title="Add tangent edges to selection. The round continues along the edges that are tangent to the selected edges."><kbd>T</kbd>ADD TANGENT EDGES</button><button data-id="blend-yblend" aria-pressed="false" title="Attempt to create Y-Blend. Use corner patches where 3 or more rounds meet at a corner.">Y-BLEND</button></div>
     </div>
     <div class="sec" data-panel="spiral" hidden>
       <span class="hint" data-id="spiral-hint">CLICK THE START OF THE AXIS</span>
@@ -631,10 +631,10 @@ const SHELL = `
         <button data-id="ex-pivot" aria-pressed="false" title="Click where the gizmo sits"><kbd>V</kbd>PIVOT</button>
         <button data-id="ex-individual" aria-pressed="false" title="Each selected face along its own normal instead of all along the first face's"><kbd>I</kbd>INDIVIDUAL</button>
       </div>
-      <div class="chips"><button data-id="ex-live" aria-pressed="false" title="Live link (L): a new body extruded from one drawn region is extruded again in place whenever that curve is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
+      <div class="chips"><button data-id="ex-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
       <div class="field"><label>RESULT</label><output data-id="ex-outcome">—</output></div>
       <div class="field"><button class="pick" data-id="ex-source-step" aria-pressed="false" disabled>SOURCE</button><output data-id="ex-source">—</output></div>
-      <div class="field"><button class="pick" data-id="ex-pick-target" aria-pressed="false" title="Pick the target body: click a solid to join, cut or intersect with, or empty space for a new body">TARGET</button><output data-id="ex-target">—</output></div>
+      <div class="field"><button class="pick" data-id="ex-pick-target" aria-pressed="false" title="Select the target body. Click a solid, or click empty space for a new body.">TARGET</button><output data-id="ex-target">—</output></div>
       <span class="label">OPERATION</span>
       <div class="seg wrap" role="group" aria-label="Extrude operation">
         <button data-xop="union" aria-pressed="false"><kbd>Q</kbd>UNION</button>
@@ -647,8 +647,8 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="boolean" hidden>
       <span class="hint" data-id="bool-hint">THE FIRST SOLID SELECTED IS THE TARGET</span>
-      <div class="field"><button class="pick" data-id="bool-pick-targets" aria-pressed="false" title="Pick the target bodies again: click solids, then Enter or right-click">TARGETS</button><output data-id="bool-targets">—</output></div>
-      <div class="field"><button class="pick" data-id="bool-pick-tools" aria-pressed="false" title="Pick the tool bodies again: click solids, then Enter or right-click">TOOLS</button><output data-id="bool-tools">—</output></div>
+      <div class="field"><button class="pick" data-id="bool-pick-targets" aria-pressed="false" title="Select the target bodies again. Click solids, then press Enter.">TARGETS</button><output data-id="bool-targets">—</output></div>
+      <div class="field"><button class="pick" data-id="bool-pick-tools" aria-pressed="false" title="Select the tool bodies again. Click solids, then press Enter.">TOOLS</button><output data-id="bool-tools">—</output></div>
       <span class="label">OPERATION</span>
       <div class="seg icons" role="group" aria-label="Boolean operation">
         <button data-bop="union" aria-pressed="false" title="Union (Q): join the tools into the targets"><kbd class="sr-only">Q</kbd><span class="sr-only">UNION</span></button>
@@ -703,7 +703,7 @@ const SHELL = `
       <span class="label" data-id="mx-topo-label">TOPOLOGY</span>
       <div class="seg" role="group" aria-label="Topology" data-id="mx-topo"><button data-mxtopo="tris" aria-pressed="true" title="Triangles only">TRIS</button><button data-mxtopo="quads" aria-pressed="false" title="Quads, with triangles where two will not pair">QUADS</button><button data-mxtopo="ngons" aria-pressed="false" title="Each flat run of faces one polygon of any number of sides">NGONS</button></div>
       <div class="chips" data-id="mx-convex-row"><button data-id="mx-convex" aria-pressed="false" title="Ngons: only convex polygons; a run that is not convex stays triangles">CONVEX NGONS ONLY</button></div>
-      <div class="field" title="Separate pieces smaller across (their bounding box's diagonal) than this are left out; 0 keeps them all"><label for="w3d-mx-small">REMOVE SMALL FEATURES</label><input id="w3d-mx-small" data-id="mx-small" type="number" step="0.5" min="0" value="0"></div>
+      <div class="field" title="Minimum size of a piece. The tool skips smaller pieces. 0 keeps all pieces."><label for="w3d-mx-small">REMOVE SMALL FEATURES</label><input id="w3d-mx-small" data-id="mx-small" type="number" step="0.5" min="0" value="0"></div>
       <div class="chips" data-id="mx-inflect-row" hidden><button data-id="mx-inflect" aria-pressed="false" title="Inflect: finer tessellation for bodies whose curvature reverses">INFLECT</button></div>
       <div class="chips"><button data-id="mx-radial" aria-pressed="false" title="Simplify Radial Surfaces: cylinders and cones as strips running along their axis, for cleaner edge flow">SIMPLIFY RADIAL SURFACES</button></div>
       <output class="hint" data-xd-status role="status" aria-live="polite"></output>
@@ -731,7 +731,7 @@ const SHELL = `
       <div class="field"><label for="w3d-oe-d">DISTANCE</label><input id="w3d-oe-d" data-id="oe-d" type="number" step="0.5" value="2"></div>
       <span class="label">GAP FILL</span>
       <div class="chips"><button data-oecorner="round" aria-pressed="false" title="An arc round the corner">ROUND</button><button data-oecorner="linear" aria-pressed="true" title="Offsets meet in a sharp corner">LINEAR</button><button data-oecorner="natural" aria-pressed="false" title="The offsets run on into each other smoothly">NATURAL</button></div>
-      <div class="chips"><button data-id="oe-both" aria-pressed="false" title="Offset onto both faces of the edge at once"><kbd>S</kbd>BOTH SIDES</button><button data-id="oe-individual" aria-pressed="false" title="Individual: each picked face's own outline, rather than the outline of the faces together" hidden><kbd>I</kbd>INDIVIDUAL</button></div>
+      <div class="chips"><button data-id="oe-both" aria-pressed="false" title="Offset onto both faces of the edge at once"><kbd>S</kbd>BOTH SIDES</button><button data-id="oe-individual" aria-pressed="false" title="Individual. Make one outline for each selected face." hidden><kbd>I</kbd>INDIVIDUAL</button></div>
     </div>
     <div class="sec" data-panel="isoparam" hidden>
       <span class="hint" data-id="iso-hint">HOVER A FACE</span>
@@ -770,7 +770,7 @@ const SHELL = `
       <div class="seg" role="group" aria-label="Continuity with the reference"><button data-accont="G0" aria-pressed="false" title="Meet the reference point (G0)">G0</button><button data-accont="G1" aria-pressed="true" title="Meet it and carry its direction on (G1)">G1</button><button data-accont="G2" aria-pressed="false" title="Carry its curvature on too (G2)">G2</button></div>
       <div class="field" title="Where along the reference curve to meet it, 0 its start to 1 its end, by length"><label for="w3d-ac-p">PARAMETER</label><input id="w3d-ac-p" data-id="ac-p" type="number" step="0.05" min="0" max="1" value="1"></div>
       <div class="field" title="How fast the curve leaves the point, against how fast it does now (D)"><label for="w3d-ac-t">TENSION</label><input id="w3d-ac-t" data-id="ac-t" type="number" step="0.1" min="0.05" value="1"></div>
-      <div class="chips"><button data-id="ac-comb" aria-pressed="true" title="Show the curvature of both curves">CURVATURE</button><button data-id="ac-constrain" aria-pressed="true" title="Create constraints (C): the aligned end keeps meeting the other curve, made again with the same continuity when that curve is edited (for this session)">CONSTRAIN</button></div>
+      <div class="chips"><button data-id="ac-comb" aria-pressed="true" title="Show the curvature of both curves">CURVATURE</button><button data-id="ac-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes. This session only.">CONSTRAIN</button></div>
     </div>
     <div class="sec" data-panel="square" hidden>
       <span class="hint" data-id="sq-hint">—</span>
@@ -787,7 +787,7 @@ const SHELL = `
       <div class="seg" data-id="sq-qrow" role="group" aria-label="Quality: how closely the fit follows the sides" hidden><button data-sqquality="auto" aria-pressed="true" title="Auto: within 0.01 mm of the sides">AUTO</button><button data-sqquality="high" aria-pressed="false" title="High: within 0.001 mm">HIGH</button><button data-sqquality="max" aria-pressed="false" title="Max: within 0.0001 mm">MAX</button></div>
       <span class="label">BOUNDARY</span>
       <div class="seg" role="group" aria-label="How the isocurves leave the free sides"><button data-sqbound="natural" aria-pressed="true" title="Natural: the isocurves leave the sides as the fit has them">NATURAL</button><button data-sqbound="normal" aria-pressed="false" title="Normal: the isocurves leave the sides square to them">NORMAL</button><button data-sqbound="next" aria-pressed="false" title="Next: square to the sides that are nearly flat">NEXT</button><button data-sqbound="adjacent" aria-pressed="false" title="Adjacent: the isocurves lean from one neighbouring side's direction to the other's">ADJ.</button></div>
-      <div class="chips"><button data-id="sq-analysis" aria-pressed="false" title="Analysis: check how the sheet meets its sides (G0 gap) and the faces along edge sides (G1 angle, G2 curvature) against the tolerances">ANALYSIS</button><button data-id="sq-constrain" aria-pressed="true" title="Create constraints (C): a sheet on curves stays on them, fitted again with the same options when they are edited (for this session)">CONSTRAIN</button><button data-id="sq-live" aria-pressed="false" title="Live link (L): the sheet is fitted again in place whenever any of its sides (curves or edges of other bodies) is edited, kept in the file (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
+      <div class="chips"><button data-id="sq-analysis" aria-pressed="false" title="Analysis. Measure the G0 gap, the G1 angle and the G2 curvature against the tolerances.">ANALYSIS</button><button data-id="sq-constrain" aria-pressed="true" title="Create constraints (C): a sheet on curves stays on them, fitted again with the same options when they are edited (for this session)">CONSTRAIN</button><button data-id="sq-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
       <div data-id="sq-analysis-row" hidden>
         <div class="field two" title="Analysis tolerances: the largest gap (mm) and angle out of a face (°) that still pass"><label for="w3d-sq-tg0">G0 MM · G1 °</label><input id="w3d-sq-tg0" data-id="sq-tg0" type="number" step="0.01" min="0" value="0.01" aria-label="G0 tolerance"><input data-id="sq-tg1" type="number" step="0.1" min="0" value="0.5" aria-label="G1 tolerance"></div>
         <div class="field" title="Analysis tolerance: the largest difference in curvature across an edge side that still passes, per mm"><label for="w3d-sq-tg2">G2 /MM</label><input id="w3d-sq-tg2" data-id="sq-tg2" type="number" step="0.0005" min="0" value="0.001"></div>
@@ -798,13 +798,13 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="polysplines" hidden>
       <span class="hint" data-id="ps-hint">—</span>
-      <div class="chips"><button data-id="ps-load" title="Load mesh: an OBJ file whose faces become the patches (quads are best; triangles and n-gons are subdivided once first)">LOAD MESH</button><button data-id="ps-round" aria-pressed="false" title="Rounded Corners: the corners of an open body are rounded off, as the rest of its boundary is, instead of staying sharp at the mesh's corner vertices">ROUNDED CORNERS</button><button data-id="ps-merge" aria-pressed="true" title="Merge Patches: patches laid out as a grid become one surface with a clean grid of control points; off, every patch keeps its own">MERGE PATCHES</button><button data-id="ps-exact" aria-pressed="false" title="Interpolate Boundary Exactly: the surface's open edges run through the mesh's boundary vertices, so two open bodies made from meshes that share a boundary meet">INTERPOLATE BOUNDARY EXACTLY</button></div>
+      <div class="chips"><button data-id="ps-load" title="Load mesh. Open an OBJ file. Its faces become the patches. Quads give the best result.">LOAD MESH</button><button data-id="ps-round" aria-pressed="false" title="Rounded Corners. Make the corners of an open body round.">ROUNDED CORNERS</button><button data-id="ps-merge" aria-pressed="true" title="Merge Patches: patches laid out as a grid become one surface with a clean grid of control points; off, every patch keeps its own">MERGE PATCHES</button><button data-id="ps-exact" aria-pressed="false" title="Interpolate Boundary Exactly. The open edges go through the boundary vertices of the mesh.">INTERPOLATE BOUNDARY EXACTLY</button></div>
       <input type="file" data-id="ps-file" accept=".obj" hidden>
     </div>
     <div class="sec" data-panel="edit-cage" hidden>
       <span class="hint" data-id="cg-hint">—</span>
       <div class="field"><label>POINTS</label><output data-id="cg-count">0</output></div>
-      <div class="chips"><button data-id="cg-grab" title="Move the picked cage points (G): they follow the pointer across the view, click to drop them">${icon('move')}<span>MOVE</span></button><button data-id="cg-all" title="Pick every cage point (A)">${icon('pick-all')}<span>ALL</span></button><button data-id="cg-extract" title="New surface from the cage faces whose corners are all picked (Ctrl+D)">${icon('duplicate')}<span>NEW SURFACE</span></button></div>
+      <div class="chips"><button data-id="cg-grab" title="Move the selected cage points (G). Click to put them down.">${icon('move')}<span>MOVE</span></button><button data-id="cg-all" title="Select every cage point (A)">${icon('pick-all')}<span>ALL</span></button><button data-id="cg-extract" title="New surface (Ctrl+D). Use the cage faces that have all corners selected.">${icon('duplicate')}<span>NEW SURFACE</span></button></div>
     </div>
     <div class="sec" data-panel="constrained-surface" hidden>
       <span class="hint" data-id="cs-hint">—</span>
@@ -833,7 +833,7 @@ const SHELL = `
       <span class="label">SOLVER</span>
       <div class="seg" role="group" aria-label="Solver"><button data-mfsolver="constrained" aria-pressed="true" title="Constrained solver (default)">CONSTRAINED</button><button data-mfsolver="xnurbs" aria-pressed="false" title="xNURBS-style solver">XNURBS</button></div>
       <div class="field"><label for="w3d-mf-skew">SKEW</label><input id="w3d-mf-skew" data-id="mf-skew" type="number" step="0.1" min="-1" max="1" value="0" title="UV flow bias along matched edge (-1 to 1)"></div>
-      <div class="chips"><button data-id="mf-live" aria-pressed="false" title="Live link (L): the faces are matched again whenever the target body is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
+      <div class="chips"><button data-id="mf-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
     </div>
     <div class="sec" data-panel="image" hidden>
       <span class="hint" data-id="im-hint">—</span>
@@ -858,7 +858,7 @@ const SHELL = `
       <div class="field three" title="Plasticity's Scale: along U, along V, and heights off the face"><label>SCALE</label><input data-id="dc-su" aria-label="Scale U" type="number" step="0.1" value="1" title="Scale along U"><input data-id="dc-sv" aria-label="Scale V" type="number" step="0.1" value="1" title="Scale along V"><input data-id="dc-sn" aria-label="Scale N" type="number" step="0.1" value="1" title="Scale heights off the face"></div>
       <div class="field three" title="Plasticity's Offset: along U and V in mm; the third sets the depth off the face"><label>OFFSET</label><input data-id="dc-ou" aria-label="Offset U" type="number" step="1" value="0" title="Move along U, in mm"><input data-id="dc-ov" aria-label="Offset V" type="number" step="1" value="0" title="Move along V, in mm"><input data-id="dc-on" aria-label="Offset N" type="number" step="0.5" value="0" title="Depth: move off the face, in mm"></div>
       <div class="chips"><button data-dcflip="mirror" aria-pressed="false" title="Mirror (M): mirror the shape on the target"><kbd>M</kbd>MIRROR</button><button data-dcflip="swap" aria-pressed="false" title="Flip UV (U): swap U and V"><kbd>U</kbd>FLIP UV</button><button data-dcflip="normal" aria-pressed="false" title="Flip Normal (N): turn heights over to the other side"><kbd>N</kbd>FLIP NORMAL</button></div>
-      <div class="chips" data-id="dc-reblend-row" hidden><button data-id="dc-reblend" aria-pressed="false" title="Take the fillets off before the warp and make them again after it at their radius, so they stay round (R)"><kbd>R</kbd>REBLEND</button></div>
+      <div class="chips" data-id="dc-reblend-row" hidden><button data-id="dc-reblend" aria-pressed="false" title="Reblend (R). Delete the fillets before the warp. Make them again after it."><kbd>R</kbd>REBLEND</button></div>
       <div class="chips"><button data-id="dc-keep" aria-pressed="false" title="Keep Tools (K): keep the originals"><kbd>K</kbd>KEEP TOOLS</button></div>
     </div>
     <div class="sec" data-panel="untrim" hidden>
@@ -881,11 +881,11 @@ const SHELL = `
       <textarea data-id="tx-text" rows="3" spellcheck="false" title="The text; each line its own row">TEXT</textarea>
       <span class="label">FONT</span>
       <select data-id="tx-font" aria-label="Font" title="The font the letters are drawn in">${FONTS.map(([name, , what], i) => `<option value="${i}" title="${what}">${name}</option>`).join('')}</select>
-      <div class="chips"><button data-id="tx-load" title="Load a TrueType font (.ttf) from your computer; it stays for next time">LOAD FONT</button><button data-id="tx-system" title="Pick one of the fonts installed on this computer; it stays for next time">SYSTEM FONT</button><button data-txfont="${FONTS.length}" data-id="tx-custom" aria-pressed="false" hidden title="Your font">MY FONT</button></div>
+      <div class="chips"><button data-id="tx-load" title="Load a TrueType font (.ttf) from your computer; it stays for next time">LOAD FONT</button><button data-id="tx-system" title="Select a font from this computer. The app keeps it.">SYSTEM FONT</button><button data-txfont="${FONTS.length}" data-id="tx-custom" aria-pressed="false" hidden title="Your font">MY FONT</button></div>
       <input type="file" data-id="tx-file" accept=".ttf,font/ttf,application/x-font-ttf" hidden>
       <select data-id="tx-list" hidden title="The fonts installed on this computer" aria-label="Installed fonts"></select>
       <span class="label">ALIGN</span>
-      <div class="seg" role="group" aria-label="Align"><button data-txalign="left" aria-pressed="true" title="Lines start at the click">LEFT</button><button data-txalign="center" aria-pressed="false" title="Lines centred on the click">CENTER</button><button data-txalign="right" aria-pressed="false" title="Lines end at the click">RIGHT</button></div>
+      <div class="seg" role="group" aria-label="Align"><button data-txalign="left" aria-pressed="true" title="Lines start at the click">LEFT</button><button data-txalign="center" aria-pressed="false" title="Put the center of the lines at the click">CENTER</button><button data-txalign="right" aria-pressed="false" title="Lines end at the click">RIGHT</button></div>
       <div class="field"><label for="w3d-tx-size">SIZE</label><input id="w3d-tx-size" data-id="tx-size" type="number" step="1" min="0.1" value="10" title="The height of the font's em, in mm"></div>
     </div>
     <div class="sec" data-panel="place" hidden>
@@ -943,8 +943,8 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="cut" hidden>
       <span class="hint" data-id="cut-hint">—</span>
-      <div class="field"><button class="pick" data-id="cut-pick-targets" aria-pressed="false" title="Pick the target bodies: click solids or sheets, then Enter or right-click">TARGETS</button><output data-id="cut-solids">0</output></div>
-      <div class="field"><button class="pick" data-id="cut-pick-cutters" aria-pressed="false" title="Pick the cutters: click curves or faces">CUTTERS</button><output data-id="cut-cutters">—</output></div>
+      <div class="field"><button class="pick" data-id="cut-pick-targets" aria-pressed="false" title="Select the target bodies. Click solids or sheets, then press Enter.">TARGETS</button><output data-id="cut-solids">0</output></div>
+      <div class="field"><button class="pick" data-id="cut-pick-cutters" aria-pressed="false" title="Select the cutters. Click curves or faces.">CUTTERS</button><output data-id="cut-cutters">—</output></div>
       <div class="field"><label>CURVES</label><output data-id="cut-curves">0</output></div>
       <div class="field"><label>FACES</label><output data-id="cut-faces">0</output></div>
       <div class="chips"><button data-id="cut-plane" aria-pressed="false"><kbd>P</kbd>PLANE</button><button data-id="cut-screen" aria-pressed="false" title="Screen space: the curves cut straight into the view (S)"><kbd>S</kbd>SCREEN SPACE</button><button data-id="cut-extend" aria-pressed="false" title="Extend: open curves carry straight on past their ends, so a short one cuts right through (E)"><kbd>E</kbd>EXTEND</button></div>
@@ -1000,17 +1000,17 @@ const SHELL = `
       <span class="hint" data-id="patch-hint">—</span>
       <div class="chips"><button data-id="patch-tangent" aria-pressed="false"><kbd>T</kbd>TANGENT TO FACES</button><button data-id="patch-individual" aria-pressed="false" title="A sheet in each closed loop of the selection, rather than one loop only (I)"><kbd>I</kbd>INDIVIDUAL</button><button data-id="patch-quad" aria-pressed="false" title="Fill the loop as a four-sided B-spline sheet, split at its four corners"><kbd>Q</kbd>QUAD-SIDED</button></div>
       <span class="label">CONTINUITY</span>
-      <div class="seg" role="group" aria-label="Continuity (T cycles)"><button data-pcont="planar" aria-pressed="false" title="Fill flat; a loop that is not flat is refused">PLANAR</button><button data-pcont="G0" aria-pressed="true" title="Meet the loop only">G0</button><button data-pcont="G1" aria-pressed="false" title="Leave the faces along the picked edges tangent">G1</button><button data-pcont="G2" aria-pressed="false" title="Match the faces' curvature along the picked edges">G2</button></div>
+      <div class="seg" role="group" aria-label="Continuity (T cycles)"><button data-pcont="planar" aria-pressed="false" title="Fill flat; a loop that is not flat is refused">PLANAR</button><button data-pcont="G0" aria-pressed="true" title="Meet the loop only">G0</button><button data-pcont="G1" aria-pressed="false" title="Leave the faces along the selected edges tangent">G1</button><button data-pcont="G2" aria-pressed="false" title="Match the faces' curvature along the selected edges">G2</button></div>
       <span class="label">FACES</span>
-      <div class="seg" role="group" aria-label="Faces"><button data-pfaces="single" aria-pressed="true" title="One face fills the whole loop">SINGLE</button><button data-pfaces="minimal" aria-pressed="false" title="As few four-sided B-spline faces as fit well: one for a loop of up to four sides, one round a centre per side for more">MINIMAL</button><button data-pfaces="quality" aria-pressed="false" title="Four-sided B-spline faces round a centre, one per side of the loop, so no face is pinched at a corner">QUALITY</button></div>
+      <div class="seg" role="group" aria-label="Faces"><button data-pfaces="single" aria-pressed="true" title="One face fills the whole loop">SINGLE</button><button data-pfaces="minimal" aria-pressed="false" title="Minimal. Use the smallest number of 4-sided B-spline faces that fit.">MINIMAL</button><button data-pfaces="quality" aria-pressed="false" title="Quality. Make one 4-sided B-spline face for each side of the loop, around a center.">QUALITY</button></div>
       <span class="label">METHOD</span>
       <div class="seg" role="group" aria-label="Method"><button data-pmethod="fill" aria-pressed="true" title="Fill the loop with a new sheet">FILL</button><button data-pmethod="hole" aria-pressed="false" title="Trim to hole: trim the selected target sheet to the hole the base sheet's edges make">TRIM TO HOLE</button><button data-pmethod="sheet" aria-pressed="false" title="Trim to sheet: trim the selected target sheet where the base sheet ends">TRIM TO SHEET</button></div>
       <div class="field"><label>CURVES</label><output data-id="patch-curves">0</output></div>
       <div class="field"><label>EDGES</label><output data-id="patch-edges">0</output></div>
       <div class="field" title="Open curves selected with one closed loop: the sheet passes through them"><label>GUIDES</label><output data-id="patch-guides">0</output></div>
       <div class="field" title="The sheet the Trim methods cut: select it in body mode with the base sheet's edges"><label>TARGET</label><output data-id="patch-target">—</output></div>
-      <div class="field" title="How far the sheet may stray from its loop, and how far apart the loop's pieces may be and still join (mm)"><label for="w3d-patch-tol">TOLERANCE</label><input id="w3d-patch-tol" data-id="patch-tol" type="number" step="0.001" min="0.0001" value="0.001"></div>
-      <div class="chips"><button data-id="patch-live" aria-pressed="false" title="Live link (L): a filled patch is made again in place whenever a curve or edge of its loop is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
+      <div class="field" title="Tolerance (mm). The maximum distance between the sheet and its loop, and between the parts of the loop."><label for="w3d-patch-tol">TOLERANCE</label><input id="w3d-patch-tol" data-id="patch-tol" type="number" step="0.001" min="0.0001" value="0.001"></div>
+      <div class="chips"><button data-id="patch-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
       <div class="chips"><button data-id="patch-analysis" aria-pressed="false" title="Analysis: check the G0 position error, G1 tangent angle, and G2 curvature difference against the target edges"><kbd>A</kbd>ANALYSIS</button></div>
       <div data-id="patch-analysis-row" hidden>
         <div class="field"><label>G0</label><output data-id="patch-r0">—</output></div>
@@ -1021,7 +1021,7 @@ const SHELL = `
     <div class="sec" data-panel="bridge-surface" hidden>
       <span class="hint" data-id="bs-hint">—</span>
       <div data-id="bs-t-row"><div class="field"><label for="w3d-bs-t">TENSION</label><input id="w3d-bs-t" data-id="bs-t" type="number" step="0.1" min="0.05" value="1"></div>
-      <div class="chips"><button data-id="bs-live" aria-pressed="false" title="Live link (L): the bridge is made again in place whenever either sheet or solid it joins is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div></div>
+      <div class="chips"><button data-id="bs-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div></div>
       <div data-id="bs-sheets" hidden>
         <div class="field"><label for="w3d-bs-w">WIDTH</label><input id="w3d-bs-w" data-id="bs-w" type="number" step="0.5" min="0.01" value="2" title="How far the bridge reaches across each sheet"></div>
         <span class="label">SHAPE</span>
@@ -1040,7 +1040,7 @@ const SHELL = `
       <span class="label">LIMIT</span>
       <div class="field"><span class="hint" data-id="es-limit" title="Ctrl-click a body: the sheet carries on until it meets it">—</span><button data-id="es-unlimit" hidden title="Extend by the distance instead">CLEAR</button></div>
       <div class="seg" data-id="es-limit-how" role="group" aria-label="Limit" hidden><button data-eslimit="minimal" aria-pressed="true" title="Stop where the sheet first meets the body">MINIMAL</button><button data-eslimit="outside" aria-pressed="false" title="Carry on through the body to its far side">OUTSIDE</button><button data-eslimit="inside" aria-pressed="false" title="Carry on past where the sheet leaves the body, to where it next meets it from outside">INSIDE</button></div>
-      <div class="chips"><button data-id="es-modify" aria-pressed="true" title="Modify: the sheet itself grows, one sheet; off, the extension is made as a sheet of its own and the sheet stays as it was">MODIFY</button><button data-id="es-live" aria-pressed="false" title="Live link (L): with a body to reach, the sheet is extended up to it again whenever that body is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
+      <div class="chips"><button data-id="es-modify" aria-pressed="true" title="Modify: the sheet itself grows, one sheet; off, the extension is made as a sheet of its own and the sheet stays as it was">MODIFY</button><button data-id="es-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
     </div>
     <div class="sec" data-panel="thicken" hidden>
       <span class="hint" data-id="th-hint">—</span>
@@ -1048,14 +1048,14 @@ const SHELL = `
       <div class="field"><label for="w3d-th-b">BACK</label><input id="w3d-th-b" data-id="th-b" type="number" step="0.5" min="0" value="0"></div>
       <div class="field"><label>TOTAL</label><output data-id="th-total">1 MM</output></div>
       <div class="field"><label>FACES</label><output data-id="th-faces">—</output></div>
-      <div class="chips"><button class="chip" data-id="th-lock" aria-pressed="false" title="Lock distances: the back the same as the front (S)"><kbd>S</kbd>LOCK DISTANCES</button><button data-id="th-live" aria-pressed="false" hidden title="Live link (L): the solid thickened off picked faces is made again in place whenever their body is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
+      <div class="chips"><button class="chip" data-id="th-lock" aria-pressed="false" title="Lock distances: the back the same as the front (S)"><kbd>S</kbd>LOCK DISTANCES</button><button data-id="th-live" aria-pressed="false" hidden title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
     </div>
     <div class="sec" data-panel="pipe" hidden>
       <span class="hint" data-id="pipe-hint">—</span>
       <div class="field"><label>PATHS</label><output data-id="pipe-curves">0</output></div>
       <div class="field"><label for="w3d-pipe-r">DIAMETER</label><input id="w3d-pipe-r" data-id="pipe-r" type="number" step="0.5" min="0.01" value="2"></div>
       <div class="field"><label for="w3d-pipe-t">THICKNESS</label><input id="w3d-pipe-t" data-id="pipe-t" type="number" step="0.1" min="0" value="0"></div>
-      <div class="chips"><button data-id="pipe-live" aria-pressed="false" title="Live link (L): a new pipe along one drawn curve is made again in place whenever that curve is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
+      <div class="chips"><button data-id="pipe-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
       <div class="field"><label for="w3d-pipe-v">VERTEX COUNT</label><input id="w3d-pipe-v" data-id="pipe-v" type="number" step="1" min="0" max="256" value="0" title="0 for a round pipe, or 3 to 256 for a polygon"></div>
       <div class="field"><label for="w3d-pipe-a">ANGLE</label><input id="w3d-pipe-a" data-id="pipe-a" type="number" step="15" value="0" title="Turns a polygon section about the path, in degrees (A)"></div>
       <div class="field"><label for="w3d-pipe-s">SCALE</label><input id="w3d-pipe-s" data-id="pipe-s" type="number" step="0.1" min="0.01" value="1" title="The section's size at the far end; 1 keeps it the same (S)"></div>
@@ -1100,7 +1100,7 @@ const SHELL = `
       <div class="seg" role="group" aria-label="Continuity at the ${w.toLowerCase()}">${['G0', 'G1', 'G2', 'G3'].map(g => `<button data-brcont="${i}" data-g="${g}" aria-pressed="${g === 'G1'}" title="${g} at the ${w.toLowerCase()} (Tab cycles both)">${g}</button>`).join('')}</div>`).join('')}
       <span class="label">AXIS</span>
       <div class="seg" role="group" aria-label="Constrain the bridge to an axis"><button data-braxis="" aria-pressed="true" title="The bridge leaves along the curves themselves">NONE</button><button data-braxis="x" aria-pressed="false" title="The bridge leaves both ends along X"><kbd>X</kbd>X</button><button data-braxis="y" aria-pressed="false" title="The bridge leaves both ends along Y"><kbd>Y</kbd>Y</button><button data-braxis="z" aria-pressed="false" title="The bridge leaves both ends along Z"><kbd>Z</kbd>Z</button></div>
-      <div class="chips"><button data-id="br-trim" aria-pressed="false" title="Trim the curves where they run on past the bridge"><kbd>Q</kbd>TRIM</button><button data-id="br-comb" aria-pressed="false" title="Show the curvature of the bridge and the curves it joins">CURVATURE</button><button data-id="br-constrain" aria-pressed="true" title="Create constraints (C): the bridge stays joined to the curves it bridges, remade with the same continuity when they are edited (for this session)">CONSTRAIN</button></div>
+      <div class="chips"><button data-id="br-trim" aria-pressed="false" title="Trim the curves where they run on past the bridge"><kbd>Q</kbd>TRIM</button><button data-id="br-comb" aria-pressed="false" title="Show the curvature of the bridge and the curves it joins">CURVATURE</button><button data-id="br-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes. This session only.">CONSTRAIN</button></div>
     </div>
     </div>
     <div class="sec" data-panel="bridge-edge" hidden>
@@ -1120,7 +1120,7 @@ const SHELL = `
       <!-- Plasticity 2026.2 Edge Align: solver tabs, continuity, then collapsible sections. -->
       <div class="seg" role="group" aria-label="Solver" data-id="as-solver"><button data-assolver="constrained" aria-pressed="true" title="XNurbs: the side is fitted to the reference edge and face">XNURBS</button><button data-assolver="collinear" aria-pressed="false" title="Collinear: the control points line up one for one across the edge, the hulls running straight on (G0 or G1; Symmetric moves both sheets)">COLLINEAR</button></div>
       <span class="label">CONTINUITY</span>
-      <div class="seg" role="group" aria-label="Continuity with the reference"><button data-ascont="G0" aria-pressed="false" title="Meet the reference edge (G0)">G0</button><button data-ascont="G1" aria-pressed="true" title="Meet it and its tangent plane (G1)">G1</button><button data-ascont="G2" aria-pressed="false" title="Meet it, its tangent plane and its curvature (G2)">G2</button><button data-ascont="G3" aria-pressed="false" title="Meet it in G2 and in how its curvature changes across the edge (G3, Seam Solver; beyond Plasticity, asymmetric Constrained only)">G3</button></div>
+      <div class="seg" role="group" aria-label="Continuity with the reference"><button data-ascont="G0" aria-pressed="false" title="Meet the reference edge (G0)">G0</button><button data-ascont="G1" aria-pressed="true" title="Meet it and its tangent plane (G1)">G1</button><button data-ascont="G2" aria-pressed="false" title="Meet it, its tangent plane and its curvature (G2)">G2</button><button data-ascont="G3" aria-pressed="false" title="G3. Match the curvature and its rate of change across the edge. Asymmetric and Constrained only.">G3</button></div>
       <details class="advanced as-sec"><summary>BLENDING</summary>
         <div class="field" title="How many more rows of control points follow the aligned ones, less and less (0: none)"><label for="w3d-as-blend">BLEND EXTRA ROWS</label><input id="w3d-as-blend" data-id="as-blend" type="number" step="1" min="0" value="0"></div>
         <div class="field" title="How much the sheet's own shape holds the blended rows back (0 to 1)"><label for="w3d-as-infl">INPUT SHAPE INFLUENCE</label><input id="w3d-as-infl" data-id="as-infl" type="number" step="0.1" min="0" max="1" value="0"></div>
@@ -1140,7 +1140,7 @@ const SHELL = `
       </details>
       <details class="advanced as-sec" open><summary>SYMMETRY</summary>
         <div class="seg" role="group" aria-label="Symmetry"><button data-id="as-symmetric" aria-pressed="false" title="Symmetric: both sheets move, meeting halfway between their edges (G0 or G1)">SYMMETRIC</button><button data-id="as-asymmetric" aria-pressed="true" title="Asymmetric: only the sheet being aligned moves; the reference stays">ASYMMETRIC</button></div>
-        <div class="chips"><button data-id="as-ratio" aria-pressed="false" title="Match tangent length ratio: along the side, the sheet leaves it faster or slower as the reference face does across its edge (G1 and G2)">MATCH TARGET LENGTH RATIO</button></div>
+        <div class="chips"><button data-id="as-ratio" aria-pressed="false" title="Match tangent length ratio. The sheet follows the tangent length of the reference face. G1 and G2 only.">MATCH TARGET LENGTH RATIO</button></div>
       </details>
       <details class="advanced as-sec" open><summary>ANALYSIS</summary>
         <div class="chips"><button data-id="as-analysis" aria-pressed="false" title="Analysis: check how the sheets meet along the edge (G0 gap, G1 angle, G2 curvature) against the tolerances">ANALYSIS</button></div>
@@ -1152,7 +1152,7 @@ const SHELL = `
         <div class="field"><label>G2</label><output data-id="as-r2">—</output></div>
         </div>
       </details>
-      <div class="chips"><button data-id="as-constrain" aria-pressed="true" title="Create constraints (C): the sheet stays aligned to the reference, aligned again with the same options when the reference is edited (for this session)">CREATE CONSTRAINTS</button><button data-id="as-live" aria-pressed="false" title="Live link (L): the sheet stays aligned with these options whenever either sheet is edited, kept in the file; its badge sets the continuity, updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
+      <div class="chips"><button data-id="as-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes. This session only.">CREATE CONSTRAINTS</button><button data-id="as-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
     </div>
     <div class="sec" data-panel="project-align" hidden>
       <span class="hint" data-id="pa-hint">—</span>
@@ -1168,7 +1168,7 @@ const SHELL = `
       <div class="seg" role="group" aria-label="Projection vector" data-id="pa-axes" hidden><button data-padir="x" aria-pressed="false" title="Along X (X)">X</button><button data-padir="y" aria-pressed="false" title="Along Y (Y)">Y</button><button data-padir="z" aria-pressed="false" title="Along Z (Z)">Z</button><button data-padir="screen" aria-pressed="false" title="Along the view (S)">SCREEN</button></div>
       <div class="field" title="How fast the sheet leaves its side, against how fast it does now (D)"><label for="w3d-pa-t">TENSION</label><input id="w3d-pa-t" data-id="pa-t" type="number" step="0.1" min="0.05" value="1"></div>
       <div class="field" title="How many more rows of control points follow the aligned ones, less and less (0: none)"><label for="w3d-pa-blend">BLEND EXTRA ROWS</label><input id="w3d-pa-blend" data-id="pa-blend" type="number" step="1" min="0" value="0"></div>
-      <div class="chips"><button data-id="pa-constrain" aria-pressed="true" title="Create constraints (C): the side stays projected onto the reference, projected again with the same options when the reference (or its curve) is edited">CREATE CONSTRAINTS</button></div>
+      <div class="chips"><button data-id="pa-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes. This session only.">CREATE CONSTRAINTS</button></div>
     </div>
     <div class="sec" data-panel="insert-knot" hidden>
       <span class="hint" data-id="ik-hint">CLICK A CURVE TO ADD A CONTROL POINT THERE; ITS SHAPE STAYS THE SAME</span>
@@ -1220,7 +1220,7 @@ const SHELL = `
       </details>
       <details class="advanced" data-id="mat-texture">
         <summary title="An image laid on the body from three sides (Plasticity's Texture)">TEXTURE</summary>
-        <div class="field mat-map"><label for="w3d-mat-scan">SURFACE</label><select id="w3d-mat-scan" data-mat="scan" title="A scanned surface (CC0, Poly Haven and ambientCG) or a texture set you imported: colour, normal, ambient occlusion, roughness and metalness at its real size"><option value="">NONE</option>${SCANS.map(sc => `<option value="${sc.id}" title="${sc.source} ${sc.asset} · ${sc.size} MM">${sc.name}</option>`).join('')}<optgroup label="IMPORTED" data-id="mat-set-list" hidden></optgroup></select><button data-id="mat-set-load" aria-label="Import texture set" title="Import texture set: pick a set's images, a .zip of them or a .glb (maps from Material Maker, ambientCG, Poly Haven, Substance and others are recognised by their file names)">${icon('texset-load')}</button><button data-id="mat-set-flip" aria-label="Flip normal green" title="Flip the imported set's normal map between DirectX and OpenGL (use it when bumps look like dents)" disabled>${icon('normal-flip')}</button></div>
+        <div class="field mat-map"><label for="w3d-mat-scan">SURFACE</label><select id="w3d-mat-scan" data-mat="scan" title="A scanned surface (CC0, Poly Haven and ambientCG) or a texture set you imported: colour, normal, ambient occlusion, roughness and metalness at its real size"><option value="">NONE</option>${SCANS.map(sc => `<option value="${sc.id}" title="${sc.source} ${sc.asset} · ${sc.size} MM">${sc.name}</option>`).join('')}<optgroup label="IMPORTED" data-id="mat-set-list" hidden></optgroup></select><button data-id="mat-set-load" aria-label="Import texture set" title="Import texture set. Select the images of a set, a .zip file or a .glb file.">${icon('texset-load')}</button><button data-id="mat-set-flip" aria-label="Flip normal green" title="Flip the imported set's normal map between DirectX and OpenGL (use it when bumps look like dents)" disabled>${icon('normal-flip')}</button></div>
         <input data-id="mat-set-file" type="file" accept="image/*,.zip,.glb" multiple hidden>
         ${MAP_SLOTS.map(([k, label]) => `<div class="field mat-map"><label>${label}</label><select data-mapname="${k}" aria-label="${label} map" title="An image you load, or one of the older generated textures (Legacy procedural)"><option value="">NONE</option><optgroup label="LEGACY PROCEDURAL">${PROC_TEXTURES.map(([p, name]) => `<option value="proc:${p}">${name}</option>`).join('')}</optgroup><option value="image" disabled>IMAGE</option></select><button data-mapload="${k}" title="Load an image (PNG, JPEG) as the ${label.toLowerCase()} map">${icon('matcap-load')}</button><button data-mapclear="${k}" title="Take the ${label.toLowerCase()} map off">${icon('delete')}</button></div>`).join('')}
         <input data-id="mat-tex-file" type="file" accept="image/*" hidden>
@@ -1247,7 +1247,7 @@ const SHELL = `
       <span class="hint" data-id="shell-hint">FACES TO OPEN</span>
       <div class="field"><label for="w3d-shell-t">THICKNESS</label><input id="w3d-shell-t" data-id="shell-t" type="number" step="0.5" min="0.01" value="2"></div>
       <div class="field"><label>OPEN FACES</label><output data-id="shell-count">0</output></div>
-      <div class="chips"><button data-id="shell-local" aria-pressed="true" title="Local: the picked faces are left open; off, the whole solid is hollowed round a closed void (turn it off when hollowing out a solid)">LOCAL</button></div>
+      <div class="chips"><button data-id="shell-local" aria-pressed="true" title="Local. The selected faces stay open. Set to off to make a closed hollow solid.">LOCAL</button></div>
     </div>
     <div class="sec" data-panel="mirror" hidden>
       <span class="hint" data-id="mirror-hint">—</span>
@@ -1275,7 +1275,7 @@ const SHELL = `
       <span class="label">MODE</span>
       <div class="seg" role="group" aria-label="Radial array mode"><button data-id="rr-total" aria-pressed="true" title="Total (Tab): the copies spread evenly over the angle">TOTAL</button><button data-id="rr-spacing" aria-pressed="false" title="Spacing (Tab): the angle between neighbouring copies">SPACING</button></div>
       <div class="field"><label for="w3d-rr-angle" data-id="rr-alabel">ANGLE °</label><input id="w3d-rr-angle" data-id="rr-angle" type="number" step="15" value="360"></div>
-      <div class="field"><label for="w3d-rr-rings">RINGS</label><input id="w3d-rr-rings" data-id="rr-rings" type="number" step="1" min="1" value="1" title="Rings of copies, each further out from the centre (Number 1)"></div>
+      <div class="field"><label for="w3d-rr-rings">RINGS</label><input id="w3d-rr-rings" data-id="rr-rings" type="number" step="1" min="1" value="1" title="Number 1. The number of rings of copies around the center."></div>
       <div class="field"><label for="w3d-rr-rstep">RING STEP</label><input id="w3d-rr-rstep" data-id="rr-rstep" type="number" step="1" value="10" title="How far out each ring is from the one inside it, in mm (Step 1)"></div>
       <span class="label">AXIS</span>
       <div class="seg" role="group" aria-label="Radial array axis"><button data-rx="x" aria-pressed="false"><kbd>X</kbd>X</button><button data-rx="y" aria-pressed="false"><kbd>Y</kbd>Y</button><button data-rx="z" aria-pressed="true"><kbd>Z</kbd>Z</button></div>
@@ -1302,7 +1302,7 @@ const SHELL = `
       <div class="field" data-id="form-scale-row"><label for="w3d-form-scale">SCALE</label><input id="w3d-form-scale" data-id="form-scale" type="number" step="0.1" min="0.01" value="1"></div>
       <div class="field" data-id="form-distance-row"><label for="w3d-form-distance">DISTANCE</label><input id="w3d-form-distance" data-id="form-distance" type="number" step="0.05" min="0.01" max="1" value="1" title="How much of the path the sweep follows, from its start: 1 the whole path"></div>
       <div class="field" data-id="form-guides-row"><label>GUIDES</label><output data-id="form-guides">0</output></div>
-      <div class="chips" data-id="form-live-row"><button data-id="form-live" aria-pressed="false" title="Live link (Shift+L): a new Loft, Sweep or Revolve is made again in place whenever its profiles, path or guide curves are edited, kept in the file (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
+      <div class="chips" data-id="form-live-row"><button data-id="form-live" aria-pressed="false" title="Live link (Shift+L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
       <div data-id="form-method-row">
         <span class="label">GUIDE METHOD</span>
         <div class="seg" role="group" aria-label="Guide method">
@@ -1390,16 +1390,16 @@ const SHELL = `
     <div class="sec" data-panel="pole-opts" hidden>
       <span class="label">PROPORTIONAL</span>
       <div class="seg" role="group" aria-label="Proportional">
-        <button data-pfmode="none" aria-pressed="true" title="Only the picked points move">NONE</button>
-        <button data-pfmode="all" aria-pressed="false" title="The points round the picked ones follow, less the further they are">ALL</button>
-        <button data-pfmode="selected" aria-pressed="false" title="The picked points move most in the middle of the selection, less at its rim">SELECTED</button>
+        <button data-pfmode="none" aria-pressed="true" title="Only the selected points move">NONE</button>
+        <button data-pfmode="all" aria-pressed="false" title="The points near the selected points move too. Far points move less.">ALL</button>
+        <button data-pfmode="selected" aria-pressed="false" title="The selected points move most at the center of the selection">SELECTED</button>
       </div>
       <div class="field"><label for="w3d-pfu">FALLOFF U</label><input id="w3d-pfu" data-id="pf-u" type="number" step="1" min="0.5" value="2"></div>
       <div class="field"><label for="w3d-pfv">FALLOFF V</label><input id="w3d-pfv" data-id="pf-v" type="number" step="1" min="0.5" value="2"></div>
       <span class="label">MIRROR</span>
       <div class="seg" role="group" aria-label="Mirror">
         <button data-pfmirror="none" aria-pressed="true" title="No mirror">NONE</button>
-        <button data-pfmirror="x" aria-pressed="false" title="Mirror X: the point opposite across the construction plane's X (the plane square to X through its origin) moves too, mirrored">X</button>
+        <button data-pfmirror="x" aria-pressed="false" title="Mirror X. The opposite point across the X of the construction plane moves too.">X</button>
         <button data-pfmirror="y" aria-pressed="false" title="Mirror Y: the point opposite across the construction plane's Y moves too, mirrored">Y</button>
         <button data-pfmirror="z" aria-pressed="false" title="Mirror Z: the point opposite across the construction plane's Z moves too, mirrored">Z</button>
         <button data-pfmirror="u" aria-pressed="false" title="The point across the face's net in U moves too, mirrored">U</button>
@@ -1418,7 +1418,7 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="scale" hidden>
       <span class="hint">DRAG THE CENTRE OR AN AXIS, PRESS S OR X Y Z, OR TYPE</span>
-      <div class="field three" title="Plasticity's XYZ: the scale along X, Y and Z (curves and points take one value for all three)"><label>XYZ</label><input data-scale="0" aria-label="Scale X" type="number" step="0.1" min="0.001" value="1"><input data-scale="1" aria-label="Scale Y" type="number" step="0.1" min="0.001" value="1"><input data-scale="2" aria-label="Scale Z" type="number" step="0.1" min="0.001" value="1"></div>
+      <div class="field three" title="XYZ. The scale along X, Y and Z. Curves and points use one value."><label>XYZ</label><input data-scale="0" aria-label="Scale X" type="number" step="0.1" min="0.001" value="1"><input data-scale="1" aria-label="Scale Y" type="number" step="0.1" min="0.001" value="1"><input data-scale="2" aria-label="Scale Z" type="number" step="0.1" min="0.001" value="1"></div>
       <div class="field" hidden><label for="w3d-factor">FACTOR</label><input id="w3d-factor" data-id="factor" type="number" step="0.1" min="0.01" value="1"></div>
     </div>
     <div class="sec" data-panel="pushpull" hidden>
@@ -1925,6 +1925,35 @@ const VIEWS = {
   iso: { dir: [125, 105, 140] },
 };
 
+// Which buttons become icon-only. A button is changed only if it has an icon and visible words.
+const ICON_ONLY = [
+  'aside.right button', 'aside.left .asset-bar button', 'aside.left .pair > [data-id="undo"]', 'aside.left .pair > [data-id="redo"]',
+  '.cmd-dialog .chips button:not(.sw)', '.cmd-dialog .cd-foot button', '.cmd-dialog .sec > button', '.cmd-dialog .ag-key button', '.cmd-dialog .seg.icons[aria-label="Agent"] button',
+  '.xd-foot button', '.bar [data-action="ask"]',
+].join(', ');
+const ICON_ONLY_KEEP = '.seg:not(.icons) button, .sw, [role="tab"], [role="menuitem"], .plane-list button, [data-plane], .steps button, .step';
+export function iconOnlyButton(b) {
+  if (b.classList.contains('io')) return false;
+  const svg = b.querySelector(':scope > svg, :scope > .ico');
+  if (!svg) return false;
+  const words = [...b.childNodes].filter(n => n !== svg && !(n.nodeType === 1 && n.tagName === 'KBD')).map(n => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
+  if (words.length < 2) return false;
+  const key = b.querySelector(':scope > kbd')?.textContent.trim();
+  const hold = document.createElement('span');
+  hold.className = 'sr-only';
+  for (const n of [...b.childNodes]) if (n !== svg) hold.append(n);
+  b.append(hold);
+  const name = words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+  if (!b.title) b.title = key ? `${name} (${key})` : name;
+  if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', name);
+  b.classList.remove('lbl');
+  b.classList.add('io');
+  return true;
+}
+function iconOnlyButtons(root) {
+  for (const b of root.querySelectorAll(ICON_ONLY)) if (b.tagName === 'BUTTON' && !b.matches(ICON_ONLY_KEEP) && !b.closest('.seg:not(.icons)')) iconOnlyButton(b);
+}
+
 export async function mount(root, backend) {
   root.innerHTML = SHELL;
   {
@@ -1977,6 +2006,10 @@ export async function mount(root, backend) {
     if (!svg) continue;
     for (const b of root.querySelectorAll(sel)) if (b.tagName === 'BUTTON' && !b.querySelector('svg')) { b.insertAdjacentHTML('afterbegin', svg); b.classList.add('lbl'); }
   }
+  // Icon-only controls (user rule 2026-12-11): an action button with a clear icon shows the icon
+  // alone. Its words stay for screen readers and go into the tooltip with the key. Text stays
+  // where Plasticity's dialogs use text: option segments, labelled switches, step rows and menus.
+  iconOnlyButtons(root);
   const $ = id => root.querySelector(`[data-id="${id}"]`);
   const $$ = sel => [...root.querySelectorAll(sel)];
 
@@ -2629,7 +2662,7 @@ export async function mount(root, backend) {
   };
 
   async function startEdgeDrag(body, edge) {
-    if (!backend.edgeFaces || !backend.previewMoveFacePoles || !backend.commitSplineSheet) { toast('DRAG EDGE IS NOT IN THIS BUILD YET'); return; }
+    if (!backend.edgeFaces || !backend.previewMoveFacePoles || !backend.commitSplineSheet) { toast('DRAG EDGE IS NOT IN THIS BUILD'); return; }
     const b = bodyOf(body), pts = edgeNow(body, edge);
     let faces;
     try { faces = readEdgeFaces(await backend.edgeFaces({ body, edge, points: [] }), 0); } catch (e) { toast(say(e)); return; }
@@ -4257,7 +4290,7 @@ export async function mount(root, backend) {
     return lines.flatMap(l => onFace(l.map(() => points[k++]), tris, tol)).map(combTeeth);
   }
   async function toggleSurfaceCurvature() {
-    if (!backend.edgeCurvature) return toast('SURFACE CURVATURE IS NOT IN THIS BUILD YET');
+    if (!backend.edgeCurvature) return toast('SURFACE CURVATURE IS NOT IN THIS BUILD');
     const edges = sel.list('edge'), faces = backend.faceUvn ? sel.list('face') : [];
     if (!edges.length && !faces.length) {
       if (!surfaceCombs.length) return toast('SELECT THE EDGES OR FACES TO SHOW CURVATURE ON');
@@ -4613,7 +4646,7 @@ export async function mount(root, backend) {
       paintShownPoints();
       return toast('ALL POINTS HIDDEN');
     }
-    if ((faces.length || solids.length) && !backend.facePoles) return toast('FACE POINTS ARE NOT IN THIS BUILD YET');
+    if ((faces.length || solids.length) && !backend.facePoles) return toast('FACE POINTS ARE NOT IN THIS BUILD');
     // One switch for the whole selection: everything already showing hides, otherwise all show.
     const show = ![...curves.map(id => shownPoints.curves.has(id)), ...faces.map(f => facesShown(f.body, f.n)), ...solids.map(b => shownPoints.faces.get(b) === 'all')].every(Boolean);
     try {
@@ -5033,7 +5066,7 @@ export async function mount(root, backend) {
   }
   async function renderAssetsTab() {
     const grid = $('asset-grid'), packs = $('asset-packs');
-    if (!backend.listAssets) { grid.innerHTML = '<span class="pm-none">ASSETS ARE NOT IN THIS BUILD YET</span>'; return; }
+    if (!backend.listAssets) { grid.innerHTML = '<span class="pm-none">ASSETS ARE NOT IN THIS BUILD</span>'; return; }
     let names = [];
     try { names = await backend.listAssets(); } catch (err) { toast(say(err)); }
     const thumbs = assetThumbs(), have = new Set(names), groups = assetGroups();
@@ -5042,7 +5075,7 @@ export async function mount(root, backend) {
     const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
     packs.innerHTML = recentPacks().map((p, i) => `<details class="asset-pack"><summary>${icon('pack-load')}<span>${esc(p.name)}</span><span class="tag">${p.assets.filter(a => have.has(a)).length}</span></summary>${p.assets.filter(a => have.has(a)).map(a => `<button class="asset-row" data-asset="${esc(a)}" data-pack="${i}">${esc(a)}</button>`).join('') || '<span class="pm-none">ITS ASSETS ARE NO LONGER IN THE LIBRARY</span>'}</details>`).join('') || '<span class="pm-none">NONE YET: LOAD A PACK</span>';
     grid.innerHTML = names.map(n => `<div class="mat-tile asset-tile" draggable="true" data-asset="${esc(n)}" title="${esc(n)}: click to insert it, or drag it into the view · right-click to delete">${thumbs[n] ? `<img class="sw" alt="" src="${thumbs[n]}">` : `<span class="sw asset-none">${icon('tab-assets')}</span>`}<span class="nm">${esc(n)}</span></div>`).join('')
-      || '<span class="pm-none">NO ASSETS YET: RIGHT-CLICK A SOLID IN THE OUTLINER › MARK AS ASSET, OR LOAD A PACK</span>';
+      || '<span class="pm-none">NO ASSETS. RIGHT-CLICK A SOLID IN THE OUTLINER, THEN SELECT MARK AS ASSET., OR LOAD A PACK</span>';
     for (const t of root.querySelectorAll('.assets-tab [data-asset]')) {
       const name = t.dataset.asset;
       t.onclick = () => insertAsset(name);
@@ -5054,7 +5087,7 @@ export async function mount(root, backend) {
   }
   /** Export Asset Pack: every asset in the library, with its picture, to one .w3dpack file. */
   async function exportAssetPack() {
-    if (!backend.assetData) return toast('ASSET PACKS ARE NOT IN THIS BUILD YET');
+    if (!backend.assetData) return toast('ASSET PACKS ARE NOT IN THIS BUILD');
     try {
       const names = await backend.listAssets();
       if (!names.length) return toast('NO ASSETS TO PACK: RIGHT-CLICK A SOLID IN THE OUTLINER › MARK AS ASSET');
@@ -5072,7 +5105,7 @@ export async function mount(root, backend) {
   }
   /** Load an asset pack: its assets join the library (one of the same name is replaced) and it heads Recent asset packs. */
   async function loadAssetPack(file) {
-    if (!backend.putAssetData) return toast('ASSET PACKS ARE NOT IN THIS BUILD YET');
+    if (!backend.putAssetData) return toast('ASSET PACKS ARE NOT IN THIS BUILD');
     try {
       const pack = readPack(await file.text());
       const thumbs = assetThumbs();
@@ -5098,10 +5131,10 @@ export async function mount(root, backend) {
     } catch (err) { toast(say(err)); }
   }
   async function insertAssetMenu(e) {
-    if (!backend.listAssets) return toast('ASSETS ARE NOT IN THIS BUILD YET');
+    if (!backend.listAssets) return toast('ASSETS ARE NOT IN THIS BUILD');
     let names;
     try { names = await backend.listAssets(); } catch (err) { return toast(say(err)); }
-    if (!names.length) return toast('NO ASSETS YET: RIGHT-CLICK A SOLID IN THE OUTLINER › MARK AS ASSET');
+    if (!names.length) return toast('NO ASSETS. RIGHT-CLICK A SOLID IN THE OUTLINER, THEN SELECT MARK AS ASSET.');
     const at = e ?? { clientX: innerWidth / 2, clientY: innerHeight / 3 };
     const insert = name => { if (cmd) abort(); insertAsset(name); };
     const remove = () => openOMenu(at, names.map(name => [`DELETE ${name}`, () => backend.deleteAsset({ name }).then(() => toast(`ASSET ${name} DELETED`), err => toast(say(err)))]));
@@ -5651,7 +5684,7 @@ export async function mount(root, backend) {
   /** G with a measurement picked in the outliner: its line or leader follows the pointer in the construction plane until a click places it. */
   function startMoveMeasure() {
     const m = measures.find(x => x.id === pickedMeasure);
-    if (!m) return toast('PICK A MEASUREMENT IN THE OUTLINER');
+    if (!m) return toast('SELECT A MEASUREMENT IN THE OUTLINER');
     const c = cmd = { id: 'move-measure', from: null, orig: m };
     lastTool = 'move-measure';
     showTool('move-measure');
@@ -7134,7 +7167,7 @@ export async function mount(root, backend) {
 
     const status = dialog.querySelector('[data-xd-status]');
     dialog.setAttribute('aria-busy', 'true');
-    status.textContent = 'WORKING…';
+    status.textContent = 'WORKING';
     c.dialogFinish = Promise.resolve().then(() => c.finish()).catch(error => {
       if (cmd !== c) return;
       reportDialogError(error);
@@ -7586,7 +7619,7 @@ export async function mount(root, backend) {
     if (c?.id !== 'fillet') return;
     c.tangent = on;
     $('blend-tangent').setAttribute('aria-pressed', String(on));
-    if (!on && c.edges.length && !runEnds(c).length && c.limits.length !== 2) toast('THE PICKED EDGES CLOSE INTO A LOOP; THE ROUND RUNS ALL ROUND IT');
+    if (!on && c.edges.length && !runEnds(c).length && c.limits.length !== 2) toast('THE SELECTED EDGES MAKE A LOOP. THE ROUND GOES AROUND THE LOOP.');
     c.good = c.bad = null;
     previewFillet();
   }
@@ -7862,15 +7895,15 @@ export async function mount(root, backend) {
       : eb !== null && bodyOf(eb) ? { body: eb, faces: [], edges: sel.list('edge').map(it => it.n).sort((a, b) => a - b) } : null;
     const what = faceMove?.edges ? 'EDGES' : 'FACES';
     if (faceMove && kind === 'scale') return toast(`${what} MOVE (G) AND TURN (R); SCALE THE WHOLE SOLID`);
-    if (faceMove && !backend.previewMoveFaces) return toast(`${kind.toUpperCase()} OF ${what} IS NOT IN THIS BUILD YET`);
+    if (faceMove && !backend.previewMoveFaces) return toast(`${kind.toUpperCase()} OF ${what} IS NOT IN THIS BUILD`);
     const ids = faceMove ? [] : (sel.solids.length ? sel.solids : [...new Set(sel.list().filter(it => it.body !== undefined && it.kind !== 'pole').map(it => it.body))]).filter(id => org.shows(id));
     // Curves move whole; picked vertices (a NURBS curve's control points) move within their curve's plane.
     const curves = sel.curves.filter(curveById);
     const verts = sel.list('vertex').filter(v => curveById(v.id) && !curves.includes(v.id));
     if (!faceMove && !ids.length && !curves.length && !verts.length && !poles.length) return toast(`SELECT A SOLID, CURVE OR VERTEX TO ${kind.toUpperCase()}`);
-    if ((curves.length || verts.length) && !backend.replaceCurves) return toast(`${kind.toUpperCase()} OF CURVES IS NOT IN THIS BUILD YET`);
-    if (poles.length && !backend.previewMoveFacePoles) return toast(`${kind.toUpperCase()} OF SURFACE POINTS IS NOT IN THIS BUILD YET`);
-    if (new Set(poles.map(p => p.body)).size > 1) return toast('PICK THE SURFACE POINTS OF ONE BODY AT A TIME');
+    if ((curves.length || verts.length) && !backend.replaceCurves) return toast(`${kind.toUpperCase()} OF CURVES IS NOT IN THIS BUILD`);
+    if (poles.length && !backend.previewMoveFacePoles) return toast(`${kind.toUpperCase()} OF SURFACE POINTS IS NOT IN THIS BUILD`);
+    if (new Set(poles.map(p => p.body)).size > 1) return toast('SELECT THE SURFACE POINTS OF ONE BODY AT A TIME');
     const vertexAt = v => { const src = curveById(v.id), [x, y, z = 0] = curveVertices(src)[v.n]; return lift(curveFrame(src), { x, y, z }); };
     const box = new THREE.Box3();
     for (const id of ids) box.expandByObject(bodyMesh(id));
@@ -8724,7 +8757,7 @@ export async function mount(root, backend) {
     c.click = async e => {
       const hit = placeAt(e);
       if (!hit) return true;
-      if (hit.curved) { toast('PICK A FLAT FACE TO SKETCH ON'); return true; }
+      if (hit.curved) { toast('SELECT A FLAT FACE TO SKETCH ON'); return true; }
       if (c.at) { await finish(); startPushPull({ at: hit }); }
       else placeSketch(hit);
       return true;
@@ -9533,7 +9566,7 @@ export async function mount(root, backend) {
     endCmd(c.plane ? 'cancelled' : null);
   }
   async function commitCurve(curve, text) {
-    if (!backend.addCurves) { endCmd('failed'); return toast('DRAWING IS NOT IN THIS BUILD YET'); }
+    if (!backend.addCurves) { endCmd('failed'); return toast('DRAWING IS NOT IN THIS BUILD'); }
     const knife = curve.knifePlane ?? (cmd?.knife ? cmd.plane : null);
     endCmd('committed');
     try {
@@ -9558,7 +9591,7 @@ export async function mount(root, backend) {
   /** Knife (K): the curve just drawn imprints the faces it was drawn on and is used up; it stays when it cannot. */
   async function knifeCut(plane, curve) {
     if (plane.target == null || plane.face == null) return toast('KNIFE CUTS FACES; THAT CURVE WAS DRAWN ON THE CONSTRUCTION PLANE');
-    if (!backend.commitImprint) return toast('KNIFE IS NOT IN THIS BUILD YET');
+    if (!backend.commitImprint) return toast('KNIFE IS NOT IN THIS BUILD');
     try {
       // Every face of the body in the clicked face's plane: a knife line drawn across several flat
       // faces (manual: "cuts one or more Faces") cuts each of them.
@@ -10118,7 +10151,7 @@ export async function mount(root, backend) {
    * to each target in turn.
    */
   function startBoolean(resume = null) {
-    if (!backend.previewBoolean) return toast('BOOLEAN IS NOT IN THIS BUILD YET');
+    if (!backend.previewBoolean) return toast('BOOLEAN IS NOT IN THIS BUILD');
     const ids = sel.solids.filter(id => org.shows(id));
     const c = cmd = { id: 'boolean', targets: ids.slice(0, 1), tools: ids.slice(1), stage: ids.length > 1 ? null : ids.length ? 'tools' : 'targets', op: 'difference', keep: false, targetMaterial: 'default', toolMaterial: 'default', sent: 0, shown: 0 };
     // Back from moving the tool: the same sets and options (the moved tools keep their ids).
@@ -10288,7 +10321,7 @@ export async function mount(root, backend) {
   function startOffset({ auto = false } = {}) {
     const body = faceBody();
     if (body === null) return auto ? null : toast(sel.list('face').length ? 'OFFSET THE FACES OF ONE SOLID AT A TIME' : 'SELECT FACES TO OFFSET');
-    if (!backend.previewOffset) return auto ? null : toast('OFFSET FACE IS NOT IN THIS BUILD YET');
+    if (!backend.previewOffset) return auto ? null : toast('OFFSET FACE IS NOT IN THIS BUILD');
     const c = cmd = { id: 'offset', auto, body, faces: [], distance: 0, angle: 0, grow: 'moving', sent: 0, shown: 0, gizmo: null };
     lastTool = 'offset';
     showTool('offset');
@@ -10471,7 +10504,7 @@ export async function mount(root, backend) {
     // Edges of a solid: Offset Edge; faces: Offset Face Loop (manual: Solid › Offset Edge, Offset Face Loop).
     if (offset && !ids.length && (edgeBody() !== null || faceBody() !== null)) return startEdgeOffset();
     if (!ids.length) return toast(`SELECT A CURVE TO ${offset ? 'OFFSET' : 'FILLET'}`);
-    if (!backend.addCurves || (!offset && !backend.replaceCurves)) return toast(`${toolInfo(id).label} IS NOT IN THIS BUILD YET`);
+    if (!backend.addCurves || (!offset && !backend.replaceCurves)) return toast(`${toolInfo(id).label} IS NOT IN THIS BUILD`);
     const field = offset ? 'oc-d' : 'fc-r', hint = offset ? 'oc-hint' : 'fc-hint';
     // Offset Curve's S (lock distances: both sides) and F (freestyle: a click sets the distance).
     const c = cmd = { id, ids, out: null, both: false, placing: false, slot: false, combined: false, gizmo: null };
@@ -10585,7 +10618,7 @@ export async function mount(root, backend) {
    * picked vertex; the curve keeps its shape. The dot at the first vertex drags the distance.
    */
   function startOffsetVertex() {
-    if (!backend.replaceCurves) return toast('OFFSET VERTEX IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('OFFSET VERTEX IS NOT IN THIS BUILD');
     const picked = sel.list('vertex').filter(v => curveById(v.id));
     const c = cmd = { id: 'offset-vertex', out: null, gizmo: null };
     lastTool = 'offset-curve';
@@ -10648,7 +10681,7 @@ export async function mount(root, backend) {
    */
   function startSlide() {
     if (sel.list('pole').length) return startSlideSurface();
-    if (!backend.replaceCurves) return toast('SLIDE IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('SLIDE IS NOT IN THIS BUILD');
     const picked = sel.list('vertex').filter(v => ['cv', 'spline', 'nurbs'].includes(curveById(v.id)?.kind));
     if (!picked.length) return toast('SELECT CONTROL POINTS OF A SPLINE OR CONTROL POINT CURVE TO SLIDE');
     const c = cmd = { id: 'slide', dir: 'u', out: null, gizmo: null };
@@ -10722,11 +10755,11 @@ export async function mount(root, backend) {
    * across it (N), by the dragged dot or a typed distance (D), with a live preview of the face.
    */
   function startSlideSurface() {
-    if (!backend.previewMoveFacePoles) return toast('SLIDE SURFACE CV IS NOT IN THIS BUILD YET');
+    if (!backend.previewMoveFacePoles) return toast('SLIDE SURFACE CV IS NOT IN THIS BUILD');
     const picked = sel.list('pole').filter(p => poleOf(p));
     if (!picked.length) return toast('SELECT CONTROL POINTS OF A FACE TO SLIDE');
     const body = picked[0].body;
-    if (picked.some(p => p.body !== body)) return toast('PICK THE SURFACE POINTS OF ONE BODY AT A TIME');
+    if (picked.some(p => p.body !== body)) return toast('SELECT THE SURFACE POINTS OF ONE BODY AT A TIME');
     const c = cmd = { id: 'slide', dir: 'u', moves: null, poleRows: null, gizmo: null, sent: 0, shown: 0 };
     lastTool = 'slide';
     showTool('slide');
@@ -10794,7 +10827,7 @@ export async function mount(root, backend) {
    * chamfered when the dot is dragged the other way (D and C type them). Negative radius = chamfer.
    */
   function startFilletVertex() {
-    if (!backend.replaceCurves) return toast('FILLET VERTEX IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('FILLET VERTEX IS NOT IN THIS BUILD');
     const picked = sel.list('vertex').filter(v => curveById(v.id));
     if (!picked.length) return toast('SELECT CURVE VERTICES TO FILLET');
     const c = cmd = { id: 'fillet-vertex', out: null, gizmo: null };
@@ -10861,7 +10894,7 @@ export async function mount(root, backend) {
    */
   async function startAlignCurve(picked = null) {
     if (cmd) await finish();
-    if (!backend.replaceCurves) return toast('ALIGN IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('ALIGN IS NOT IN THIS BUILD');
     if (!picked) {
       const ids = sel.curves.filter(curveById);
       if (ids.length !== 2) return toast('SELECT THE CURVE TO MOVE, THEN THE CURVE TO MEET');
@@ -11081,7 +11114,7 @@ export async function mount(root, backend) {
    */
   async function startSquare({ xnurbs = false } = {}) {
     if (cmd) await finish();
-    if (!backend.previewSplineSheet || !backend.edgeCurvature) return toast(`${xnurbs ? 'XNURBS' : 'SQUARE'} IS NOT IN THIS BUILD YET`);
+    if (!backend.previewSplineSheet || !backend.edgeCurvature) return toast(`${xnurbs ? 'XNURBS' : 'SQUARE'} IS NOT IN THIS BUILD`);
     const c = cmd = { id: 'square', xnurbs, quad: false, guides: [], satisfy: true, quality: 'auto', data: null, sent: 0, shown: 0, edges: new Map(), faces: new Map(), continuity: 'G0', live: !xnurbs && liveByDefault() };
     $('sq-live').hidden = false;
     $('sq-xrow').hidden = $('sq-qrow').hidden = $('sq-guide-row').hidden = !xnurbs;
@@ -11369,7 +11402,7 @@ export async function mount(root, backend) {
    * point off. The fit is constrainedSurface.js; OK or right-click makes the sheet.
    */
   function startPolySplines(from = null) {
-    if (!backend.previewSplineSheet) return toast('POLYSPLINES IS NOT IN THIS BUILD YET');
+    if (!backend.previewSplineSheet) return toast('POLYSPLINES IS NOT IN THIS BUILD');
     const c = cmd = { id: 'polysplines', mesh: from?.mesh ?? null, name: from?.name ?? '', exact: false, merge: true, round: false, data: null, more: [], patches: 0, sent: 0, shown: 0 };
     lastTool = 'polysplines';
     showTool('polysplines');
@@ -11436,7 +11469,7 @@ export async function mount(root, backend) {
   function startCageEdit(body) {
     const cage = cages.get(body);
     if (!cage || !bodyOf(body)) return toast('THIS BODY HAS NO CAGE: ONLY POLYSPLINES BODIES DO');
-    if (!backend.previewSplineSheet) return toast('EDIT CAGE IS NOT IN THIS BUILD YET');
+    if (!backend.previewSplineSheet) return toast('EDIT CAGE IS NOT IN THIS BUILD');
     const c = cmd = { id: 'edit-cage', body, mesh: { vertices: cage.mesh.vertices.map(v => [...v]), faces: cage.mesh.faces.map(f => [...f]) }, picked: new Set(), grab: null, data: null, more: [], sent: 0, shown: 0 };
     lastTool = 'edit-cage';
     showTool('edit-cage');
@@ -11506,7 +11539,7 @@ export async function mount(root, backend) {
       requestAnimationFrame(() => { queued = false; if (cmd === c) c.preview(); });
     };
     c.grabStart = () => {
-      if (!c.picked.size) return toast('PICK CAGE POINTS TO MOVE FIRST');
+      if (!c.picked.size) return toast('SELECT CAGE POINTS TO MOVE FIRST');
       const mid = new THREE.Vector3();
       for (const i of c.picked) mid.add(new THREE.Vector3(...c.mesh.vertices[i]));
       mid.divideScalar(c.picked.size);
@@ -11519,7 +11552,7 @@ export async function mount(root, backend) {
     c.pickAll = () => { c.mesh.vertices.forEach((_, i) => c.picked.add(i)); draw(); };
     c.extract = async () => {
       const part = cagePart(c.mesh, c.picked);
-      if (!part.faces.length) return toast('PICK ALL THE CORNERS OF AT LEAST ONE CAGE FACE');
+      if (!part.faces.length) return toast('SELECT ALL THE CORNERS OF AT LEAST ONE CAGE FACE');
       try {
         const [data, ...more] = polySplines(part, { exact: cage.exact, merge: cage.merge, round: cage.round }).map(splineSheetData);
         const { ids, scene: list } = await backend.commitSplineSheet({ data, more });
@@ -11567,7 +11600,7 @@ export async function mount(root, backend) {
   }
 
   function startConstrainedSurface() {
-    if (!backend.previewSplineSheet) return toast('CONSTRAINED SURFACE IS NOT IN THIS BUILD YET');
+    if (!backend.previewSplineSheet) return toast('CONSTRAINED SURFACE IS NOT IN THIS BUILD');
     const c = cmd = { id: 'constrained-surface', points: [], optimize: 'performance', data: null, sent: 0, shown: 0 };
     lastTool = 'constrained-surface';
     showTool('constrained-surface');
@@ -11644,7 +11677,7 @@ export async function mount(root, backend) {
    */
   async function startAlignVertex() {
     if (cmd) await finish();
-    if (!backend.replaceCurves) return toast('ALIGN VERTEX IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('ALIGN VERTEX IS NOT IN THIS BUILD');
     const picked = sel.list('vertex').filter(v => curveById(v.id));
     if (picked.length < 2) return toast('SELECT TWO OR MORE CURVE VERTICES TO ALIGN');
     // Two ends of two curves: Plasticity's Align Vertex matches their continuity.
@@ -11731,24 +11764,24 @@ export async function mount(root, backend) {
   }
 
   function startEdgeOffset() {
-    if (!backend.previewImprint) return toast('OFFSET EDGE IS NOT IN THIS BUILD YET');
+    if (!backend.previewImprint) return toast('OFFSET EDGE IS NOT IN THIS BUILD');
     const eb = edgeBody(), loop = eb === null;
     const id = loop ? faceBody() : eb, body = bodyOf(id);
     const picked = loop ? sel.list('face').map(it => it.n) : sel.list('edge').map(it => it.n);
     const flat = f => body.facePlanes[f] ? f : null;
-    if (loop && !picked.length) return toast('PICK FACES OR EDGES TO OFFSET');
+    if (loop && !picked.length) return toast('SELECT FACES OR EDGES TO OFFSET');
     // A curved face's loop: the kernel offsets its own edges across it, keeping the distance in space.
     // Several faces with a curved one among them: each face's loop offset across it, all at once.
     let rim = null, rims = null;
     if (loop && picked.some(f => flat(f) === null)) {
-      if (!backend.previewOffsetEdges) return toast('OFFSET FACE LOOP ON CURVED FACES IS NOT IN THIS BUILD YET');
+      if (!backend.previewOffsetEdges) return toast('OFFSET FACE LOOP ON CURVED FACES IS NOT IN THIS BUILD');
       rims = picked.map(f => faceRim(body, f).filter(r => r.face !== null));
       if (rims.some(r => !r.length)) return toast('OFFSET FACE LOOP NEEDS FACES WITH NEIGHBOURS');
       rim = rims[0];
     }
     // The flat faces the picked edges all lie on: those an edge offset can run across.
     const sides = loop ? [...picked] : body.facePlanes.map((_, f) => f).filter(f => flat(f) !== null && picked.every(n => faceEdges(body, f).includes(n)));
-    if (!sides.length && !backend.previewOffsetEdges) return toast('PICK EDGES THAT ALL BORDER ONE FLAT FACE');
+    if (!sides.length && !backend.previewOffsetEdges) return toast('SELECT EDGES THAT ALL BORDER ONE FLAT FACE');
     // Plasticity's Offset with faces opens on Gap fill Round (Basics of Plasticity video, 01:45).
     const c = cmd = { id: 'offset-edge', body: id, corner: loop ? 'round' : 'linear', both: false, individual: false, shapes: null, faces: [], any: null, sent: 0, shown: 0 };
     lastTool = 'offset-edge';
@@ -11879,7 +11912,7 @@ export async function mount(root, backend) {
    * shown and finishes.
    */
   function startIsoparam() {
-    if (!backend.previewIsoparamSplit) return toast('ISOPARAM IS NOT IN THIS BUILD YET');
+    if (!backend.previewIsoparamSplit) return toast('ISOPARAM IS NOT IN THIS BUILD');
     const c = cmd = { id: 'isoparam', u: true, at: null, subdivide: false, made: 0, sent: 0, shown: 0 };
     lastTool = 'isoparam';
     showTool('isoparam');
@@ -11983,7 +12016,7 @@ export async function mount(root, backend) {
   function startMatchFace() {
     const body = faceBody();
     if (body === null) return toast(sel.list('face').length ? 'MATCH THE FACES OF ONE SOLID AT A TIME' : 'SELECT THE FACES TO MATCH');
-    if (!backend.previewMatchFaces) return toast('MATCH FACE IS NOT IN THIS BUILD YET');
+    if (!backend.previewMatchFaces) return toast('MATCH FACE IS NOT IN THIS BUILD');
     const c = cmd = { id: 'match-face', body, faces: [], target: null, grow: 'moving', solver: 'constrained', skew: 0, live: liveByDefault(), sent: 0, shown: 0 };
     const liveChip = () => $('mf-live').setAttribute('aria-pressed', String(!!c.live));
     liveChip();
@@ -12090,7 +12123,7 @@ export async function mount(root, backend) {
     const ids = sel.curves.filter(curveById);
     const solids = ids.length ? [] : sel.list('solid').map(it => it.body);
     if (!ids.length && !solids.length) return toast('SELECT THE CURVES, SOLIDS OR SHEETS TO DEFORM');
-    if (ids.length && !backend.replaceCurves) return toast('DEFORM CURVE IS NOT IN THIS BUILD YET');
+    if (ids.length && !backend.replaceCurves) return toast('DEFORM CURVE IS NOT IN THIS BUILD');
     if (solids.length && !backend.previewDeform) return toast('DEFORM OF SOLIDS AND SHEETS IS ONLY IN THE DESKTOP APP SO FAR');
     const c = cmd = { id: 'deform-curve', ids, solids, ref: null, target: null, flips: { mirror: false, swap: false, normal: false }, keep: false, reblend: false, from: null, out: null, sent: 0 };
     lastTool = 'deform-curve';
@@ -12145,7 +12178,7 @@ export async function mount(root, backend) {
         const placed = placeOnFace(uvn, [to.length, 1], { ...c.options(), swap: false });
         return placed.map((p, i) => curveFromNurbs(smoothThrough(p.map(to.place), isClosed(curves[i])), [0, -1, 0]));
       }
-      if (!backend.faceUvn) throw new Error('DEFORM ONTO FACES IS NOT IN THIS BUILD YET');
+      if (!backend.faceUvn) throw new Error('DEFORM ONTO FACES IS NOT IN THIS BUILD');
       // The curves on the reference face only change with the reference.
       if (!c.from || c.from.face !== c.ref) {
         const curves = c.ids.map(curveById), pts = curves.map(worldPoints);
@@ -12262,7 +12295,7 @@ export async function mount(root, backend) {
   function startUntrim() {
     const body = faceBody();
     if (body === null) return toast(sel.list('face').length ? 'UNTRIM THE FACES OF ONE BODY AT A TIME' : 'SELECT THE FACES TO UNTRIM');
-    if (!backend.previewUntrim) return toast('UNTRIM IS NOT IN THIS BUILD YET');
+    if (!backend.previewUntrim) return toast('UNTRIM IS NOT IN THIS BUILD');
     const c = cmd = { id: 'untrim', body, faces: [], keep: false, sent: 0, shown: 0 };
     lastTool = 'untrim';
     showTool('untrim');
@@ -12421,7 +12454,7 @@ export async function mount(root, backend) {
       : solids.length === 1 && sel.list().every(it => it.kind === 'solid') ? { solid: solids[0] } : null;
     const ask = 'SELECT A CIRCLE, ARC OR RECTANGLE, ROUND FACES (SEVERAL ARE SET EQUAL), A FILLET OR CHAMFER, TWO FLAT FACES, OR A BLOCK OR BALL';
     if (!which) return toast(ask);
-    if (which.curve === undefined && !backend.faceSurfaces) return toast('DIMENSION IS NOT IN THIS BUILD YET');
+    if (which.curve === undefined && !backend.faceSurfaces) return toast('DIMENSION IS NOT IN THIS BUILD');
     /** The sizes as they are now, measured afresh (an edit can renumber faces). */
     const measure = async () => {
       if (which.curve !== undefined) return curveDimensions(curveById(which.curve));
@@ -12631,7 +12664,7 @@ export async function mount(root, backend) {
     if (paste && !placeClipboard) return toast('NOTHING IS COPIED · SELECT SOLIDS AND PRESS CTRL+SHIFT+C');
     const ids = paste ? [] : targetBodies().filter(b => org.shows(b));
     if (!paste && !ids.length) return toast(mode === 'copy' ? 'SELECT THE SOLIDS TO COPY' : 'SELECT THE SOLIDS TO PLACE');
-    if (!backend.previewPlace || (mode !== 'place' && !backend.copyBodies)) return toast(`${mode === 'place' ? 'PLACE' : 'COPY WITH PLACEMENT'} IS NOT IN THIS BUILD YET`);
+    if (!backend.previewPlace || (mode !== 'place' && !backend.copyBodies)) return toast(`${mode === 'place' ? 'PLACE' : 'COPY WITH PLACEMENT'} IS NOT IN THIS BUILD`);
     const c = cmd = { id: 'place', mode, ids, stage: paste ? 'to' : 'from', from: paste ? placeClipboard.from : null, to: null, axis: 'normal', flip: false, instance: false, op: 'new', placed: 0, sent: 0, shown: 0 };
     lastTool = 'place';
     showTool('place');
@@ -12772,7 +12805,7 @@ export async function mount(root, backend) {
   function startUnwrap() {
     const body = faceBody();
     if (body === null) return toast(sel.list('face').length ? 'UNWRAP THE FACES OF ONE BODY AT A TIME' : 'SELECT THE FACES TO UNWRAP');
-    if (!backend.previewUnwrap) return toast('UNWRAP FACE IS NOT IN THIS BUILD YET');
+    if (!backend.previewUnwrap) return toast('UNWRAP FACE IS NOT IN THIS BUILD');
     const c = cmd = { id: 'unwrap', body, faces: [], sent: 0, shown: 0 };
     lastTool = 'unwrap';
     showTool('unwrap');
@@ -12820,7 +12853,7 @@ export async function mount(root, backend) {
   function startRebuildFace() {
     const body = faceBody();
     if (body === null) return toast(sel.list('face').length ? 'REBUILD THE FACES OF ONE BODY AT A TIME' : 'SELECT THE FACES TO REBUILD');
-    if (!backend.previewRebuildFaces) return toast('REBUILD FACE IS NOT IN THIS BUILD YET');
+    if (!backend.previewRebuildFaces) return toast('REBUILD FACE IS NOT IN THIS BUILD');
     const c = cmd = { id: 'rebuild-face', body, faces: [], method: 'tolerance', shrink: true, sent: 0, shown: 0 };
     lastTool = 'rebuild-face';
     showTool('rebuild-face');
@@ -12907,7 +12940,7 @@ export async function mount(root, backend) {
 
   async function startRebuild() {
     if (cmd) await finish();
-    if (!backend.replaceCurves) return toast('REBUILD IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('REBUILD IS NOT IN THIS BUILD');
     const ids = sel.curves.filter(curveById);
     if (!ids.length && sel.list('face').length) return startRebuildFace();
     if (!ids.length) return toast('SELECT A CURVE OR FACES TO REBUILD');
@@ -12985,7 +13018,7 @@ export async function mount(root, backend) {
 
   /** Plasticity's Trim: click pieces of curves to cut them away where other curves cross them. */
   function startTrim() {
-    if (!backend.replaceCurves) return toast('TRIM IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('TRIM IS NOT IN THIS BUILD');
     const c = cmd = { id: 'trim', count: 0 };
     lastTool = 'trim';
     showTool('trim');
@@ -13017,7 +13050,7 @@ export async function mount(root, backend) {
    * the view); Tab carries short cutters on past their ends.
    */
   function startCutCurve() {
-    if (!backend.replaceCurves) return toast('CUT CURVE IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('CUT CURVE IS NOT IN THIS BUILD');
     // As in Plasticity, the curves to cut can be selected first or picked in the command: with none
     // selected it starts by asking for them, and Enter or right-click goes on to the cutters.
     const targets = sel.curves.filter(curveById);
@@ -13132,7 +13165,7 @@ export async function mount(root, backend) {
   function startRemoveFace() {
     const body = faceBody();
     if (body === null) return toast(sel.list('face').length ? 'REMOVE FACES OF ONE SOLID AT A TIME' : 'SELECT THE FACES TO REMOVE');
-    if (!backend.previewRemoveFaces) return toast('REMOVE FACE NEEDS THE DESKTOP APP; THE BROWSER KERNEL CANNOT DO IT YET');
+    if (!backend.previewRemoveFaces) return toast('REMOVE FACE NEEDS THE DESKTOP APP');
     const c = cmd = { id: 'remove-face', body, faces: [], sent: 0, shown: 0 };
     lastTool = 'remove-face';
     showTool('remove-face');
@@ -13178,7 +13211,7 @@ export async function mount(root, backend) {
    * keeping the solid's name. Shift+click adds or drops solids and curves while the preview shows.
    */
   function startCut() {
-    if (!backend.previewCut) return toast('CUT IS NOT IN THIS BUILD YET');
+    if (!backend.previewCut) return toast('CUT IS NOT IN THIS BUILD');
     // Plasticity's two prompts: the target bodies, then (Enter or right-click) the cutters. With
     // solids already selected it goes straight to the cutters; TARGETS and CUTTERS pick again.
     const c = cmd = { id: 'cut', bodies: [], curves: [], faces: [], plane: false, screen: false, extend: false, sent: 0, shown: 0, stage: sel.solids.some(b => org.shows(b)) ? 'cutters' : 'targets' };
@@ -13289,7 +13322,7 @@ export async function mount(root, backend) {
    * there. The body stays whole; the new edges can be filleted and the new faces pushed or pulled.
    */
   function startImprint() {
-    if (!backend.previewImprint) return toast('IMPRINT IS NOT IN THIS BUILD YET');
+    if (!backend.previewImprint) return toast('IMPRINT IS NOT IN THIS BUILD');
     const c = cmd = { id: 'imprint', body: null, faces: [], curves: [], tools: [], tool: false, method: 'normal', axis: null, flip: false, screen: false, both: true, hide: false, complete: 'none', ctarget: false, ctool: false, sent: 0, shown: 0 };
     lastTool = 'imprint';
     showTool('imprint');
@@ -13411,7 +13444,7 @@ export async function mount(root, backend) {
    * down the plane's normal to start), with BIDIRECTIONAL and HIDE OCCLUDED. S uses the view.
    */
   function startProject() {
-    if (!backend.previewProject) return toast('PROJECT IS NOT IN THIS BUILD YET');
+    if (!backend.previewProject) return toast('PROJECT IS NOT IN THIS BUILD');
     const c = cmd = { id: 'project', method: 'normal', axis: null, flip: false, screen: false, both: false, hide: false, out: null, req: null, sent: 0, shown: 0 };
     lastTool = 'project';
     showTool('project');
@@ -13554,7 +13587,7 @@ export async function mount(root, backend) {
     setReadoutLevel(best.d <= 0.01 ? 'held' : 'open');
   }
   function startExtendSheet({ auto = false } = {}) {
-    if (!backend.previewExtendSheet) return toast('EXTEND SHEET IS NOT IN THIS BUILD YET');
+    if (!backend.previewExtendSheet) return toast('EXTEND SHEET IS NOT IN THIS BUILD');
     const isSheetBody = id => !!current.find(b => b.id === id)?.sheet;
     const picked = () => { const es = sel.list('edge'); return es.length && es.every(e => e.body === es[0].body) && isSheetBody(es[0].body) ? es[0] : null; };
     const more = () => sel.list('edge').slice(1).map(e => e.n);
@@ -13732,7 +13765,7 @@ export async function mount(root, backend) {
    * and S locks the two distances equal. The sheet body becomes the solid.
    */
   function startThicken() {
-    if (!backend.previewThicken) return toast('THICKEN IS NOT IN THIS BUILD YET');
+    if (!backend.previewThicken) return toast('THICKEN IS NOT IN THIS BUILD');
     const sheets = () => sel.solids.filter(id => current.find(b => b.id === id)?.sheet);
     // Thicken Face: faces picked on one body become a solid of their own and the body stays.
     const faces = () => sel.list('face');
@@ -13854,7 +13887,7 @@ export async function mount(root, backend) {
    * the curves stay.
    */
   function startPipe() {
-    if (!backend.previewPipe) return toast('PIPE IS NOT IN THIS BUILD YET');
+    if (!backend.previewPipe) return toast('PIPE IS NOT IN THIS BUILD');
     // Plasticity's Pipe options: Angle (A) turns a polygon section, Scale (S) sizes the far end, and
     // B / Q / W / Shift+E make new bodies or union, cut or intersect the target (T keeps the tubes).
     // As in Plasticity, a yellow dot at the first curve's start sets the size (D grabs it from the
@@ -13978,7 +14011,7 @@ export async function mount(root, backend) {
         const picked = sel.curves.filter(id => curveById(id) && !c.curves.includes(id));
         if (face) {
           const b = bodyOf(face.body), plane = b?.facePlanes?.[face.n];
-          if (!plane) { toast('PICK A FLAT FACE FOR THE PROFILE'); return setHud('CLICK A CLOSED CURVE OR A FLAT FACE FOR THE PROFILE'); }
+          if (!plane) { toast('SELECT A FLAT FACE FOR THE PROFILE'); return setHud('CLICK A CLOSED CURVE OR A FLAT FACE FOR THE PROFILE'); }
           try {
             const { curve, holes } = faceProfile(faceBoundEdges(b, face.n).map(n => b.edges[n]), plane);
             c.profile = { curve, label: `${label(face.body)} FACE` };
@@ -14053,7 +14086,7 @@ export async function mount(root, backend) {
    * turns). The sheet is a body of its own.
    */
   function startBridgeSurface() {
-    if (!backend.previewBridgeSurface) return toast('BRIDGE SURFACE IS NOT IN THIS BUILD YET');
+    if (!backend.previewBridgeSurface) return toast('BRIDGE SURFACE IS NOT IN THIS BUILD');
     // Two edges bridge across a gap; two crossing sheets get a bridge where they cross (Width,
     // Shape, Trim walls, Sense), as Plasticity's Bridge Surface between intersecting surfaces.
     const c = cmd = { id: 'bridge-surface', edges: [], sheets: [], shape: 'g2', trim: 'both', sense: [false, false], live: liveByDefault(), sent: 0, shown: 0 };
@@ -14251,7 +14284,7 @@ export async function mount(root, backend) {
   }
 
   function startPatch() {
-    if (!backend.previewPatch) return toast('PATCH IS NOT IN THIS BUILD YET');
+    if (!backend.previewPatch) return toast('PATCH IS NOT IN THIS BUILD');
     // Continuity (manual: Planar, G0, G1, G2): Planar fills flat and refuses a loop that is not,
     // G0 meets the loop only, G1 leaves the faces tangent and G2 matches their curvature too.
     const c = cmd = { id: 'patch', tangent: false, cont: 'G0', individual: false, quad: false, faces: 'single', method: 'fill', methodSet: false, target: null, curves: [], edges: [], sent: 0, shown: 0, analysis: false };
@@ -14487,7 +14520,7 @@ export async function mount(root, backend) {
       if (action === 'tangent') c.setCont({ planar: 'G0', G0: 'G1', G1: 'G2', G2: 'planar' }[c.cont]);
       else if (action === 'individual') c.individual = !c.individual;
       else if (action === 'quad') {
-        if (!backend.previewSplineSheet) return toast('QUAD-SIDED IS NOT IN THIS BUILD YET'), true;
+        if (!backend.previewSplineSheet) return toast('QUAD-SIDED IS NOT IN THIS BUILD'), true;
         c.quad = !c.quad;
       } else if (action === 'analysis') {
         c.analysis = !c.analysis;
@@ -14609,7 +14642,7 @@ export async function mount(root, backend) {
 
   /** Hole: click a flat face; a round cut of the panel's diameter goes in to its depth, or through. */
   function startHole({ at = null } = {}) {
-    if (!backend.preview) return toast('HOLE IS NOT IN THIS BUILD YET');
+    if (!backend.preview) return toast('HOLE IS NOT IN THIS BUILD');
     const c = cmd = { id: 'hole', at: null, through: false, sent: 0, shown: 0 };
     lastTool = 'hole';
     showTool('hole');
@@ -14678,7 +14711,7 @@ export async function mount(root, backend) {
    * curve instead makes the circle touch all three, the one nearest the cursor.
    */
   function startTangentCircle() {
-    if (!backend.addCurves) return toast('DRAWING IS NOT IN THIS BUILD YET');
+    if (!backend.addCurves) return toast('DRAWING IS NOT IN THIS BUILD');
     const c = cmd = { id: 'tangent-circle', picks: [], radius: null, frozen: false, out: null, at: null, knife: false };
     lastTool = 'tangent-circle';
     showTool('tangent-circle');
@@ -14769,7 +14802,7 @@ export async function mount(root, backend) {
 
   /** Plasticity's Split Curve At Point: click a curve where it should become two. */
   function startSplit() {
-    if (!backend.replaceCurves) return toast('SPLIT IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('SPLIT IS NOT IN THIS BUILD');
     const c = cmd = { id: 'split', count: 0 };
     lastTool = 'split';
     showTool('split');
@@ -15172,7 +15205,7 @@ export async function mount(root, backend) {
     $("xf-hint").textContent = sel.bodies.length ? `${sel.bodies.length} SELECTED` : 'EVERYTHING SHOWN';
   }
   function startExportMesh() {
-    if (!backend.meshBodies) return toast('MESH EXPORT IS NOT IN THIS BUILD YET');
+    if (!backend.meshBodies) return toast('MESH EXPORT IS NOT IN THIS BUILD');
     const ids = (sel.bodies.length ? sel.bodies : current.map(b => b.id)).filter(id => org.shows(id));
     // With nothing selected, the shown instances of solids go too, each as its master's mesh where it stands.
     const placed = sel.bodies.length ? [] : instances.filter(n => !n.curve && !n.hidden && current.some(b => b.id === n.master));
@@ -15248,7 +15281,7 @@ export async function mount(root, backend) {
    * curves are drawn flat in the view on a layer of their own (C leaves them out).
    */
   function startExportDrawing() {
-    if (!backend.hiddenLines) return toast('DRAWING EXPORT IS NOT IN THIS BUILD YET');
+    if (!backend.hiddenLines) return toast('DRAWING EXPORT IS NOT IN THIS BUILD');
     const ids = (sel.bodies.length ? sel.bodies : current.map(b => b.id)).filter(id => org.shows(id));
     const curves = (sel.bodies.length || sel.curves.length ? sel.curves : curveList.map(c => c.id)).map(curveById).filter(Boolean);
     // With nothing selected, shown solid instances are drawn too, as their masters where they stand.
@@ -15402,7 +15435,7 @@ export async function mount(root, backend) {
    * Reflective). Enter keeps it.
    */
   function startExtend() {
-    if (!backend.replaceCurves) return toast('EXTEND IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('EXTEND IS NOT IN THIS BUILD');
     const c = cmd = { id: 'extend', src: null, which: 0, out: null, gizmo: null };
     lastTool = 'extend';
     showTool('extend');
@@ -15545,7 +15578,7 @@ export async function mount(root, backend) {
   /** A bridge panel's G1, G2 and G3 tensions, [start, end] each (`prefix` br or be). */
   const bridgeTensions = prefix => ({ tension: ['a', 'b'].map(e => num(`${prefix}-t1${e}`)), tension2: ['a', 'b'].map(e => num(`${prefix}-t2${e}`)), tension3: ['a', 'b'].map(e => num(`${prefix}-t3${e}`)) });
   function startBridge() {
-    if (!backend.addCurves) return toast('BRIDGE IS NOT IN THIS BUILD YET');
+    if (!backend.addCurves) return toast('BRIDGE IS NOT IN THIS BUILD');
     // Bridge Vertex: two picked end vertices say which ends; else the nearest ends of two curves.
     const verts = sel.list('vertex').filter(v => curveById(v.id));
     let a, b, pick = null;
@@ -15855,7 +15888,7 @@ export async function mount(root, backend) {
    */
   async function startBridgeEdge() {
     if (cmd) await finish();
-    if (!backend.addCurves || !backend.edgeCurvature) return toast('BRIDGE EDGE IS NOT IN THIS BUILD YET');
+    if (!backend.addCurves || !backend.edgeCurvature) return toast('BRIDGE EDGE IS NOT IN THIS BUILD');
     const edges = sel.list('edge');
     if (edges.length !== 2) return toast('SELECT TWO EDGES TO BRIDGE');
     if (edges[0].body === edges[1].body && edges[0].n === edges[1].n) return toast('SELECT TWO DIFFERENT EDGES');
@@ -15935,7 +15968,7 @@ export async function mount(root, backend) {
   }
   async function startAlignSurface() {
     if (cmd) await finish();
-    if (!backend.edgeFaces || !backend.previewMoveFacePoles) return toast('ALIGN SURFACE IS NOT IN THIS BUILD YET');
+    if (!backend.edgeFaces || !backend.previewMoveFacePoles) return toast('ALIGN SURFACE IS NOT IN THIS BUILD');
     let edges = sel.list('edge');
     if (edges.length !== 2) {
       // Near-edge pairing (2026.2): two sheets picked in face or solid mode pair their nearest boundary edges.
@@ -16282,14 +16315,14 @@ export async function mount(root, backend) {
     };
     c.abort = () => endCmd('cancelled');
     // The panel's options wait until the command has its edge and face.
-    c.setContinuity = c.setSolver = c.setDirection = () => toast('PICK THE EDGE AND THE FACE FIRST');
+    c.setContinuity = c.setSolver = c.setDirection = () => toast('SELECT THE EDGE AND THE FACE FIRST');
     c.preview = () => {};
     if (want === 'curve' && ready()) { paSteps('curve'); const t = 'CLICK A CURVE ON THE REFERENCE SURFACE (ENTER: NONE)'; $('pa-hint').textContent = t; setHud(t); }
     else ask();
   }
   async function startProjectAlign() {
     if (cmd) await finish();
-    if (!backend.edgeFaces || !backend.faceUvn || !backend.previewMoveFacePoles) return toast('PROJECT ALIGN IS NOT IN THIS BUILD YET');
+    if (!backend.edgeFaces || !backend.faceUvn || !backend.previewMoveFacePoles) return toast('PROJECT ALIGN IS NOT IN THIS BUILD');
     const edges = sel.list('edge'), faces = sel.list('face'), curves = sel.list('curve');
     if (edges.length > 1 || faces.length > 1 || curves.length > 1) return toast('SELECT ONE SHEET EDGE TO MOVE AND ONE REFERENCE FACE (AND A REFERENCE CURVE IF YOU LIKE)');
     // As in Plasticity, the edge and the face can be picked inside the command: a click on an edge
@@ -16382,7 +16415,7 @@ export async function mount(root, backend) {
     if (cmd) await finish();
     const ids = sel.curves.filter(curveById);
     if (!ids.length) return toast(`SELECT A CURVE TO ${verb}`);
-    if (!backend.replaceCurves) return toast('EXPLODE IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('EXPLODE IS NOT IN THIS BUILD');
     try {
       const list = ids.flatMap(id => explode(curveById(id)));
       const { ids: made } = await backend.replaceCurves(ids, list);
@@ -16398,7 +16431,7 @@ export async function mount(root, backend) {
     // One Reverse as in the manual: curves turn round, sheets face the other way.
     if (!ids.length && sel.solids.some(id => current.find(b => b.id === id)?.sheet)) return reverseSheets();
     if (!ids.length) return toast('SELECT A CURVE OR SHEET TO REVERSE');
-    if (!backend.replaceCurves) return toast('REVERSE IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('REVERSE IS NOT IN THIS BUILD');
     try {
       const list = ids.map(id => reverseCurve(curveById(id)));
       const { ids: made } = await backend.replaceCurves(ids, list);
@@ -16413,7 +16446,7 @@ export async function mount(root, backend) {
     if (cmd) await finish();
     const ids = sel.bodies.filter(id => bodyOf(id)?.sheet && org.shows(id));
     if (!ids.length) return toast('SELECT A SHEET TO REVERSE');
-    if (!backend.commitReverseSheets) return toast('REVERSE SHEET IS NOT IN THIS BUILD YET');
+    if (!backend.commitReverseSheets) return toast('REVERSE SHEET IS NOT IN THIS BUILD');
     try {
       const list = await backend.commitReverseSheets({ bodies: ids });
       record(`REVERSE SHEET ${ids.map(label).join(' ')}`, ids[0], `${ids.length} SHEET${ids.length > 1 ? 'S' : ''}`);
@@ -16426,7 +16459,7 @@ export async function mount(root, backend) {
     if (cmd) await finish();
     const ids = (sel.bodies.length ? sel.bodies : current.map(b => b.id)).filter(id => org.shows(id));
     if (!ids.length) return toast('NOTHING TO SEARCH');
-    if (!backend.boundaryEdges) return toast('FIND BOUNDARY EDGES IS NOT IN THIS BUILD YET');
+    if (!backend.boundaryEdges) return toast('FIND BOUNDARY EDGES IS NOT IN THIS BUILD');
     try {
       const found = await backend.boundaryEdges({ bodies: ids });
       sel.clear();
@@ -16447,7 +16480,7 @@ export async function mount(root, backend) {
    */
   async function removeFillets() {
     if (cmd) await finish();
-    if (!backend.filletFaces || !backend.previewRemoveFaces) return toast('REMOVE FILLETS NEEDS THE DESKTOP APP; THE BROWSER KERNEL CANNOT DO IT YET');
+    if (!backend.filletFaces || !backend.previewRemoveFaces) return toast('REMOVE FILLETS NEEDS THE DESKTOP APP');
     let body = faceBody(), seeds = [];
     if (body !== null) seeds = sel.list('face').map(it => it.n);
     else {
@@ -16500,7 +16533,7 @@ export async function mount(root, backend) {
     if (cmd) await finish();
     const ids = targetBodies().filter(id => org.shows(id));
     if (!ids.length) return toast('SELECT A SOLID OR SHEET TO CLEAN UP');
-    if (!backend.commitUnify) return toast('DELETE REDUNDANT TOPOLOGY IS NOT IN THIS BUILD YET');
+    if (!backend.commitUnify) return toast('DELETE REDUNDANT TOPOLOGY IS NOT IN THIS BUILD');
     try {
       const { faces, edges, scene: list } = await backend.commitUnify({ bodies: ids });
       // Nothing merged: no step is left behind for Ctrl+Z to step over.
@@ -16519,7 +16552,7 @@ export async function mount(root, backend) {
     if (cmd) await finish();
     const edges = sel.list('edge');
     if (!edges.length || sel.solids.length || sel.curves.length || sel.list('face').length) return deleteSelected();
-    if (!backend.commitUnify) return toast('DISSOLVE IS NOT IN THIS BUILD YET');
+    if (!backend.commitUnify) return toast('DISSOLVE IS NOT IN THIS BUILD');
     let gone = 0, list = null;
     for (const body of new Set(edges.map(e => e.body))) {
       try {
@@ -16541,7 +16574,7 @@ export async function mount(root, backend) {
   async function convertSelected(picked = sel.list('vertex').filter(v => curveById(v.id))) {
     if (cmd) await finish();
     if (!picked.length) return toast('SELECT CORNERS OF A LINE TO CONVERT');
-    if (!backend.replaceCurves) return toast('CONVERT VERTEX IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('CONVERT VERTEX IS NOT IN THIS BUILD');
     try {
       const ids = [...new Set(picked.map(v => v.id))];
       const list = ids.map(id => convertVertices(curveById(id), picked.filter(v => v.id === id).map(v => v.n)));
@@ -16557,7 +16590,7 @@ export async function mount(root, backend) {
    * solids, get one more degree each way, so more control points without changing shape.
    */
   async function raiseSurfaces() {
-    if (!backend.commitRaiseFaces) return toast('RAISE SURFACE DEGREE IS NOT IN THIS BUILD YET');
+    if (!backend.commitRaiseFaces) return toast('RAISE SURFACE DEGREE IS NOT IN THIS BUILD');
     const byBody = new Map();
     for (const it of sel.list('face')) byBody.set(it.body, [...(byBody.get(it.body) ?? []), it.n]);
     for (const id of sel.solids) byBody.set(id, []);
@@ -16601,7 +16634,7 @@ export async function mount(root, backend) {
    */
   async function removeNominal() {
     if (cmd) await finish();
-    if (!backend.commitNominalFaces) return toast('REMOVE NOMINAL SURFACE IS NOT IN THIS BUILD YET');
+    if (!backend.commitNominalFaces) return toast('REMOVE NOMINAL SURFACE IS NOT IN THIS BUILD');
     const byBody = new Map();
     for (const it of sel.list('face')) byBody.set(it.body, [...(byBody.get(it.body) ?? []), it.n]);
     if (!byBody.size) return toast('SELECT THE FACES TO REMOVE THE NOMINAL SURFACE OF');
@@ -16624,7 +16657,7 @@ export async function mount(root, backend) {
     const ids = sel.curves.filter(curveById);
     if (!ids.length && (sel.list('face').length || sel.solids.length)) return raiseSurfaces();
     if (!ids.length) return toast('SELECT A CURVE, FACES OR SOLIDS TO RAISE THEIR DEGREE');
-    if (!backend.replaceCurves) return toast('RAISE DEGREE IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('RAISE DEGREE IS NOT IN THIS BUILD');
     try {
       const list = ids.map(id => raiseDegree(curveById(id)));
       const { ids: made } = await backend.replaceCurves(ids, list);
@@ -16645,8 +16678,8 @@ export async function mount(root, backend) {
     const byBody = new Map();
     for (const it of sel.list('face')) byBody.set(it.body, [...(byBody.get(it.body) ?? []), it.n]);
     if (!ids.length && !byBody.size) return toast('SELECT CURVES OR FACES TO SUBDIVIDE');
-    if (ids.length && !backend.replaceCurves) return toast('SUBDIVIDE OF CURVES IS NOT IN THIS BUILD YET');
-    if (byBody.size && !backend.commitSubdivideFaces) return toast('SUBDIVIDE OF FACES IS NOT IN THIS BUILD YET');
+    if (ids.length && !backend.replaceCurves) return toast('SUBDIVIDE OF CURVES IS NOT IN THIS BUILD');
+    if (byBody.size && !backend.commitSubdivideFaces) return toast('SUBDIVIDE OF FACES IS NOT IN THIS BUILD');
     try {
       const said = [];
       if (byBody.size) {
@@ -16684,7 +16717,7 @@ export async function mount(root, backend) {
     if (cmd) await finish();
     const ids = sel.curves.filter(curveById);
     if (!ids.length) return toast('SELECT CURVES TO COMPLETE');
-    if (!backend.replaceCurves) return toast('COMPLETE EDGE IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('COMPLETE EDGE IS NOT IN THIS BUILD');
     const box = new THREE.Box3().expandByObject(curveGroup);
     for (const b of current) { const m = bodyMesh(b.id); if (m) box.expandByObject(m); }
     const reach = Math.max(100, 2 * (box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length()));
@@ -16702,7 +16735,7 @@ export async function mount(root, backend) {
 
   /** Plasticity's Insert Knot: click curves to add control points without changing their shape. */
   function startInsertKnot() {
-    if (!backend.replaceCurves) return toast('INSERT KNOT IS NOT IN THIS BUILD YET');
+    if (!backend.replaceCurves) return toast('INSERT KNOT IS NOT IN THIS BUILD');
     const c = cmd = { id: 'insert-knot', count: 0 };
     lastTool = 'insert-knot';
     showTool('insert-knot');
@@ -16773,7 +16806,7 @@ export async function mount(root, backend) {
    * adjust; Enter or right-click finishes as one undo step.
    */
   function startPrimitive(id, { at = null } = {}) {
-    if (!backend.previewPrimitive) return toast(`${toolInfo(id).label} IS NOT IN THIS BUILD YET`);
+    if (!backend.previewPrimitive) return toast(`${toolInfo(id).label} IS NOT IN THIS BUILD`);
     const box = id === 'box' || id === 'center-box' || id === 'box3';
     const c = cmd = { id, box, plane: null, pts: [], cursor: null, axis: null, centre: id === 'center-box', square: false, vertical: false,
       stage: 'base', size: null, height: null, drive: 'height', op: 'new', keep: false, target: null, sent: 0, shown: 0, entry: null,
@@ -17049,7 +17082,7 @@ export async function mount(root, backend) {
   function startDraft() {
     const body = faceBody();
     if (body === null) return toast(sel.list('face').length ? 'DRAFT THE FACES OF ONE SOLID AT A TIME' : 'SELECT THE REFERENCE FACE, THEN SHIFT-SELECT THE FACES TO DRAFT');
-    if (!backend.previewDraft) return toast('DRAFT FACE IS NOT IN THIS BUILD YET');
+    if (!backend.previewDraft) return toast('DRAFT FACE IS NOT IN THIS BUILD');
     const c = cmd = { id: 'draft', body, faces: [], ref: null, plane: draftAboutPlane, gizmo: null, taper: 'offset', grow: 'moving', hinge: null, surface: null, sent: 0, shown: 0 };
     draftAboutPlane = false;
     lastTool = 'draft';
@@ -17195,7 +17228,7 @@ export async function mount(root, backend) {
       const hit = pickAt(e);
       if (c.taper === 'curve' && !(e.ctrlKey || e.metaKey || e.shiftKey) && (hit?.kind === 'curve' || hit?.kind === 'edge')) {
         const line = lineOf(hit);
-        if (!line) { toast('PICK A STRAIGHT CURVE OR EDGE'); return true; }
+        if (!line) { toast('SELECT A STRAIGHT CURVE OR EDGE'); return true; }
         c.hinge = line;
         c.preview();
         return true;
@@ -17203,7 +17236,7 @@ export async function mount(root, backend) {
       // Taper Method Surface: a plain click on a flat face makes it the second reference.
       if (c.taper === 'surface' && hit?.kind === 'face' && !(e.ctrlKey || e.metaKey || e.shiftKey)) {
         const p = bodyOf(hit.body)?.facePlanes[hit.n];
-        if (!p) { toast('PICK A FLAT FACE AS THE REFERENCE SURFACE'); return true; }
+        if (!p) { toast('SELECT A FLAT FACE AS THE REFERENCE SURFACE'); return true; }
         c.surface = { o: faceCentre(bodyOf(hit.body), hit.n).clone(), n: new THREE.Vector3(...p.normal).normalize(), label: `${label(hit.body)} FACE ${hit.n}` };
         c.preview();
         return true;
@@ -17249,7 +17282,7 @@ export async function mount(root, backend) {
     const whole = () => sel.list('face').length ? null : sel.solids.filter(id => org.shows(id) && !bodyOf(id)?.sheet);
     const body = faceBody() ?? (whole()?.length === 1 ? whole()[0] : null);
     if (body === null) return toast(sel.list('face').length ? 'HOLLOW THE FACES OF ONE SOLID AT A TIME' : 'SELECT THE FACES TO LEAVE OPEN, OR ONE SOLID TO HOLLOW');
-    if (!backend.previewShell) return toast('HOLLOW IS NOT IN THIS BUILD YET');
+    if (!backend.previewShell) return toast('HOLLOW IS NOT IN THIS BUILD');
     const c = cmd = { id: 'shell', body, faces: [], local: true, sent: 0, shown: 0, gizmo: null, at: '' };
     lastTool = 'shell';
     showTool('shell');
@@ -17357,7 +17390,7 @@ export async function mount(root, backend) {
       });
     };
     const preview = id === 'mirror' ? 'previewMirror' : 'previewArray', commit = id === 'mirror' ? 'commitMirror' : 'commitArray';
-    if (!backend[preview]) { toast(`${toolInfo(id).label} IS NOT IN THIS BUILD YET`); return null; }
+    if (!backend[preview]) { toast(`${toolInfo(id).label} IS NOT IN THIS BUILD`); return null; }
     const hint = { mirror: 'mirror-hint', 'rect-array': 'ra-hint', 'radial-array': 'rr-hint', 'curve-array': 'ca-hint' }[id];
     const joinBtn = { mirror: 'mirror-join', 'rect-array': 'ra-join', 'radial-array': 'rr-join', 'curve-array': 'ca-join' }[id];
     const instanceBtn = { mirror: 'mirror-instance', 'rect-array': 'ra-instance', 'radial-array': 'rr-instance', 'curve-array': 'ca-instance' }[id];
@@ -17742,7 +17775,7 @@ export async function mount(root, backend) {
    * the last back to the first, so it closes on itself. Enter, right-click or OK keeps it.
    */
   function startLoftSheet(curves) {
-    if (!backend.previewLoftSheet) return toast('LOFT OF CURVES IS NOT IN THIS BUILD YET');
+    if (!backend.previewLoftSheet) return toast('LOFT OF CURVES IS NOT IN THIS BUILD');
     const c = cmd = { id: 'loft', sheet: true, curves, guides: [], loop: false, simplify: true, trimGuides: true, trimProfiles: true, cont: 'G0', data: null, sent: 0, shown: 0 };
     for (const id of ['ls-guide-count', 'ls-guide-actions', 'ls-guide-choice']) $(id).hidden = false;
     $('ls-t').value = '1';
@@ -18006,7 +18039,7 @@ export async function mount(root, backend) {
    * solid through their boundaries. Clicking a face adds or drops it.
    */
   function startLoftFaces() {
-    if (!backend.previewLoftSheet) return toast('LOFT IS NOT IN THIS BUILD YET');
+    if (!backend.previewLoftSheet) return toast('LOFT IS NOT IN THIS BUILD');
     const c = cmd = { id: 'loft', faces: sel.list('face').map(f => ({ body: f.body, n: f.n })), sent: 0, shown: 0 };
     lastTool = 'loft';
     showTool('loft');
@@ -18071,7 +18104,7 @@ export async function mount(root, backend) {
     // Revolve and Sweep take a curve too, which makes a sheet (manual: a curve makes a sheet).
     const curveOnly = id !== 'loft' && !regions.length && sel.curves.length > 0;
     if (curveOnly) regions = sel.list('curve').map(it => it.id).filter(cid => curveList.some(c => c.id === cid));
-    if (!backend.previewForm) return toast(`${toolInfo(id).label} IS NOT IN THIS BUILD YET`);
+    if (!backend.previewForm) return toast(`${toolInfo(id).label} IS NOT IN THIS BUILD`);
     // Revolve and Sweep take a face too (Plasticity sweeps faces): a flat face's outline is the
     // profile, a curved face is formed whole; the face's body is the target the Q, W and Shift+E
     // booleans act on.
@@ -18512,7 +18545,7 @@ export async function mount(root, backend) {
     const pics = sel.list('image').map(it => it.id).filter(i => images.some(m => m.id === i));
     if (!ids.length && !curves.length && !verts.length && pics.length) return removeImages(pics);
     if (!ids.length && !curves.length && verts.length) {
-      if (!backend.replaceCurves) return toast('DELETING POINTS IS NOT IN THIS BUILD YET');
+      if (!backend.replaceCurves) return toast('DELETING POINTS IS NOT IN THIS BUILD');
       const byCurve = new Map();
       for (const v of verts) { if (!byCurve.has(v.id)) byCurve.set(v.id, []); byCurve.get(v.id).push(v.n); }
       try {
@@ -18544,7 +18577,7 @@ export async function mount(root, backend) {
    * removed instead; if that fails too the model stays as it was.
    */
   async function deleteFaces(items) {
-    if (!backend.commitRemoveFaces) return toast('DELETING FACES IS NOT IN THIS BUILD YET');
+    if (!backend.commitRemoveFaces) return toast('DELETING FACES IS NOT IN THIS BUILD');
     const byBody = new Map();
     for (const it of items) byBody.set(it.body, [...(byBody.get(it.body) ?? []), it.n]);
     const done = [];
@@ -18585,7 +18618,7 @@ export async function mount(root, backend) {
     const sheets = sel.solids.filter(id => current.find(b => b.id === id)?.sheet);
     if (!sel.curves.length && sel.solids.length > 1) {
       if (sheets.length !== sel.solids.length) return toast('JOIN SHEETS; USE BOOLEAN TO JOIN SOLIDS');
-      if (!backend.commitJoinSheets) return toast('JOINING SHEETS IS NOT IN THIS BUILD YET');
+      if (!backend.commitJoinSheets) return toast('JOINING SHEETS IS NOT IN THIS BUILD');
       try {
         const { id, scene: list } = await backend.commitJoinSheets({ bodies: sheets });
         record(`JOIN ${sheets.map(label).join(' ')}`, id);
@@ -18597,7 +18630,7 @@ export async function mount(root, backend) {
     }
     const ids = sel.curves;
     if (ids.length < 2) return toast('SELECT TWO CURVES OR MORE TO JOIN');
-    if (!backend.joinCurves) return toast('JOIN IS NOT IN THIS BUILD YET');
+    if (!backend.joinCurves) return toast('JOIN IS NOT IN THIS BUILD');
     try {
       const { ids: joined } = await backend.joinCurves(ids);
       record(`JOIN ${ids.map(curveLabel).join(' ')}`, joined[0], curveLabel(joined[0]));
@@ -18616,7 +18649,7 @@ export async function mount(root, backend) {
     const picked = faces ? sel.list('face') : [];
     const ids = picked.length ? [...new Set(picked.map(f => f.body))] : targetBodies();
     if (ids.length !== 1) return toast(ids.length ? 'UNJOIN ONE BODY AT A TIME' : 'SELECT A BODY TO UNJOIN');
-    if (!backend.commitUnjoin) return toast('UNJOIN IS NOT IN THIS BUILD YET');
+    if (!backend.commitUnjoin) return toast('UNJOIN IS NOT IN THIS BUILD');
     try {
       const req = { body: ids[0], faces, ...(picked.length ? { picked: picked.map(f => f.n) } : {}) };
       let res;
@@ -18643,7 +18676,7 @@ export async function mount(root, backend) {
     try {
       let count = 0;
       if (ids.length) {
-        if (!backend.copyBodies) return toast('COPY IS NOT IN THIS BUILD YET');
+        if (!backend.copyBodies) return toast('COPY IS NOT IN THIS BUILD');
         count = await backend.copyBodies(ids);
         placeClipboard = { count, from: { origin: new THREE.Vector3(), up: UP.clone() } };
       } else placeClipboard = null;
@@ -18821,7 +18854,7 @@ export async function mount(root, backend) {
     // a solid), the originals kept, then the Move gizmo.
     const faces = sel.list('face');
     if (faces.length && !sel.curves.length && !sel.list('edge').length) {
-      if (!backend.commitUnjoin) return toast('ALTERNATIVE DUPLICATE OF FACES IS NOT IN THIS BUILD YET');
+      if (!backend.commitUnjoin) return toast('ALTERNATIVE DUPLICATE OF FACES IS NOT IN THIS BUILD');
       try {
         const made = [];
         let list = null;
@@ -18840,12 +18873,12 @@ export async function mount(root, backend) {
       } catch (e) { setState('failed'); toast(say(e)); }
       return;
     }
-    if (!backend.addCurves) return toast('DRAWING IS NOT IN THIS BUILD YET');
+    if (!backend.addCurves) return toast('DRAWING IS NOT IN THIS BUILD');
     // Solids or sheets alone (manual: Project Outline, Alt+D): their outlines seen along the
     // construction plane's normal, as flat curves on that plane, then the Move gizmo.
     const solids = sel.solids.filter(id => org.shows(id));
     if (solids.length && !sel.curves.length && !sel.list('edge').length) {
-      if (!backend.previewProject) return toast('PROJECT OUTLINE IS NOT IN THIS BUILD YET');
+      if (!backend.previewProject) return toast('PROJECT OUTLINE IS NOT IN THIS BUILD');
       try {
         const flat = [];
         for (const id of solids) flat.push(...await backend.previewProject({ mode: 'outline', body: id, origin: cplane.origin.toArray(), normal: cplane.normal.toArray() }));
@@ -18886,7 +18919,7 @@ export async function mount(root, backend) {
    */
   async function createOutline() {
     if (cmd) await finish();
-    if (!backend.previewProject || !backend.addCurves) return toast('CREATE OUTLINE IS NOT IN THIS BUILD YET');
+    if (!backend.previewProject || !backend.addCurves) return toast('CREATE OUTLINE IS NOT IN THIS BUILD');
     const ids = targetBodies().filter(b => org.shows(b));
     if (!ids.length) return toast('SELECT SOLIDS OR SHEETS TO OUTLINE');
     const normal = cplane.normal.toArray(), made = [];
@@ -19238,7 +19271,7 @@ export async function mount(root, backend) {
         if (arg === 'export') { startExport(); return true; }
         if (arg === 'save-startup' || arg === 'reset-startup') {
           const fn = backend[arg === 'save-startup' ? 'saveStartupScene' : 'resetStartupScene'];
-          if (!fn) { toast('NOT IN THE BROWSER YET'); return true; }
+          if (!fn) { toast('NOT IN THE BROWSER'); return true; }
           await fileAction(async () => {
             if (arg === 'save-startup') { await keepAppState(); await fn.call(backend); toast('NEW FILES START FROM THIS SCENE'); }
             else toast(await fn.call(backend) ? 'NEW FILES START FROM THE DEFAULT SCENE' : 'NO STARTUP SCENE SAVED');
@@ -19247,7 +19280,7 @@ export async function mount(root, backend) {
         }
         if (arg === 'save-as' || arg === 'save-version') {
           const fn = backend[arg === 'save-as' ? 'saveAs' : 'saveVersion'];
-          if (!fn) { toast('NOT IN THE BROWSER YET'); return true; }
+          if (!fn) { toast('NOT IN THE BROWSER'); return true; }
           await fileAction(async () => {
             await keepAppState();
             const name = await fn.call(backend);
@@ -19260,12 +19293,12 @@ export async function mount(root, backend) {
         }
         // File operations: new, open, save
         if (arg === 'new') {
-          if (!backend.newDocument) { toast('NOT IN THE BROWSER YET'); return true; }
+          if (!backend.newDocument) { toast('NOT IN THE BROWSER'); return true; }
           await fileAction(async () => { newScene(await backend.newDocument(), 'UNTITLED.W3D'); await restoreAppState(); });
           return true;
         }
         if (arg === 'open') {
-          if (!backend.open) { toast('NOT IN THE BROWSER YET'); return true; }
+          if (!backend.open) { toast('NOT IN THE BROWSER'); return true; }
           await fileAction(async () => {
             const r = await backend.open();
             if (!r) return;
@@ -19276,7 +19309,7 @@ export async function mount(root, backend) {
           return true;
         }
         if (arg === 'save') {
-          if (!backend.save) { toast('NOT IN THE BROWSER YET'); return true; }
+          if (!backend.save) { toast('NOT IN THE BROWSER'); return true; }
           await fileAction(async () => {
             await keepAppState();
             const name = await backend.save();
@@ -19288,7 +19321,7 @@ export async function mount(root, backend) {
       }
       case 'export': if (arg === 'mesh' || arg === 'drawing') await startTool(`export-${arg}`); else if (arg === 'iges') exportSelectedIGES(); else exportSelected(); return true;
       case 'import': {
-        if (!backend.importStep && !backend.importStepData && !backend.addCurves) { toast('NOT IN THE BROWSER YET'); return true; }
+        if (!backend.importStep && !backend.importStepData && !backend.addCurves) { toast('NOT IN THE BROWSER'); return true; }
         // In the browser, import is handled via file input in the palette or drag-drop
         openPalette(false, 'IMPORT');
         return true;
@@ -19473,7 +19506,7 @@ export async function mount(root, backend) {
         return `<div class="pm-title">RECENT FILES</div>` + (files.length ? files.map(p => `<button role="menuitem" data-recent="${encodeURIComponent(p)}" title="${p.replace(/"/g, '&quot;')}">${p.split(/[\\/]/).pop().toUpperCase()}</button>`).join('') : '<div class="pm-none">NONE YET</div>') + '<hr>';
       }
       if (e.action === 'app:version') return `<hr><div class="pm-none" data-id="pm-version">WITNESS 3D</div>`;
-      return `<button role="menuitem" data-pm="${e.action}" ${can(e) ? '' : 'disabled title="Not in the browser yet"'}><span>${e.label}</span><kbd>${keyLabel(e.action)}</kbd></button>`;
+      return `<button role="menuitem" data-pm="${e.action}" ${can(e) ? '' : 'disabled title="Not in the browser"'}><span>${e.label}</span><kbd>${keyLabel(e.action)}</kbd></button>`;
     }).join('');
     menu.hidden = false;
     $('pmenu-open').setAttribute('aria-expanded', 'true');
@@ -19762,7 +19795,7 @@ export async function mount(root, backend) {
   async function checkMcpServer() {
     const out = $('mcp-server');
     if (!out) return;
-    out.textContent = 'CHECKING…';
+    out.textContent = 'CHECKING';
     try {
       const st = await (await fetch(`http://127.0.0.1:${prefs.mcp.port}/status`, { cache: 'no-store' })).json();
       out.textContent = `SERVER ${st.version ?? ''} RUNNING${st.http ? ' · HTTP ON' : ''}${st.app ? ` · ${String(st.app.app).toUpperCase()} ATTACHED` : ''}`;
@@ -20310,7 +20343,7 @@ export async function mount(root, backend) {
       return askMode('prompt', 'KEY SAVED. NOW SAY WHAT TO DO.');
     }
     asking.busy = true;
-    $('ask-out').textContent = 'THINKING…';
+    $('ask-out').textContent = 'THINKING';
     try {
       const r = await ask(text);
       if (!r.tool) { $('ask-out').textContent = r.text.toUpperCase(); return; }
@@ -20623,7 +20656,7 @@ export async function mount(root, backend) {
   /** Open a document (asked for when `path` is left out), as Recent Files and the startup scene do. */
   function openFile(path) {
     return fileAction(async () => {
-      if (!backend.open) return toast('NOT IN THE BROWSER YET');
+      if (!backend.open) return toast('NOT IN THE BROWSER');
       const r = await backend.open(path);
       if (!r) return;
       newScene(r.scene, r.name.toUpperCase());
@@ -20997,7 +21030,7 @@ export async function mount(root, backend) {
       <button role="menuitem" data-fnav="plane" title="Construction plane facing the view">${icon('plane-view')}<span>PLANE FROM VIEW</span><kbd>Ctrl+Space</kbd></button>
       <hr>
       <div class="fnav-head">NON-PROPORTIONAL ${np.on ? `<b>${np.label()}</b>` : ''}</div>
-      <button role="menuitem" data-fnav="np-reset" title="Back to 1:1 (Ctrl+Alt+drag stretches: left both, middle H, right V; Ctrl+Alt+wheel V)" ${np.on ? '' : 'disabled'}>${icon('nav-np')}<span>BACK TO 1:1</span><kbd>Ctrl+Alt+0</kbd></button>
+      <button role="menuitem" data-fnav="np-reset" title="Back to 1:1. Ctrl+Alt+drag changes the ratio." ${np.on ? '' : 'disabled'}>${icon('nav-np')}<span>BACK TO 1:1</span><kbd>Ctrl+Alt+0</kbd></button>
       <button role="menuitem" data-fnav="np-toggle" title="Toggle between 1:1 and the last ratio">${icon('nav-np')}<span>${np.on ? '1:1' : 'LAST RATIO'}</span><kbd>Ctrl+Alt+N</kbd></button>
       <div class="fnav-row"><label class="fnav-lab" for="w3d-fnav-squish" title="Squish: compresses the perspective view along the depth (1 is none)">${icon('nav-squish')}<span>SQUISH</span></label><input id="w3d-fnav-squish" data-fnav="squish" type="range" min="0.25" max="4" step="0.05" value="${squish}"><output>${Number(squish).toFixed(2)}</output></div>`;
   }
