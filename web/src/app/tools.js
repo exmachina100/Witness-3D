@@ -175,6 +175,12 @@ export const TOOLS = [
             join: { type: 'boolean', default: false, describe: 'fuse the copies into each original instead of making new bodies' },
         },
     },
+    // Deform Cage (beyond Plasticity; Rhino's CageEdit): a box of points that bends the bodies inside.
+    {
+        id: 'deform-cage', label: 'DEFORM CAGE', key: '', group: 'organise', selects: 'solid', toolbar: false,
+        summary: 'Put a box of control points round the selected solids and sheets; moving the points bends everything inside smoothly. Browser build so far.',
+        params: {},
+    },
     // Array On Face (beyond Plasticity; Rhino's ArrayOnSrf): copies stood on a face in a U x V grid.
     {
         id: 'face-array', label: 'ARRAY ON FACE', key: '', group: 'organise', selects: 'solid', toolbar: false,

@@ -161,6 +161,7 @@ import { LinkGraph, edgeMark, faceMark, findEdge, findFace, headOf, keyOf as lin
 import { recipeLayout, recipeSvg } from '../recipeView.js';
 import { railRevolve } from '../railRevolve.js';
 import { networkSurface } from '../networkSurface.js';
+import { cageData, cageIndex, cageLines, cageMoved, cageWarp, makeCage } from '../cage.js';
 import { sheetData as gridSheetData } from '../gridFit.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
@@ -269,6 +270,7 @@ const KEYS = {
   'rect-array': [['CLICK', 'ENDPOINT'], ['⇧', 'REFERENCE LINES'], ['TYPE', 'DISTANCE · NUMBER'], ['TAB', 'EXTENT / SPACING'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['X Y', 'WHICH DIRECTION'], ['T', 'ATTRACTOR'], ['I', 'TOGGLE MAKE INSTANCES'], ['J', 'JOIN'], ['⏎ / RMB', 'OK']],
   'radial-array': [['CLICK', 'CENTRE POINT'], ['X Y Z', 'AXIS'], ['TAB', 'TOTAL / SPACING'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['T', 'ATTRACTOR'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   'curve-array': [['CLICK', 'CURVE'], ['A', 'ALIGN'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
+  'deform-cage': [['CLICK', 'GRAB A CAGE POINT · CLICK TO DROP'], ['SHIFT+CLICK', 'ADD TO THE GRAB'], ['X Y Z', 'MOVE ALONG AN AXIS'], ['R', 'RESET THE CAGE'], ['K', 'KEEP ORIGINAL'], ['⏎ / RMB', 'OK']],
   'face-array': [['CLICK', 'FACE'], ['T', 'ATTRACTOR, THEN CLICK ITS POINT'], ['SHIFT+CLICK', 'ANOTHER FACE'], ['A', 'ALIGN'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   pushpull: [['CLICK', 'PLACE'], ['DRAG DOT', 'DISTANCE'], ['Q', 'JOIN'], ['W', 'CUT'], ['B', 'NEW'], ['R C', 'SHAPE'], ['⏎ / RMB', 'OK']],
 };
@@ -1316,6 +1318,13 @@ const SHELL = `
       <div class="field"><label for="w3d-ca-extent">EXTENT</label><input id="w3d-ca-extent" data-id="ca-extent" type="number" step="0.1" min="0" value="1" title="How far along the curve the copies reach from its start"></div>
       <div class="chips"><button data-id="ca-join" aria-pressed="false"><kbd>J</kbd>JOIN</button><button data-id="ca-instance" aria-pressed="false" title="Make instances of the solids, sharing their geometry, rather than copies (I)"><kbd>I</kbd>INSTANCE</button></div>
     </div>
+    <div class="sec" data-panel="deform-cage" hidden>
+      <span class="hint" data-id="cg-hint">—</span>
+      <div class="field"><label for="w3d-cg-x">POINTS X</label><input id="w3d-cg-x" data-id="cg-x" type="number" step="1" min="2" max="6" value="3" title="Cage points across the user's X (2 to 6; more bends more locally)"></div>
+      <div class="field"><label for="w3d-cg-y">POINTS Y</label><input id="w3d-cg-y" data-id="cg-y" type="number" step="1" min="2" max="6" value="3" title="Cage points across the user's Y"></div>
+      <div class="field"><label for="w3d-cg-z">POINTS Z</label><input id="w3d-cg-z" data-id="cg-z" type="number" step="1" min="2" max="6" value="3" title="Cage points across the user's Z (height)"></div>
+      <div class="chips"><button data-id="cg-reset" title="Put every cage point back (R)"><kbd>R</kbd>RESET</button><button data-id="cg-keep" aria-pressed="false" title="Keep the original bodies and make bent copies (K)"><kbd>K</kbd>KEEP ORIGINAL</button></div>
+    </div>
     <div class="sec" data-panel="face-array" hidden>
       <span class="hint" data-id="fa-hint">—</span>
       <div class="field"><label for="w3d-fa-u">U COUNT</label><input id="w3d-fa-u" data-id="fa-u" type="number" step="1" min="1" value="4" title="Copies along the face's u direction"></div>
@@ -1979,7 +1988,7 @@ export async function mount(root, backend) {
     const name = (b.dataset.proj && (b.dataset.proj === 'screen' ? 'view-screen' : `proj-${b.dataset.proj}`)) ?? (b.dataset.imp && (b.dataset.imp === 'screen' ? 'view-screen' : `proj-${b.dataset.imp}`)) ?? (b.dataset.impcomp && `completion-${b.dataset.impcomp}`) ?? b.dataset.draw ?? b.dataset.bop ?? (b.dataset.xforient && `orient-${b.dataset.xforient}`) ?? (b.dataset.xfpivot && `pivot-${b.dataset.xfpivot}`) ?? (b.dataset.btmat && `mat-${b.dataset.btmat}`) ?? (b.dataset.bumat && `mat-${b.dataset.bumat}`) ?? b.dataset.xop ?? b.dataset.fop ?? b.dataset.spiral ?? (b.dataset.toggle && `view-${b.dataset.toggle}`)
       ?? (b.dataset.gmethod && `guide-${b.dataset.gmethod}`) ?? (b.dataset.galign && `align-${b.dataset.galign}`) ?? (b.dataset.caalign && `align-${b.dataset.caalign}`) ?? (b.dataset.camethod && `array-${b.dataset.camethod}`) ?? (b.dataset.gcorner && (b.dataset.gcorner === 'round' ? 'corner-round' : 'corner-linear')) ?? (b.dataset.grow && `grow-${b.dataset.grow}`) ?? (b.dataset.mfgrow && `grow-${b.dataset.mfgrow}`) ?? (b.dataset.mvgrow && `grow-${b.dataset.mvgrow}`) ?? (b.dataset.mfstep && `step-${b.dataset.mfstep}`) ?? (b.dataset.drgrow && `grow-${b.dataset.drgrow}`) ?? (b.dataset.eslimit && `limit-${b.dataset.eslimit}`) ?? (b.dataset.flshape && `fillet-${b.dataset.flshape}`) ?? (b.dataset.chshape && `chamfer-${b.dataset.chshape}`) ?? (b.dataset.drtaper && `taper-${b.dataset.drtaper}`) ?? (b.dataset.avaxis && `axis-${b.dataset.avaxis}`) ?? (b.dataset.extshape && `extend-${b.dataset.extshape}`) ?? (b.dataset.esshape && `extend-${b.dataset.esshape}`) ?? (b.dataset.isodir && `iso-${b.dataset.isodir}`) ?? (b.dataset.rbmethod && `rebuild-${b.dataset.rbmethod}`) ?? (b.dataset.rcmethod && `rebuild-${b.dataset.rcmethod}`) ?? (b.dataset.oecorner && `corner-${b.dataset.oecorner}`) ?? (b.dataset.saplane && `section-${b.dataset.saplane}`) ?? (b.dataset.plaxis && (b.dataset.plaxis === 'normal' ? 'place-normal' : `axis-${b.dataset.plaxis}`)) ?? b.dataset.plop ?? b.dataset.pipeop
       ?? (b.dataset.txfont && `font-${b.dataset.txfont}`) ?? (b.dataset.txalign && `txalign-${b.dataset.txalign}`) ?? (b.dataset.sldir && { u: 'slide-u', '-u': 'slide-back', v: 'slide-v', '-v': 'slide-vback', n: 'slide-n' }[b.dataset.sldir]) ?? (b.dataset.dcflip && { mirror: 'mirror', swap: 'swap-uv', normal: 'reverse-sheet' }[b.dataset.dcflip]) ?? (b.dataset.imdepth && `depth-${b.dataset.imdepth}`) ?? (b.dataset.imcull && `cull-${b.dataset.imcull}`) ?? b.dataset.inmode ?? (b.dataset.bsshape && `bridge-${b.dataset.bsshape}`) ?? (b.dataset.bstrim && `trimwall-${b.dataset.bstrim}`) ?? (b.dataset.mxtopo && `topo-${b.dataset.mxtopo}`) ?? (b.dataset.pmethod && (b.dataset.pmethod === 'fill' ? 'patch-fill' : `trim-${b.dataset.pmethod}`)) ?? (b.dataset.pfmode && `falloff-${b.dataset.pfmode}`) ?? ((b.dataset.sqbound ?? b.dataset.asbound) && `bound-${b.dataset.sqbound ?? b.dataset.asbound}`) ?? (b.dataset.pfmirror && `mirror-${b.dataset.pfmirror}`) ?? (b.dataset.assolver && `solver-${b.dataset.assolver}`)
-      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'rb-fair': 'fair', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'ps-remesh': 'remesh', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'fa-instance': 'instance', 'fa-align': 'align-normal', 'fa-attr': 'attractor', 'patch-network': 'patch-network', 'form-rail': 'rail-revolve', 'ra-attr': 'attractor', 'rr-attr': 'attractor', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
+      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'rb-fair': 'fair', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'ps-remesh': 'remesh', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'fa-instance': 'instance', 'fa-align': 'align-normal', 'fa-attr': 'attractor', 'cg-reset': 'refresh', 'cg-keep': 'keep', 'patch-network': 'patch-network', 'form-rail': 'rail-revolve', 'ra-attr': 'attractor', 'rr-attr': 'attractor', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
     b.insertAdjacentHTML('afterbegin', icon(name));
   }
   const $ = id => root.querySelector(`[data-id="${id}"]`);
@@ -7552,6 +7561,7 @@ export async function mount(root, backend) {
     if (id === 'rect-array' || id === 'radial-array') return startArray(id);
     if (id === 'curve-array') return startCurveArray();
     if (id === 'face-array') return startFaceArray();
+    if (id === 'deform-cage') return startCage();
     if (id === 'spiral') return startSpiral();
     if (DRAW[id]) return startDraw(id);
   }
@@ -17792,6 +17802,138 @@ export async function mount(root, backend) {
     c.abort = () => endCmd('cancelled');
     c.cleanup = () => { clearPreview(); showImageCopies([]); };
     return c;
+  }
+  /**
+   * Deform CAGE (beyond Plasticity; Rhino's CageEdit; cage.js): a box of points round the selected
+   * solids and sheets. Click a point to grab it (Shift+click adds more), move the pointer, click to
+   * drop; X, Y or Z keeps the move along that axis. The bodies follow as a quick mesh while the
+   * points move, then exactly (each face refitted within 0.01 mm) once they are dropped.
+   */
+  function startCage() {
+    const ids = sel.solids.filter(id => bodyOf(id));
+    if (!ids.length) return toast('SELECT THE SOLIDS OR SHEETS TO BEND, THEN DEFORM CAGE');
+    if (!backend.previewCage) return toast('DEFORM CAGE IS IN THE BROWSER BUILD SO FAR');
+    const c = cmd = { id: 'deform-cage', ids, keep: false, grab: [], axis: null, sent: 0, shown: 0 };
+    lastTool = 'deform-cage';
+    showTool('deform-cage');
+    setState('none');
+    setTarget(ids.length === 1 ? label(ids[0]) : `${ids.length} BODIES`);
+    const box = new THREE.Box3();
+    for (const id of ids) { const m = bodyMesh(id); if (m) box.expandByObject(m); }
+    const counts = () => ['cg-x', 'cg-z', 'cg-y'].map(f => Math.min(6, Math.max(2, Math.round(num(f)) || 3)));   // model x, y (user z), z
+    const fresh = () => makeCage({ min: box.min.toArray(), max: box.max.toArray() }, counts());
+    c.cage = fresh();
+    const group = new THREE.Group();
+    group.renderOrder = 22;
+    scene.add(group);
+    const lineMat = new THREE.LineBasicMaterial({ color: COLORS.accent, transparent: true, opacity: 0.55, depthTest: false });
+    const dotMat = new THREE.PointsMaterial({ color: COLORS.accent, size: 9, sizeAttenuation: false, depthTest: false });
+    const grabMat = new THREE.PointsMaterial({ color: 0xffffff, size: 12, sizeAttenuation: false, depthTest: false });
+    const drawCage = () => {
+      for (const o of [...group.children]) { o.geometry.dispose(); group.remove(o); }
+      const L = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cageLines(c.cage).flat(), 3)), lineMat);
+      const P = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(c.cage.points.flat(), 3)), dotMat);
+      const G = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(c.grab.flatMap(i => c.cage.points[i]), 3)), grabMat);
+      for (const o of [L, P, G]) { o.renderOrder = 22; group.add(o); }
+    };
+    // While points move: the bodies' display meshes put through the cage (fast, not exact).
+    const quick = () => {
+      clearPreview();
+      const w = cageWarp(c.cage);
+      for (const id of ids) {
+        const b = bodyOf(id);
+        if (!b?.positions) continue;
+        const warpFlat = a => { const out = new Float32Array(a.length); for (let i = 0; i < a.length; i += 3) { const q = w([a[i], a[i + 1], a[i + 2]]); out[i] = q[0]; out[i + 1] = q[1]; out[i + 2] = q[2]; } return out; };
+        const m = showPreviewBody({ ...b, positions: warpFlat(b.positions), edges: b.edges.map(warpFlat) }, phantom.add.face, phantom.add.edge);
+        m.renderOrder = 5;
+      }
+    };
+    const hint = text => { $('cg-hint').textContent = text; setHud(text); };
+    const status = () => hint(c.grab.length ? `MOVING ${c.grab.length} CAGE POINT${c.grab.length > 1 ? 'S' : ''}${c.axis ? ` ALONG ${c.axis.toUpperCase()}` : ''} · CLICK TO DROP` : cageMoved(c.cage) ? `CAGE ${c.cage.counts.join(' × ')} · CLICK A POINT TO MOVE IT · ⏎ TO BEND` : `CAGE ${c.cage.counts.join(' × ')} · CLICK A POINT TO GRAB IT`);
+    c.preview = () => {
+      if (!cageMoved(c.cage)) { clearPreview(); setState('none'); return status(); }
+      quick();
+      livePreview(c, () => backend.previewCage({ bodies: ids, cage: cageData(c.cage) }), list => { for (const b of list) showPreviewBody(b, phantom.add.face, phantom.add.edge).renderOrder = 5; status(); }, 'cg-hint');
+    };
+    const screenOfPoint = q => screenOf(new THREE.Vector3(...q));
+    const nearestPoint = e => {
+      let best = -1, bd = 14;
+      const l = local(e);
+      c.cage.points.forEach((q, i) => { const sp = screenOfPoint(q); if (!sp || sp.behind) return; const d = Math.hypot(sp.x - l.x, sp.y - l.y); if (d < bd) { bd = d; best = i; } });
+      return best;
+    };
+    // Where the pointer is, in the plane through the grab's middle facing the camera (or along the axis).
+    const pointerAt = e => {
+      ray(e);
+      const mid = c.grabFrom.reduce((a, q) => a.add(new THREE.Vector3(...q)), new THREE.Vector3()).divideScalar(c.grabFrom.length);
+      if (c.axis) {
+        const d = new THREE.Vector3(...toWorld(userAxis(c.axis)));
+        const r = raycaster.ray, w0 = r.origin.clone().sub(mid), b = r.direction.dot(d), dd = r.direction.dot(w0), ee = d.dot(w0), den = 1 - b * b;
+        if (Math.abs(den) < 1e-9) return null;
+        return mid.clone().addScaledVector(d, (ee - b * dd) / den);
+      }
+      const n = camera.getWorldDirection(new THREE.Vector3());
+      return raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, mid), new THREE.Vector3());
+    };
+    c.move = e => {
+      if (!c.grab.length) return;
+      const at = pointerAt(e);
+      if (!at) return;
+      if (!c.grabStart) { c.grabStart = at; return; }
+      const d = at.clone().sub(c.grabStart);
+      c.grab.forEach((i, k) => { c.cage.points[i] = c.grabFrom[k].map((v, a) => v + d.getComponent(a)); });
+      drawCage();
+      quick();
+    };
+    c.click = e => {
+      if (c.grab.length && !e.shiftKey) {
+        c.grab = []; c.grabFrom = null; c.grabStart = null; c.axis = null;
+        drawCage();
+        c.preview();
+        return true;
+      }
+      const i = nearestPoint(e);
+      if (i < 0) return true;
+      c.grab = e.shiftKey ? [...new Set([...c.grab, i])] : [i];
+      c.grabFrom = c.grab.map(k => [...c.cage.points[k]]);
+      c.grabStart = null;
+      drawCage();
+      status();
+      return true;
+    };
+    const restart = () => { c.cage = fresh(); c.grab = []; c.axis = null; drawCage(); c.preview(); };
+    for (const f of ['cg-x', 'cg-y', 'cg-z']) $(f).onchange = () => { if (cmd === c && !cageMoved(c.cage)) restart(); else if (cmd === c) toast('RESET (R) TO CHANGE THE NUMBER OF CAGE POINTS'); };
+    $('cg-reset').onclick = () => c.key('reset');
+    $('cg-keep').setAttribute('aria-pressed', 'false');
+    $('cg-keep').onclick = () => c.key('keep');
+    c.key = action => {
+      if (action === 'reset') { restart(); return true; }
+      if (action === 'keep') { c.keep = !c.keep; $('cg-keep').setAttribute('aria-pressed', String(c.keep)); return true; }
+      if (['x', 'y', 'z'].includes(action) && c.grab.length) {
+        c.axis = c.axis === action ? null : action;
+        c.grab.forEach((i, k) => { c.cage.points[i] = [...c.grabFrom[k]]; });
+        c.grabStart = null;
+        drawCage(); status();
+        return true;
+      }
+      return false;
+    };
+    c.finish = async () => {
+      if (!cageMoved(c.cage)) return toast('MOVE A CAGE POINT FIRST');
+      try {
+        const { ids: made, scene: list } = await backend.commitCage({ bodies: ids, cage: cageData(c.cage), keep: c.keep });
+        endCmd('committed');
+        record(`DEFORM CAGE ${c.cage.counts.join('×')}${c.keep ? ' · KEPT' : ''}`, made[0], made.length === 1 ? label(made[0]) : `${made.length} BODIES`);
+        await showScene(list);
+        sel.clear();
+        for (const b of made) sel.add({ kind: 'solid', body: b });
+        selectionChanged({ quiet: true });
+      } catch (e) { setState('failed'); toast(say(e)); }
+    };
+    c.abort = () => endCmd('cancelled');
+    c.cleanup = () => { clearPreview(); for (const o of [...group.children]) o.geometry.dispose(); scene.remove(group); lineMat.dispose(); dotMat.dispose(); grabMat.dispose(); };
+    drawCage();
+    status();
   }
   /** Where an array's image copies would go: see-through pictures, until the command ends. */
   const imagePreview = new THREE.Group();

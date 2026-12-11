@@ -208,6 +208,7 @@ export const COMMAND = {
     'radial-array': { x: 'x', y: 'y', z: 'z', tab: 'mode', j: 'join', i: 'instance', t: 'attractor', arrowup: 'more', arrowdown: 'fewer' },
     'curve-array': { a: 'align', m: 'method', j: 'join', i: 'instance' },
     'face-array': { a: 'align', t: 'attractor', j: 'join', i: 'instance' },
+    'deform-cage': { x: 'x', y: 'y', z: 'z', r: 'reset', k: 'keep' },
     // Place (manual: S scale, A angle, D offset, F flip, X/Y/Z axis, Q W Shift+E Shift+Q B boolean)
     // Dimension (manual: Tab types the next size)
     dimension: { tab: 'typed' },

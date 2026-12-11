@@ -15,6 +15,7 @@ import { faceSurfaces } from '../faceSurfaces.js';
 import { facePoles } from '../facePoles.js';
 import { faceUvn } from '../faceUvn.js';
 import { deformBodies, deformReblend, warpBodies } from '../deformBody.js';
+import { cageWarp, okCage } from '../cage.js';
 import { filletFaces, rechamfer, refilletFaces, removeFaces, turnFlatFace } from '../removeFace.js';
 import { featureOf, moveFeatureFaces, offsetFeatureFaces, withCutsFilled } from '../featureFaces.js';
 import { circleEdgeCaps, moveEdges, moveFlatFaces } from '../moveEdges.js';
@@ -808,6 +809,23 @@ export class LocalBackend {
         this.checkpoint();
         let ids = req.bodies;
         if (req.keep) ids = made.map(s => { const id = this.nextId++; this.put(id, s); return id; });
+        else req.bodies.forEach((id, i) => this.put(id, made[i]));
+        return { ids, scene: this.bodies() };
+    }
+
+    /** Deform Cage (cage.js): the bodies through the moved lattice, each face refitted within 0.01 mm. */
+    cageResult({ bodies, cage }) {
+        if (!bodies?.length) throw new Error('select the solids or sheets to bend');
+        if (!okCage(cage)) throw new Error('the cage is not a valid lattice');
+        const shapes = bodies.map(id => { const sh = this.shapes.get(id); if (!sh) throw new Error('that body no longer exists'); return sh; });
+        return warpBodies(shapes, cageWarp(cage), 0.01);
+    }
+    previewCage(req) { return this.latest(async () => this.cageResult(req).map((sh, i) => this.body(req.bodies[i], sh))) }
+    async commitCage(req) {
+        const made = this.cageResult(req);
+        this.checkpoint();
+        let ids = req.bodies;
+        if (req.keep) ids = made.map(sh => { const id = this.nextId++; this.put(id, sh); return id; });
         else req.bodies.forEach((id, i) => this.put(id, made[i]));
         return { ids, scene: this.bodies() };
     }
