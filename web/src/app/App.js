@@ -218,7 +218,7 @@ const KEYS = {
   'bridge-surface': [['⇧ CLICK', 'TWO EDGES, OR TWO CROSSING SHEETS'], ['T', 'TENSION'], ['A', 'ADD WALL PAIR'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
   'extend-sheet': [['CLICK', "A SHEET'S EDGES"], ['DRAG', 'THE DOT'], ['D', 'DISTANCE'], ['CTRL+CLICK', 'A BODY TO REACH'], ['TAB', 'NATURAL · LINEAR · SOFT · REFLECTIVE'], ['⏎ / RMB', 'OK']],
   thicken: [['CLICK', 'A SHEET'], ['ALT CLICK', 'FACES (THICKEN FACE)'], ['D', 'FRONT FROM CURSOR'], ['B', 'BACK'], ['S', 'LOCK DISTANCES'], ['⏎ / RMB', 'OK']],
-  pipe: [['⇧ CLICK', 'CURVES OR EDGES'], ['D', 'SIZE (DOT)'], ['⇧T', 'THICKNESS'], ['T', 'KEEP TOOLS'], ['A', 'ANGLE'], ['V', 'SIDES'], ['⇧1 ⇧2', 'DISTANCES'], ['C', 'PROFILE'], ['⏎ / RMB', 'OK']],
+  pipe: [['⇧ CLICK', 'CURVES OR EDGES'], ['D', 'SIZE (DOT)'], ['⇧T', 'THICKNESS'], ['T', 'KEEP TOOLS'], ['A', 'ANGLE'], ['V', 'VERTEX COUNT'], ['L', 'LIVE LINK'], ['⇧1 ⇧2', 'DISTANCES'], ['C', 'PROFILE'], ['⏎ / RMB', 'OK']],
   patch: [['⇧ CLICK', 'CURVES · EDGES'], ['T', 'TANGENT TO FACES'], ['Q', 'QUAD-SIDED'], ['⏎ / RMB', 'OK']],
   hole: [['CLICK', 'A FLAT FACE'], ['T', 'THROUGH ALL'], ['TYPE', 'SIZE IN PANEL'], ['⏎ / RMB', 'OK']],
   split: [['CLICK', 'WHERE TO SPLIT'], ['ESC / ⏎', 'DONE']],
@@ -628,6 +628,7 @@ const SHELL = `
         <button data-id="ex-pivot" aria-pressed="false" title="Click where the gizmo sits"><kbd>V</kbd>PIVOT</button>
         <button data-id="ex-individual" aria-pressed="false" title="Each selected face along its own normal instead of all along the first face's"><kbd>I</kbd>INDIVIDUAL</button>
       </div>
+      <div class="chips"><button data-id="ex-live" aria-pressed="false" title="Live link (L): a new body extruded from one drawn region is extruded again in place whenever that curve is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
       <div class="field"><label>RESULT</label><output data-id="ex-outcome">—</output></div>
       <div class="field"><button class="pick" data-id="ex-source-step" aria-pressed="false" disabled>SOURCE</button><output data-id="ex-source">—</output></div>
       <div class="field"><button class="pick" data-id="ex-pick-target" aria-pressed="false" title="Pick the target body: click a solid to join, cut or intersect with, or empty space for a new body">TARGET</button><output data-id="ex-target">—</output></div>
@@ -1006,6 +1007,7 @@ const SHELL = `
       <div class="field" title="Open curves selected with one closed loop: the sheet passes through them"><label>GUIDES</label><output data-id="patch-guides">0</output></div>
       <div class="field" title="The sheet the Trim methods cut: select it in body mode with the base sheet's edges"><label>TARGET</label><output data-id="patch-target">—</output></div>
       <div class="field" title="How far the sheet may stray from its loop, and how far apart the loop's pieces may be and still join (mm)"><label for="w3d-patch-tol">TOLERANCE</label><input id="w3d-patch-tol" data-id="patch-tol" type="number" step="0.001" min="0.0001" value="0.001"></div>
+      <div class="chips"><button data-id="patch-live" aria-pressed="false" title="Live link (L): a filled patch is made again in place whenever a curve or edge of its loop is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
       <div class="chips"><button data-id="patch-analysis" aria-pressed="false" title="Analysis: check the G0 position error, G1 tangent angle, and G2 curvature difference against the target edges"><kbd>A</kbd>ANALYSIS</button></div>
       <div data-id="patch-analysis-row" hidden>
         <div class="field"><label>G0</label><output data-id="patch-r0">—</output></div>
@@ -1050,6 +1052,7 @@ const SHELL = `
       <div class="field"><label>PATHS</label><output data-id="pipe-curves">0</output></div>
       <div class="field"><label for="w3d-pipe-r">DIAMETER</label><input id="w3d-pipe-r" data-id="pipe-r" type="number" step="0.5" min="0.01" value="2"></div>
       <div class="field"><label for="w3d-pipe-t">THICKNESS</label><input id="w3d-pipe-t" data-id="pipe-t" type="number" step="0.1" min="0" value="0"></div>
+      <div class="chips"><button data-id="pipe-live" aria-pressed="false" title="Live link (L): a new pipe along one drawn curve is made again in place whenever that curve is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
       <div class="field"><label for="w3d-pipe-v">VERTEX COUNT</label><input id="w3d-pipe-v" data-id="pipe-v" type="number" step="1" min="0" max="256" value="0" title="0 for a round pipe, or 3 to 256 for a polygon"></div>
       <div class="field"><label for="w3d-pipe-a">ANGLE</label><input id="w3d-pipe-a" data-id="pipe-a" type="number" step="15" value="0" title="Turns a polygon section about the path, in degrees (A)"></div>
       <div class="field"><label for="w3d-pipe-s">SCALE</label><input id="w3d-pipe-s" data-id="pipe-s" type="number" step="0.1" min="0.01" value="1" title="The section's size at the far end; 1 keeps it the same (S)"></div>
@@ -1293,7 +1296,7 @@ const SHELL = `
       <div class="field" data-id="form-scale-row"><label for="w3d-form-scale">SCALE</label><input id="w3d-form-scale" data-id="form-scale" type="number" step="0.1" min="0.01" value="1"></div>
       <div class="field" data-id="form-distance-row"><label for="w3d-form-distance">DISTANCE</label><input id="w3d-form-distance" data-id="form-distance" type="number" step="0.05" min="0.01" max="1" value="1" title="How much of the path the sweep follows, from its start: 1 the whole path"></div>
       <div class="field" data-id="form-guides-row"><label>GUIDES</label><output data-id="form-guides">0</output></div>
-      <div class="chips" data-id="form-live-row"><button data-id="form-live" aria-pressed="false" title="Live link (Shift+L): a new Loft or Sweep is made again in place whenever its profiles, path or guide curves are edited, kept in the file (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
+      <div class="chips" data-id="form-live-row"><button data-id="form-live" aria-pressed="false" title="Live link (Shift+L): a new Loft, Sweep or Revolve is made again in place whenever its profiles, path or guide curves are edited, kept in the file (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
       <div data-id="form-method-row">
         <span class="label">GUIDE METHOD</span>
         <div class="seg" role="group" aria-label="Guide method">
@@ -2234,9 +2237,9 @@ export async function mount(root, backend) {
         if (!links.links.includes(l) || !linkRecipes[l.kind]) continue;
         if (!refExists(l.out) || !l.ins.every(refExists)) continue;   // undone or deleted: wait
         try {
-          const text = await linkRecipes[l.kind](l);
+          const res = await linkRecipes[l.kind](l), text = res && typeof res === 'object' ? res.text : res;
           const out = l.out.body ?? null;
-          if (out != null) pushStep({ text: `${text ?? LINK_NAMES[l.kind] ?? l.kind.toUpperCase()} (LIVE)`, id: out, tag: label(out), sources: [], constrained: true, live: true });
+          if (out != null) pushStep({ text: `${text ?? LINK_NAMES[l.kind] ?? l.kind.toUpperCase()} (LIVE)`, id: out, tag: label(out), sources: [], constrained: true, live: true, ...(res?.steps > 1 ? { steps: res.steps } : {}) });
         } catch (e) { links.drop(l); toast(`${LINK_NAMES[l.kind] ?? 'THE LINKED RESULT'} NO LONGER FOLLOWS: ${say(e)} · UNLINKED`); }
       }
       drawConstraintMarks();
@@ -2447,7 +2450,7 @@ export async function mount(root, backend) {
     return `SQUARE · SIDES WITHIN ${fit.gap < 1e-4 ? '< 0.0001' : fit.gap.toFixed(4)} MM`;
   };
   // Loft and Sweep with LIVE on: made again in place from the newest versions of their curves.
-  LINK_NAMES.form = 'LOFT / SWEEP';
+  LINK_NAMES.form = 'LOFT / SWEEP / REVOLVE';
   linkRecipes.form = async l => {
     const ids = l.ins.map(r => headOf(r.curve, curveExists));
     if (ids.some(x => x == null)) throw new Error('a curve it was made from is gone');
@@ -2456,6 +2459,48 @@ export async function mount(root, backend) {
     const { scene: list } = await backend.commitForm(full);
     await showScene(list);
     return `${String(req.kind ?? 'form').toUpperCase()}`;
+  };
+  // Pipe and Patch with LIVE on (the shared system on the commands that only make new bodies): the
+  // command's own commit run again on the newest inputs, its body then taking the linked one's place
+  // (adoptBody), both kernel steps one undo step.
+  async function remakeInto(l, how, req) {
+    if (!backend.adoptBody) throw new Error('live links for this command are not in this build yet');
+    const made = await backend[how](req);
+    const from = made.id ?? made.ids?.[0];
+    try {
+      if ((made.ids?.length ?? 1) !== 1 || from == null) throw new Error('it no longer makes one body');
+      await showScene(await backend.adoptBody({ into: l.out.body, from }));
+    } catch (e) { await showScene(await backend.undo()); throw e; }
+    return 2;
+  }
+  LINK_NAMES.pipe = 'PIPE';
+  linkRecipes.pipe = async l => {
+    const ids = l.ins.map(r => headOf(r.curve, curveExists));
+    if (ids.some(x => x == null)) throw new Error('its path is gone');
+    return { text: 'PIPE', steps: await remakeInto(l, 'commitPipe', { ...l.options.req, curves: [ids[0]], ...(ids.length > 1 ? { profile: ids[1] } : {}) }) };
+  };
+  LINK_NAMES.extrude = 'EXTRUDE';
+  linkRecipes.extrude = async l => {
+    const id = headOf(l.ins[0].curve, curveExists);
+    if (id == null) throw new Error('its region is gone');
+    return { text: 'EXTRUDE', steps: await remakeInto(l, 'commit', { ...l.options.req, region: id }) };
+  };
+  LINK_NAMES.patch = 'PATCH';
+  linkRecipes.patch = async l => {
+    const curves = [], edges = [];
+    for (const [i, r] of l.ins.entries()) {
+      if (r.body != null) {
+        const n = linkedEdge(r);
+        if (n < 0) throw new Error('an edge of its loop can no longer be found');
+        edges.push({ ...l.options.edges[i], body: r.body, edge: n });
+      } else {
+        const id = headOf(r.curve, curveExists);
+        if (id == null) throw new Error('a curve of its loop is gone');
+        curves.push(id);
+      }
+    }
+    const steps = await remakeInto(l, 'commitPatch', { ...l.options.req, curves, edges });
+    return { text: 'PATCH', steps };
   };
   // Edge Align (Align Surface) with LIVE on: the same seam kept with all of Align's options.
   LINK_NAMES['edge-align'] = 'EDGE ALIGN';
@@ -9655,6 +9700,9 @@ export async function mount(root, backend) {
     lastTool = 'extrude';
     showTool('extrude');
     setState('none');
+    c.setLive = on => { c.live = on; $('ex-live').setAttribute('aria-pressed', String(!!on)); };
+    c.setLive(liveByDefault());
+    $('ex-live').onclick = () => { if (cmd === c) c.key('live'); };
     // The target: shown in the panel, and picked again with TARGET (regions only; a face extrudes
     // on its own body, curves make new sheets).
     c.syncTarget = () => {
@@ -9745,6 +9793,7 @@ export async function mount(root, backend) {
         setHud(c.picking === 'freestyle' ? 'CLICK THE START POINT' : c.picking === 'pivot' ? 'CLICK WHERE THE GIZMO GOES' : 'DRAG THE DOT');
         return true;
       }
+      if (action === 'live') { c.setLive(!c.live); toast(c.live ? 'LIVE: THE BODY FOLLOWS ITS REGION (NEW BODY ONLY)' : 'LIVE OFF'); return true; }
       if (action === 'individual') {
         if (!c.src.faces?.length) { toast('INDIVIDUAL NEEDS TWO FACES OR MORE'); return true; }
         setExtrudeShape({ individual: !c.individual });
@@ -9902,7 +9951,14 @@ export async function mount(root, backend) {
       const { id, scene: list } = await backend.commit(req);
       endCmd('committed');
       const extra = [c.lock ? 'BOTH SIDES' : c.back > 0 && `−${c.back}`, c.angle && `${c.angle}°`, c.thickness && `T ${c.thickness}`, c.direction && 'FREESTYLE', c.individual && 'INDIVIDUAL', c.keep && 'KEEP TOOLS'].filter(Boolean).join(' ');
-      record(`EXTRUDE ${fmt(req.distance)}${extra ? ` ${extra}` : ''}${req.op === 'auto' ? '' : ` ${req.op.toUpperCase()}`}`, id);
+      // LIVE (one drawn region made into a body of its own): extruded again in place when the curve changes.
+      const live = c.live && typeof req.region === 'number' && !req.moreRegions?.length && !before.has(id) && current.length + 1 === list.length;
+      if (c.live && !live) toast('LIVE LINKS A NEW BODY EXTRUDED FROM ONE DRAWN REGION; THIS ONE STAYS AS IT IS');
+      record(`EXTRUDE ${fmt(req.distance)}${extra ? ` ${extra}` : ''}${req.op === 'auto' ? '' : ` ${req.op.toUpperCase()}`}${live ? ' · LIVE' : ''}`, id);
+      if (live) {
+        const { region, ...rest } = req;
+        setTimeout(() => { const l = addLink({ kind: 'extrude', out: { body: id }, ins: [{ curve: [region] }], options: { req: { ...rest, target: null, op: 'new' } } }); if (l) { const b = bodyOf(id); if (b?.positions?.length) l.badgeAt = [0, 1, 2].map(k => { let t = 0; for (let i = k; i < b.positions.length; i += 3) t += b.positions[i]; return t / (b.positions.length / 3); }); drawConstraintMarks(); } }, 0);
+      }
       await showScene(list);
       sel.replace({ kind: 'solid', body: id });
       // Curves extruded: every new sheet is selected.
@@ -13753,6 +13809,7 @@ export async function mount(root, backend) {
       c.preview();
     };
     c.key = action => {
+      if (action === 'live') { $('pipe-live').click(); return true; }
       if (OPS[action]) { c.op = action; syncOps(); c.preview(); return true; }
       if (action === 'keep') { c.keep = !c.keep; syncOps(); c.preview(); return true; }
       if (action === 'diameter') { if (c.gizmo) { c.gizmo.activate(lastPointer); return true; } action = 'radius'; }
@@ -13774,9 +13831,17 @@ export async function mount(root, backend) {
     c.finish = async () => {
       if (!c.curves.length || (c.op !== 'new' && c.target === null)) { setState('failed'); return toast($('pipe-hint').textContent); }
       try {
-        const { ids, scene: list } = await backend.commitPipe(c.request());
+        const req = c.request();
+        const { ids, scene: list } = await backend.commitPipe(req);
         endCmd('committed');
-        record(describe(), ids[0]);
+        // LIVE (one drawn path, new body): the pipe is made again in place when its path changes.
+        const live = c.live && ids.length === 1 && c.op === 'new' && req.curves.length === 1 && typeof req.curves[0] === 'number' && (req.profile === undefined || typeof req.profile === 'number');
+        if (c.live && !live) toast('LIVE LINKS A NEW PIPE ALONG ONE DRAWN CURVE; THIS ONE STAYS AS IT IS');
+        record(`${describe()}${live ? ' · LIVE' : ''}`, ids[0]);
+        if (live) {
+          const { curves, profile, ...rest } = req, id = ids[0];
+          setTimeout(() => { const l = addLink({ kind: 'pipe', out: { body: id }, ins: [{ curve: [curves[0]] }, ...(typeof profile === 'number' ? [{ curve: [profile] }] : [])], options: { req: rest } }); if (l) { const b = bodyOf(id); if (b?.positions?.length) l.badgeAt = [0, 1, 2].map(k => { let t = 0; for (let i = k; i < b.positions.length; i += 3) t += b.positions[i]; return t / (b.positions.length / 3); }); drawConstraintMarks(); } }, 0);
+        }
         await showScene(list);
         selectSolids(ids);
         selectionChanged({ quiet: true });
@@ -13784,6 +13849,10 @@ export async function mount(root, backend) {
     };
     c.abort = () => endCmd('cancelled');
     c.cleanup = () => { clearPreview(); showFailed([]); for (const g of [c.gizmo, c.wall, c.turn]) g?.dispose(); };
+    c.live = liveByDefault();
+    c.setLive = on => { c.live = on; $('pipe-live').setAttribute('aria-pressed', String(!!on)); };
+    c.setLive(c.live);
+    $('pipe-live').onclick = () => { if (cmd === c) { c.setLive(!c.live); toast(c.live ? 'LIVE: THE PIPE FOLLOWS ITS PATH' : 'LIVE OFF'); } };
     syncOps();
     c.onSelection();
   }
@@ -14189,6 +14258,7 @@ export async function mount(root, backend) {
     c.setMethod = m => { c.method = m; c.methodSet = true; c.onSelection(); };
     c.setFaces = f => { c.faces = f; c.onSelection(); };
     c.key = action => {
+      if (action === 'live') { $('patch-live').click(); return true; }
       // T cycles the continuity, as the manual lists it: Planar, G0, G1, G2.
       if (action === 'tangent') c.setCont({ planar: 'G0', G0: 'G1', G1: 'G2', G2: 'planar' }[c.cont]);
       else if (action === 'individual') c.individual = !c.individual;
@@ -14280,7 +14350,14 @@ export async function mount(root, backend) {
           }
           made.push(result.id);
           list = result.scene;
-          record(c.method !== 'fill' ? `PATCH TRIM TO ${c.method.toUpperCase()}` : `PATCH${c.cont === 'planar' ? ' PLANAR' : LEVEL[c.cont] && c.edges.length ? ` ${c.cont}` : ''}`, result.id);
+          // LIVE (Fill, one loop of drawn curves and edges, no guides): made again when a side changes.
+          const live = c.live && c.method === 'fill' && !r.guides?.length && r.curves.every(x => typeof x === 'number');
+          record(`${c.method !== 'fill' ? `PATCH TRIM TO ${c.method.toUpperCase()}` : `PATCH${c.cont === 'planar' ? ' PLANAR' : LEVEL[c.cont] && c.edges.length ? ` ${c.cont}` : ''}`}${live ? ' · LIVE' : ''}`, result.id);
+          if (live) {
+            const { curves, edges, ...rest } = r, id = result.id;
+            const ins = [...edges.map(e => ({ body: e.body, mark: edgeMark(edgeNow(e.body, e.edge)) })), ...curves.map(x => ({ curve: [x] }))];
+            setTimeout(() => { const l = addLink({ kind: 'patch', out: { body: id }, ins, options: { req: rest, edges: edges.map(({ body, edge, ...o }) => o) } }); if (l) { const b = bodyOf(id); if (b?.positions?.length) l.badgeAt = [0, 1, 2].map(k => { let t = 0; for (let i = k; i < b.positions.length; i += 3) t += b.positions[i]; return t / (b.positions.length / 3); }); drawConstraintMarks(); } }, 0);
+          }
         }
         endCmd('committed');
       } catch (e) { setState('failed'); toast(say(e)); }
@@ -14299,6 +14376,10 @@ export async function mount(root, backend) {
     };
     c.abort = () => endCmd('cancelled');
     c.cleanup = () => { clearPreview(); dots.hidden = true; dots.innerHTML = ''; };
+    c.live = liveByDefault();
+    c.setLive = on => { c.live = on; $('patch-live').setAttribute('aria-pressed', String(!!on)); };
+    c.setLive(c.live);
+    $('patch-live').onclick = () => { if (cmd === c) { c.setLive(!c.live); toast(c.live ? 'LIVE: THE PATCH FOLLOWS ITS LOOP' : 'LIVE OFF'); } };
     c.onSelection();
   }
 
@@ -17747,8 +17828,8 @@ export async function mount(root, backend) {
     $('form-path-row').hidden = id !== 'sweep';
     $('form-ops').hidden = id === 'loft';
     $('form-guides-row').hidden = id === 'revolve';
-    $('form-live-row').hidden = id === 'revolve';
-    c.live = id !== 'revolve' && liveByDefault();
+    $('form-live-row').hidden = false;
+    c.live = liveByDefault();
     const liveChip = () => $('form-live').setAttribute('aria-pressed', String(!!c.live));
     liveChip();
     $('form-live').onclick = () => c.key('live');
@@ -17770,7 +17851,7 @@ export async function mount(root, backend) {
     c.hint = hint;
     c.onSelection = () => drawOverlays();
     c.key = action => {
-      if (action === 'live' && id !== 'revolve') { c.live = !c.live; liveChip(); toast(c.live ? 'LIVE: THE SHAPE FOLLOWS ITS CURVES (NEW BODY ONLY)' : 'LIVE OFF'); return true; }
+      if (action === 'live') { c.live = !c.live; liveChip(); toast(c.live ? 'LIVE: THE SHAPE FOLLOWS ITS CURVES (NEW BODY ONLY)' : 'LIVE OFF'); return true; }
       // A and Shift+T, as in Plasticity: the pointer sets the angle (round the axis) or the wall
       // thickness (how far it moves from where the key was pressed); a click keeps it. Before the
       // axis is placed, they type the value instead.
@@ -18120,8 +18201,8 @@ export async function mount(root, backend) {
       const what = c.id === 'revolve' ? `REVOLVE ${c.angle}°${c.thickness ? ` T ${c.thickness}` : ''}` : c.id === 'loft' ? `LOFT ×${c.regions.length}${c.guides.length ? ` · ${c.guides.length} GUIDES` : ''}` : `SWEEP${c.twist ? ` ${c.twist}°` : ''}${c.scale !== 1 ? ` ×${c.scale}` : ''}${c.guides.length ? ` · ${c.guides.length === 2 ? '2 GUIDES' : 'GUIDE'} ${c.method.toUpperCase()}` : ''}${c.align === 'parallel' ? ' · PARALLEL' : ''}${c.corner === 'round' ? ' · ROUND' : ''}`;
       // LIVE (Loft, Sweep, new body, curves only): made again in place when its curves change.
       const curvesOnly = !req.profile && !req.face && !req.pathCurve && (req.guides ?? []).every(g => typeof g === 'number');
-      const live = c.live && c.id !== 'revolve' && req.op === 'new' && curvesOnly;
-      if (c.live && !live) toast('LIVE LINKS A NEW LOFT OR SWEEP MADE FROM CURVES; THIS ONE STAYS AS IT IS');
+      const live = c.live && req.op === 'new' && curvesOnly;
+      if (c.live && !live) toast('LIVE LINKS A NEW LOFT, SWEEP OR REVOLVE MADE FROM CURVES; THIS ONE STAYS AS IT IS');
       record(`${what}${req.op === 'new' ? '' : ` ${req.op.toUpperCase()}`}${req.keep && req.op !== 'new' ? ' · KEEP TOOLS' : ''}${live ? ' · LIVE' : ''}`, id);
       await showScene(list);
       if (live) {

@@ -54,3 +54,18 @@ test('bad sizes are refused, and commit adds one body per curve in one undo step
     await be.undo();
     assert.equal(be.shapes.size, before);
 });
+
+test('adoptBody: a live result made again takes the old body\'s place in one undo step', async () => {
+    const be = new LocalBackend({ seed: 'enclosure' });
+    const c = await line(be);
+    const { ids: [first] } = await be.commitPipe({ curves: [c], radius: 2 });
+    const { ids: [again] } = await be.commitPipe({ curves: [c], radius: 3 });
+    const before = (await be.bodies()).length;
+    const scene = await be.adoptBody({ into: first, from: again });
+    assert.equal(scene.length, before - 1);
+    assert.ok(scene.some(b => b.id === first) && !scene.some(b => b.id === again));
+    const b = bounds(be.shapes.get(first));
+    close(b.max.x - b.min.x, 6, 1e-3);
+    assert.equal((await be.undo()).length, before);
+    await assert.rejects(be.adoptBody({ into: first, from: 9999 }), /no longer exists/);
+});
