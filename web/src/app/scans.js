@@ -52,6 +52,7 @@ export const SCANS = [
     { id: 'styrofoam', name: 'STYROFOAM', source: 'ambientCG', asset: 'Styrofoam001', size: 200, tint: false, color: new URL('./scans/styrofoam-color.jpg', import.meta.url).href, normal: new URL('./scans/styrofoam-normal.jpg', import.meta.url).href, arm: new URL('./scans/styrofoam-arm.jpg', import.meta.url).href },
     { id: 'cork', name: 'CORK', source: 'ambientCG', asset: 'Cork003', size: 300, tint: false, color: new URL('./scans/cork-color.jpg', import.meta.url).href, normal: new URL('./scans/cork-normal.jpg', import.meta.url).href, arm: new URL('./scans/cork-arm.jpg', import.meta.url).href },
     { id: 'osb', name: 'OSB BOARD', source: 'ambientCG', asset: 'Chipboard004', size: 600, tint: false, color: new URL('./scans/osb-color.jpg', import.meta.url).href, normal: new URL('./scans/osb-normal.jpg', import.meta.url).href, arm: new URL('./scans/osb-arm.jpg', import.meta.url).href },
+    { id: 'chips-dark', name: 'DARK CHIPS', source: 'ambientCG', asset: 'Terrazzo003', size: 250, tint: true, color: new URL('./scans/chips-dark-color.jpg', import.meta.url).href, normal: new URL('./scans/chips-dark-normal.jpg', import.meta.url).href, arm: new URL('./scans/chips-dark-arm.jpg', import.meta.url).href },
     { id: 'perforated', name: 'PERFORATED SHEET', source: 'ambientCG', asset: 'SheetMetal002', size: 60, tint: false, holes: true, color: new URL('./scans/perforated-color.png', import.meta.url).href, normal: new URL('./scans/perforated-normal.jpg', import.meta.url).href, arm: new URL('./scans/perforated-arm.jpg', import.meta.url).href },
     { id: 'wire-mesh', name: 'WIRE MESH', source: 'ambientCG', asset: 'Fence007A', size: 40, tint: true, holes: true, color: new URL('./scans/wire-mesh-color.png', import.meta.url).href, normal: new URL('./scans/wire-mesh-normal.jpg', import.meta.url).href, arm: new URL('./scans/wire-mesh-arm.jpg', import.meta.url).href },
     { id: 'fine-mesh', name: 'FINE MESH', source: 'ambientCG', asset: 'Fence008A', size: 30, tint: true, holes: true, color: new URL('./scans/fine-mesh-color.png', import.meta.url).href, normal: new URL('./scans/fine-mesh-normal.jpg', import.meta.url).href, arm: new URL('./scans/fine-mesh-arm.jpg', import.meta.url).href },
@@ -99,10 +100,19 @@ export const scanGain = s => (s?.tint ? 1.25 : 1);
 // The sets' file bytes, for exports that embed them (GLB): fetched once, kept.
 const bytes = new Map();
 /** Fetches set `id`'s three files into the cache (no-op when unknown or already there). */
+/** The bytes of a base64 data URL, or null when `url` isn't one. */
+export function dataUrlBytes(url) {
+    const m = /^data:[^;,]+;base64,(.*)$/.exec(url ?? '');
+    return m ? Uint8Array.from(atob(m[1]), ch => ch.charCodeAt(0)) : null;
+}
 export async function loadScanBytes(id) {
     const s = scanOf(id);
     if (!s) return;
     await Promise.all([s.color, s.normal, s.arm].filter(u => !bytes.has(u)).map(async u => {
+        // An imported set's pictures are data URLs: decoded here, as the desktop app's content
+        // policy doesn't let fetch() read them.
+        const data = dataUrlBytes(u);
+        if (data) { bytes.set(u, data); return; }
         const r = await fetch(u);
         if (r.ok) bytes.set(u, new Uint8Array(await r.arrayBuffer()));
     }));

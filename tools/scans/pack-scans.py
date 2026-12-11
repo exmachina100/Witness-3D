@@ -16,6 +16,7 @@ L=[('metal-brushed','acg','Metal009',0),('metal-brushed-fine','acg','Metal012',0
 ('asphalt','acg','Asphalt020S',0),('brick','acg','Bricks059',0),('clay','acg','Clay002',0),('terracotta','acg','Clay003',0),
 ('cardboard','acg','Cardboard002',0),('paper','acg','Paper001',0),('kraft-paper','acg','Paper006',0),('styrofoam','acg','Styrofoam001',0),
 ('cork','acg','Cork003',0),('osb','acg','Chipboard004',0),
+('chips-dark','acg','Terrazzo003',1),
 ('perforated','acg','SheetMetal002',0),('wire-mesh','acg','Fence007A',1),('fine-mesh','acg','Fence008A',1),('expanded-metal','acg','MetalWalkway013',1)]
 # Sets with an Opacity map: the colour file is a PNG whose alpha is the opacity (holes are cut out).
 HOLES={'perforated','wire-mesh','fine-mesh','expanded-metal'}

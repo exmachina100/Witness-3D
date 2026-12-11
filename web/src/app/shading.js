@@ -113,7 +113,8 @@ export const MATERIAL_LIBRARY = [
     { category: 'AUTOMOTIVE', name: 'INTERIOR PLASTIC', color: '#2f3033', density: 1.05, ...scan('plastic-textured', { textureScale: 150 }) },
     { category: 'AUTOMOTIVE', name: 'ALCANTARA', color: '#2a2b2e', density: 0.30, sheen: 0.6, sheenRoughness: 0.4, sheenColor: '#8a8c92', ...scan('suede', { textureScale: 120 }) },
     { category: 'AUTOMOTIVE', name: 'NAPPA LEATHER', color: '#ffffff', density: 0.86, sheen: 0.15, sheenRoughness: 0.5, ...scan('leather-smooth') },
-    { category: 'AUTOMOTIVE', name: 'FORGED CARBON', color: '#3a3a3e', roughness: 0.3, density: 1.60, clearcoat: 1, clearcoatRoughness: 0.03, ...maps('concrete', 60, 0.2, ['texture']) },
+    // No CC0 scan of forged carbon exists: a dark stone-chip scan under clearcoat stands in for its chopped-fibre flakes.
+    { category: 'AUTOMOTIVE', name: 'FORGED CARBON', color: '#4a4a50', density: 1.60, clearcoat: 1, clearcoatRoughness: 0.03, ...scan('chips-dark', { textureScale: 60, roughness: 0.6, normalStrength: 0.3 }) },
     // Metals
     { category: 'METAL', name: 'ALUMINIUM', ...measured('Aluminum', FULL), roughness: 0.35 },
     { category: 'METAL', name: 'POLISHED ALUMINIUM', ...measured('Aluminum', FULL), roughness: 0.08 },
@@ -231,6 +232,20 @@ export const MATERIAL_LIBRARY = [
     // Reference: a measured 18% grey card, to check lighting and exposure against.
     { category: 'REFERENCE', name: 'GREY CARD', ...measured('Gray Card', [...FULL, 'roughness']), density: 0.70 },
 ];
+
+/**
+ * Where a preset's values and surface come from, for its tooltip: the measured entry
+ * (physicallybased.info), the scan's source and asset id, or our own generated texture.
+ * Empty for a preset that is wholly our own choice.
+ */
+export function presetCredit(p) {
+    const out = [];
+    if (p.measured) out.push(`measured values: ${p.measured} (physicallybased.info)`);
+    const sc = scanOf(p.scan);
+    if (sc) out.push(`scan: ${sc.source} ${sc.asset} (CC0)`);
+    else if (MAP_SLOTS.some(([k]) => /^proc:/.test(p[k] ?? ''))) out.push('generated texture');
+    return out.join(' · ');
+}
 
 /** The advanced parameters as [key, label, low, high, step]; a colour where low is null. */
 export const ADVANCED_MATERIAL = [

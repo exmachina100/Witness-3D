@@ -3,6 +3,7 @@
 // set's three pictures as data URLs. Needs a canvas, so it only runs in the app.
 import { armMeans, glbMaterialImages, packSet, planSet, usablePlan } from '../textureSets.js';
 import { zipEntries, zipFile } from '../zipRead.js';
+import { dataUrlBytes } from './scans.js';
 
 // Maps that go into the half-size ARM picture are decoded at that size.
 const SMALL = new Set(['roughness', 'gloss', 'metalness', 'ao', 'arm', 'orm']);
@@ -77,7 +78,7 @@ export async function importTextureSet(files, { size = 1024, flipNormal = false 
 
 /** A normal picture (data URL) with its green flipped: DirectX to OpenGL or back. */
 export async function flipNormalGreen(url) {
-    const img = await createImageBitmap(await (await fetch(url)).blob());
+    const img = await createImageBitmap(new Blob([dataUrlBytes(url)], { type: /^data:([^;,]+)/.exec(url)?.[1] ?? 'image/jpeg' }));
     const cv = document.createElement('canvas');
     cv.width = img.width; cv.height = img.height;
     const g = cv.getContext('2d', { willReadFrequently: true });

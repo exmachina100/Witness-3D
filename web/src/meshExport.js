@@ -397,6 +397,8 @@ export function toGlb(meshes, { smoothNormals = false } = {}) {
             ...(colorTex && (scanTex ? sc.holes : PROC_HOLES.has(procKind(mat.texture)?.kind)) ? { alphaMode: 'MASK', alphaCutoff: 0.5 } : m.opacity < 1 ? { alphaMode: 'BLEND' } : {}),
             doubleSided: !!m.sheet || (!!colorTex && (scanTex ? !!sc.holes : PROC_HOLES.has(procKind(mat.texture)?.kind))),
             ...(Object.keys(ext).length ? { extensions: ext } : {}),
+            // Not glTF's to describe: density (g/cm³, for mass) and the measured source ride along as extras.
+            ...(mat.density > 0 ? { extras: { density: mat.density, ...(mat.measured ? { measured: mat.measured } : {}) } } : {}),
         });
         gltfMeshes.push({ name: m.name, primitives: [{ attributes, material: materials.length - 1 }] });
         nodes.push({ name: m.name, mesh: gltfMeshes.length - 1 });

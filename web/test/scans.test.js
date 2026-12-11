@@ -79,3 +79,14 @@ test('an imported texture set joins the scans for the session and is checked', a
     clearCustomScans();
     assert.equal(scanOf(id), null);
 });
+
+test("an imported set's pictures are read for export without fetch", async () => {
+    const { clearCustomScans, dataUrlBytes, loadScanBytes, registerScan, scanBytes } = await import('../src/app/scans.js');
+    const px = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 7]).toString('base64')}`;
+    assert.deepEqual([...dataUrlBytes(px)], [0xff, 0xd8, 7]);
+    assert.equal(dataUrlBytes('./scans/oak-color.jpg'), null);
+    registerScan({ id: 'set:bytes', name: 'B', size: 100, color: px, normal: px, arm: px });
+    await loadScanBytes('set:bytes');
+    assert.equal(scanBytes(px)[2], 7);
+    clearCustomScans();
+});
