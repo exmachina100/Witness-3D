@@ -161,6 +161,7 @@ import { scrubFields } from './scrub.js';
 import { ViewHistory } from './viewHistory.js';
 import { NonProp } from './nonProp.js';
 import { checkMeasure, circleOf3, measureAxis, measureShape, radiusMeasure } from './measures.js';
+import { CONTINUITY_LEVELS, alongEdge, sampleState, seamResult, seamSamples } from '../continuityCheck.js';
 import { arcPoints, circleThrough, curveFromNurbs, cvPoints, ellipsePoints, endTangent, helixPoints, loops, nurbsLoop, nurbsPoints, polygonCorners, spiralAngle, tangentArc, tangentArcEnds } from '../curves.js';
 
 const KEYS = {
@@ -229,7 +230,7 @@ const KEYS = {
   'measure-distance': [['CLICK', 'TWO POINTS'], ['MOVE', 'PICKS THE AXIS'], ['CLICK', 'PLACE'], ['RMB', 'PLACE STRAIGHT'], ['ESC', 'DONE']],
   'measure-radius': [['CLICK', 'A ROUND EDGE OR CURVE'], ['CLICK', 'PLACE'], ['ESC', 'DONE']],
   'move-measure': [['MOVE', 'MOVE IT'], ['CLICK', 'PLACE'], ['ESC', 'CANCEL']],
-  'measure-continuity': [['CLICK', 'NEAR TWO CURVE ENDS'], ['ESC', 'DONE']],
+  'measure-continuity': [['SELECT', 'TWO TOUCHING SURFACE EDGES'], ['TAB', 'CONTINUITY G0 G1 G2'], ['⏎ / RMB', 'OK'], ['CLICK', 'OR TWO CURVE ENDS']],
   export: [['CLICK', 'A FORMAT'], ['ESC', 'CANCEL']],
   'export-mesh': [['TYPE', 'OPTIONS IN THE DIALOG'], ['⏎ / RMB', 'SAVE'], ['ESC', 'CANCEL']],
   'export-drawing': [['VIEW', 'AS THE CAMERA SEES IT'], ['H', 'HIDDEN LINES'], ['C', 'CURVES'], ['⏎ / RMB', 'SAVE'], ['ESC', 'CANCEL']],
@@ -885,6 +886,17 @@ const SHELL = `
       <div class="seg" role="group" aria-label="Section plane"><button data-saplane="selection" aria-pressed="true" title="The selected face">SELECTION</button><button data-saplane="previous" aria-pressed="false" title="Where the last section was">PREVIOUS</button><button data-saplane="cplane" aria-pressed="false" title="The construction plane">CPLANE</button></div>
       <div class="field"><label for="w3d-sa-d">DISTANCE</label><input id="w3d-sa-d" data-id="sa-d" type="number" step="1" value="0" title="How far the slice moves into the model (D)"></div>
       <div class="chips"><button data-id="sa-flip" aria-pressed="false" title="Keep the other side (F)"><kbd>F</kbd>FLIP</button></div>
+    </div>
+    <div class="sec" data-panel="measure-continuity" hidden>
+      <span class="hint" data-id="mc-hint">—</span>
+      <div data-id="mc-seam" hidden>
+        <span class="label">CONTINUITY</span>
+        <div class="seg" role="group" aria-label="Continuity to measure"><button data-mclevel="G0" aria-pressed="false" title="G0: the surfaces touch (Tab)">G0</button><button data-mclevel="G1" aria-pressed="true" title="G1: the surfaces are tangent (Tab)">G1</button><button data-mclevel="G2" aria-pressed="false" title="G2: the surfaces have the same curvature (Tab)">G2</button></div>
+        <div class="field" title="Comb height for each millimetre of gap"><label for="w3d-mc-s0">G0 SCALE</label><input id="w3d-mc-s0" data-id="mc-s0" type="number" step="1" min="0" value="10"></div>
+        <div class="field" title="Comb height for each degree between the surfaces"><label for="w3d-mc-s1">G1 SCALE</label><input id="w3d-mc-s1" data-id="mc-s1" type="number" step="0.1" min="0" value="0.2"></div>
+        <div class="field" title="Comb height for each percent of curvature difference"><label for="w3d-mc-s2">G2 SCALE</label><input id="w3d-mc-s2" data-id="mc-s2" type="number" step="0.05" min="0" value="0.1"></div>
+        <div class="chips"><button data-id="mc-max" aria-pressed="true" title="Show maxes: show the largest value on the comb">SHOW MAXES</button></div>
+      </div>
     </div>
     <div class="sec" data-panel="dimension" hidden>
       <span class="hint" data-id="dm-hint">—</span>
@@ -5577,8 +5589,8 @@ export async function mount(root, backend) {
       const row = document.createElement('div');
       row.className = 'row-item curve measurement' + (m.hidden ? ' off' : '');
       row.setAttribute('aria-current', pickedMeasure === m.id);
-      const name = m.kind === 'radius' ? 'RADIUS' : m.axis ? 'DISTANCE' : 'STRAIGHT';
-      row.innerHTML = `${icon('measure')}<span class="name" title="${m.kind === 'radius' ? 'Measure Radius' : m.axis ? 'Measure Distance along an axis' : 'Measure Distance, straight'}">${measureText(m)}</span><span class="tag" title="${name}">M-${String(m.id).padStart(2, '0')}</span><button class="eye" aria-pressed="${!m.hidden}" aria-label="Show or hide">${icon('eye')}</button><button class="drop" aria-label="Remove" title="Remove this measurement">${icon('delete')}</button>`;
+      const name = m.kind === 'continuity' ? 'CONTINUITY' : m.kind === 'radius' ? 'RADIUS' : m.axis ? 'DISTANCE' : 'STRAIGHT';
+      row.innerHTML = `${icon('measure')}<span class="name" title="${m.kind === 'continuity' ? 'Measure Continuity' : m.kind === 'radius' ? 'Measure Radius' : m.axis ? 'Measure Distance along an axis' : 'Measure Distance, straight'}">${measureText(m)}</span><span class="tag" title="${name}">M-${String(m.id).padStart(2, '0')}</span><button class="eye" aria-pressed="${!m.hidden}" aria-label="Show or hide">${icon('eye')}</button><button class="drop" aria-label="Remove" title="Remove this measurement">${icon('delete')}</button>`;
       row.onclick = e => {
         if (e.target.closest('.eye')) { m.hidden = !m.hidden; return measuresChanged(); }
         if (e.target.closest('.drop')) { measures = measures.filter(x => x !== m); return measuresChanged(); }
@@ -5794,7 +5806,10 @@ export async function mount(root, backend) {
   const measureGroup = new THREE.Group();
   const measureMat = new THREE.LineBasicMaterial({ color: 0x6cbf5f, depthTest: false });
   scene.add(measureGroup);
-  const measureText = (m, s = measureShape(m)) => `${m.kind === 'radius' ? 'R ' : ''}${len(s.value.toFixed(3))} ${U()}`;
+  const continuityValue = (m, v) => m.level === 'G0' ? `${len(v.toFixed(4))} ${U()}` : m.level === 'G1' ? `${v.toFixed(3)}°` : `${v.toFixed(1)} %`;
+  const measureText = (m, s = measureShape(m)) => m.kind === 'continuity'
+    ? `${m.level} ${seamResult(m.samples, m.level).ok ? 'OK' : 'NOT OK'} · ${continuityValue(m, s.value)}`
+    : `${m.kind === 'radius' ? 'R ' : ''}${len(s.value.toFixed(3))} ${U()}`;
   /** The measurements, with `extra` (one being placed) drawn too. */
   function drawMeasures(extra = null) {
     for (const o of [...measureGroup.children]) { o.geometry.dispose(); o.removeFromParent(); }
@@ -5812,6 +5827,27 @@ export async function mount(root, backend) {
       el.textContent = measureText(m, s);
       host?.append(el);
       measureLabels.push({ el, at: new THREE.Vector3(...s.label) });
+      if (m.kind === 'continuity') {
+        // Plasticity's marks along the seam: green check (holds), yellow check (G2 on flat
+        // surfaces), yellow warning (only the level below holds), red cross (fails).
+        el.classList.add('cont');
+        m.samples.forEach((smp, i) => {
+          const state = sampleState(smp, m.level);
+          const mark = document.createElement('span');
+          mark.className = `measure-mark ${state}`;
+          mark.innerHTML = icon(state === 'fail' ? 'close' : state === 'near' ? 'warning' : 'check');
+          mark.title = `${m.level}: ${continuityValue(m, m.level === 'G0' ? smp.gap : m.level === 'G1' ? smp.angle : smp.bend)}`;
+          host?.append(mark);
+          measureLabels.push({ el: mark, at: new THREE.Vector3(...smp.at) });
+        });
+        if (m.maxes && s.value > 0) {
+          const top = document.createElement('span');
+          top.className = 'measure-tag max';
+          top.textContent = `MAX ${continuityValue(m, s.value)}`;
+          host?.append(top);
+          measureLabels.push({ el: top, at: new THREE.Vector3(...s.tips[s.max]) });
+        }
+      }
     }
     placeMeasureLabels();
   }
@@ -5859,6 +5895,7 @@ export async function mount(root, backend) {
   function startMoveMeasure() {
     const m = measures.find(x => x.id === pickedMeasure);
     if (!m) return toast('PICK A MEASUREMENT IN THE OUTLINER');
+    if (m.kind === 'continuity') return toast('A CONTINUITY MEASUREMENT STAYS ON ITS EDGE');
     const c = cmd = { id: 'move-measure', from: null, orig: m };
     lastTool = 'move-measure';
     showTool('move-measure');
@@ -15612,11 +15649,83 @@ export async function mount(root, backend) {
     sync();
   }
 
+  /**
+   * Measure Continuity on surfaces: the faces on the selected edges (two edges that touch, or one
+   * edge between two faces) compared along the edge. Continuity G0 / G1 / G2 (Tab) sets what the
+   * comb and the marks show; OK keeps the result under Measurements in the Outliner. The scales'
+   * starting values and the marks' exact rules are inferred (the manual names them only).
+   */
+  function startSeamContinuity(edges) {
+    if (!backend.edgeFaces) return toast('MEASURE CONTINUITY ON SURFACES IS NOT IN THIS BUILD YET');
+    const c = cmd = { id: 'measure-continuity', seam: true, level: 'G1', maxes: true, samples: null };
+    lastTool = 'measure-continuity';
+    showTool('measure-continuity');
+    $('mc-seam').hidden = false;
+    setState('none');
+    const scale = () => ({ G0: Math.max(0, num('mc-s0')), G1: Math.max(0, num('mc-s1')), G2: Math.max(0, num('mc-s2')) });
+    const pending = () => ({ id: 0, kind: 'continuity', level: c.level, scale: scale(), maxes: c.maxes, samples: c.samples });
+    const say2 = text => { $('mc-hint').textContent = text; setHud(text); };
+    c.show = () => {
+      for (const b of $$('[data-mclevel]')) b.setAttribute('aria-pressed', String(b.dataset.mclevel === c.level));
+      $('mc-max').setAttribute('aria-pressed', String(c.maxes));
+      if (!c.samples) return;
+      const r = seamResult(c.samples, c.level);
+      drawMeasures(pending());
+      say2(`${c.level} ${r.ok ? 'OK' : 'NOT OK'} · GAP ${len(r.gap.toFixed(4))} ${U()} · ANGLE ${r.angle.toFixed(3)}° · CURVATURE ${r.bend.toFixed(1)} %`);
+      setState(r.ok ? 'updated' : 'failed');
+    };
+    c.setLevel = g => { c.level = g; c.show(); };
+    c.key = action => {
+      if (action !== 'continuity') return false;
+      c.setLevel(CONTINUITY_LEVELS[(CONTINUITY_LEVELS.indexOf(c.level) + 1) % CONTINUITY_LEVELS.length]);
+      return true;
+    };
+    c.finish = () => {
+      if (!c.samples) return toast($('mc-hint').textContent);
+      const m = { ...pending(), id: nextMeasure++ };
+      measures.push(m);
+      endCmd('committed');
+      measuresChanged();
+      toast(`${measureText(m)} · IN THE OUTLINER, MEASUREMENTS`);
+    };
+    c.abort = () => endCmd('cancelled');
+    c.cleanup = () => drawMeasures();
+    say2('MEASURING');
+    (async () => {
+      const [A, B] = edges.length === 2 ? edges.map(e => ({ body: e.body, edge: e.n })) : [{ body: edges[0].body, edge: edges[0].n }, null];
+      const pts = alongEdge(bodyOf(A.body)?.edges?.[A.edge] ?? [], 12);
+      if (!pts.length) throw new Error('that edge has no length');
+      const at = pts.map(p => p.at), far = (list, away) => list.reduce((b, f) => Math.hypot(...f.middle.map((v, i) => v - away[i])) > Math.hypot(...b.middle.map((v, i) => v - away[i])) ? f : b);
+      const fa = readEdgeFaces(await backend.edgeFaces({ body: A.body, edge: A.edge, points: at }), at.length);
+      let framesA, framesB;
+      if (!B) {
+        if (fa.length < 2) throw new Error('this edge has one surface: select the edge of the other surface also');
+        [framesA, framesB] = [fa[0].frames, fa[1].frames];
+      } else {
+        const fb = readEdgeFaces(await backend.edgeFaces({ body: B.body, edge: B.edge, points: at }), at.length);
+        if (!fa.length || !fb.length) throw new Error('an edge has no surface');
+        // Each edge's own surface: the one that lies away from the other edge.
+        const midB = alongEdge(bodyOf(B.body)?.edges?.[B.edge] ?? [], 1)[0]?.at ?? at[0];
+        framesA = far(fa, midB).frames;
+        framesB = far(fb, at[Math.floor(at.length / 2)]).frames;
+      }
+      if (cmd !== c) return;
+      c.samples = seamSamples(framesA, framesB, pts.map(p => p.tangent)).map(({ at, normal, gap, angle, bend, flat }) => ({ at, normal, gap, angle, bend, flat }));
+      c.show();
+    })().catch(e => { if (cmd === c) { say2(say(e)); setState('failed'); } });
+  }
+
   /** Plasticity's Measure Continuity: click near where two curves meet; G0, G1 or G2 with the numbers. */
   function startMeasureContinuity() {
+    // Plasticity's Measure Continuity: "Select two adjacent, touching surface edges". With one or
+    // two edges selected the surfaces are measured along the edge; with none, two curve ends.
+    const picked = sel.list('edge');
+    if (picked.length === 1 || picked.length === 2) return startSeamContinuity(picked);
     const c = cmd = { id: 'measure-continuity', first: null };
     lastTool = 'measure-continuity';
     showTool('measure-continuity');
+    $('mc-seam').hidden = true;
+    $('mc-hint').textContent = 'SELECT TWO TOUCHING SURFACE EDGES FIRST, OR CLICK TWO CURVE ENDS';
     setState('none');
     setHud('CLICK THE FIRST CURVE NEAR ITS END');
     const endPick = e => {
@@ -21994,6 +22103,9 @@ export async function mount(root, backend) {
   for (const b of $$('[data-pacont]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setContinuity(b.dataset.pacont);
   for (const b of $$('[data-padir]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setDirection(b.dataset.padir);
   $('pa-vector').onclick = () => cmd?.id === 'project-align' && cmd.key('vector');
+  for (const b of $$('[data-mclevel]')) b.onclick = () => cmd?.id === 'measure-continuity' && cmd.seam && cmd.setLevel(b.dataset.mclevel);
+  for (const id of ['mc-s0', 'mc-s1', 'mc-s2']) $(id).addEventListener('input', () => cmd?.id === 'measure-continuity' && cmd.seam && cmd.show());
+  $('mc-max').onclick = () => { if (cmd?.id === 'measure-continuity' && cmd.seam) { cmd.maxes = !cmd.maxes; cmd.show(); } };
   $('pa-constrain').onclick = () => cmd?.id === 'project-align' && cmd.key('constrain');
   for (const id of ['pa-t', 'pa-blend']) $(id).addEventListener('input', () => cmd?.id === 'project-align' && num('pa-t') > 0 && cmd.preview());
   for (const b of $$('[data-ascont]')) b.onclick = () => cmd?.id === 'align-surface' && cmd.setContinuity(b.dataset.ascont);
