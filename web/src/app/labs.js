@@ -17,7 +17,7 @@ import { planFaceLayout } from '../layoutPlanner.js';
 import { checkSurface, HIGHLIGHT_JUMP, ZONES } from '../surfaceCheck.js';
 import { SLIVER_WIDTH, findSlivers, healSlivers } from '../slivers.js';
 import { GATE_RULES, facets, runGate } from '../qualityGate.js';
-import { PART_RULES, bossSize, ribSize } from '../partFeatures.js';
+import { PART_RULES, bossSize, ribSize } from '../partRules.js';
 import { labsSession } from '../labsTools.js';
 import { runAgent } from '../labsAgent.js';
 

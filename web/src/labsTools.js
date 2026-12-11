@@ -16,7 +16,7 @@ import { planFaceLayout } from './layoutPlanner.js';
 import { checkSurface, HIGHLIGHT_JUMP } from './surfaceCheck.js';
 import { SLIVER_WIDTH, findSlivers, healSlivers } from './slivers.js';
 import { GATE_RULES, runGate } from './qualityGate.js';
-import { PART_RULES, bossSize, ribSize } from './partFeatures.js';
+import { PART_RULES, bossSize, ribSize } from './partRules.js';
 
 const r4 = v => (v === null || v === undefined ? null : Math.round(v * 1e4) / 1e4);
 const pt = p => p.map(v => Math.round(v * 100) / 100);
