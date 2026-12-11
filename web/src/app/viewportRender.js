@@ -51,6 +51,16 @@ export function cameraKey(camera, width = 0, height = 0) {
 
 /** While the view moves the solids are drawn no smaller than this share of the canvas (each way). */
 export const MIN_SCALE = 0.4;
+
+/**
+ * Multisample count for the moving view at a share `scale` of the canvas. Full size gets 4. A reduced
+ * view gets 2, because its pixels are larger and stair-steps show more. The lowest scale gets none:
+ * that GPU has no time to spare.
+ */
+export function moveSamples(scale) {
+    if (scale >= 1) return 4;
+    return scale > MIN_SCALE + 0.05 ? 2 : 0;
+}
 /**
  * The next moving-frame scale from the last one and the time the last frame took: down when a frame
  * runs past 36 ms (under about 28 a second), back up when it has room (under 20 ms), in steps that
@@ -455,8 +465,8 @@ export class ViewportRender {
         this.lastMoving = now;
         const k = this.moveScale;
         const mw = Math.max(1, Math.round(w * k)), mh = Math.max(1, Math.round(h * k));
-        // Full size keeps the canvas's smooth edges (multisampled); a reduced one doesn't need them.
-        const samples = k >= 1 ? 4 : 0;
+        // Edges stay smooth while the view moves (multisampled); see moveSamples.
+        const samples = moveSamples(k);
         if (!this.moveTarget || this.moveTarget.width !== mw || this.moveTarget.height !== mh || this.moveTarget.samples !== samples) {
             this.moveTarget?.dispose();
             this.moveTarget = new THREE.WebGLRenderTarget(mw, mh, { type: THREE.HalfFloatType, samples });
