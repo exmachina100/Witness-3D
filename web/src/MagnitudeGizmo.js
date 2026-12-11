@@ -125,7 +125,9 @@ export class MagnitudeGizmo extends THREE.Group {
         this.onAngle = onAngle;
         this.angleRange = range;
         if (this.ring) return;
-        this.ringMat = roundPoint(new THREE.PointsMaterial({ color: RING, size: RING_PX, sizeAttenuation: false, depthTest: false, transparent: true }), { shape: 'ring' });
+        // Classic draws Plasticity's solid white ring; Focus its own fine outline ring, a little wider.
+        const soft = MagnitudeGizmo.style === 'soft';
+        this.ringMat = roundPoint(new THREE.PointsMaterial({ color: RING, size: soft ? RING_PX + 4 : RING_PX, sizeAttenuation: false, depthTest: false, transparent: true }), soft ? { shape: 'thin', outline: null } : { shape: 'ring' });
         this.ring = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)), this.ringMat);
         this.ring.frustumCulled = false;
         this.ring.raycast = () => { };
