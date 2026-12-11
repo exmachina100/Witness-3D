@@ -1952,6 +1952,15 @@ export class LocalBackend {
     }
 
     /** Delete bodies, as one undo step. */
+    /** A live result made again: body `into` takes body `from`'s shape and `from` goes (one undo step). */
+    async adoptBody({ into, from }) {
+        if (into === from || !this.shapes.has(into) || !this.shapes.has(from)) throw new Error('that body no longer exists');
+        this.checkpoint();
+        this.put(into, this.shapes.get(from));
+        this.shapes.delete(from); this.refs.delete(from);
+        return this.bodies();
+    }
+
     async deleteBodies(ids) {
         if (!ids.length) throw new Error('nothing to do');
         if (ids.some(id => !this.shapes.has(id))) throw new Error('that body no longer exists');

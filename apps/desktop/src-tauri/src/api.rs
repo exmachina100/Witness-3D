@@ -1181,6 +1181,17 @@ pub fn delete_bodies(m: &Model, ids: Vec<BodyId>) -> Result<Vec<Body>, ApiError>
     m.call(move |doc| { doc.commit_delete(&ids)?; Ok(bodies(doc)?) })
 }
 
+/// A live result made again: body `into` takes body `from`'s shape and `from` goes (one undo step).
+#[derive(Deserialize, Debug, Clone)]
+pub struct AdoptRequest {
+    pub into: BodyId,
+    pub from: BodyId,
+}
+
+pub fn adopt_body(m: &Model, req: AdoptRequest) -> Result<Vec<Body>, ApiError> {
+    m.call(move |doc| { doc.adopt_body(req.into, req.from)?; Ok(bodies(doc)?) })
+}
+
 #[derive(Serialize, Debug)]
 pub struct Duplicated {
     pub ids: Vec<BodyId>,

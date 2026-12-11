@@ -96,12 +96,12 @@ export const COMMAND = {
     pushpull: { d: 'distance', q: 'join', w: 'cut', b: 'new', r: 'rect', c: 'circle' },
     // Extrude and Boolean (manual: Q union, W difference, Shift+E intersect, B new body, T keep tools)
     // (manual: A angle, Shift+T thickness, S lock both sides, Shift+Q slice)
-    extrude: { f: 'freestyle', v: 'pivot', i: 'individual', d: 'distance', a: 'angle', 'shift-t': 'thickness', s: 'lock', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', b: 'new', t: 'keep' },
+    extrude: { l: 'live', f: 'freestyle', v: 'pivot', i: 'individual', d: 'distance', a: 'angle', 'shift-t': 'thickness', s: 'lock', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', b: 'new', t: 'keep' },
     boolean: { q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', t: 'keep', g: 'move', r: 'rotate', s: 'scale' },
     // Offset Face (manual: D distance, A angle adjacent, Tab grow mode)
     offset: { d: 'distance', a: 'angle', tab: 'grow' },
     // Revolve and Sweep (manual: A angle, Shift+T thickness, D twist, Q W Shift+E B as in Extrude)
-    revolve: { a: 'angle', 'shift-t': 'thickness', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', b: 'new', t: 'keep' },
+    revolve: { 'shift-l': 'live', a: 'angle', 'shift-t': 'thickness', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', b: 'new', t: 'keep' },
     loft: { o: 'loop', l: 'limit', tab: 'continuity', d: 'tension', 'shift-l': 'live' },
     sweep: { 'shift-l': 'live', m: 'method', n: 'align', d: 'twist', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', b: 'new', t: 'keep' },
     // Drawing (manual: Tab types dimensions, S square and C centre for rectangles, Ctrl+Z drops a line's last point)
@@ -189,10 +189,10 @@ export const COMMAND = {
     // Bridge Surface: T types the tension.
     'bridge-surface': { t: 'tension', a: 'add-pair', l: 'live' },
     // Patch: T leaves the edges tangent to their faces. A toggles quality analysis.
-    patch: { t: 'tangent', i: 'individual', q: 'quad', a: 'analysis' },
+    patch: { t: 'tangent', i: 'individual', q: 'quad', a: 'analysis', l: 'live' },
     thicken: { d: 'front', b: 'back', s: 'lock' },
     // Pipe: R radius, T wall thickness, V sides.
-    pipe: { d: 'diameter', r: 'radius', 'shift-t': 'thickness', v: 'sides', a: 'angle', s: 'scale', 'shift-1': 'distance1', 'shift-2': 'distance2', c: 'profile', b: 'new', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', t: 'keep' },
+    pipe: { l: 'live', d: 'diameter', r: 'radius', 'shift-t': 'thickness', v: 'sides', a: 'angle', s: 'scale', 'shift-1': 'distance1', 'shift-2': 'distance2', c: 'profile', b: 'new', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', t: 'keep' },
     'extend-sheet': { d: 'distance', tab: 'shape' },
     // Export drawing: H leaves hidden lines out (or back in), C the curves.
     'export-drawing': { h: 'hidden', c: 'curves' },

@@ -376,6 +376,17 @@ impl<K: Kernel> Document<K> {
         true
     }
 
+    /// A live result made again by a command that only makes new bodies: body `into` takes the
+    /// shape of body `from`, which goes, in one undo step.
+    pub fn adopt_body(&mut self, into: BodyId, from: BodyId) -> Result<(), KernelError> {
+        if into == from || !self.state.bodies.contains_key(&into) || !self.state.bodies.contains_key(&from) {
+            return Err(KernelError::Invalid("that body no longer exists"));
+        }
+        self.checkpoint();
+        if let Some(b) = self.state.bodies.remove(&from) { self.state.bodies.insert(into, b); }
+        Ok(())
+    }
+
     /// The next id [`Document::add`] will hand out; saved so ids survive a reopen.
     pub fn next_id(&self) -> BodyId { self.state.next_id }
     pub fn next_ref(&self) -> Ref { self.state.next_ref }
