@@ -858,6 +858,51 @@ export function insertKnotAt(c, at) {
 }
 
 /**
+ * Remove Knot (beyond Plasticity; Rhino's RemoveKnot, plan item 1): the inner knot nearest where the
+ * curve passes `at` (plane coordinates) is taken out once, so the curve has one control point fewer.
+ * The new control points are the least-squares fit, in homogeneous coordinates, of the old curve
+ * sampled densely, with the end points held; a knot that can go without changing the shape (one put
+ * in by Insert Knot) comes back exactly. Returns { curve, moved } where `moved` is how far, in mm,
+ * the curve strayed from where it was (sampled), for the command to report.
+ */
+export function removeKnotAt(c, at) {
+    const n = asNurbs(c), p = n.degree, count = n.poles.length;
+    const k0 = n.knots[p], k1 = n.knots[count];
+    const inner = [...new Set(n.knots.slice(p + 1, count))].filter(k => k - k0 > 1e-12 && k1 - k > 1e-12);
+    if (!inner.length) throw new Error('this curve has no inner knot to remove');
+    if (count - 1 <= p) throw new Error('too few control points left for this degree');
+    const u0 = nearestParam(n, at);
+    const u = inner.reduce((a, b) => Math.abs(b - u0) < Math.abs(a - u0) ? b : a);
+    const i = n.knots.findIndex(k => Math.abs(k - u) < 1e-12);
+    const knots = [...n.knots.slice(0, i), ...n.knots.slice(i + 1)];
+    const m = count - 1;
+    // Homogeneous samples of the old curve: the curve's numerator and weight are linear in the
+    // homogeneous poles, so a removable knot is fitted exactly.
+    const hom = n.poles.map((q, j) => [q[0] * n.weights[j], q[1] * n.weights[j], q[2] * n.weights[j], n.weights[j]]);
+    const S = Math.max(40 * count, 200), ts = Array.from({ length: S + 1 }, (_, s) => k0 + (k1 - k0) * s / S);
+    const homAt = (K, H, t) => { const N = basisAll(K, p, H.length, Math.min(t, k1 - 1e-12)); return [0, 1, 2, 3].map(d => N.reduce((a, v, j) => a + v * H[j][d], 0)); };
+    const Q = ts.map(t => homAt(n.knots, hom, t));
+    const first = hom[0], last = hom[count - 1];
+    const free = Array.from({ length: m - 2 }, (_, j) => j + 1);
+    const A = free.map(() => new Array(free.length).fill(0)), B = free.map(() => [0, 0, 0, 0]);
+    ts.forEach((t, s) => {
+        const N = basisAll(knots, p, m, Math.min(t, k1 - 1e-12));
+        const r = Q[s].map((v, d) => v - N[0] * first[d] - N[m - 1] * last[d]);
+        free.forEach((a, x) => {
+            if (!N[a]) return;
+            for (let d = 0; d < 4; d++) B[x][d] += N[a] * r[d];
+            free.forEach((b, y) => { if (N[b]) A[x][y] += N[a] * N[b]; });
+        });
+    });
+    const H = [first, ...(free.length ? solveN(A, B) : []), last];
+    if (H.some(h => !(h[3] > 1e-9))) throw new Error('that knot cannot be removed from this curve');
+    const curve = { ...n, poles: H.map(h => [h[0] / h[3], h[1] / h[3], h[2] / h[3]]), weights: H.map(h => h[3]), knots };
+    let moved = 0;
+    for (const t of ts) moved = Math.max(moved, dist(evalNurbs(n, t), evalNurbs(curve, t)));
+    return { curve, moved };
+}
+
+/**
  * Plasticity's Raise Degree: the same curve one degree higher, so it has more control points to
  * shape with. Every knot gains a repeat, which keeps the curve exactly; the poles are solved for
  * in homogeneous coordinates so rational curves (arcs, circles) stay exact too.

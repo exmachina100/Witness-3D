@@ -128,7 +128,7 @@ import { readDxf } from '../dxf.js';
 import { distanceToFace } from '../dependentOffset.js';
 import { pipePath, untrimmed } from '../pipePath.js';
 import { conicTension } from '../conicTension.js';
-import { ALIGN_CURVE_CONTINUITY, curvePart, mirrorCurve, alignCurveEnd, BRIDGE_CONTINUITY, bridgeContinuous, bridgeEnd, continuity, curvatureComb, curveVertices, deleteVertices, explode, EXTEND_SHAPES, extendCurve, extendStart, filletCurve, nearestEnd, OFFSET_CORNERS, offsetCurve, offsetSlot, offsetThrough, unionLoops, moveVertices, alignedInPlane, offsetVertex, rebuildCurve, rebuildCurveExplicit, refitCurve, subdivideCurve, completeCurve, convertVertices, insertKnotAt, raiseDegree, reverseCurve, transformCurve, moveVerticesTo, slideCurveCVs, splitCurve, tangentCircle, tangentCircle3, trim, cutCurve, cuttersFor, samples as curveSamples } from '../curveEdit.js';
+import { ALIGN_CURVE_CONTINUITY, curvePart, mirrorCurve, alignCurveEnd, BRIDGE_CONTINUITY, bridgeContinuous, bridgeEnd, continuity, curvatureComb, curveVertices, deleteVertices, explode, EXTEND_SHAPES, extendCurve, extendStart, filletCurve, nearestEnd, OFFSET_CORNERS, offsetCurve, offsetSlot, offsetThrough, unionLoops, moveVertices, alignedInPlane, offsetVertex, rebuildCurve, rebuildCurveExplicit, refitCurve, subdivideCurve, completeCurve, convertVertices, insertKnotAt, removeKnotAt, raiseDegree, reverseCurve, transformCurve, moveVerticesTo, slideCurveCVs, splitCurve, tangentCircle, tangentCircle3, trim, cutCurve, cuttersFor, samples as curveSamples } from '../curveEdit.js';
 import { ViewGizmo, quarterTurn } from './ViewGizmo.js';
 import { PACK_EXT, makePack, readPack, rememberPack } from './assetPacks.js';
 import { createLabs, LABS_KEYS, LABS_NAMES, LABS_PANELS } from './labs.js';
@@ -241,7 +241,7 @@ const KEYS = {
   'constrained-surface': [['CLICK', 'ADD A POINT'], ['CTRL Z', 'REMOVE THE LAST'], ['TAB', 'PERFORMANCE / SMOOTHNESS'], ['⏎ / RMB', 'OK']],
   trim: [['CLICK', 'PIECE TO CUT AWAY'], ['CTRL Z', 'UNDO ONE'], ['ESC / ⏎ / RMB', 'DONE']],
   'cut-curve': [['CLICK', 'CURVES TO CUT, THEN CUTTERS · FACES'], ['TAB', 'EXTEND'], ['S', 'SCREEN SPACE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
-  'insert-knot': [['CLICK', 'ADD A CONTROL POINT'], ['ESC / ⏎', 'DONE']],
+  'insert-knot': [['CLICK', 'ADD A CONTROL POINT'], ['ALT+CLICK', 'REMOVE A KNOT'], ['ESC / ⏎', 'DONE']],
   'isoparam': [['HOVER', 'FACE'], ['CLICK', 'SPLIT'], ['TAB', 'U / V'], ['↑', 'ADD CUT'], ['↓', 'SUBTRACT CUT'], ['⇧ WHEEL', 'COUNT'], ['S', 'SUBDIVIDE'], ['⏎ / RMB', 'DONE']],
   'offset-edge': [['I', 'INDIVIDUAL'], ['S', 'BOTH SIDES'], ['V', 'GAP FILL'], ['D', 'DISTANCE'], ['−', 'OTHER FACE'], ['⏎ / RMB', 'OK']],
   box: [['CLICK', 'CORNER · CORNER · HEIGHT'], ['C', 'FROM CENTRE'], ['S', 'SQUARE'], ['TAB', 'TYPE'], ['D', 'WIDTH'], ['F', 'LENGTH'], ['H', 'HEIGHT'], ['Q W ⇧E ⇧Q', 'BOOLEAN'], ['B', 'NEW BODY'], ['⏎ / RMB', 'OK']],
@@ -16257,7 +16257,7 @@ export async function mount(root, backend) {
     lastTool = 'insert-knot';
     showTool('insert-knot');
     setState('none');
-    setHud('CLICK A CURVE TO ADD A CONTROL POINT');
+    setHud('CLICK A CURVE TO ADD A CONTROL POINT · ALT+CLICK REMOVES ONE');
     c.click = async e => {
       // Any curve under the pointer, whatever the selection mode (point mode shows the new points).
       ray(e);
@@ -16267,12 +16267,16 @@ export async function mount(root, backend) {
       if (!src) return true;
       const f = curveFrame(src), d = hit.point.clone().sub(f.o);
       try {
-        const out = insertKnotAt(src, [d.dot(f.x), d.dot(f.y)]);
+        // Alt+click takes the nearest inner knot out instead (Rhino's RemoveKnot, beyond Plasticity):
+        // one control point fewer, the shape refitted, and how far it moved reported.
+        const removing = e.altKey;
+        const rm = removing ? removeKnotAt(src, [d.dot(f.x), d.dot(f.y)]) : null;
+        const out = removing ? rm.curve : insertKnotAt(src, [d.dot(f.x), d.dot(f.y)]);
         const { ids: made } = await backend.replaceCurves([src.id], [out]);
         c.count++;
-        record(`INSERT KNOT ${curveLabel(src.id)}`, made[0], `${out.poles.length - (isClosed(out) ? 1 : 0)} CONTROL POINTS`);
+        record(`${removing ? 'REMOVE' : 'INSERT'} KNOT ${curveLabel(src.id)}`, made[0], `${out.poles.length - (isClosed(out) ? 1 : 0)} CONTROL POINTS`);
         await loadCurves();
-        setHud(`${c.count} ADDED · CLICK ANOTHER, OR ⏎`);
+        setHud(removing ? `KNOT REMOVED · CURVE MOVED ${rm.moved < 0.001 ? 'UNDER 0.001' : rm.moved.toFixed(3)} MM · CLICK ANOTHER, OR ⏎` : `${c.count} ADDED · CLICK ANOTHER, OR ⏎`);
         setState('committed');
       } catch (err) { setState('failed'); toast(say(err)); }
       return true;
