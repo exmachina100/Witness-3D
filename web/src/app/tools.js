@@ -175,6 +175,17 @@ export const TOOLS = [
             join: { type: 'boolean', default: false, describe: 'fuse the copies into each original instead of making new bodies' },
         },
     },
+    // Array On Face (beyond Plasticity; Rhino's ArrayOnSrf): copies stood on a face in a U x V grid.
+    {
+        id: 'face-array', label: 'ARRAY ON FACE', key: '', group: 'organise', selects: 'solid', toolbar: false,
+        summary: 'Stand copies of the selected solids on a face in a grid of its surface directions, each turned to the face normal; an attractor point can shrink the copies near it.',
+        params: {
+            u: { type: 'number', min: 1, default: 4, describe: 'copies along the face u direction (a whole number)' },
+            v: { type: 'number', min: 1, default: 3, describe: 'copies along the face v direction (a whole number)' },
+            offset: { type: 'number', unit: 'mm', default: 0, describe: 'how far off the face along its normal' },
+            join: { type: 'boolean', default: false, describe: 'fuse the copies into each original instead of making new bodies' },
+        },
+    },
     // Round 8: Hole is a round cut into a flat face, through Extrude's forced difference.
     {
         id: 'hole', label: 'HOLE', key: '', group: 'shape', selects: 'face', toolbar: false,
@@ -367,6 +378,7 @@ const EXTRA_PARAMS = {
     boolean: { tools: { type: 'array', items: { type: 'integer' }, minItems: 1, description: 'the tool bodies, by id' } },
     sweep: { path: { type: 'integer', description: 'the curve to sweep along, by id' } },
     'curve-array': { path: { type: 'integer', description: 'the curve to array along, by id' } },
+    'face-array': { face: { type: 'integer', description: 'the face to stand the copies on, by ref' } },
     cut: {
         bodies: { type: 'array', items: { type: 'integer' }, minItems: 1, description: 'the solids to cut, by id' },
         faces: { type: 'array', items: { type: 'integer' }, minItems: 1, description: 'faces to cut with, by ref; flat ones cut as their whole plane' },

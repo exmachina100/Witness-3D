@@ -206,6 +206,7 @@ export const COMMAND = {
     'rect-array': { x: 'x', y: 'y', z: 'z', tab: 'mode', j: 'join', i: 'instance', arrowup: 'more', arrowdown: 'fewer' },
     'radial-array': { x: 'x', y: 'y', z: 'z', tab: 'mode', j: 'join', i: 'instance', arrowup: 'more', arrowdown: 'fewer' },
     'curve-array': { a: 'align', m: 'method', j: 'join', i: 'instance' },
+    'face-array': { a: 'align', t: 'attractor', j: 'join', i: 'instance' },
     // Place (manual: S scale, A angle, D offset, F flip, X/Y/Z axis, Q W Shift+E Shift+Q B boolean)
     // Dimension (manual: Tab types the next size)
     dimension: { tab: 'typed' },

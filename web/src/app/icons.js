@@ -78,6 +78,10 @@ const ICONS = {
     mirror: `<path d="M12 2v20" stroke-dasharray="2 2"/><path d="M9 6L3 9v8l6 2z"/><path ${A} d="M15 6l6 3v8l-6 2z"/>`,
     'rect-array': `<rect x="3" y="3" width="7" height="7"/><rect ${A} x="14" y="3" width="7" height="7"/><rect ${A} x="3" y="14" width="7" height="7"/><rect ${A} x="14" y="14" width="7" height="7"/>`,
     // Curve Array: copies strung along a curve.
+    // Array On Face: a curved face with copies standing on it in a grid, the attractor dot in the accent.
+    'face-array': `<path d="M2 17c6-5 14-5 20 0"/><rect x="5" y="9" width="3" height="3"/><rect x="10.5" y="7" width="3" height="3"/><rect x="16" y="9" width="2" height="2"/><circle ${A} cx="19" cy="5" r="1.5"/>`,
+    // Attractor: a point with rings easing out from it.
+    'attractor': `<circle cx="12" cy="12" r="9" stroke-dasharray="2 2"/><circle cx="12" cy="12" r="5"/><circle ${A} cx="12" cy="12" r="1.5"/>`,
     'curve-array': `<path d="M3 18c4-10 14-10 18 0"/><rect ${A} x="2" y="15" width="4" height="4"/><rect ${A} x="10" y="7" width="4" height="4"/><rect ${A} x="18" y="15" width="4" height="4"/>`,
     'radial-array': `<circle cx="12" cy="12" r="1" /><rect x="10" y="2" width="4" height="5"/><path ${A} d="M17 10h5v4h-5zM10 17h4v5h-4zM2 10h5v4H2z"/>`,
     // Navigation (the viewport's top-right column).
