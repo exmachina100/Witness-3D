@@ -119,6 +119,13 @@ export const PREF_FIELDS = {
     ],
     // MCP: AI clients (Claude, GPT and others) work in the open document through the Witness 3D MCP
     // server on this computer (web/mcp/server.mjs, docs/mcp.md). Ours: Plasticity has no MCP.
+    // Beyond Plasticity (an idea from Serpentine3D): the Ask box (Ctrl+K) can use a model running on
+    // this computer through an OpenAI-compatible server (Ollama, LM Studio, llama.cpp) instead of Claude.
+    ai: [
+        { key: 'provider', label: 'ASK BOX MODEL', type: 'choice', value: 'claude', options: ['claude', 'local'] },
+        { key: 'localUrl', label: 'LOCAL SERVER (OPENAI-COMPATIBLE)', type: 'text', value: 'http://localhost:11434/v1', placeholder: 'http://localhost:11434/v1' },
+        { key: 'localModel', label: 'LOCAL MODEL NAME', type: 'text', value: 'qwen2.5:14b', placeholder: 'qwen2.5:14b' },
+    ],
     mcp: [
         { key: 'enabled', label: 'CONNECT TO THE MCP SERVER', type: 'bool', value: false },
         { key: 'port', label: 'PORT', type: 'number', value: 8982, min: 1024, max: 65535, step: 1 },

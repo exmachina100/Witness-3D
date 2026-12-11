@@ -73,6 +73,44 @@ export function reply(message) {
     return { text: text || 'No command came back.' };
 }
 
+/**
+ * The same request for an OpenAI-compatible chat server (Ollama, LM Studio, llama.cpp) running a
+ * model on this computer: tools as functions, the reply turned back into the Messages API shape so
+ * `reply` reads it the same way. Pure, for tests.
+ */
+export function toChat(body, model) {
+    return {
+        model,
+        messages: [{ role: 'system', content: body.system }, ...body.messages.map(m => ({ role: m.role, content: m.content }))],
+        tools: body.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })),
+        tool_choice: 'auto',
+        temperature: 0,
+    };
+}
+export function fromChat(json) {
+    const choice = json?.choices?.[0];
+    if (!choice) throw new Error(json?.error?.message ?? 'the local model sent nothing back');
+    const msg = choice.message ?? {}, content = [];
+    if (msg.content) content.push({ type: 'text', text: String(msg.content) });
+    for (const call of msg.tool_calls ?? []) {
+        let input = call.function?.arguments ?? {};
+        if (typeof input === 'string') { try { input = JSON.parse(input || '{}'); } catch { throw new Error('the local model sent arguments that are not JSON'); } }
+        content.push({ type: 'tool_use', name: call.function?.name, input });
+    }
+    return { content, stop_reason: choice.finish_reason === 'length' ? 'max_tokens' : content.some(b => b.type === 'tool_use') ? 'tool_use' : 'end_turn' };
+}
+/** A sender for a local OpenAI-compatible server at `url` (…/v1) running `model`. */
+export function localModel({ url, model, fetch: get = globalThis.fetch }) {
+    const base = String(url || '').replace(/\/+$/, '');
+    if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(base)) throw new Error('the local model server must be on this computer (localhost)');
+    if (!model) throw new Error('name the local model in Preferences › AI');
+    return async body => {
+        const res = await get(`${base}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(toChat(body, model)) });
+        if (!res.ok) throw new Error(`the local model server answered ${res.status}`);
+        return fromChat(await res.json());
+    };
+}
+
 /** Send requests with the official SDK and the user's key. Loaded only when first used. */
 export async function claude(apiKey) {
     const { default: Anthropic } = await import('@anthropic-ai/sdk');

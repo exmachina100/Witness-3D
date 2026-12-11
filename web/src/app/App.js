@@ -124,7 +124,7 @@ import { fitThroughGuides } from '../profileGuides.js';
 import { SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, WEAR_DEFAULTS, WEAR_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
-import { claude, describe, MODEL, reply, request } from './ai.js';
+import { claude, describe, localModel, MODEL, reply, request } from './ai.js';
 import { icon } from './icons.js';
 import { limitEdges, mergeShortEdges, polygonize, removeSmallParts, to3mf, toGlb, toObj, toStl } from '../meshExport.js';
 import { flatten, toDxf, toSvg } from '../drawingExport.js';
@@ -19578,7 +19578,7 @@ export async function mount(root, backend) {
   }
   // Preferences: Plasticity's window of settings, by section; each change applies and is kept at once.
   // The bridge settings live with the desktop app and take effect the next time it starts.
-  const PREF_SECTIONS = { navigation: 'NAVIGATION', spaceMouse: 'SPACEMOUSE', appearance: 'APPEARANCE', commands: 'COMMANDS', units: 'UNITS', performance: 'PERFORMANCE', backup: 'BACKUP', network: 'NETWORK', mcp: 'MCP' };
+  const PREF_SECTIONS = { navigation: 'NAVIGATION', spaceMouse: 'SPACEMOUSE', appearance: 'APPEARANCE', commands: 'COMMANDS', units: 'UNITS', performance: 'PERFORMANCE', backup: 'BACKUP', network: 'NETWORK', ai: 'AI', mcp: 'MCP' };
   // Performance: the facets the bodies are drawn with, as last asked of the backend.
   let facetQuality = 1, aoShader = false, zoomBoost = 1, zoomTimer = 0, zoomBusy = false;
   /**
@@ -20358,6 +20358,8 @@ export async function mount(root, backend) {
     set: (k, v) => { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch { /* storage off */ } },
   };
   async function sender() {
+    // A model on this computer (Preferences › AI): no key, an OpenAI-compatible server.
+    if (prefs.ai?.provider === 'local') return localModel({ url: prefs.ai.localUrl, model: prefs.ai.localModel });
     if (send) return send;
     const key = backend.aiKey ? await backend.aiKey() : session.get('w3d-anthropic-key');
     if (!key) return null;
