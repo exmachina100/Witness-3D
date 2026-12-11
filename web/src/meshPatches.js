@@ -79,7 +79,7 @@ function topology({ vertices, faces }) {
 
 /** One Catmull-Clark step: every face split into quads round its centre. With `exact`, points on
  *  open edges stay on the mesh's boundary polygon. */
-export function catmullClark(mesh, { exact = false } = {}) {
+export function catmullClark(mesh, { exact = false, round = false } = {}) {
     const { vertices, faces } = mesh, t = topology(mesh);
     const fp = faces.map(f => mean(f.map(i => vertices[i])));
     const out = [], ep = new Map();
@@ -91,7 +91,7 @@ export function catmullClark(mesh, { exact = false } = {}) {
     const vp = vertices.map((v, i) => {
         const rim = t.rim[i];
         if (rim.length) {
-            if (rim.length !== 2 || exact || t.vFaces[i].length < 2) return push(v);
+            if (rim.length !== 2 || exact || (t.vFaces[i].length < 2 && !round)) return push(v);
             return push(scale(add(add(vertices[rim[0]], vertices[rim[1]]), scale(v, 6)), 1 / 8));
         }
         const n = t.vEdges[i].size;
@@ -112,10 +112,13 @@ export function catmullClark(mesh, { exact = false } = {}) {
  * Plasticity's PolySplines on `mesh` ({ vertices, faces }): one bicubic Bezier patch per quad,
  * as { degree, uKnots, vKnots, poles } (poles[i][j], i along the face's first edge). A mesh with
  * other faces than quads is subdivided once first. `exact` is Interpolate Boundary Exactly.
+ * `round` is Rounded Corners: a corner of an open mesh (a boundary vertex on one face) is rounded off
+ * as the rest of the boundary is, instead of staying a sharp corner at the vertex (inferred from
+ * the manual's one line; `exact` keeps the boundary on the vertices, so it wins).
  */
-export function polySplines(mesh, { exact = false, merge = false } = {}) {
+export function polySplines(mesh, { exact = false, merge = false, round = false } = {}) {
     if (!mesh.faces.length) throw new Error('the mesh has no faces');
-    if (mesh.faces.some(f => f.length !== 4)) mesh = catmullClark(mesh, { exact });
+    if (mesh.faces.some(f => f.length !== 4)) mesh = catmullClark(mesh, { exact, round });
     if (mesh.faces.length > MAX_PATCHES) throw new Error(`the mesh makes ${mesh.faces.length} patches; PolySplines takes up to ${MAX_PATCHES}`);
     const { vertices, faces } = mesh, t = topology(mesh);
     const isRim = v => t.rim[v].length > 0;
@@ -134,7 +137,7 @@ export function polySplines(mesh, { exact = false, merge = false } = {}) {
     const corner = v => {
         const rim = t.rim[v];
         if (!rim.length) return mean(t.vFaces[v].map(fi => interior(fi, cornerOf(fi, v))));
-        if (exact || rim.length !== 2 || t.vFaces[v].length < 2) return vertices[v];
+        if (exact || rim.length !== 2 || (t.vFaces[v].length < 2 && !round)) return vertices[v];
         return scale(add(add(vertices[rim[0]], vertices[rim[1]]), scale(vertices[v], 4)), 1 / 6);
     };
     // The control point of edge v-w nearer v, as face `fi` sees it.

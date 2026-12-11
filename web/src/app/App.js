@@ -237,7 +237,7 @@ const KEYS = {
   bridge: [['T / D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['Q', 'TRIM'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
   'bridge-edge': [['D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['⏎ / RMB', 'OK']],
   'align-surface': [['TAB', 'CONTINUITY G0 G1 G2 (G3 WITH LIVE)'], ['D', 'TENSION'], ['B', 'BOUNDARY ALIGNMENT'], ['P', 'PARTIAL ALIGNMENT'], ['C', 'CREATE CONSTRAINTS'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
-  'project-align': [['TAB', 'CONTINUITY G0 G1 G2 PERP'], ['N X Y Z S', 'PROJECTION'], ['D', 'TENSION'], ['⏎ / RMB', 'OK']],
+  'project-align': [['TAB', 'CONTINUITY G0 G1 G2 PERP'], ['N', 'NORMAL'], ['X Y Z S', 'VECTOR'], ['D', 'TENSION'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
   xnurbs: [['CLICK', 'SIDES: CURVES OR EDGES'], ['⇧ CLICK', 'GUIDES: CURVES INSIDE'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['⏎ / RMB', 'OK']],
   square: [['⇧ CLICK', 'SIDES: CURVES OR EDGES'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['D', 'DEGREE'], ['C', 'CREATE CONSTRAINTS'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
   polysplines: [['⏎ / RMB', 'OK']],
@@ -798,7 +798,7 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="polysplines" hidden>
       <span class="hint" data-id="ps-hint">—</span>
-      <div class="chips"><button data-id="ps-load" title="Load mesh: an OBJ file whose faces become the patches (quads are best; triangles and n-gons are subdivided once first)">LOAD MESH</button><button data-id="ps-merge" aria-pressed="true" title="Merge Patches: patches laid out as a grid become one surface with a clean grid of control points; off, every patch keeps its own">MERGE PATCHES</button><button data-id="ps-exact" aria-pressed="false" title="Interpolate Boundary Exactly: the surface's open edges run through the mesh's boundary vertices, so two open bodies made from meshes that share a boundary meet">INTERPOLATE BOUNDARY EXACTLY</button></div>
+      <div class="chips"><button data-id="ps-load" title="Load mesh: an OBJ file whose faces become the patches (quads are best; triangles and n-gons are subdivided once first)">LOAD MESH</button><button data-id="ps-round" aria-pressed="false" title="Rounded Corners: the corners of an open body are rounded off, as the rest of its boundary is, instead of staying sharp at the mesh's corner vertices">ROUNDED CORNERS</button><button data-id="ps-merge" aria-pressed="true" title="Merge Patches: patches laid out as a grid become one surface with a clean grid of control points; off, every patch keeps its own">MERGE PATCHES</button><button data-id="ps-exact" aria-pressed="false" title="Interpolate Boundary Exactly: the surface's open edges run through the mesh's boundary vertices, so two open bodies made from meshes that share a boundary meet">INTERPOLATE BOUNDARY EXACTLY</button></div>
       <input type="file" data-id="ps-file" accept=".obj" hidden>
     </div>
     <div class="sec" data-panel="edit-cage" hidden>
@@ -1164,9 +1164,11 @@ const SHELL = `
       <span class="label">SOLVER</span>
       <div class="seg" role="group" aria-label="Solver"><button data-pasolver="constrained" aria-pressed="true" title="Constrained: the aligned rows move, and as many extra rows as Blend extra rows says">CONSTRAINED</button><button data-pasolver="xnurbs" aria-pressed="false" title="XNurbs: the whole sheet eases toward the new side; needs a reference curve">XNURBS</button></div>
       <span class="label">PROJECTION</span>
-      <div class="seg" role="group" aria-label="Projection direction"><button data-padir="normal" aria-pressed="true" title="Along the reference surface's normal: the nearest points (N)">NORMAL</button><button data-padir="x" aria-pressed="false" title="Along X (X)">X</button><button data-padir="y" aria-pressed="false" title="Along Y (Y)">Y</button><button data-padir="z" aria-pressed="false" title="Along Z (Z)">Z</button><button data-padir="screen" aria-pressed="false" title="Along the view (S)">SCREEN</button></div>
+      <div class="seg" role="group" aria-label="Projection direction"><button data-padir="normal" aria-pressed="true" title="Along the reference surface's normal: the nearest points (N)">NORMAL</button><button data-id="pa-vector" aria-pressed="false" title="Vector: along an axis or the view (X, Y, Z or S)">VECTOR</button></div>
+      <div class="seg" role="group" aria-label="Projection vector" data-id="pa-axes" hidden><button data-padir="x" aria-pressed="false" title="Along X (X)">X</button><button data-padir="y" aria-pressed="false" title="Along Y (Y)">Y</button><button data-padir="z" aria-pressed="false" title="Along Z (Z)">Z</button><button data-padir="screen" aria-pressed="false" title="Along the view (S)">SCREEN</button></div>
       <div class="field" title="How fast the sheet leaves its side, against how fast it does now (D)"><label for="w3d-pa-t">TENSION</label><input id="w3d-pa-t" data-id="pa-t" type="number" step="0.1" min="0.05" value="1"></div>
       <div class="field" title="How many more rows of control points follow the aligned ones, less and less (0: none)"><label for="w3d-pa-blend">BLEND EXTRA ROWS</label><input id="w3d-pa-blend" data-id="pa-blend" type="number" step="1" min="0" value="0"></div>
+      <div class="chips"><button data-id="pa-constrain" aria-pressed="true" title="Create constraints (C): the side stays projected onto the reference, projected again with the same options when the reference (or its curve) is edited">CREATE CONSTRAINTS</button></div>
     </div>
     <div class="sec" data-panel="insert-knot" hidden>
       <span class="hint" data-id="ik-hint">CLICK A CURVE TO ADD A CONTROL POINT THERE; ITS SHAPE STAYS THE SAME</span>
@@ -2018,6 +2020,7 @@ export async function mount(root, backend) {
   let alignConstrain = true;     // between Vertex Aligns
   let squareConstrain = true;    // between Squares
   let surfaceConstrain = true;   // between Align Surfaces
+  let projectConstrain = true;   // Project Align's Create constraints (on, as in Plasticity)
   let realigning = Promise.resolve();   // aligned sheets following their references, one at a time
   if (backend.replaceCurves) {
     const rawReplace = backend.replaceCurves.bind(backend);
@@ -2431,6 +2434,28 @@ export async function mount(root, backend) {
     const nr = findEdge(bodyOf(ref.body)?.edges ?? [], ref.mark);
     if (nr >= 0) remark(ref, nr);
     return `${LINK_NAMES[l.kind]} ${l.options.continuity}`;
+  };
+  // Project Align's Create constraints: the side projected onto the reference face again, with the
+  // options it was made with, when the reference body (or the reference curve) is edited.
+  LINK_NAMES['project-align'] = 'PROJECT ALIGN';
+  linkRecipes['project-align'] = async l => {
+    const tb = l.out.body, ref = l.ins[0];
+    const te = findEdge(bodyOf(tb)?.edges ?? [], l.options.tMark), rf = findFace(bodyOf(ref.body), ref.face);
+    if (te < 0 || rf < 0) throw new Error('the projected side or its reference face can no longer be found');
+    let curve = null;
+    if (l.ins[1]) {
+      const cid = headOf(l.ins[1].curve, curveExists);
+      if (cid == null) throw new Error('its reference curve is gone');
+      curve = curveSidePoints(curveById(cid), cid);
+    }
+    const { tMark: _, ...opts } = l.options;
+    const req = await projectAlignRequest(backend, { target: { body: tb, edge: te }, reference: { body: ref.body, face: rf }, curve, ...opts });
+    const { scene: list } = await backend.commitMoveFacePoles(req);
+    await showScene(list);
+    const now = bodyOf(tb), nt = now?.edges?.[te] ? te : -1;
+    if (nt >= 0) { l.options.tMark = edgeMark(now.edges[nt]); l.badgeAt = l.options.tMark.mid; }
+    ref.face = faceMark(bodyOf(ref.body), rf) ?? ref.face;
+    return `PROJECT ALIGN ${l.options.continuity === 'PERP' ? 'PERPENDICULAR' : l.options.continuity}`;
   };
   // Bridge Surface with LIVE on: the bridge made again from its two edges, in place (same id).
   LINK_NAMES['bridge-surface'] = 'BRIDGE SURFACE';
@@ -11340,17 +11365,18 @@ export async function mount(root, backend) {
    */
   function startPolySplines(from = null) {
     if (!backend.previewSplineSheet) return toast('POLYSPLINES IS NOT IN THIS BUILD YET');
-    const c = cmd = { id: 'polysplines', mesh: from?.mesh ?? null, name: from?.name ?? '', exact: false, merge: true, data: null, more: [], patches: 0, sent: 0, shown: 0 };
+    const c = cmd = { id: 'polysplines', mesh: from?.mesh ?? null, name: from?.name ?? '', exact: false, merge: true, round: false, data: null, more: [], patches: 0, sent: 0, shown: 0 };
     lastTool = 'polysplines';
     showTool('polysplines');
     setState('none');
     setHud('POLYSPLINES · LOAD A MESH');
     c.preview = () => {
       $('ps-exact').setAttribute('aria-pressed', String(c.exact));
+      $('ps-round').setAttribute('aria-pressed', String(c.round));
       $('ps-merge').setAttribute('aria-pressed', String(c.merge));
       if (!c.mesh) { c.data = null; clearPreview(); $('ps-hint').textContent = 'LOAD AN OBJ MESH'; return setState('none'); }
       let patches;
-      try { patches = polySplines(c.mesh, { exact: c.exact, merge: c.merge }); }
+      try { patches = polySplines(c.mesh, { exact: c.exact, merge: c.merge, round: c.round }); }
       catch (e) { c.data = null; clearPreview(); $('ps-hint').textContent = say(e); return setState('failed'); }
       c.patches = patches.length;
       [c.data, ...c.more] = patches.map(splineSheetData);
@@ -11366,6 +11392,7 @@ export async function mount(root, backend) {
       c.preview();
     };
     c.setExact = on => { c.exact = on; c.preview(); };
+    c.setRound = on => { c.round = on; if (on && c.exact) toast('INTERPOLATE BOUNDARY EXACTLY KEEPS THE CORNERS ON THE MESH'); c.preview(); };
     c.setMerge = on => { c.merge = on; c.preview(); };
     c.key = action => {
       if (action === 'exact') { c.setExact(!c.exact); return true; }
@@ -11375,9 +11402,9 @@ export async function mount(root, backend) {
       if (!c.data) return endCmd('cancelled');
       try {
         const { ids, scene: list } = await backend.commitSplineSheet({ data: c.data, more: c.more });
-        cages.set(ids[0], { mesh: c.mesh, exact: c.exact, merge: c.merge });
+        cages.set(ids[0], { mesh: c.mesh, exact: c.exact, merge: c.merge, round: c.round });
         endCmd('committed');
-        record('POLYSPLINES', ids[0], `${c.patches} ${c.merge ? 'SURFACE' : 'PATCH'}${c.patches === 1 ? '' : c.merge ? 'S' : 'ES'}${c.exact ? ' · EXACT BOUNDARY' : ''}`);
+        record('POLYSPLINES', ids[0], `${c.patches} ${c.merge ? 'SURFACE' : 'PATCH'}${c.patches === 1 ? '' : c.merge ? 'S' : 'ES'}${c.exact ? ' · EXACT BOUNDARY' : ''}${c.round ? ' · ROUNDED CORNERS' : ''}`);
         await showScene(list);
         sel.clear();
         sel.add({ kind: 'solid', body: ids[0] });
@@ -11435,7 +11462,7 @@ export async function mount(root, backend) {
     c.preview = () => {
       draw();
       let patches;
-      try { patches = polySplines(c.mesh, { exact: cage.exact, merge: cage.merge }); }
+      try { patches = polySplines(c.mesh, { exact: cage.exact, merge: cage.merge, round: cage.round }); }
       catch (e) { c.data = null; clearPreview(); $('cg-hint').textContent = say(e); return setState('failed'); }
       [c.data, ...c.more] = patches.map(splineSheetData);
       bodyOf(body).visible = false;
@@ -11489,9 +11516,9 @@ export async function mount(root, backend) {
       const part = cagePart(c.mesh, c.picked);
       if (!part.faces.length) return toast('PICK ALL THE CORNERS OF AT LEAST ONE CAGE FACE');
       try {
-        const [data, ...more] = polySplines(part, { exact: cage.exact, merge: cage.merge }).map(splineSheetData);
+        const [data, ...more] = polySplines(part, { exact: cage.exact, merge: cage.merge, round: cage.round }).map(splineSheetData);
         const { ids, scene: list } = await backend.commitSplineSheet({ data, more });
-        cages.set(ids[0], { mesh: part, exact: cage.exact, merge: cage.merge });
+        cages.set(ids[0], { mesh: part, exact: cage.exact, merge: cage.merge, round: cage.round });
         endCmd(null);
         record('NEW SURFACE FROM CAGE', ids[0], `${part.faces.length} FACE${part.faces.length === 1 ? '' : 'S'}`);
         await showScene(list);
@@ -11512,7 +11539,7 @@ export async function mount(root, backend) {
       if (!moved || !c.data) return endCmd(null);
       try {
         const { ids, scene: list } = await backend.commitSplineSheet({ data: c.data, more: c.more, replace: body });
-        const after = { mesh: c.mesh, exact: cage.exact, merge: cage.merge };
+        const after = { mesh: c.mesh, exact: cage.exact, merge: cage.merge, round: cage.round };
         cages.delete(body);
         cages.set(ids[0], after);
         endCmd('committed');
@@ -16279,6 +16306,9 @@ export async function mount(root, backend) {
     const buttons = () => {
       for (const b of $$('[data-pacont]')) b.setAttribute('aria-pressed', String(b.dataset.pacont === c.continuity));
       for (const b of $$('[data-padir]')) b.setAttribute('aria-pressed', String(b.dataset.padir === c.dir));
+      $('pa-vector').setAttribute('aria-pressed', String(c.dir !== 'normal'));
+      $('pa-axes').hidden = c.dir === 'normal';
+      $('pa-constrain').setAttribute('aria-pressed', String(projectConstrain));
       for (const b of $$('[data-pasolver]')) b.setAttribute('aria-pressed', String(b.dataset.pasolver === c.solver));
     };
     const direction = () => c.dir === 'normal' ? null : c.dir === 'screen' ? c.screen : toWorld(userAxis(c.dir));
@@ -16299,6 +16329,7 @@ export async function mount(root, backend) {
     c.setSolver = v => { c.solver = v; c.preview(); };
     c.setDirection = d => {
       c.dir = d;
+      if (d !== 'normal') c.lastVector = d;
       if (d === 'screen') c.screen = controls.target.clone().sub(camera.position).normalize().toArray();
       c.preview();
     };
@@ -16306,6 +16337,8 @@ export async function mount(root, backend) {
       if (action === 'continuity') return c.setContinuity(PROJECT_CONTINUITY[(PROJECT_CONTINUITY.indexOf(c.continuity) + 1) % PROJECT_CONTINUITY.length]), true;
       if (action === 'normal' || action === 'screen') return c.setDirection(action), true;
       if (action.startsWith('axis-')) return c.setDirection(action.slice(5)), true;
+      if (action === 'vector') return c.setDirection(c.lastVector ?? 'z'), true;
+      if (action === 'constrain') { projectConstrain = !projectConstrain; buttons(); toast(projectConstrain ? 'CREATE CONSTRAINTS ON' : 'CREATE CONSTRAINTS OFF'); return true; }
       if (action !== 'tension') return false;
       c.entry = { label: 'TENSION', text: '', apply: v => { if (v > 0) { $('pa-t').value = v; c.preview(); } else toast('THE TENSION MUST BE ABOVE ZERO'); } };
       setHud('TENSION _');
@@ -16314,10 +16347,24 @@ export async function mount(root, backend) {
     c.finish = async () => {
       if (!c.req) return toast($('pa-hint').textContent);
       try {
+        // Create constraints: where the side and the reference face are, read before the move.
+        const hold = projectConstrain;
+        const opts = { direction: direction(), continuity: c.continuity, tension: num('pa-t'), blend: Math.max(0, Math.round(num('pa-blend') || 0)), solver: c.solver };
+        const rface = hold ? faceMark(bodyOf(reference.body), reference.face) : null;
         const { id, scene: list } = await backend.commitMoveFacePoles(c.req);
         endCmd('committed');
-        record(`PROJECT ALIGN ${c.continuity === 'PERP' ? 'PERPENDICULAR' : c.continuity}`, id, label(id));
+        pushStep({ text: `PROJECT ALIGN ${c.continuity === 'PERP' ? 'PERPENDICULAR' : c.continuity}${hold && rface ? ' · CONSTRAINED' : ''}`, id, tag: label(id), sources: opSources ?? [], constrained: !!(hold && rface) });
         await showScene(list);
+        if (hold && rface) {
+          // The side is found again by where it lies now: nearest the reference face's edge it met.
+          const tb = bodyOf(id), was = edgeMark(edgeNow(target.body, target.edge) ?? []);
+          const n = tb?.edges?.[target.edge] ? target.edge : findEdge(tb?.edges ?? [], was);
+          const tMark = n >= 0 && tb?.edges?.[n] ? edgeMark(tb.edges[n]) : null;
+          if (tMark) setTimeout(() => {
+            const l = addLink({ kind: 'project-align', out: { body: id }, ins: [{ body: reference.body, face: rface }, ...(curves.length ? [{ curve: [curves[0].id] }] : [])], options: { ...opts, tMark } });
+            if (l) { l.selfFollow = true; l.badgeAt = tMark.mid; drawConstraintMarks(); }
+          }, 0);
+        }
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
@@ -20513,7 +20560,7 @@ export async function mount(root, backend) {
       const ok = Number.isInteger(k?.id) && Array.isArray(k.mesh?.vertices) && Array.isArray(k.mesh?.faces)
         && k.mesh.vertices.every(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite))
         && k.mesh.faces.every(f => Array.isArray(f) && f.length >= 3 && f.every(i => Number.isInteger(i) && i >= 0 && i < k.mesh.vertices.length));
-      if (ok) cages.set(k.id, { mesh: k.mesh, exact: !!k.exact, merge: k.merge !== false });
+      if (ok) cages.set(k.id, { mesh: k.mesh, exact: !!k.exact, merge: k.merge !== false, round: !!k.round });
     }
     decals = (Array.isArray(st?.decals) ? st.decals : []).filter(d => !checkDecal(d).length);
     nextDecal = Math.max(Number.isInteger(st?.nextDecal) ? st.nextDecal : 1, ...decals.map(d => d.id + 1));
@@ -21571,11 +21618,14 @@ export async function mount(root, backend) {
   $('cg-extract').onclick = () => cmd?.id === 'edit-cage' && cmd.extract();
   $('ps-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f && cmd?.id === 'polysplines') cmd.load(f); };
   $('ps-exact').onclick = () => cmd?.id === 'polysplines' && cmd.setExact(!cmd.exact);
+  $('ps-round').onclick = () => cmd?.id === 'polysplines' && cmd.setRound(!cmd.round);
   $('ps-merge').onclick = () => cmd?.id === 'polysplines' && cmd.setMerge(!cmd.merge);
   for (const b of $$('[data-csopt]')) b.onclick = () => { if (cmd?.id === 'constrained-surface') { cmd.optimize = b.dataset.csopt; cmd.preview(); } };
   for (const id of ['cs-tol', 'cs-ang']) $(id).addEventListener('input', () => cmd?.id === 'constrained-surface' && num(id) > 0 && cmd.preview());
   for (const b of $$('[data-pacont]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setContinuity(b.dataset.pacont);
   for (const b of $$('[data-padir]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setDirection(b.dataset.padir);
+  $('pa-vector').onclick = () => cmd?.id === 'project-align' && cmd.key('vector');
+  $('pa-constrain').onclick = () => cmd?.id === 'project-align' && cmd.key('constrain');
   for (const id of ['pa-t', 'pa-blend']) $(id).addEventListener('input', () => cmd?.id === 'project-align' && num('pa-t') > 0 && cmd.preview());
   for (const b of $$('[data-ascont]')) b.onclick = () => cmd?.id === 'align-surface' && cmd.setContinuity(b.dataset.ascont);
   $('as-symmetric').onclick = () => cmd?.id === 'align-surface' && cmd.setSymmetric(true);
