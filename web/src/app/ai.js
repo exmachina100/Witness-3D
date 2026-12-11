@@ -12,7 +12,9 @@ const SYSTEM = `You turn a CAD user's request into one call to a Witness 3D mode
 
 Witness 3D is a solid modeller with Plasticity's tools and keys. Units are millimetres. Coordinates are the user's: x right, y back, z up. Each request comes with the current model inside <model> tags: the bodies with their faces and edges (named by ref), the drawn curves, what is selected, and the construction plane.
 
-Call exactly one tool. It does not change the model yet: it starts that command with a live preview, which the user adjusts or confirms, so pick the most likely reading rather than asking. Name edges and faces by their refs from <model>. "The outer edges" of a body are all its edges; "the top edges" are those whose points all have the body's highest z; "vertical edges" run along z. When the selection already holds what the request refers to, act on it.
+To answer a question about the model (a distance, a wall thickness, an angle, an area, a volume, a size), call measure with the faces, edges or bodies it is about (face_ref and edge_ref are the refs in <model>). You get its result back; then answer in one short sentence with the number and its unit, and call no other tool.
+
+To change the model, call exactly one modelling tool. It does not change the model yet: it starts that command with a live preview, which the user adjusts or confirms, so pick the most likely reading rather than asking. Name edges and faces by their refs from <model>. "The outer edges" of a body are all its edges; "the top edges" are those whose points all have the body's highest z; "vertical edges" run along z. When the selection already holds what the request refers to, act on it.
 
 If no tool can do what was asked, or the request is not about the model, do not call a tool; answer in one short sentence instead.`;
 
@@ -47,8 +49,12 @@ export function describe({ bodies, curves, hidden = [], context, toUser }) {
     };
 }
 
-/** The Messages API request for `prompt` against the model `described`. */
-export function request(prompt, described) {
+/**
+ * The Messages API request for `prompt` against the model `described`. `tools` are read-only tools
+ * offered beside the registry (measure); `history` is the turns after the request (a measure call
+ * and its result), so the model can answer from them.
+ */
+export function request(prompt, described, { tools = [], history = [] } = {}) {
     return {
         model: MODEL,
         max_tokens: 16000,
@@ -57,9 +63,9 @@ export function request(prompt, described) {
         fallbacks: 'default',
         output_config: { effort: 'low' },
         system: SYSTEM,
-        tools: schema(),
+        tools: [...schema(), ...tools],
         tool_choice: { type: 'auto', disable_parallel_tool_use: true },
-        messages: [{ role: 'user', content: `<model>${JSON.stringify(described)}</model>\n\n${prompt}` }],
+        messages: [{ role: 'user', content: `<model>${JSON.stringify(described)}</model>\n\n${prompt}` }, ...history],
     };
 }
 
@@ -73,10 +79,13 @@ export function reply(message) {
     return { text: text || 'No command came back.' };
 }
 
-/** Send requests with the official SDK and the user's key. Loaded only when first used. */
-export async function claude(apiKey) {
+/**
+ * Send requests to Claude with the official SDK and the user's key. Loaded only when first used.
+ * `send(body, { signal })`; `model` replaces the request's model. Other models: aiProviders.js.
+ */
+export async function claude(apiKey, model = MODEL) {
     const { default: Anthropic } = await import('@anthropic-ai/sdk');
     // The key is the user's own and stays on their machine; the app is the only client.
     const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
-    return body => client.beta.messages.create(body);
+    return (body, { signal } = {}) => client.beta.messages.create({ ...body, model: model || body.model }, signal ? { signal } : undefined);
 }

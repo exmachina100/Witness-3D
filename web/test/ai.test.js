@@ -35,3 +35,12 @@ test('a reply becomes one tool call, a sentence, or a decline', () => {
     assert.deepEqual(reply({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'There is no hole tool yet.' }] }), { text: 'There is no hole tool yet.' });
     assert.match(reply({ stop_reason: 'refusal', content: [] }).text, /declined/);
 });
+
+test('a request can offer measure and carry its result back', () => {
+    const turns = [{ role: 'assistant', content: [{ type: 'tool_use', id: 'm', name: 'measure', input: { what: 'size' } }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'm', content: '{"size_mm":[80,50,30]}' }] }];
+    const req = request('how big is it?', { bodies: [] }, { tools: [{ name: 'measure', description: 'd', input_schema: { type: 'object' } }], history: turns });
+    assert.equal(req.tools.at(-1).name, 'measure');
+    assert.equal(req.tools.length, TOOLS.length + 1);
+    assert.equal(req.messages.length, 3);
+    assert.match(req.system, /call measure/);
+});

@@ -2223,6 +2223,19 @@ export class LocalBackend {
         return motion ? transform(shape, { ...motion, axis: Math.hypot(...motion.axis) < 1e-9 ? [0, 1, 0] : motion.axis }) : shape;
     }
 
+    /**
+     * Bodies `ids` as one CAD file's bytes, for the MCP export tool (the server writes the file):
+     * `format` is 'step' or 'iges'. Several bodies go in as one compound.
+     */
+    exportData(ids, format) {
+        const shapes = ids.map(id => this.placedShape(id));
+        if (!shapes.length) throw new Error('there is nothing to export');
+        const write = { step: exportSTEP, iges: exportIGES }[format];
+        if (!write) throw new Error(`${format} is not a CAD format here; use step or iges`);
+        if (format === 'iges' && this.igesSupported === false) throw new Error('IGES is not in this build; use step');
+        return write(shapes.length === 1 ? shapes[0] : compound(shapes));
+    }
+
     /** Body `id` as a STEP download; with `motion`, where an instance of it stands. */
     exportStep(id, { motion = null, mirror = null, name: what = `body-${id}` } = {}) {
         const name = `witness3d-${what}.step`;

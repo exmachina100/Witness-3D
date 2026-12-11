@@ -372,6 +372,26 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .ask { width: min(560px, calc(100% - 32px)); }
 .ask-out { padding: 10px 14px; min-height: 18px; font-size: 11px; letter-spacing: 1px; line-height: 1.6; color: var(--muted); white-space: pre-wrap; }
 .ask-out:empty { display: none; }
+.ask-head { display: flex; align-items: center; justify-content: space-between; }
+.ask-head .palette-title { flex: 1; }
+.ask-conn { display: flex; align-items: center; gap: 6px; margin-right: 8px; padding: 3px 8px; font: inherit; font-size: 10px; letter-spacing: 1px; color: var(--muted); background: none; border: 1px solid var(--rule); cursor: pointer; }
+.ask-conn:hover, .ask-conn[aria-expanded="true"] { color: var(--ink); border-color: var(--accent); }
+.ask-conn svg, .ask-setup button svg, .ask-stop svg { width: 14px; height: 14px; }
+.ask-setup { display: grid; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--rule-soft); }
+.ask-setup[hidden], .ask-setup label[hidden], .ask-stop[hidden] { display: none; }
+.ask-setup .seg { display: flex; gap: 4px; }
+.ask-setup .seg button, .ask-found button { font: inherit; font-size: 10px; letter-spacing: 1px; color: var(--ink); background: var(--ground); border: 1px solid var(--rule); padding: 4px 8px; cursor: pointer; }
+.ask-setup .seg button[aria-checked="true"] { border-color: var(--accent); color: var(--accent); }
+.ask-setup label { display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: 1px; color: var(--muted); }
+.ask-setup label span { width: 52px; }
+.ask-setup label input { flex: 1; min-width: 0; padding: 5px 8px; font-size: 11px; border: 1px solid var(--rule); text-transform: none; }
+.ask-setup label button, .ask-stop { display: grid; place-items: center; width: 26px; height: 26px; color: var(--ink); background: none; border: 1px solid var(--rule); cursor: pointer; }
+.ask-setup label button:hover, .ask-stop:hover, .ask-found button:hover { border-color: var(--accent); }
+.ask-found { display: flex; flex-wrap: wrap; gap: 4px; font-size: 10px; letter-spacing: 1px; color: var(--muted); }
+.ask-found:empty { display: none; }
+.ask-row { display: flex; align-items: center; }
+.ask-row input { flex: 1; min-width: 0; }
+.ask-stop { margin-right: 8px; border-color: var(--accent); }
 
 /* Icons (icons.js): thin square-ended line drawings in the text colour, the accent in orange. */
 .ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: square; stroke-linejoin: miter; vertical-align: -4px; }

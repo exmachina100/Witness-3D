@@ -135,9 +135,10 @@ const rust = {
   sharedClipboard: () => tauri.core.invoke('shared_clipboard'),
   loadClipboard: () => tauri.core.invoke('load_clipboard'),
   setMeshQuality: quality => tauri.core.invoke('set_mesh_quality', { quality }),
-  // The Anthropic key for AI commands lives in the app's config folder (or ANTHROPIC_API_KEY).
-  aiKey: () => tauri.core.invoke('ai_key'),
-  setAiKey: key => tauri.core.invoke('set_ai_key', { key }),
+  // The API keys for AI commands live in the app's config folder (or ANTHROPIC_API_KEY).
+  // `provider` is 'claude' (the default) or 'openai' (any OpenAI-compatible API): one key file each.
+  aiKey: provider => tauri.core.invoke('ai_key', { provider }),
+  setAiKey: (key, provider) => tauri.core.invoke('set_ai_key', { key, provider }),
   // The Blender bridge: tell Live Link the model changed; both answer [connected, live].
   sceneChanged: outline => tauri.core.invoke('bridge_changed', { outline: outline ?? null }),
   bridgeStatus: () => tauri.core.invoke('bridge_status'),
@@ -233,6 +234,13 @@ const rust = {
     if (/\.(stl|3mf|fbx|obj|svg)$/i.test(path)) return { bytes: new Uint8Array(await tauri.core.invoke('read_import', { path })), name: baseName(path) };
     return tauri.core.invoke('import_step', { path });
   },
+  // The MCP import and export tools name the file themselves: no dialog.
+  async importPath(path) {
+    if (/\.dxf$/i.test(path)) return { dxf: await tauri.core.invoke('read_dxf', { path }), name: baseName(path) };
+    if (/\.(stl|3mf|fbx|obj|svg)$/i.test(path)) return { bytes: new Uint8Array(await tauri.core.invoke('read_import', { path })), name: baseName(path) };
+    return tauri.core.invoke('import_step', { path });
+  },
+  exportPath: (id, path) => tauri.core.invoke('export_step', { id, path, motion: null, mirror: null }),
   async exportStep(id, { motion = null, mirror = null, name = `body-${id}` } = {}) {
     const path = await tauri.dialog.save({ defaultPath: `witness3d-${name}.step`, filters: STEP });
     if (!path) return null;

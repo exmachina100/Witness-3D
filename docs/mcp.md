@@ -27,17 +27,37 @@ told each time (`notifications/tools/list_changed`); `witness_status` says which
 
 | Group (`--tools`, Preferences) | Attached (the app) | Headless |
 | --- | --- | --- |
-| `model` | `describe_model`, every registry tool (Extrude, Fillet, Boolean, Offset Face, Revolve, Loft, Sweep, primitives, Hollow, Mirror, arrays, Hole, Cut, Imprint, Project, Bridge, Extend Sheet, Thicken, Pipe, Patch, Draft, curve tools, Move, Rotate, Scale…), `draw_curve` (a line, spline, control-point curve or circle from coordinates; a closed flat one is a region for Extrude), `set_material` (library material by name), `undo`, `redo` | `describe_model`, `box`, `cylinder`, `sphere`, `boolean`, `fillet`, `offset`, `shell`, `move`, `rotate`, `scale`, `mirror`, `rect-array`, `radial-array`, `delete`, `undo_last`, `redo` |
+| `model` | `describe_model`, every registry tool (Extrude, Fillet, Boolean, Offset Face, Revolve, Loft, Sweep, primitives, Hollow, Mirror, arrays, Hole, Cut, Imprint, Project, Bridge, Extend Sheet, Thicken, Pipe, Patch, Draft, curve tools, Move, Rotate, Scale…), `draw_curve` (a line, spline, control-point curve or circle from coordinates; a closed flat one is a region for Extrude), `set_material` (library material by name), `measure`, `organize`, `import`, `export`, `undo`, `redo` | `describe_model`, `measure`, `box`, `cylinder`, `sphere`, `boolean`, `fillet`, `offset`, `shell`, `move`, `rotate`, `scale`, `mirror`, `rect-array`, `radial-array`, `delete`, `undo_last`, `redo` |
 | `labs` | Seam Check, Seam Solver, G3 Blend, Class-A Fit, Patch Layout | the same |
 | `view` | `select`, `set_view`, `screenshot` (PNG), `render_shot` (Material preview, Rendered or Path traced PNG: view or saved camera, lighting preset, background, samples; the view goes back unless `keep`) | none |
 | `commands` | `list_commands`, `run_command` (all ~200 palette commands), `keep`, `discard` | none |
-| `files` | none (use `run_command file:save`) | `open_step`, `save_step`, `new_model` |
+| `files` | none (use `run_command file:save`; `import` and `export` are in `model`) | `open_step`, `save_step`, `new_model`, `import`, `export`, `save_recipe`, `run_recipe` |
 
 Coordinates are millimetres with x right, y back and z up, as the app shows them. Attached, faces
 and edges are named by ref (stable through edits) or number; headless tools take either.
 
 **Changes from AI** (Preferences): *keep* finishes each registry tool straight away; *ask* leaves its
 live preview in the app and the call waits until the user presses Enter (keep) or Escape (discard).
+
+## Measure, organize, import, export (2026-12-11)
+
+- `measure { what, items }`: `distance` (two items; two parallel flat faces give the wall
+  thickness), `angle`, `area`, `volume`, `size`, `length`. Items are `{ body }`, `{ body, face }`,
+  `{ body, edge }` (or `face_ref` / `edge_ref`) and `{ point: [x, y, z] }`. Flat faces and straight
+  edges are exact; curved ones are measured on the display mesh and the answer says
+  `"exact": false`. Attached, no items means the selection. The Ask box (Ctrl+K) uses the same
+  tool to answer a question such as "How thick is this wall?".
+- `organize { action, bodies, curves, group, name }` (attached): `group`, `ungroup`, `rename`,
+  `hide`, `show`, `lock`, `unlock`. One undo step each. `describe_model` has an `outliner` part
+  with the groups and each named, grouped, hidden or locked item.
+- `import { path }`: by extension. Attached: STEP, IGES, DXF, SVG, STL, 3MF, FBX, OBJ, as
+  File › Import. Headless: STEP and IGES, added to the model.
+- `export { path, format, bodies }`: `step`, `iges`, `stl`, `obj`, `3mf`, `glb`, from `format` or
+  the extension. The server reads and writes the files, because the browser build has no file
+  system. On the desktop app, STEP and IGES take one body for each file.
+- Errors say how each argument was read: `fillet: fillet has no setting called "radius".
+  Arguments as read: edges = [3]: the edges to act on…; radius = 3: NOT USED…; fillet takes: edges,
+  distance, angle`. A wrong `run_command` id gets the nearest command ids back.
 
 ## Clients
 
@@ -52,6 +72,20 @@ Claude Code:
 Claude Desktop (`claude_desktop_config.json`), Cursor (`.cursor/mcp.json`) and most others:
 
     { "mcpServers": { "witness-3d": { "command": "node", "args": ["/path/to/Witness-3D/web/mcp/server.mjs"] } } }
+
+Codex CLI (`~/.codex/config.toml`):
+
+    [mcp_servers.witness-3d]
+    command = "node"
+    args = ["/path/to/Witness-3D/web/mcp/server.mjs"]
+
+Gemini CLI (`~/.gemini/settings.json`) and LM Studio (`mcp.json`) use the `mcpServers` shape above.
+VS Code (`.vscode/mcp.json`):
+
+    { "servers": { "witness-3d": { "type": "stdio", "command": "node", "args": ["/path/to/Witness-3D/web/mcp/server.mjs"] } } }
+
+A local model reaches the tools through any of these clients (LM Studio, or a client set to an
+Ollama model). The in-app Ask box can also use other models directly: see `docs/ai-models.md`.
 
 Over HTTP (one long-running server several clients share):
 

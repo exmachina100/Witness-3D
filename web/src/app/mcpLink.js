@@ -5,9 +5,12 @@
 
 export const MCP_PORT = 8982;
 
+/** The formats the export tool writes: CAD (exact) and mesh. */
+export const EXPORT_FORMATS = ['step', 'iges', 'stl', 'obj', '3mf', 'glb'];
+
 /** The tool groups Preferences › MCP can switch off, with what each holds. */
 export const MCP_GROUPS = [
-    { key: 'model', label: 'MODELLING', describe: 'every registry tool (Extrude, Fillet, Boolean, primitives, Move…), describe_model, set_material, keep, discard, undo, redo' },
+    { key: 'model', label: 'MODELLING', describe: 'every registry tool (Extrude, Fillet, Boolean, primitives, Move…), describe_model, measure, organize, import, export, set_material, undo, redo' },
     { key: 'labs', label: 'LABS SURFACING', describe: 'Seam Check, Seam Solver, G3 Blend, Class-A Fit, Patch Layout' },
     { key: 'view', label: 'VIEW AND SELECTION', describe: 'select, set_view, screenshot, render_shot (Rendered or Path traced PNG)' },
     { key: 'commands', label: 'COMMAND PALETTE', describe: 'list_commands and run_command: any command the palette (F) has' },
@@ -69,8 +72,14 @@ export function clientConfigs({ server = '<path to Witness-3D>/web/mcp/server.mj
     return {
         claudeDesktop: JSON.stringify(json, null, 2),
         claudeCode: `claude mcp add witness-3d -- node ${args.map(q).join(' ')}`,
-        // Cursor, Windsurf, VS Code and most others read the same mcpServers shape.
+        // Cursor, Windsurf, LM Studio, Cline and most others read the same mcpServers shape.
         other: JSON.stringify(json, null, 2),
+        // OpenAI's Codex CLI: ~/.codex/config.toml.
+        codex: `[mcp_servers.witness-3d]\ncommand = "node"\nargs = ${JSON.stringify(args)}`,
+        // Google's Gemini CLI: ~/.gemini/settings.json has the mcpServers shape too.
+        gemini: JSON.stringify(json, null, 2),
+        // VS Code (GitHub Copilot agent mode): .vscode/mcp.json names them "servers".
+        vscode: JSON.stringify({ servers: { 'witness-3d': { type: 'stdio', command: 'node', args } } }, null, 2),
         http: `node ${[server, '--http', ...(port !== MCP_PORT ? ['--port', String(port)] : [])].map(q).join(' ')}\nURL http://127.0.0.1:${port}/mcp · header Authorization: Bearer <token it prints>\nclaude mcp add --transport http witness-3d http://127.0.0.1:${port}/mcp --header "Authorization: Bearer <token>"`,
     };
 }

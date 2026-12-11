@@ -80,8 +80,10 @@ import { filterFillets } from '../filletFilter.js';
 import { navAction, navHints, orbitMode } from '../navPresets.js';
 import { MagnitudeGizmo, typed } from '../MagnitudeGizmo.js';
 import { CurveHandle, pointAlong } from '../CurveHandle.js';
-import { TOOLS, check, schema, tool as toolInfo, withDefaults } from './tools.js';
-import { MCP_GROUPS, clientConfigs, connectMcp, mcpError, mcpResult } from './mcpLink.js';
+import { TOOLS, argReport, check, schema, tool as toolInfo, withDefaults } from './tools.js';
+import { EXPORT_FORMATS, MCP_GROUPS, clientConfigs, connectMcp, mcpError, mcpResult } from './mcpLink.js';
+import { MEASURE_DESCRIPTION, MEASURE_SCHEMA, itemOf, measure, measureLine } from '../measureTool.js';
+import { ORGANIZE_DESCRIPTION, ORGANIZE_SCHEMA, organisation, organize } from './organizeTool.js';
 import { LABS_TOOLS, labsSession } from '../labsTools.js';
 import { ACTIONS, COMMAND, VIEWPORT, keyFor, keyOf, useKeys } from './keymap.js';
 import { adjacent, edgeLoop, edgeRing, tangentChain, topology } from './edgeLoops.js';
@@ -125,7 +127,8 @@ import { WebGPURendered } from './webgpuRender.js';
 import { mountInstruments } from './studio/instruments.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, WEAR_DEFAULTS, WEAR_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, presetCredit, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
-import { claude, describe, MODEL, reply, request } from './ai.js';
+import { claude, describe, reply, request } from './ai.js';
+import { PROVIDERS, chatSender, connection, discover, listModels } from './aiProviders.js';
 import { icon } from './icons.js';
 import { limitEdges, mergeShortEdges, polygonize, removeSmallParts, to3mf, toGlb, toObj, toStl } from '../meshExport.js';
 import { flatten, toDxf, toSvg } from '../drawingExport.js';
@@ -566,8 +569,22 @@ const SHELL = `
       <div class="palette-foot">RIGHT-CLICK A COMMAND TO SET ITS KEY</div>
     </div>
     <div class="palette ask" data-id="ask" hidden>
-      <div class="palette-title" data-id="ask-title">ASK · ONE COMMAND, PREVIEWED FIRST</div>
-      <input data-id="ask-input" placeholder="E.G. ROUND THE TOP EDGES BY 4 MM" autocomplete="off" spellcheck="false">
+      <div class="ask-head">
+        <div class="palette-title" data-id="ask-title">ASK</div>
+        <button class="ask-conn" data-id="ask-conn" aria-expanded="false" title="Change the AI connection">${icon('plug')}<span data-id="ask-conn-name"></span></button>
+      </div>
+      <div class="ask-setup" data-id="ask-setup" hidden>
+        <div class="seg" role="radiogroup" aria-label="AI connection">${PROVIDERS.map(p => `<button role="radio" data-askprov="${p.id}" aria-checked="false">${p.label}</button>`).join('')}</div>
+        <label data-id="ask-url-row"><span>URL</span><input data-id="ask-url" autocomplete="off" spellcheck="false"></label>
+        <label><span>MODEL</span><input data-id="ask-model" list="w3d-ask-models" autocomplete="off" spellcheck="false"><datalist id="w3d-ask-models" data-id="w3d-ask-models"></datalist>
+          <button data-id="ask-discover" title="Find the models">${icon('search')}</button></label>
+        <label data-id="ask-key-row"><span>KEY</span><input data-id="ask-key" type="password" autocomplete="off" spellcheck="false" title="Your key. The app keeps it on this computer, not in the file."></label>
+        <div class="ask-found" data-id="ask-found"></div>
+      </div>
+      <div class="ask-row">
+        <input data-id="ask-input" placeholder="E.G. ROUND THE TOP EDGES BY 4 MM" autocomplete="off" spellcheck="false">
+        <button class="ask-stop" data-id="ask-stop" title="Stop the AI" hidden>${icon('stop')}</button>
+      </div>
       <div class="ask-out" data-id="ask-out"></div>
     </div>
     <div class="toast" data-id="toast" hidden></div>
@@ -5117,8 +5134,13 @@ export async function mount(root, backend) {
   // What was selected when the command now finishing began: its sources, for Ctrl+T.
   let opSources = null, sourceAt = null, sourceSel = null, overlaysOff = false;
   const keepSources = () => { opSources = sel.list().map(it => ({ ...it })); };
+  /** Who makes the steps now, when it is not the user: 'AI' or 'MCP' (also `cmd.by`). */
+  let stepBy = null;
   function record(text, id, tag = label(id)) { pushStep({ text, id, tag, sources: opSources ?? [] }); }
   function pushStep(entry) {
+    // A step an AI made has its own name: AI · … from the Ask box, MCP · … from an AI client.
+    const by = cmd?.by ?? stepBy;
+    if (by && typeof entry.text === 'string' && !/^(AI|MCP) · /.test(entry.text)) entry.text = `${by} · ${entry.text}`;
     backupDue = unsaved = true;
     setTimeout(drawConstraintMarks, 0);   // constraints are made or let go next to a step
     if (typeof entry.id === 'number' && !entry.local && !entry.live) setTimeout(() => relink([`b:${entry.id}`]), 0);
@@ -7557,6 +7579,7 @@ export async function mount(root, backend) {
   function endCmd(state) {
     const c = cmd;
     cmd = null;
+    if (c?.by && !stepBy) { stepBy = c.by; setTimeout(() => { if (stepBy === c.by) stepBy = null; }, 0); }
     c?.cleanup?.();
     if (c?.seamTimer) { clearTimeout(c.seamTimer); hideReadout(); }
     if (failedParts.length) showFailed([]);
@@ -7677,13 +7700,13 @@ export async function mount(root, backend) {
     dropStep() { history.pop(); renderHistory(); },
     /** The viewport as the user sees it, a PNG in base64 for the agent. */
     capture: () => previewPng(1024).split(',')[1],
-    // The user's own Anthropic key, as the Ask box (Ctrl+K) keeps it.
+    // The AI connection and the user's own key, as the Ask box (Ctrl+K) keeps them.
     ai: {
-      hasKey: async () => !!(send || (backend.aiKey ? await backend.aiKey() : session.get('w3d-anthropic-key'))),
-      keyNote: () => (backend.setAiKey ? 'YOUR ANTHROPIC API KEY · SAVED FOR THIS USER ON THIS COMPUTER, NEVER IN THE FILE' : 'YOUR ANTHROPIC API KEY · KEPT IN THIS TAB ONLY'),
-      sender: async () => { const t = await sender(); if (!t) throw new Error('add an Anthropic API key first'); return t; },
-      async saveKey(k) { if (backend.setAiKey) await backend.setAiKey(k); else session.set('w3d-anthropic-key', k); send = backend.ai ?? null; },
-      async forgetKey() { send = backend.ai ?? null; if (backend.setAiKey) await backend.setAiKey(''); else session.set('w3d-anthropic-key', ''); },
+      hasKey: () => aiReady(),
+      keyNote: () => { const c = aiConn(); return !c.key || !c.model ? 'SET THE AI CONNECTION IN THE ASK BOX (CTRL+K)' : `YOUR ${c.label} KEY · ${backend.setAiKey ? 'SAVED ON THIS COMPUTER ONLY' : 'KEPT IN THIS TAB ONLY'}`; },
+      sender: async () => { const t = await sender(); if (!t) throw new Error(AI_NOT_SET); return t; },
+      saveKey: k => setAiKey(k),
+      forgetKey: () => setAiKey(''),
     },
   });
   // Edge Align's continuity circle and partial dots, drawn over everything.
@@ -20367,7 +20390,7 @@ export async function mount(root, backend) {
   }
   // Preferences: Plasticity's window of settings, by section; each change applies and is kept at once.
   // The bridge settings live with the desktop app and take effect the next time it starts.
-  const PREF_SECTIONS = { navigation: 'NAVIGATION', spaceMouse: 'SPACEMOUSE', appearance: 'APPEARANCE', commands: 'COMMANDS', units: 'UNITS', performance: 'PERFORMANCE', backup: 'BACKUP', network: 'NETWORK', mcp: 'MCP' };
+  const PREF_SECTIONS = { navigation: 'NAVIGATION', spaceMouse: 'SPACEMOUSE', appearance: 'APPEARANCE', commands: 'COMMANDS', units: 'UNITS', performance: 'PERFORMANCE', backup: 'BACKUP', network: 'NETWORK', ai: 'AI', mcp: 'MCP' };
   // Performance: the facets the bodies are drawn with, as last asked of the backend.
   let facetQuality = 1, aoShader = false, zoomBoost = 1, zoomTimer = 0, zoomBusy = false;
   /**
@@ -20615,7 +20638,10 @@ export async function mount(root, backend) {
   const MCP_CLIENTS = [
     ['claudeCode', 'CLAUDE CODE', 'Run in a terminal'],
     ['claudeDesktop', 'CLAUDE DESKTOP', 'Add to claude_desktop_config.json (Settings › Developer › Edit config)'],
-    ['other', 'CURSOR, VS CODE, WINDSURF AND OTHERS', 'Add to the client\'s mcp.json'],
+    ['other', 'CURSOR, WINDSURF, LM STUDIO, CLINE AND OTHERS', 'Add to the client\'s mcp.json'],
+    ['codex', 'CODEX CLI (OPENAI)', 'Add to ~/.codex/config.toml'],
+    ['gemini', 'GEMINI CLI (GOOGLE)', 'Add to ~/.gemini/settings.json'],
+    ['vscode', 'VS CODE (COPILOT)', 'Add to .vscode/mcp.json'],
     ['http', 'OVER HTTP (ANY CLIENT THAT TAKES A URL)', 'Start the server once, then give clients the URL and token'],
   ];
   function mcpConfigs() {
@@ -21163,71 +21189,158 @@ export async function mount(root, backend) {
   // --- AI text commands (Ctrl+K) ------------------------------------------------
   // A sentence becomes one registered tool, started with its preview exactly as if its key had
   // been pressed; Enter or right-click keeps it, Escape drops it. See ai.js.
-  let asking = null, lastAsk = null, send = backend.ai ?? null;
+  let asking = null, lastAsk = null, send = backend.ai ?? null, sendFor = '';
   const session = {
     get: k => { try { return sessionStorage.getItem(k); } catch { return null; } },
     set: (k, v) => { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch { /* storage off */ } },
   };
+  // The connection Preferences › AI (and the Ask box) names: Claude, an OpenAI-compatible API or a
+  // local model (aiProviders.js). Each API has its own key; a local model has none.
+  const aiConn = () => connection(prefs.ai);
+  const aiKeyName = c => (c.id === 'claude' ? 'w3d-anthropic-key' : 'w3d-openai-key');
+  async function aiKey(c = aiConn()) {
+    if (!c.key) return '';
+    return (backend.aiKey ? await backend.aiKey(c.id) : session.get(aiKeyName(c))) || '';
+  }
+  async function setAiKey(k, c = aiConn()) {
+    if (backend.setAiKey) await backend.setAiKey(k, c.id); else session.set(aiKeyName(c), k);
+    if (!backend.ai) send = null;
+  }
+  /** The AI has what it needs: a key where the connection takes one, and a model name. */
+  const aiReady = async (c = aiConn()) => !!backend.ai || (!!c.model && (!c.key || !!(await aiKey(c))));
   async function sender() {
-    if (send) return send;
-    const key = backend.aiKey ? await backend.aiKey() : session.get('w3d-anthropic-key');
-    if (!key) return null;
-    return send = await claude(key);
+    if (backend.ai) return backend.ai;
+    const c = aiConn(), key = await aiKey(c);
+    if ((c.key && !key) || !c.model) return null;
+    const sig = [c.id, c.url, c.model, key].join('|');
+    if (send && sendFor === sig) return send;
+    sendFor = sig;
+    return send = c.id === 'claude' ? await claude(key, c.model) : chatSender({ url: c.url, key, model: c.model });
   }
-  function askMode(mode, note = '') {
-    asking.mode = mode;
-    const input = $('ask-input');
-    input.value = '';
-    input.type = mode === 'key' ? 'password' : 'text';
-    input.placeholder = mode === 'key' ? 'PASTE YOUR ANTHROPIC API KEY' : 'E.G. ROUND THE TOP EDGES BY 4 MM';
-    $('ask-title').textContent = mode === 'key'
-      ? (backend.setAiKey ? 'API KEY · SAVED FOR THIS USER ON THIS COMPUTER' : 'API KEY · KEPT IN THIS TAB ONLY')
-      : `ASK · ${MODEL.toUpperCase()} · ONE COMMAND, PREVIEWED FIRST`;
-    $('ask-out').textContent = note;
-    input.focus();
+  const AI_NOT_SET = 'set the AI connection first';
+  /** Tools the Ask box offers beside the registry: they read the model and change nothing. */
+  const ASK_READ_TOOLS = [{ name: 'measure', description: `${MEASURE_DESCRIPTION} With no items, it measures the selection.`, input_schema: MEASURE_SCHEMA }];
+  /** Draw the Ask box's connection row and its setup fields from the preferences. */
+  async function showAskConn() {
+    const c = aiConn();
+    $('ask-conn-name').textContent = c.model ? `${c.label} · ${c.model.toUpperCase()}` : c.label;
+    for (const b of $$('[data-askprov]')) b.setAttribute('aria-checked', String(b.dataset.askprov === c.id));
+    $('ask-url-row').hidden = c.id === 'claude';
+    $('ask-key-row').hidden = !c.key;
+    $('ask-url').value = c.url;
+    $('ask-model').value = c.model;
+    $('ask-key').value = '';
+    $('ask-key').placeholder = c.key && await aiKey(c) ? 'SAVED' : (backend.setAiKey ? 'SAVED ON THIS COMPUTER ONLY' : 'KEPT IN THIS TAB ONLY');
   }
+  function askSetup(open, note) {
+    $('ask-setup').hidden = !open;
+    $('ask-conn').setAttribute('aria-expanded', String(open));
+    if (note !== undefined) $('ask-out').textContent = note;
+    if (!open) $('ask-found').textContent = '';
+  }
+  function setAi(key, v) { prefs = setPref(prefs, 'ai', key, v); keepPrefs('ai'); if (!backend.ai) send = null; }
+  $('ask-conn').onclick = () => { askSetup($('ask-setup').hidden); if ($('ask-setup').hidden) $('ask-input').focus(); };
+  for (const b of $$('[data-askprov]')) b.onclick = () => { setAi('provider', b.dataset.askprov); $('ask-found').textContent = ''; $('w3d-ask-models').replaceChildren(); showAskConn(); };
+  $('ask-url').onchange = () => { const c = aiConn(); if (c.id !== 'claude') setAi(`${c.id}Url`, $('ask-url').value); showAskConn(); };
+  $('ask-model').onchange = () => { setAi(`${aiConn().id}Model`, $('ask-model').value); showAskConn(); };
+  $('ask-key').onchange = async () => { const k = $('ask-key').value.trim(); if (k) { await setAiKey(k); $('ask-out').textContent = 'KEY SAVED.'; showAskConn(); } };
+  /** Discover: the local servers that answer (or this API's model list), each model one click. */
+  $('ask-discover').onclick = async () => {
+    const c = aiConn(), out = $('ask-found');
+    if (c.id === 'claude') { out.textContent = 'TYPE THE CLAUDE MODEL NAME.'; return; }
+    out.textContent = 'SEARCHING';
+    const found = c.id === 'local' ? await discover({ extra: c.url }) : [{ name: c.label, url: c.url, models: await listModels({ url: c.url, key: await aiKey(c), timeout: 6000 }) }].filter(f => f.models.length);
+    if (aiConn().id !== c.id) return;
+    $('w3d-ask-models').replaceChildren(...found.flatMap(f => f.models).map(m => Object.assign(document.createElement('option'), { value: m })));
+    if (!found.length) { out.textContent = c.id === 'local' ? 'NO LOCAL MODEL SERVER ANSWERED. START OLLAMA OR LM STUDIO.' : 'NO MODEL LIST CAME BACK. TYPE THE MODEL NAME.'; return; }
+    out.replaceChildren(...found.flatMap(f => f.models.slice(0, 24).map(m => {
+      const b = document.createElement('button');
+      b.textContent = `${f.name} · ${m}`.toUpperCase();
+      b.onclick = () => { if (c.id === 'local') setAi('localUrl', f.url); setAi(`${c.id}Model`, m); showAskConn(); askSetup(false, ''); $('ask-input').focus(); };
+      return b;
+    })));
+  };
+  for (const id of ['ask-url', 'ask-model', 'ask-key']) $(id).addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); $(id).blur(); $('ask-input').focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); askSetup(false); $('ask-input').focus(); }
+  });
   async function openAsk() {
     if (cmd) await finish();
-    asking = { mode: 'prompt', busy: false };
+    asking = { busy: false, stop: null };
     $('ask').hidden = false;
-    askMode(send || (backend.aiKey ? await backend.aiKey() : session.get('w3d-anthropic-key')) ? 'prompt' : 'key');
+    $('ask-input').value = '';
+    $('ask-title').textContent = 'ASK';
+    $('ask-stop').hidden = true;
+    await showAskConn();
+    // First use: the connection comes before the first request.
+    const ready = await aiReady();
+    askSetup(!ready, ready ? '' : 'SET THE AI CONNECTION. CLAUDE AND THE OPENAI API USE YOUR KEY. A LOCAL MODEL USES NO KEY.');
+    $('ask-input').focus();
   }
-  function closeAsk() { asking = null; $('ask').hidden = true; $('ask-input').blur(); }
+  function closeAsk() { asking?.stop?.abort(); asking = null; $('ask').hidden = true; $('ask-input').blur(); }
+  /** Stop the AI: the request ends now. Steps that are complete stay; Undo removes them. */
+  function stopAsk() { asking?.stop?.abort(); }
+  $('ask-stop').onclick = stopAsk;
   /** Ask for `prompt` and start the tool that comes back. Returns { tool, args, text }. */
-  async function ask(prompt) {
+  async function ask(prompt, { signal } = {}) {
     const t = await sender();
-    if (!t) throw new Error('add an Anthropic API key first');
+    if (!t) throw new Error(AI_NOT_SET);
     const described = describe({ bodies: current, curves: curveList, hidden: current.map(b => b.id).filter(id => !org.shows(id)), context: api.context(), toUser });
-    const r = reply(await t(request(prompt, described)));
+    // A question is answered with measure: its result goes back to the model, which then says the
+    // number in a sentence. A modelling tool ends the turns: it starts with its preview.
+    const turns = [], selection = sel.list().map(itemOf).filter(Boolean);
+    let msg = null, measured = null;
+    for (let turn = 0; turn < 4; turn++) {
+      msg = await t(request(prompt, described, { tools: ASK_READ_TOOLS, history: turns }), { signal });
+      if (signal?.aborted) throw new DOMException('stopped', 'AbortError');
+      const call = msg.content.find(b => b.type === 'tool_use');
+      if (call?.name !== 'measure') break;
+      const out = { type: 'tool_result', tool_use_id: call.id };
+      try { measured = measure(current, call.input ?? {}, { selection }); out.content = JSON.stringify(measured); }
+      catch (e) { out.content = String(e?.message ?? e); out.is_error = true; }
+      turns.push({ role: 'assistant', content: msg.content }, { role: 'user', content: [out] });
+    }
+    let r = reply(msg);
+    // The model stopped on measure or said nothing after it: the measured value is the answer.
+    if (r.tool === 'measure' || (!r.tool && measured && (!r.text || r.text === 'No command came back.'))) r = { text: measured ? measureLine(measured) : 'The measurement did not work.' };
     lastAsk = { prompt, ...r, started: false };
-    if (r.tool) { await api.run(r.tool, r.args); lastAsk.started = true; }
+    if (r.tool) {
+      await api.run(r.tool, r.args);
+      lastAsk.started = true;
+      // The step this command records is the AI's: History names it AI · <tool>.
+      if (cmd) cmd.by = 'AI';
+    }
     return lastAsk;
   }
   async function submitAsk() {
     const text = $('ask-input').value.trim();
     if (!text || asking.busy) return;
-    if (asking.mode === 'key') {
-      if (backend.setAiKey) await backend.setAiKey(text); else session.set('w3d-anthropic-key', text);
-      send = backend.ai ?? null;
-      return askMode('prompt', 'KEY SAVED. NOW SAY WHAT TO DO.');
-    }
+    if (!(await aiReady())) return askSetup(true, 'SET THE AI CONNECTION FIRST.');
     asking.busy = true;
-    $('ask-out').textContent = 'THINKING';
+    asking.stop = new AbortController();
+    $('ask-stop').hidden = false;
+    askSetup(false, 'THINKING');
+    const mine = asking;
     try {
-      const r = await ask(text);
+      const r = await ask(text, { signal: asking.stop.signal });
+      if (asking !== mine) return;
       if (!r.tool) { $('ask-out').textContent = r.text.toUpperCase(); return; }
       closeAsk();
       toast(`${toolInfo(r.tool)?.label ?? r.tool.toUpperCase()} FROM “${text.toUpperCase()}” · ADJUST, THEN ⏎ TO KEEP`);
     } catch (e) {
-      // A rejected key goes back to asking for one.
-      if (e?.status === 401) { send = backend.ai ?? null; if (backend.setAiKey) await backend.setAiKey(''); else session.set('w3d-anthropic-key', ''); return askMode('key', 'THAT KEY WAS NOT ACCEPTED.'); }
+      if (asking !== mine) return;
+      if (e?.name === 'AbortError' || mine.stop?.signal.aborted) { $('ask-out').textContent = 'STOPPED.'; return; }
+      // A rejected key goes back to the connection fields.
+      if (e?.status === 401) { await setAiKey(''); await showAskConn(); return askSetup(true, 'THE KEY IS NOT CORRECT.'); }
       $('ask-out').textContent = say(e);
-    } finally { if (asking) asking.busy = false; }
+    } finally { if (asking === mine) { asking.busy = false; asking.stop = null; $('ask-stop').hidden = true; } }
   }
   $('ask-input').addEventListener('keydown', e => {
     e.stopPropagation();
     if (e.key === 'Enter') { e.preventDefault(); submitAsk(); }
-    else if (e.key === 'Escape') { e.preventDefault(); closeAsk(); }
+    // Escape stops a request that runs; a second Escape closes the box.
+    else if (e.key === 'Escape') { e.preventDefault(); if (asking?.busy) stopAsk(); else closeAsk(); }
   });
 
   // --- MCP: AI clients through the Witness 3D MCP server (web/mcp, Preferences › MCP) ---------
@@ -21244,6 +21357,10 @@ export async function mount(root, backend) {
     add('model', [
       { name: 'describe_model', description: 'The model as it is now: bodies with their faces and edges (numbers and refs, points in mm, x right, y back, z up), the drawn curves, the selection and the construction plane.', inputSchema: MCP_NO_ARGS },
       ...schema().map(t => ({ name: t.name, description: t.description + kept, inputSchema: t.input_schema })),
+      { name: 'measure', description: `${MEASURE_DESCRIPTION} With no items, it measures the selection.`, inputSchema: MEASURE_SCHEMA },
+      { name: 'organize', description: ORGANIZE_DESCRIPTION, inputSchema: ORGANIZE_SCHEMA },
+      { name: 'import', description: 'Read a file from this computer into the open document, as File › Import does: STEP, IGES, DXF, SVG, STL, 3MF, FBX or OBJ, by its extension. One undo step.', inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'absolute path of the file' } }, required: ['path'] } },
+      { name: 'export', description: `Write bodies to a file on this computer. The format comes from format or the extension of path: ${EXPORT_FORMATS.join(', ')}. Without bodies, every shown body goes in one file.`, inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'absolute path of the file to write' }, format: { type: 'string', enum: EXPORT_FORMATS }, bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids' } }, required: ['path'] } },
       { name: 'undo', description: 'Undo the last step in the history.', inputSchema: MCP_NO_ARGS },
       { name: 'redo', description: 'Redo the last undone step.', inputSchema: MCP_NO_ARGS },
     ]);
@@ -21280,7 +21397,49 @@ export async function mount(root, backend) {
   function mcpModel() {
     const d = describe({ bodies: current, curves: curveList, hidden: current.map(b => b.id).filter(id => !org.shows(id)), context: api.context(), toUser });
     for (const b of d.bodies) { b.faces?.forEach((f, n) => { f.face = n; }); if (Array.isArray(b.edges)) b.edges.forEach((e, n) => { e.edge = n; }); }
+    d.outliner = organisation(org, mcpKnown());
     return d;
+  }
+  const mcpKnown = () => ({ bodies: current.map(b => b.id), curves: curveList.map(c => c.id) });
+  const EXPORT_EXT = { stp: 'step', igs: 'iges' };
+  /** MCP export: the file's bytes for the server to write (base64), or on the desktop a STEP or IGES file written here. */
+  async function mcpExport(args = {}) {
+    const ext = String(args.path ?? '').split('.').pop().toLowerCase();
+    const format = EXPORT_EXT[args.format ?? ext] ?? String(args.format ?? ext).toLowerCase();
+    if (!EXPORT_FORMATS.includes(format)) throw new Error(`format must be one of ${EXPORT_FORMATS.join(', ')}; "${format}" is not`);
+    const ids = args.bodies?.length ? args.bodies : current.map(b => b.id).filter(id => org.shows(id));
+    for (const id of ids) if (!current.some(b => b.id === id)) throw new Error(`there is no body ${id}`);
+    if (!ids.length) throw new Error('there is nothing to export');
+    const b64 = data => { const u = typeof data === 'string' ? new TextEncoder().encode(data) : data; let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(t); };
+    if (format === 'step' || format === 'iges') {
+      if (backend.exportData) return mcpResult({ format, bodies: ids, base64: b64(backend.exportData(ids, format)) });
+      if (!backend.exportPath) throw new Error(`${format} export is not in this build`);
+      if (ids.length !== 1) throw new Error(`the desktop app writes one body for each ${format} file: give one body`);
+      await backend.exportPath(ids[0], args.path);
+      return mcpResult({ format, bodies: ids, saved: args.path });
+    }
+    const made = await backend.meshBodies(ids, {});
+    const look = id => { const m = materials.get(materialOf.get(id)); return m ? { color: m.color, roughness: m.roughness, metalness: m.metalness, opacity: m.opacity, mat: m } : {}; };
+    const meshes = made.map(m => ({ name: label(m.id), ...look(m.id), sheet: !!current.find(b => b.id === m.id)?.sheet, positions: m.positions, indices: m.indices }));
+    if (format === 'glb') await Promise.all(meshes.map(m => loadScanBytes(m.mat?.scan)));
+    const data = { obj: toObj, stl: toStl, glb: toGlb, '3mf': to3mf }[format](meshes);
+    return mcpResult({ format, bodies: ids, triangles: meshes.reduce((n, m) => n + m.indices.length / 3, 0), base64: b64(data) });
+  }
+  /** MCP import: the file the server read (name and base64 bytes), or on the desktop the path itself. */
+  async function mcpImport(args = {}, before) {
+    const name = String(args.name ?? args.path ?? '').split(/[\\/]/).pop();
+    if (!/\.(step|stp|igs|iges|dxf|svg|stl|3mf|fbx|obj)$/i.test(name)) throw new Error(`${name || 'that file'} is not a type that Import reads: STEP, IGES, DXF, SVG, STL, 3MF, FBX, OBJ`);
+    if (cmd) await finish();
+    const steps = history.length;
+    stepBy = 'MCP';
+    try {
+      if (backend.importPath && args.path) await importPicked(await backend.importPath(args.path));
+      else {
+        if (typeof args.data !== 'string') throw new Error('the file did not arrive; the MCP server reads it and sends it');
+        await importFile(new File([Uint8Array.from(atob(args.data), ch => ch.charCodeAt(0))], name));
+      }
+    } finally { stepBy = null; }
+    return mcpResult({ imported: name, steps: history.length - steps, ...mcpSummary(before) });
   }
   const mcpSummary = before => ({ bodies: current.map(b => b.id), made: current.map(b => b.id).filter(id => !before.has(id)), curves: curveList.length, history: history.length });
   /** MCP render_shot: set the look, wait for the frame (or the samples), return the PNG, put the view back. */
@@ -21326,6 +21485,17 @@ export async function mount(root, backend) {
     if (!mcpTools().some(t => t.name === name)) throw new Error(`${name} is switched off in Preferences › MCP`);
     const before = new Set(current.map(b => b.id));
     if (name === 'describe_model') return mcpResult(mcpModel());
+    if (name === 'measure') return mcpResult(measure(current, args, { selection: sel.list().map(itemOf).filter(Boolean) }));
+    if (name === 'organize') {
+      let out = null;
+      stepBy = 'MCP';
+      try { orgOp(String(args.action).toUpperCase(), () => { out = organize(org, args, mcpKnown()); }); } finally { stepBy = null; }
+      organised();
+      renderOutliner();
+      return mcpResult(out);
+    }
+    if (name === 'export') return mcpExport(args);
+    if (name === 'import') return mcpImport(args, before);
     if (name === 'undo' || name === 'redo') { await doAction(name); return mcpResult(mcpSummary(before)); }
     if (name === 'select') { api.select(args.items ?? []); return mcpResult({ selection: api.context() }); }
     if (name === 'set_view') { setView(args.view, { animate: false }); return mcpResult({ view: args.view }); }
@@ -21350,7 +21520,12 @@ export async function mount(root, backend) {
     if (name === 'screenshot') return mcpResult({ width: renderer.domElement.width, height: renderer.domElement.height }, previewPng(Math.max(128, Math.min(1600, args.size ?? 768))));
     if (name === 'list_commands') return mcpResult(ENTRIES.map(e => ({ id: e.action, name: e.label })));
     if (name === 'run_command') {
-      if (!ENTRIES.some(e => e.action === args.id)) throw new Error(`no palette command ${args.id}; see list_commands`);
+      if (!ENTRIES.some(e => e.action === args.id)) {
+        // The commands most like the id that was sent, so the next call can be right.
+        const want = String(args.id ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+        const near = ENTRIES.map(e => { const hay = `${e.action} ${e.label}`.toLowerCase(); return [want.reduce((n, w) => n + (hay.includes(w) ? 2 : w.length > 3 && hay.includes(w.slice(0, 3)) ? 1 : 0), 0), e]; }).filter(([n]) => n).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([, e]) => `${e.action} (${e.label})`);
+        throw new Error(`no palette command "${args.id}". ${near.length ? `Nearest: ${near.join(', ')}` : 'See list_commands'}`);
+      }
       if (cmd) await finish();
       await doAction(args.id);
       return mcpResult({ running: cmd?.id ?? null, ...mcpSummary(before) });
@@ -21365,12 +21540,15 @@ export async function mount(root, backend) {
     }
     // A registry tool: started as Ask starts it, then kept, or left for the user to confirm.
     const steps = history.length;
-    await api.run(name, args);
+    // An error says how each argument was read: which answer went to which question.
+    const readAs = () => `. Arguments as read: ${argReport(name, args).join('; ')}`;
+    try { await api.run(name, args); } catch (e) { throw new Error(`${name}: ${e?.message ?? e}${readAs()}`); }
+    if (cmd) cmd.by = 'MCP';
     if (prefs.mcp.confirm === 'ask') {
       toast(`${toolInfo(name)?.label ?? name.toUpperCase()} FROM AN AI CLIENT · ⏎ TO KEEP, ESC TO DISCARD`);
       while (cmd) await new Promise(r => setTimeout(r, 150));
     } else if (cmd) await finish();
-    if (cmd) { const id = cmd.id; abort(); throw new Error(`${id} could not finish with those arguments; nothing changed`); }
+    if (cmd) { const id = cmd.id; abort(); throw new Error(`${id} could not finish with those arguments; nothing changed${readAs()}`); }
     return mcpResult({ kept: history.length > steps, ...mcpSummary(before) });
   }
   /** Start, stop or refresh the link as Preferences › MCP says. */
@@ -21671,6 +21849,10 @@ export async function mount(root, backend) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    await importFile(file);
+  });
+  /** Import one picked file by its extension (File › Import, and the MCP import tool). */
+  async function importFile(file) {
     if (/\.(png|jpe?g)$/i.test(file.name)) return importImage(file, file.name);
     if (/\.(step|stp)$/i.test(file.name)) return importStepData(file);
     if (/\.(igs|iges)$/i.test(file.name)) return importIGESData(file);
@@ -21680,7 +21862,7 @@ export async function mount(root, backend) {
     if (/\.fbx$/i.test(file.name)) return importMeshes(await readFbx(await file.arrayBuffer()), file.name);
     if (/\.svg$/i.test(file.name)) return importSvg(await file.text(), file.name);
     await importDxf(await file.text(), file.name);
-  });
+  }
 
   // Import button was removed from top bar - handled via P-Menu / palette instead
 
