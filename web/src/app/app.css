@@ -1065,3 +1065,8 @@ input.bound { box-shadow: inset 0 -2px 0 var(--accent); font-style: italic; }
 .hist:not(:hover):not(:focus-within) .hist-edit, .hist:not(:hover):not(:focus-within) .hist-roll, .hist:not(:hover):not(:focus-within) .hist-off { display: none; }
 .hist.loaded .n { font-style: italic; }
 .hist.loaded .n::before { content: '↧'; font-size: 9px; margin-right: 2px; opacity: .6; }
+
+.vars-sync[data-state="held"] { border-color: #c9a227; }
+.vars-sync[data-state="held"] .vs-text { color: #c9a227; }
+.hist.held .tag { color: #c9a227; border-color: #c9a227; }
+.hist.held .tag::before { content: '≤ '; }

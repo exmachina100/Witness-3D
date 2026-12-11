@@ -4729,7 +4729,7 @@ export async function mount(root, backend) {
     // end before they record).
     const src = cmd?.startSel ? { c: cmd } : endedRecipe && performance.now() - endedRecipe.t < 3000 ? endedRecipe : null;
     if (src && !entry.recipe && !entry.local && typeof entry.id === 'number') {
-      entry.recipe = src.recipe ?? { tool: src.c.toolId, sel: src.c.startSel, fields: captureFields(), ...(src.c.recipeExtra?.() ?? {}) };
+      entry.recipe = src.recipe ?? { tool: src.c.toolId, sel: src.c.startSel, fields: captureFields(), ...(src.c.recipeExtra?.() ?? {}), ...heldOf(src.c) };
       if (src === endedRecipe) endedRecipe = null;
       const ed = src.c.editing;
       if (ed && !ed.done) { ed.idMap[ed.oldId] = entry.id; ed.done = true; if (ed.later.length) setTimeout(() => replaySteps(ed.later, ed.idMap), 300); }
@@ -5531,7 +5531,8 @@ export async function mount(root, backend) {
       parkedHere(i);
       const row = document.createElement('div');
       row.className = 'row-item hist' + (i >= live ? ' undone' : '') + (stale.has(i) ? ' stale' : '') + (undone && i === live - 1 ? ' marker' : '') + (h.loaded ? ' loaded' : '');
-      if (h.loaded && !stale.has(i)) row.title = 'Read from the file: changing a variable, editing, suppressing or rolling back rebuilds the model from its starting bodies';
+      if (h.recipe?.held && i < live) { row.classList.add('held'); row.title = `${h.recipe.held.label} held at ${fmtNum(+h.recipe.held.used.toFixed(3))}: the ${fmtNum(+h.recipe.held.asked.toFixed(3))} asked for does not fit`; }
+      else if (h.loaded && !stale.has(i)) row.title = 'Read from the file: changing a variable, editing, suppressing or rolling back rebuilds the model from its starting bodies';
       if (stale.has(i)) row.title = 'Out of date: a variable it uses has changed (UPDATE MODEL in Variables redoes it)';
       row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${h.text}</span><span class="tag">${h.tag}</span>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-edit" aria-label="Edit" title="Edit this step: reopen its dialog with its values; later steps are redone after it (or double-click the row)">${icon('step-edit')}</button>` : ''}<button class="hist-roll" aria-label="Roll back to here" title="Roll the model back to just after this step (the rollback marker). A step made there is inserted, and the later steps are redone after it">${icon('step-roll')}</button>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-off" aria-label="Suppress" title="Suppress this step: leave it out and redo the later steps without it (its recipe is kept to bring it back)">${icon('step-off')}</button>` : ''}${h.recipe ? `<span class="recipe" title="The step's recipe: what it started from and its values (= marks a field bound to variables)">${escv(recipeText(h.recipe))}</span>` : ''}`;
       if (h.recipe && i < live) {
@@ -5840,6 +5841,15 @@ export async function mount(root, backend) {
   // A step is out of date when one of its bound fields now evaluates to something other than what
   // it was made with. Updating undoes back to the first such step and redoes it and every step
   // after it from their recipes, with the variables as they are now. Steps that fail are kept.
+  /**
+   * A value the tool held inside its limit (a fillet larger than fits stops at the largest that
+   * works): kept on the step so History and Variables can say so instead of looking up to date.
+   */
+  function heldOf(c) {
+    if (c?.id === 'fillet' && c.asked !== undefined && c.bad !== null && c.bad !== undefined && Math.abs(c.asked) >= Math.abs(c.bad) && Math.abs(c.value) < Math.abs(c.asked) - 1e-9)
+      return { held: { label: c.value < 0 ? 'CHAMFER' : 'RADIUS', asked: Math.abs(c.asked), used: Math.abs(c.value) } };
+    return {};
+  }
   var failedTail = null, quietReplay = false, rolledBack = false, parked = [];
   /** Move the rollback marker: undo or redo until `n` steps are live. */
   async function rollTo(n) {
@@ -5913,6 +5923,8 @@ export async function mount(root, backend) {
       return { state: 'failed', text: `STEP ${stale[0] + 1} ${f?.label ? f.label.toUpperCase() + ' ' : ''}${f?.expr ?? ''} = ${want} IS OUT OF THE TOOL'S RANGE: IT USED ${f?.value}`, stale };
     }
     if (stale.length) return { state: 'stale', text: `${stale.length} STEP${stale.length === 1 ? '' : 'S'} OUT OF DATE (FROM STEP ${stale[0] + 1})`, stale };
+    const live = history.length - undone, hi = history.findIndex((h, i) => i < live && h.recipe?.held);
+    if (hi >= 0) { const k = history[hi].recipe.held; return { state: 'held', text: `STEP ${hi + 1} ${k.label} HELD AT ${fmtNum(+k.used.toFixed(3))}: ${fmtNum(+k.asked.toFixed(3))} DOES NOT FIT`, stale }; }
     return { state: 'ok', text: 'MODEL UP TO DATE', stale };
   }
   function showSync() {
@@ -7779,7 +7791,7 @@ export async function mount(root, backend) {
     const c = cmd;
     cmd = null;
     if (c) c.bound = boundFields();
-    if (c?.startSel) endedRecipe = { c, recipe: { tool: c.toolId, sel: c.startSel, fields: captureFields(), ...(c.recipeExtra?.() ?? {}) }, t: performance.now() };
+    if (c?.startSel) endedRecipe = { c, recipe: { tool: c.toolId, sel: c.startSel, fields: captureFields(), ...(c.recipeExtra?.() ?? {}), ...heldOf(c) }, t: performance.now() };
     for (const f of root.querySelectorAll('input[data-expr]')) unbindField(f);
     exprBox?.close(null);
     c?.cleanup?.();
@@ -8526,6 +8538,7 @@ export async function mount(root, backend) {
     }
     if (!lo) return false;
     c.good = s * lo; c.bad = v;
+    c.asked = v;   // what was asked for, for the step's "held at" note
     await refineFillet();
     return true;
   }
