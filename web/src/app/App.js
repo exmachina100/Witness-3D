@@ -210,9 +210,9 @@ const KEYS = {
   text: [['TYPE', 'THE TEXT'], ['CTRL ⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   place: [['CLICK', 'FROM, THEN TO'], ['S', 'SCALE'], ['A', 'ANGLE'], ['D', 'OFFSET'], ['F', 'FLIP'], ['I', 'INSTANCE'], ['X Y Z', 'AXIS'], ['Q W ⇧E ⇧Q B', 'BOOLEAN'], ['CLICK', 'PLACE ANOTHER'], ['⏎ / RMB', 'OK']],
   'rebuild-face': [['M', 'METHOD'], ['T', 'TOLERANCE'], ['D', 'DEGREE'], ['S', 'SPANS'], ['E', 'EXTEND'], ['H', 'SHRINK'], ['⇧ CLICK', 'FACES'], ['⏎ / RMB', 'OK']],
-  'fillet-vertex': [['DRAG DOT', 'IN ROUND · OUT CHAMFER'], ['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['⏎ / RMB', 'OK']],
+  'fillet-vertex': [['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['DRAG DOT', 'IN ROUND · OUT CHAMFER'], ['⏎ / RMB', 'OK']],
   'offset-curve': [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['V / C', 'GAP FILL'], ['S', 'BOTH SIDES'], ['F', 'FREESTYLE: CLICK'], ['O', 'SLOT'], ['I', 'COMBINED'], ['⏎ / RMB', 'OK']],
-  'fillet-curve': [['DRAG DOT', 'IN ROUND · OUT CHAMFER'], ['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['⏎ / RMB', 'OK']],
+  'fillet-curve': [['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['DRAG DOT', 'IN ROUND · OUT CHAMFER'], ['⏎ / RMB', 'OK']],
   'remove-face': [['⇧ CLICK', 'FACES'], ['⏎ / RMB', 'OK']],
   cut: [['CLICK', 'TARGETS, THEN CUTTERS'], ['⇧ CLICK', 'MORE TARGETS'], ['P', 'CONSTRUCTION PLANE'], ['S', 'SCREEN SPACE'], ['E', 'EXTEND'], ['C', 'CUT CURVE'], ['⏎ / RMB', 'OK']],
   draft: [['A', 'ANGLE'], ['D', 'OFFSET'], ['TAB', 'GROW'], ['⇧ CLICK', 'FACES'], ['CLICK LINE', 'CURVE TAPER'], ['⏎ / RMB', 'OK']],
@@ -925,12 +925,12 @@ const SHELL = `
     <div class="sec" data-panel="fillet-vertex" hidden>
       <span class="hint" data-id="fv-hint">—</span>
       <div class="field"><label for="w3d-fv-r">RADIUS</label><input id="w3d-fv-r" data-id="fv-r" type="number" step="0.5" value="0"></div>
-      <div class="field"><label>SHAPE</label><output data-id="fv-shape">ROUND</output></div>
+      <div class="field" hidden><label>SHAPE</label><output data-id="fv-shape">ROUND</output></div>
     </div>
     <div class="sec" data-panel="fillet-curve" hidden>
       <span class="hint" data-id="fc-hint">—</span>
-      <div class="field"><label for="w3d-fc-r">RADIUS</label><input id="w3d-fc-r" data-id="fc-r" type="number" step="0.5" value="2" title="Below zero: a chamfer of that distance"></div>
-      <div class="field"><label>SHAPE</label><output data-id="fc-shape">ROUND</output></div>
+      <div class="field"><label for="w3d-fc-r">RADIUS</label><input id="w3d-fc-r" data-id="fc-r" type="number" step="0.5" value="0" title="Below zero: a chamfer of that distance"></div>
+      <div class="field" hidden><label>SHAPE</label><output data-id="fc-shape">ROUND</output></div>
     </div>
     <div class="sec" data-panel="remove-fillets" hidden>
       <span class="hint" data-id="rfl-hint">—</span>
@@ -10423,6 +10423,8 @@ export async function mount(root, backend) {
     const c = cmd = { id, ids, out: null, both: false, placing: false, slot: false, combined: false, gizmo: null };
     lastTool = id;
     showTool(id);
+    // Fillet Curve starts with nothing rounded, as Plasticity's: the dot (or D, C, Radius) sets it.
+    if (!offset) $(field).value = 0;
     setState('none');
     setTarget(ids.length === 1 ? curveLabel(ids[0]) : `${ids.length} CURVES`);
     const corner = () => OFFSET_CORNERS.find(k => $(`oc-${k}`).getAttribute('aria-pressed') === 'true') ?? 'linear';
@@ -10445,12 +10447,13 @@ export async function mount(root, backend) {
       clearPreview();
       c.gizmo?.render(num(field));
       for (const [k, on] of [['oc-lock', c.both], ['oc-free', c.placing], ['oc-slot', c.slot], ['oc-combine', c.combined]]) if (offset) $(k).setAttribute('aria-pressed', String(on));
+      if (!offset && !num(field)) { c.out = null; $(hint).textContent = `${ids.length} CURVE${ids.length > 1 ? 'S' : ''}`; setState('none'); return setHud('DRAG THE DOT · D C'); }
       try {
         c.out = c.compute();
         showCurvePreview(c.out);
         $(hint).textContent = `${ids.length} CURVE${ids.length > 1 ? 'S' : ''}`;
         if (!offset) $('fc-shape').textContent = num(field) < 0 ? 'CHAMFER' : 'ROUND';
-        setHud(c.placing ? 'CLICK WHERE THE OFFSET GOES' : !offset ? `${num(field) < 0 ? 'CHAMFER' : 'FILLET'} ${len(Math.abs(num(field)))} ${U()}` : `${toolInfo(id).label} ${len(num(field))} ${U()}${offset ? ` · ${corner().toUpperCase()}${c.both ? ' · BOTH SIDES' : ''}${c.slot ? ' · SLOT' : ''}${c.combined ? ' · COMBINED' : ''}` : ''}`);
+        setHud(c.placing ? 'CLICK WHERE THE OFFSET GOES' : !offset ? (num(field) ? `${len(num(field))} ${U()}` : 'DRAG THE DOT · D C') : `${toolInfo(id).label} ${len(num(field))} ${U()}${offset ? ` · ${corner().toUpperCase()}${c.both ? ' · BOTH SIDES' : ''}${c.slot ? ' · SLOT' : ''}${c.combined ? ' · COMBINED' : ''}` : ''}`);
         setState('updated');
       } catch (e) { c.out = null; $(hint).textContent = say(e); setHud(`${toolInfo(id).label} FAILED`); setState('failed'); }
     };
@@ -10473,7 +10476,7 @@ export async function mount(root, backend) {
         const u = lift(f, { x: prev[0], y: prev[1] }).sub(at), w = lift(f, { x: next[0], y: next[1] }).sub(at);
         if (u.length() < 1e-9 || w.length() < 1e-9) continue;
         const dir = u.normalize().add(w.normalize());
-        if (dir.length() > 1e-6) c.gizmo = dot(at, dir.normalize(), v => { $(field).value = +v.toFixed(3); c.preview(); });
+        if (dir.length() > 1e-6) c.gizmo = dot(at, dir.normalize(), v => { $(field).value = +(c.sign ? c.sign * Math.abs(v) : v).toFixed(3); c.preview(); }, () => { c.sign = 0; });
       }
     }
     c.click = e => {
@@ -10501,8 +10504,10 @@ export async function mount(root, backend) {
       if (offset && action === 'slot') { c.slot = !c.slot; c.preview(); return true; }
       if (offset && action === 'freestyle') { c.placing = !c.placing; c.preview(); return true; }
       if (!offset && (action === 'radius' || action === 'chamfer')) {
-        // D types the fillet distance, C the chamfer distance (manual: Fillet Curve).
+        // D sets the fillet distance, C the chamfer distance, by moving the cursor (manual: Fillet
+        // Curve); a number typed meanwhile enters it exactly.
         const chamfer = action === 'chamfer';
+        if (c.gizmo) { c.sign = chamfer ? -1 : 1; c.gizmo.activate(lastPointer); return true; }
         c.entry = { label: chamfer ? 'CHAMFER DISTANCE' : 'FILLET DISTANCE', text: '', apply: v => { $(field).value = chamfer ? -Math.abs(v) : Math.abs(v); c.preview(); } };
         setHud(`${chamfer ? 'CHAMFER' : 'FILLET'} DISTANCE _`);
         return true;
@@ -10513,6 +10518,7 @@ export async function mount(root, backend) {
       return true;
     };
     c.finish = async () => {
+      if (!c.out && !offset && !num(field)) return endCmd('cancelled');
       if (!c.out) return toast($(hint).textContent);
       try {
         const { ids: made } = offset ? await backend.addCurves(c.out) : await backend.replaceCurves(ids, c.out);
@@ -10761,7 +10767,7 @@ export async function mount(root, backend) {
         c.out = c.compute();
         showCurvePreview(c.out);
         $('fv-hint').textContent = `${picked.length} VERT${picked.length > 1 ? 'ICES' : 'EX'} ON ${curves.length} CURVE${curves.length > 1 ? 'S' : ''}`;
-        setHud(`${shape} ${len(Math.abs(v))} ${U()}`);
+        setHud(`${len(v)} ${U()}`);
         setState('updated');
       } catch (e) { c.out = null; $('fv-hint').textContent = say(e); setHud(`${shape} FAILED`); setState('failed'); }
     };
@@ -10774,12 +10780,14 @@ export async function mount(root, backend) {
         const at = lift(f, { x: here[0], y: here[1] });
         const u = lift(f, { x: prev[0], y: prev[1] }).sub(at).normalize(), w = lift(f, { x: next[0], y: next[1] }).sub(at).normalize();
         const dir = u.add(w);
-        if (dir.length() > 1e-9) c.gizmo = dot(at, dir.normalize(), v => { $('fv-r').value = +v.toFixed(3); c.preview(); });
+        if (dir.length() > 1e-9) c.gizmo = dot(at, dir.normalize(), v => { $('fv-r').value = +(c.sign ? c.sign * Math.abs(v) : v).toFixed(3); c.preview(); }, () => { c.sign = 0; });
       }
     }
     c.key = action => {
       if (action !== 'distance' && action !== 'chamfer') return false;
       const chamfer = action === 'chamfer';
+      // By moving the cursor, as the manual has it; a number typed meanwhile enters it exactly.
+      if (c.gizmo) { c.sign = chamfer ? -1 : 1; c.gizmo.activate(lastPointer); return true; }
       c.entry = { label: chamfer ? 'CHAMFER DISTANCE' : 'FILLET DISTANCE', text: '', apply: v => { $('fv-r').value = chamfer ? -Math.abs(v) : Math.abs(v); c.preview(); } };
       setHud(`${chamfer ? 'CHAMFER' : 'FILLET'} DISTANCE _`);
       return true;
@@ -22092,6 +22100,7 @@ export async function mount(root, backend) {
         $(id === 'offset-curve' ? 'oc-d' : 'fc-r').value = id === 'offset-curve' ? p.distance : p.radius;
         if (id === 'offset-curve') for (const k of OFFSET_CORNERS) $(`oc-${k}`).setAttribute('aria-pressed', k === (p.corner ?? 'linear'));
         await startTool(id);
+        if (id === 'fillet-curve' && cmd?.id === id) { $('fc-r').value = p.radius; cmd.preview(); }
       } else if (PRIMS[id]) {
         const b = face !== undefined && current.find(x => x.faceRefs?.includes(face));
         const n = b ? b.faceRefs.indexOf(face) : -1, plane = b ? b.facePlanes[n] : null;
