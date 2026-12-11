@@ -47,3 +47,10 @@ Additions to `live-editing.md` from the Skeema promo round (2026-12-11). All bey
 
 - With Preferences › Commands › LIVE LINKS on, once a round's preview rests (350 ms) the seam readout chip sits on its worst rail (where the round meets the face beside it): level, gap, angle and curvature difference against Analysis's tolerances, e.g. "FILLET · G1 · 0.000 mm · 0.00° · 100 %" for a plain round and "FILLET · G2 · … · 0.0 %" for the G2 shape. Measured by the kernel on the previewed shape (`body: 'preview:<body>'` in `edgeFaces`/`edgeCurvature`, kept by `previewBlend`; `backend.previewSeams`), with `seamCheck.js`. Rails are the preview's edges about the setback from a picked edge (the radius; a chamfer's two distances; each variable point's size) and about as long. Chamfers show "CHAMFER · G0 · …" (a chamfer meets its faces at an angle). Fillets on several bodies are measured on each body's own preview (`'preview:<body>'`; Document::ghosts on the desktop, `preview: true` in the edge requests), and the worst rail of all is shown. The desktop app itself was not run for these; the kernel tests are `crates/w3d-kernel/tests/live_remake.rs`.
 - Both layouts (a viewport chip).
+
+## Sweep and Revolve joined into a body (beyond parity; both builds)
+
+- With **LIVE** on and the result joined into a body (Union, Difference or Intersect, not Keep tools), the body as it was before is kept as a copy, disabled in the outliner (it stays out of the view and out of every command). The commit and the copy are one history step.
+- When a curve, path, guide or profile face changes, the `form` link copies that kept body, makes the Sweep or Revolve into the copy again and puts the result in the body's place (`options.base`, `options.op`; `duplicateBodies` + `commitForm` + `adoptBody`, one "(LIVE)" history step of three backend steps).
+- NODES: **Apply** keeps the shape and deletes the kept copy. **Delete** puts the body back as it was before the Sweep or Revolve. An edit of the body by hand lets the link go (the edit would be lost at the next remake); the kept copy then stays disabled in the outliner.
+- Loft has no join option in this build, so it is not covered.
