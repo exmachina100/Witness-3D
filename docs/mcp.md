@@ -75,3 +75,33 @@ Without `--token` the server makes one up and prints it.
 HTTP), `ws.js` (WebSocket framing), `headlessTools.js` (headless modelling), `labsMcp.js` (the LABS
 file tools). App side: `web/src/app/mcpLink.js` and the MCP block in `App.js`. Tests:
 `web/test/witnessMcp.test.js`, `web/test/labsMcp.test.js`.
+
+## Recipes and stable names (2026-12-11)
+
+AI roadmap stage E, for the headless server.
+
+**Recipes.** The server keeps every tool call that changed its model. `save_recipe { path }`
+writes them as JSON; `run_recipe { path }` starts an empty model and runs them again, and stops at
+the first step that fails with its number and the reason. Undo removes the last step from the
+recipe and redo puts it back. Faces and edges that a call gave by number are written by ref, so a
+recipe still finds them after you edit an earlier step (a wider box, then the same fillet).
+
+```json
+{ "witness_recipe": 1, "steps": [
+  { "tool": "box", "args": { "width": 40, "depth": 30, "height": 20 } },
+  { "tool": "fillet", "args": { "body": 1, "edge_refs": [7, 9, 11, 13], "distance": 3 } } ] }
+```
+
+From the command line: `node web/mcp/replay.mjs recipe.json [--out model.step] [--json]` (exit 1
+when a step fails).
+
+**Stable names.** A face or edge ref stays with its face or edge through a command. Where the
+kernel gives the history of a command (booleans, fillets, extrudes, imprints) the refs follow it.
+Where it gives none (Remove Face, Refillet, Deform, control-point moves and others),
+`web/src/nameMatch.js` keeps the ref on geometry that is still the same: a face with the same area
+and middle, a flat face in the same plane (trimmed or grown), a straight edge on the same line. A
+curved face that changed shape gets a new ref.
+
+Limits: recipes are recorded for headless sessions only (a session attached to the app uses the
+app's own history). The name matching is in the browser build's kernel, which the headless server
+uses; the desktop's Rust document follows kernel history only.
