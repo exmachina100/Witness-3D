@@ -11331,7 +11331,11 @@ export async function mount(root, backend) {
         const { ids, scene: list } = await backend.commitSplineSheet({ data: c.data, more: c.more ?? [], ...(c.replace != null ? { replace: c.replace } : {}) });
         endCmd('committed');
         record(c.xnurbs ? 'XNURBS' : c.refit ? 'SQUARE REFIT' : 'SQUARE', ids[0], $('sq-hint').textContent);
-        const live = c.live && !c.refit && c.items?.length && (c.xnurbs ? !!c.data : c.fit && !c.quad);
+        // Refit of a solid's face links like any Square on edges; a sheet refitted in place has
+        // only itself to read, so there is nothing for it to follow.
+        const own = c.refit && c.replace != null;
+        if (c.live && own) toast('REFIT REPLACES THE SHEET ITSELF: NOTHING TO FOLLOW · NOT LINKED');
+        const live = c.live && !own && c.items?.length && (c.xnurbs ? !!c.data : c.fit && !c.quad);
         if (live) {
           // LIVE: a link reading every side (curves by chain, edges by mark), fitted again in place.
           // xNURBS keeps its own options (Quad sided, Satisfy tolerances, profile guides) with it.

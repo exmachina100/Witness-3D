@@ -121,3 +121,10 @@ the curvature across the seam is the neighbour's (`poleDetent.js` `g2Detent`: th
 in those moves, one least-squares solve). It lets go past 30 %. The readout says `DETENT · G2`, with
 the same catch and release pulse as G1. A sheet with fewer than three rows across (or degree 1
 across) has no G2 detent. Beyond Plasticity; thresholds are ours (inferred feel).
+
+## Square Refit and Quad sided links (2026-12-11)
+
+Square Refit of a solid's face (one face picked, no curves or edges) now links like any Square on
+edges when LIVE is on: the new sheet follows the face's edges, found again by their marks, when the
+solid is edited. A sheet refitted in place has only itself to read, so it is not linked and says so.
+Quad sided exists on xNURBS only and links through the `square` link's `xnurbs.quad` option.
