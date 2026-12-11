@@ -972,6 +972,15 @@ input.scrubbing { border-color: var(--accent); }
 .asset-row { display: block; width: 100%; text-align: left; padding: 3px 0 3px 20px; color: var(--muted); font-size: 10px; }
 .asset-row:hover { color: var(--ink); }
 .asset-tile img.sw { object-fit: contain; background: #1b1b1e; }
+.mats-online { margin-top: 6px; }
+.online-tile { cursor: pointer; position: relative; }
+.online-tile img.sw { object-fit: cover; background: #242424; }
+.online-tile .nm { text-transform: none !important; letter-spacing: 0.02em; }
+.online-tile.have .nm::after { content: ' ●'; color: var(--accent); }
+.online-tile.busy { opacity: 0.55; cursor: progress; }
+.online-tile.busy img.sw { animation: online-fetch 0.9s ease-in-out infinite alternate; }
+@keyframes online-fetch { to { filter: brightness(1.5); } }
+@media (prefers-reduced-motion: reduce) { .online-tile.busy img.sw { animation: none; } }
 .asset-tile .asset-none { display: grid; place-items: center; background: #1b1b1e; color: var(--muted); }
 .asset-tile .asset-none .ico { width: 28px; height: 28px; }
 .assets-tab .pm-none { color: var(--muted); font-size: 10px; }

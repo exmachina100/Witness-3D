@@ -463,6 +463,9 @@ const ICONS = {
     'texset-load': `<path d="M4 14l8 4 8-4"/><path d="M4 17.5l8 4 8-4"/><path d="M4 10.5l8-4 8 4-8 4z"/><path ${A} d="M12 2v6M9.5 5.5L12 8l2.5-2.5"/>`,
     // Flip normal green: a surface arrow pointing up and its mirror pointing down.
     'normal-flip': `<path d="M4 12h16"/><path ${A} d="M8 9V4M6 6l2-2 2 2"/><path d="M16 15v5M14 18l2 2 2-2"/>`,
+    // Online library: a globe with a material sheet coming down from it; more: a chevron down under a row of dots.
+    'online-library': `<circle cx="12" cy="10" r="7"/><path d="M5 10h14M12 3c-3 2-3 12 0 14M12 3c3 2 3 12 0 14"/><path ${A} d="M12 15v6M9.5 18.5L12 21l2.5-2.5"/>`,
+    'online-more': `<path d="M6 7h.01M12 7h.01M18 7h.01"/><path ${A} d="M7 13l5 5 5-5"/>`,
     'pack-load': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 3v8M9 8l3 3 3-3"/>`,
     'pack-export': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 12V3M9 6l3-3 3 3"/>`,
     // Favourites: a star.
