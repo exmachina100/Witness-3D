@@ -345,7 +345,7 @@ export function toGlb(meshes, { smoothNormals = false } = {}) {
                 const proc = procKind(url);
                 if (role === 'scan') {
                     bytes = scanBytes(url);
-                    mimeType = 'image/jpeg';
+                    mimeType = /\.png(\?|$)/.test(url) || (bytes && bytes[0] === 0x89) ? 'image/png' : 'image/jpeg';
                 } else if (proc) {
                     const px = procPixels(proc.kind, { size: EXPORT_MAP, seed: proc.seed, role: role === 'color' ? 'color' : 'data' });
                     bytes = pngOf(role === 'normal' ? normalFromHeight(px, EXPORT_MAP, (mat.bumpStrength ?? 1) * 4) : role === 'rough' ? withBlue(px) : px, EXPORT_MAP, EXPORT_MAP);
@@ -394,8 +394,8 @@ export function toGlb(meshes, { smoothNormals = false } = {}) {
             pbrMetallicRoughness: { baseColorFactor: [r, g, b, m.opacity ?? 1], metallicFactor: m.metalness ?? 0, roughnessFactor: m.roughness ?? 0.5, ...(colorTex ? { baseColorTexture: colorTex } : {}), ...(roughTex ? { metallicRoughnessTexture: roughTex } : {}) },
             ...(normalTex ? { normalTexture: scanTex ? { ...normalTex, scale: mat.normalStrength ?? 1 } : normalTex } : {}),
             ...(scanTex ? { occlusionTexture: roughTex } : {}),
-            ...(colorTex && PROC_HOLES.has(procKind(mat.texture)?.kind) ? { alphaMode: 'MASK', alphaCutoff: 0.5 } : m.opacity < 1 ? { alphaMode: 'BLEND' } : {}),
-            doubleSided: !!m.sheet || (!!colorTex && PROC_HOLES.has(procKind(mat.texture)?.kind)),
+            ...(colorTex && (scanTex ? sc.holes : PROC_HOLES.has(procKind(mat.texture)?.kind)) ? { alphaMode: 'MASK', alphaCutoff: 0.5 } : m.opacity < 1 ? { alphaMode: 'BLEND' } : {}),
+            doubleSided: !!m.sheet || (!!colorTex && (scanTex ? !!sc.holes : PROC_HOLES.has(procKind(mat.texture)?.kind))),
             ...(Object.keys(ext).length ? { extensions: ext } : {}),
         });
         gltfMeshes.push({ name: m.name, primitives: [{ attributes, material: materials.length - 1 }] });

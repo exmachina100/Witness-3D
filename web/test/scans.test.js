@@ -44,3 +44,15 @@ test('GLB embeds a scan as colour, normal, metallicRoughness and occlusion with 
     assert.ok(json.images.every(i => i.mimeType === 'image/jpeg'));
     assert.ok(json.meshes[0].primitives[0].attributes.TEXCOORD_0 != null);
 });
+
+test('see-through scans carry their holes in a PNG colour file; the rest are JPEGs', async () => {
+    const { SCANS } = await import('../src/app/scans.js');
+    const { MATERIAL_LIBRARY } = await import('../src/app/shading.js');
+    const holes = SCANS.filter(s => s.holes).map(s => s.id);
+    assert.deepEqual(holes, ['perforated', 'wire-mesh', 'fine-mesh', 'expanded-metal']);
+    for (const s of SCANS) assert.ok(s.color.endsWith(s.holes ? '-color.png' : '-color.jpg'), s.id);
+    // The mesh presets use them; only the hex grille is still generated.
+    const mesh = MATERIAL_LIBRARY.filter(m => m.category === 'MESH');
+    assert.deepEqual(mesh.filter(m => !m.scan).map(m => m.name), ['HEX GRILLE']);
+    for (const m of mesh.filter(m => m.scan)) assert.ok(holes.includes(m.scan), m.name);
+});

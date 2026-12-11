@@ -14,6 +14,7 @@ export function materialFor(THREE,preset,overrides={}, {bakedUV=false}={}){
   const load=(url,color)=>{const t=new THREE.TextureLoader().load(url);t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.setScalar(bakedUV?1:Math.min(80,100/p.textureScale));maps.push(t);return t;};
   mat.color.multiplyScalar(scanGain(sc));mat.map=load(sc.color,true);mat.normalMap=load(sc.normal,false);mat.normalScale.setScalar(p.normalStrength??1);
   mat.roughnessMap=mat.metalnessMap=mat.aoMap=load(sc.arm,false);
+  if(sc.holes){mat.alphaTest=0.5;mat.side=THREE.DoubleSide;}
   return {mat,maps};
  }
  for(const [field,slot,role] of [['texture','map','color'],['roughnessTexture','roughnessMap','data'],['bumpTexture','normalMap','data']]){

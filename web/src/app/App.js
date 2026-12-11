@@ -3156,7 +3156,10 @@ export async function mount(root, backend) {
       }
       if (scanOn) {
         vec3 tw = boxAt(), wt = boxWeights();
-        diffuseColor.rgb *= boxSample(scanColor, tw, wt).rgb * scanGain;
+        vec4 scn = boxSample(scanColor, tw, wt);
+        // A scanned mesh or perforated sheet: its holes are cut out (the colour file's alpha).
+        if (scn.a < 0.5) discard;
+        diffuseColor.rgb *= scn.rgb * scanGain;
         armS = boxSample(scanArm, tw, wt);
       }
       if (wearAmt > 0.0 || dirtAmt > 0.0) {
@@ -3576,6 +3579,7 @@ export async function mount(root, backend) {
       mat.map = t.scanColor.value;
       mat.normalMap = t.scanNormal.value; mat.normalScale.setScalar(m.normalStrength ?? 1);
       mat.roughnessMap = mat.metalnessMap = mat.aoMap = t.scanArm.value;
+      if (sc.holes) mat.alphaTest = 0.5;
     } else {
       if (t.texOn.value) { mat.map = t.texMap.value; if (PROC_HOLES.has(procKind(m.texture)?.kind)) mat.alphaTest = 0.5; }
       if (t.roughOn.value) mat.roughnessMap = t.roughMap.value;
