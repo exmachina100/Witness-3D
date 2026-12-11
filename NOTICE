@@ -2,3 +2,7 @@ Witness 3D
 
 Material textures in web/src/app/scans/ come from Poly Haven (polyhaven.com) and ambientCG
 (ambientcg.com), both released under CC0 1.0 Universal (public domain). See docs/scanned-materials.md.
+
+Measured material values in web/src/app/materials/measured.js come from the Physically Based
+database (physicallybased.info, github.com/AntonPalmqvist/physically-based-api), released under
+CC0 1.0 Universal. See docs/measured-materials.md.
