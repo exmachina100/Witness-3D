@@ -130,3 +130,23 @@ fn a_preview_picture_goes_near_the_top_of_the_file() {
     assert!(!odd.contains("preview"));
     assert_eq!(file::preview_base64(&odd), None);
 }
+
+#[test]
+fn append_adds_a_files_bodies_with_new_ids_in_one_undo_step() {
+    use w3d_kernel::document::Document;
+    let mut saved = Document::new(NoKernel);
+    saved.add(());
+    saved.add(());
+    let text = file::write(&saved).unwrap();
+
+    let mut doc = Document::new(NoKernel);
+    let own = doc.add(());
+    let (bodies, curves) = file::append(&mut doc, &text).unwrap();
+    assert_eq!(bodies, vec![own + 1, own + 2], "new ids after the document's own");
+    assert!(curves.is_empty());
+    assert_eq!(doc.ids().len(), 3);
+    assert!(doc.undo());
+    assert_eq!(doc.ids(), vec![own], "one undo takes the appended bodies away");
+    assert!(file::append(&mut doc, "{}").is_err());
+    assert_eq!(doc.ids(), vec![own], "a file that cannot be read changes nothing");
+}

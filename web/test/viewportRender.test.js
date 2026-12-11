@@ -124,3 +124,49 @@ test('bounce light: the sample pattern turns every still frame', async () => {
     const pass = new BouncePass(new THREE.PerspectiveCamera(), { depthTexture: null, normalTexture: null });
     assert.equal(pass.strength, BOUNCE_DEFAULT);
 });
+
+test('Path traced is prepared while the view is still: loaded first, then scene and compile once per scene', async () => {
+    const { ViewportRender } = await import('../src/app/viewportRender.js');
+    const warm = ViewportRender.prototype.warmTracer;
+    let started = 0, prepared = 0, compiles = 0, key = 'a';
+    const material = { onBeforeRender() {}, set needsUpdate(v) { if (v) compiles++; } };
+    const self = {
+        tracerState: 'none', scene: new THREE.Scene(), camKey: 'c',
+        startTracer() { started++; this.tracerState = 'loading'; },
+        meshes: () => [new THREE.Mesh()],
+        tracedCamera: c => c,
+        prepareTrace() { prepared++; return key; },
+    };
+    const cam = new THREE.PerspectiveCamera();
+    assert.equal(warm.call(self, cam), false);
+    assert.equal(started, 1);
+    assert.equal(warm.call(self, cam), false); // still loading
+    self.tracerState = 'ready';
+    self.tracer = { isCompiling: false, _pathTracer: { material } };
+    assert.equal(warm.call(self, cam), true);
+    assert.equal(warm.call(self, cam), false); // same scene: no second compile
+    assert.equal(compiles, 1);
+    key = 'b';
+    assert.equal(warm.call(self, cam), true);
+    assert.equal(compiles, 2);
+    self.tracer.isCompiling = true;
+    key = 'c';
+    assert.equal(warm.call(self, cam), false); // waits for the compile in progress
+    assert.equal(prepared, 3);
+});
+
+test('handing a scene to the tracer leaves Rendered\'s own methods alone (back to Rendered works)', async () => {
+    const { ViewportRender } = await import('../src/app/viewportRender.js');
+    const self = Object.create(ViewportRender.prototype);
+    Object.assign(self, { traceLook: () => null, scene: new THREE.Scene(), groundShadow: false, stage: 'plain', key: {}, camKey: 'c', fitShadow: () => null });
+    const cam = new THREE.PerspectiveCamera();
+    self.tracer = { camera: cam, setScene() {}, updateMaterials() {}, updateEnvironment() {}, updateCamera() {}, scene: new THREE.Scene() };
+    const m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    m.updateMatrixWorld();
+    self.prepareTrace(cam, [m]);
+    m.material.color.set(0xff0000);
+    self.prepareTrace(cam, [m]);
+    assert.equal(typeof self.looksKey, 'function');
+    assert.equal(typeof self.sceneKey, 'function');
+    assert.equal(typeof self.materialKey, 'function');
+});

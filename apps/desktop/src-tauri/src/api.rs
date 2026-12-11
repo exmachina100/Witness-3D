@@ -1094,6 +1094,22 @@ pub fn open(m: &Model, path: PathBuf) -> Result<Vec<Body>, String> {
     m.call(move |doc| { file::open(doc, &path).map_err(|e| e.to_string())?; bodies(doc) })
 }
 
+/// What File > Recent Files put into the session from another .w3d: the new bodies and curves.
+#[derive(Serialize, Debug)]
+pub struct Appended {
+    pub ids: Vec<BodyId>,
+    pub curves: Vec<CurveId>,
+    pub scene: Vec<Body>,
+}
+
+/// Add a saved document's bodies and curves to this one, as one undoable step.
+pub fn append(m: &Model, path: PathBuf) -> Result<Appended, String> {
+    m.call(move |doc| {
+        let (ids, curves) = file::append_from(doc, &path).map_err(|e| e.to_string())?;
+        Ok(Appended { ids, curves, scene: bodies(doc)? })
+    })
+}
+
 /// Add the STEP file's geometry as one new body, as an undoable step.
 /// Whether a path names an IGES file; anything else is read and written as STEP.
 fn is_iges(path: &std::path::Path) -> bool {
@@ -1105,10 +1121,15 @@ fn is_3dm(path: &std::path::Path) -> bool {
     matches!(path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("3dm"))
 }
 
-/// Import a STEP, IGES, or .3dm file (by its extension) as a new body.
+/// Whether a path names an ACIS text or binary file.
+fn is_sat(path: &std::path::Path) -> bool {
+    matches!(path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("sat" | "sab"))
+}
+
+/// Import a STEP, IGES, .3dm or ACIS file (by its extension) as a new body.
 pub fn import_step(m: &Model, path: PathBuf) -> Result<Committed, String> {
     m.call(move |doc| {
-        let solid = if is_iges(&path) { doc.kernel.read_iges(&path) } else if is_3dm(&path) { doc.kernel.read_3dm(&path) } else { doc.kernel.read_step(&path) }.map_err(|e| e.to_string())?;
+        let solid = if is_iges(&path) { doc.kernel.read_iges(&path) } else if is_3dm(&path) { doc.kernel.read_3dm(&path) } else if is_sat(&path) { doc.kernel.read_sat(&path) } else { doc.kernel.read_step(&path) }.map_err(|e| e.to_string())?;
         let id = doc.add(solid);
         Ok(Committed { id, scene: bodies(doc)? })
     })

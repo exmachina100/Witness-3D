@@ -1105,6 +1105,12 @@ async fn open(model: State<'_, Model>, path: PathBuf) -> Result<Vec<api::Body>, 
     on_model(&model, move |m| api::open(m, path)).await?
 }
 
+/// A recent .w3d dragged into the session: its bodies and curves added to the open document.
+#[tauri::command]
+async fn append_file(model: State<'_, Model>, path: PathBuf) -> Result<api::Appended, String> {
+    on_model(&model, move |m| api::append(m, path)).await?
+}
+
 /// A .w3d the app was started with (double-clicked in the file manager, or `witness-3d model.w3d`),
 /// handed to the UI once, which opens it as File › Open would.
 struct StartupFile(Mutex<Option<PathBuf>>);
@@ -1498,6 +1504,7 @@ pub fn run() {
             app_state,
             set_app_state,
             open,
+            append_file,
             startup_file,
             save_startup_scene,
             backup_save,
