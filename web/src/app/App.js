@@ -317,7 +317,7 @@ function focusBarHTML() {
   const modes = [['point', 'Points', '1'], ['edge', 'Edges', '2'], ['face', 'Faces', '3'], ['solid', 'Solids', '4']]
     .map(([m, name, k]) => b(`mode-${m}`, `Select ${name.toLowerCase()}`, `${k} · Shift+${k} adds or removes`, `data-mode="${m}" aria-pressed="true"`, 'mode')).join('');
   const shades = SHADING_MODES.map(m => b(`shade-${m.id}`, m.name, m.key ?? '', `data-shading="${m.id}" aria-pressed="${m.id === 'solid'}"`, 'shade')).join('');
-  const ws = [['model', 'Model: build and edit the geometry'], ['studio', 'Studio: this viewport rendered in real time, with lights, environment, camera and materials'], ['render', 'Render: this viewport path traced for the final image']]
+  const ws = [['model', 'Model: build and edit the geometry'], ['studio', 'Studio: the visible solids under studio lighting, with the material library'], ['render', 'Render: path-traced images of the visible solids']]
     .map(([id, label]) => `<button class="fb" role="tab" data-ws="${id}" data-m="view" aria-selected="${id === 'model'}" aria-label="${label}" title="${label}">${icon(`ws-${id}`)}</button>`).join('');
   return `<nav class="fbar" data-id="fbar" role="toolbar" aria-label="Focus bar">
       <div class="fb-group">${b('tab-outliner', 'Outliner, history, materials and assets', 'Ctrl+B', 'data-action="sidebar:left" aria-pressed="false"', 'view')}</div>${sep}
@@ -379,8 +379,8 @@ const SHELL = `
     <div class="brand"><button class="pmenu-open" data-id="pmenu-open" aria-haspopup="menu" aria-expanded="false" title="File menu"><span class="logo" aria-hidden="true">W</span>WITNESS 3D <span class="caret">▾</span></button><button class="side-toggle" data-id="side-left" data-action="sidebar:left" aria-pressed="true" aria-label="Left panel" title="Show or hide the outliner and history panel (Ctrl+B)">${icon('panel-left')}</button></div>
     <nav class="ws-tabs" data-id="ws-tabs" role="tablist" aria-label="Workspace" hidden>
       <button role="tab" data-ws="model" aria-selected="true" title="Model: build and edit the geometry (this CAD view)">${icon('ws-model')}<span>MODEL</span></button>
-      <button role="tab" data-ws="studio" aria-selected="false" title="Studio: this viewport rendered in real time on the studio stage, with lights, environment, camera and materials (same model, camera and selection)">${icon('ws-studio')}<span>STUDIO</span></button>
-      <button role="tab" data-ws="render" aria-selected="false" title="Render: this viewport path traced for the final image (same model, camera, lights and materials)">${icon('ws-render')}<span>RENDER</span></button>
+      <button role="tab" data-ws="studio" aria-selected="false" title="Studio: the visible solids under studio lighting, with the material library and real-time effects (the model stays open)">${icon('ws-studio')}<span>STUDIO</span></button>
+      <button role="tab" data-ws="render" aria-selected="false" title="Render: path-traced images of the visible solids (from Studio, with Studio's materials and camera)">${icon('ws-render')}<span>RENDER</span></button>
     </nav>
     <nav class="ctx" data-id="ctx" aria-label="Suggested commands for the selection"></nav>
     <span class="spacer"></span>
@@ -504,7 +504,7 @@ const SHELL = `
       <span class="vs-sep" aria-hidden="true"></span>
       <button data-id="save-image" aria-label="Save image" title="Save image: the viewport as shown, a PNG (Rendered and Path traced included)">${icon('save-image')}</button>
       <button data-id="studio-snapshot" aria-label="Studio snapshot" title="Studio snapshot: save the visible solids with their materials as a GLB for Witness Studio or other renderers">${icon('studio-snapshot')}</button>
-      <button data-id="open-studio" aria-label="Open Studio Lab" title="Open Studio Lab: the earlier stand-alone Studio over the app (GLB import, sample shapes, desktop link). Studio and Render themselves are the tabs in the top bar" hidden>${icon('open-studio')}</button>
+      <button data-id="open-studio" aria-label="Open Studio" title="Open Studio: the visible solids in the Studio workspace (lighting rigs, material library, path-traced Render); the model stays open" hidden>${icon('open-studio')}</button>
     </div>
     <div class="vpop shade-pop" data-id="shade-pop" role="dialog" aria-label="Shading options" hidden>
       <span class="label">ENVIRONMENT</span>
@@ -3782,7 +3782,6 @@ export async function mount(root, backend) {
     composer.render();
   }
 
-  let workspace = 'model', followShading = null, openLab = null;
   function applyView() {
     const mine = matcapAt(view.shader);
     if ((view.shader.startsWith('custom') || view.shader.startsWith('matcap:')) && !mine) view.shader = 'ceramic-dark';
@@ -3828,7 +3827,6 @@ export async function mount(root, backend) {
     const shading = shadingOf(view);
     for (const b of $$('[data-shading]')) b.setAttribute('aria-pressed', String(b.dataset.shading === shading));
     viewRender?.setMode(shading);
-    followShading?.(shading);
     if ($('shade-int') && +$('shade-int').value !== view.envIntensity) $('shade-int').value = view.envIntensity;
     $('vh-ortho')?.setAttribute('aria-pressed', String(camera.isOrthographicCamera));
     for (const b of $$('[data-shader]')) b.setAttribute('aria-pressed', !view.render && b.dataset.shader === sh.id);
@@ -18660,7 +18658,7 @@ export async function mount(root, backend) {
   /** Run a named action (keymap.js); returns false for names it doesn't know. */
   async function doAction(a) {
     const [kind, arg] = a.split(':');
-    if (!['select', 'view', 'plane', 'sources', 'sidebar', 'layout', 'workspace', 'grid', 'snap', 'constraints', 'overlays', 'undo', 'redo', 'app', 'radial'].includes(kind)) keepSources();
+    if (!['select', 'view', 'plane', 'sources', 'sidebar', 'layout', 'grid', 'snap', 'constraints', 'overlays', 'undo', 'redo', 'app', 'radial'].includes(kind)) keepSources();
     switch (kind) {
       case 'sources': selectSources(arg === 'forward' ? 1 : -1); return true;
       case 'measure': await startTool(arg === 'radius' ? 'measure-radius' : arg === 'continuity' ? 'measure-continuity' : 'measure-distance'); return true;
@@ -18694,11 +18692,6 @@ export async function mount(root, backend) {
         prefs = withTheme(prefs, toggledTheme(prefs.appearance.theme));
         keepPrefs('appearance');
         if (!$('prefs').hidden) openPrefs();
-        return true;
-      }
-      case 'workspace': {
-        // Model, Studio and Render in this viewport; lab = the earlier stand-alone Studio over the app.
-        (arg === 'lab' ? openLab('studio') : openWorkspace(arg)).catch(err => toast(String(err.message ?? err)));
         return true;
       }
       case 'layout': {
@@ -21921,59 +21914,35 @@ export async function mount(root, backend) {
     try { const message = await api.saveStudioSnapshot(); if (message) toast(`${message} · OPEN THE GLB IN WITNESS STUDIO`); }
     catch (err) { toast(String(err.message ?? err)); } finally { b.disabled = false; }
   };
-  // Workspaces (top bar): Model, Studio and Render are three ways to work in this one viewport,
-  // on the same scene, camera, selection and undo history (the user's ask, 2026-12-11). Studio is
-  // the real-time Rendered picture on its stage, Render the path-traced one; Model comes back to
-  // the shading it was left in. The viewport shading buttons keep working and the tabs follow them.
-  const wsNav = $('ws-tabs');
-  wsNav.hidden = false;
-  let modelShading = null;
-  const WS_SHADING = { studio: 'rendered', render: 'traced' };
-  const markWorkspace = id => {
-    workspace = id;
-    root.dataset.ws = id;
-    for (const b of $$('[data-ws]')) b.setAttribute('aria-selected', String(b.dataset.ws === id));
-  };
-  followShading = shading => {
-    const id = shading === 'rendered' ? 'studio' : shading === 'traced' ? 'render' : 'model';
-    if (id !== workspace) markWorkspace(id);
-  };
-  async function openWorkspace(id) {
-    if (!(id in WS_SHADING)) id = 'model';
-    closeLab();
-    if (id === workspace) return;
-    if (workspace === 'model') modelShading = shadingOf(view);
-    const to = WS_SHADING[id] ?? (modelShading && !Object.values(WS_SHADING).includes(modelShading) ? modelShading : 'solid');
-    markWorkspace(id);
-    setShading(view, to);
-    applyView();
-  }
-  api.openWorkspace = openWorkspace;
-  Object.defineProperty(api, 'workspace', { get: () => workspace, enumerable: true });
-  for (const b of $$('[data-ws]')) b.onclick = async () => {
-    b.disabled = true;
-    try { await openWorkspace(b.dataset.ws); } catch (err) { toast(String(err.message ?? err)); } finally { b.disabled = false; }
-  };
-  followShading(shadingOf(view));
-  markWorkspace(workspace);
-  // Studio Lab: the earlier stand-alone Studio (studio-lab) with what the main viewport doesn't do
-  // yet (GLB import, sample shapes, the desktop link). It opens over the app from the command
-  // palette or the Open Studio Lab button when its build sits next to the app: packaged in the
-  // desktop app, or served with the browser build when ?studio=1 (or w3d-studio-experiment) says so.
+  // Open Studio needs the Studio build next to the app: packaged in the desktop app, or served with
+  // the browser build when ?studio=1 (or w3d-studio-experiment) says it is there.
   let studioEnabled = !!window.__TAURI__;
   try { studioEnabled ||= new URLSearchParams(location.search).get('studio') === '1' || localStorage.getItem('w3d-studio-experiment') === '1'; } catch {}
   $('open-studio').hidden = !studioEnabled;
+  // Workspaces (top bar, as Blender's workspace tabs): Model is this CAD view; Studio and Render are
+  // their own full surfaces (studio-lab), shown under the top bar with the model kept open behind.
+  const wsNav = $('ws-tabs');
+  wsNav.hidden = !studioEnabled;
   let wsOverlay = null, wsFrame = null;
+  const markWorkspace = id => { for (const b of $$('[data-ws]')) b.setAttribute('aria-selected', String(b.dataset.ws === id)); };
+  const frameKind = () => { try { return /pathtrace/.test(wsFrame.contentWindow.location.pathname) ? 'render' : 'studio'; } catch { return null; } };
   const placeOverlay = () => { if (wsOverlay) wsOverlay.style.top = `${Math.round(root.querySelector('.bar').getBoundingClientRect().bottom)}px`; };
   addEventListener('resize', placeOverlay);
-  function closeLab() {
+  function closeWorkspace() {
     if (!wsOverlay) return;
-    root.removeChild(wsOverlay);
+    wsOverlay.remove();
     wsOverlay = wsFrame = null;
     renderer.setAnimationLoop(modelFrame);
+    markWorkspace('model');
   }
-  openLab = async function (kind = 'studio') {
-    if (!studioEnabled) { toast('STUDIO LAB IS NOT INSTALLED WITH THIS BUILD'); return; }
+  async function openWorkspace(id) {
+    if (id === 'model') { closeWorkspace(); return; }
+    if (wsFrame && frameKind() === id) return;
+    // Studio to Render: Studio sends its own scene, with its materials, lights and camera.
+    if (id === 'render' && wsFrame && frameKind() === 'studio') {
+      const send = wsFrame.contentDocument?.getElementById('send-render');
+      if (send) { send.click(); markWorkspace('render'); return; }
+    }
     const bytes = api.studioSnapshot();
     const { sendScene } = await import('../../studio-lab/scene-transfer.js');
     const key = await sendScene({ glb: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), fromCAD: true });
@@ -21981,27 +21950,26 @@ export async function mount(root, backend) {
     if (!wsOverlay) {
       wsOverlay = document.createElement('div');
       wsOverlay.className = 'studio-overlay';
-      const close = document.createElement('button');
-      close.className = 'lab-close';
-      close.dataset.id = 'lab-close';
-      close.title = 'Close Studio Lab: back to the main viewport';
-      close.setAttribute('aria-label', 'Close Studio Lab');
-      close.innerHTML = `${icon('ws-model')}<span>CLOSE LAB</span>`;
-      close.onclick = closeLab;
       wsFrame = document.createElement('iframe');
-      wsFrame.title = 'Witness Studio Lab';
-      wsOverlay.append(wsFrame, close);
+      wsFrame.title = 'Witness Studio workspace';
+      // Studio's own Send to Render moves the frame to Render: the top bar follows it.
+      wsFrame.onload = () => { const k = frameKind(); if (k) markWorkspace(k); };
+      wsOverlay.append(wsFrame);
       root.append(wsOverlay);
       placeOverlay();
-      // The CAD view rests while the lab covers it; the document stays as it is.
+      // The CAD view rests while a workspace covers it; the document stays as it is.
       renderer.setAnimationLoop(null);
     }
-    wsFrame.src = `${base}${kind === 'render' ? 'pathtrace/index.html' : 'index.html'}?scene=${encodeURIComponent(key)}&embedded=1`;
+    wsFrame.src = `${base}${id === 'render' ? 'pathtrace/index.html' : 'index.html'}?scene=${encodeURIComponent(key)}&embedded=1`;
+    markWorkspace(id);
+  }
+  for (const b of $$('[data-ws]')) b.onclick = async () => {
+    b.disabled = true;
+    try { await openWorkspace(b.dataset.ws); } catch (err) { toast(String(err.message ?? err)); } finally { b.disabled = false; }
   };
-  api.openLab = openLab;
   $('open-studio').onclick = async e => {
     const b = e.currentTarget; b.disabled = true;
-    try { await openLab('studio'); } catch (err) { toast(String(err.message ?? err)); } finally { b.disabled = false; }
+    try { await openWorkspace('studio'); } catch (err) { toast(String(err.message ?? err)); } finally { b.disabled = false; }
   };
   mcpReady = true;
   syncMcp();
