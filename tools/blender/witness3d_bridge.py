@@ -197,6 +197,67 @@ def plan(msg, only_visible=False):
     return doc, out
 
 
+def material_values(m):
+    """A bridge material ({ name, color (linear RGB), metalness, roughness, ior, opacity,
+    transmission, clearcoat, clearcoatRoughness, sheen }) as Principled BSDF inputs: a dict of
+    input name to value, with the names Blender 4 and later use. Pure, so it is tested without
+    Blender."""
+    c = list(m.get("color") or [0.5, 0.5, 0.5])[:3]
+    return {
+        "Base Color": (c[0], c[1], c[2], 1.0),
+        "Metallic": float(m.get("metalness", 0.0)),
+        "Roughness": float(m.get("roughness", 0.5)),
+        "IOR": float(m.get("ior", 1.5)),
+        "Alpha": float(m.get("opacity", 1.0)),
+        "Transmission Weight": float(m.get("transmission", 0.0)),
+        "Coat Weight": float(m.get("clearcoat", 0.0)),
+        "Coat Roughness": float(m.get("clearcoatRoughness", 0.0)),
+        "Sheen Weight": float(m.get("sheen", 0.0)),
+    }
+
+
+# Principled BSDF input names before Blender 4.
+OLD_INPUTS = {"Transmission Weight": "Transmission", "Coat Weight": "Clearcoat",
+              "Coat Roughness": "Clearcoat Roughness", "Sheen Weight": "Sheen"}
+
+
+def apply_material(obj, m, doc):
+    """Give `obj` the Witness 3D material `m` (None for none), as a Principled BSDF material named
+    after it and shared by the document's bodies that use it. A material the user put on the
+    object in Blender is never replaced: ours is only set on an empty object or over one of ours,
+    and one of ours is taken off when the body has none any more."""
+    mats = obj.data.materials
+    ours = len(mats) > 0 and mats[0] is not None and mats[0].get("w3d_material") is not None
+    if len(mats) > 0 and mats[0] is not None and not ours:
+        return
+    if not m:
+        if ours:
+            mats.clear()
+        return
+    key = "%s/%s" % (doc, m.get("id"))
+    mat = next((x for x in bpy.data.materials if x.get("w3d_material") == key), None)
+    if mat is None:
+        mat = bpy.data.materials.new(str(m.get("name") or "Witness Material"))
+        mat["w3d_material"] = key
+        mat.use_nodes = True
+    elif m.get("name") and mat.name != m["name"] and not mat.name.startswith(m["name"] + "."):
+        mat.name = m["name"]
+    bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if mat.node_tree else None
+    if bsdf is not None:
+        for name, value in material_values(m).items():
+            socket = bsdf.inputs.get(name) or bsdf.inputs.get(OLD_INPUTS.get(name, ""))
+            if socket is not None:
+                socket.default_value = value
+    c = material_values(m)["Base Color"]
+    mat.diffuse_color = c
+    mat.metallic = float(m.get("metalness", 0.0))
+    mat.roughness = float(m.get("roughness", 0.5))
+    if len(mats) == 0:
+        mats.append(mat)
+    elif mats[0] is not mat:
+        mats[0] = mat
+
+
 def child(parent, name):
     """The collection for `name` under `parent`, made if it isn't there. It is found by the name
     it was made for, so a collection of the user's with the same name doesn't get mixed in."""
@@ -249,6 +310,8 @@ def apply_meshes(scene, msg, scale, only_visible=False):
             if obj.name != m["name"] and not obj.name.startswith(m["name"] + "."):
                 obj.name = m["name"]
             show(obj, m["hidden"])
+            if not partial:
+                apply_material(obj, m.get("material"), doc)
         if obj is not None and obj.get("w3d_revision") == m["revision"] and not partial:
             continue
         p = m["positions"]
@@ -269,6 +332,7 @@ def apply_meshes(scene, msg, scale, only_visible=False):
             obj["w3d_doc"] = doc
             target.objects.link(obj)
             show(obj, m["hidden"])
+            apply_material(obj, m.get("material"), doc)
         mesh = obj.data
         # Clearing keeps the mesh's material slots, so materials set in Blender stay put.
         mesh.clear_geometry()

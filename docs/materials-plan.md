@@ -84,8 +84,12 @@ is taken from Plasticity's library files.
    colour as baseColorTexture, roughness as metallicRoughnessTexture, and a generated bump baked to a
    normalTexture (a user's bump image is left out, as it would need decoding). 3MF names metal and
    roughness in the Materials extension's pbmetallic display properties and writes opacity as the
-   colour's alpha. *Still open:* the C4D and Blender bridges send meshes only by design (materials set
-   there stay put); sending values is a separate change.
+   colour's alpha. The bridges send each body's material values too (2026-12-11): colour (linear), metalness,
+   roughness, IOR, opacity, transmission, clearcoat and sheen. Blender gets a Principled BSDF
+   material per Witness material, shared by the bodies using it and updated in place; Cinema 4D
+   gets a standard material through a texture tag (colour and transparency; untested inside
+   Cinema 4D). A material or texture tag the user set there is never replaced. Textures, scans and
+   wear are not sent. Plasticity's bridge is not documented as sending materials, so this is ours.
 
 ## How we check it
 
