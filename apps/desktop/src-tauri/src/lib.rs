@@ -1052,6 +1052,15 @@ fn reveal(path: &Path) -> Result<(), String> {
 #[tauri::command]
 fn reveal_path(path: PathBuf) -> Result<(), String> { reveal(&path) }
 
+/// The MCP server the installer ships (resources/mcp/witness-mcp.mjs, bundled by
+/// scripts/package-mcp.mjs), for Preferences › MCP's client config; None in a build without it.
+#[tauri::command]
+fn mcp_server_path(app: tauri::AppHandle) -> Option<String> {
+    use tauri::Manager;
+    let p = app.path().resolve("mcp/witness-mcp.mjs", tauri::path::BaseDirectory::Resource).ok()?;
+    p.is_file().then(|| p.to_string_lossy().into_owned())
+}
+
 /// The file tab's Browse Backups (2026.2): the backup folder.
 #[tauri::command]
 fn reveal_backups(app: tauri::AppHandle) -> Result<(), String> {
@@ -1472,6 +1481,7 @@ pub fn run() {
             backup_open,
             backup_discard,
             reveal_path,
+            mcp_server_path,
             reveal_backups,
             network_prefs,
             set_network_prefs,

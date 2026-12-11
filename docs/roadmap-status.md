@@ -206,8 +206,9 @@ a categorised library of about 40 presets, materials in GLB/3MF). Plan: `docs/ma
   brings the model, no key in the app. Background plan:
   `/mnt/project-files/witness3d/ai-mcp-surfacing-plan.md`.
   **Built 2026-11-29** (#502, and the Preferences › MCP page after it): see `docs/mcp.md`. Sketching curves by coordinates is done
-  (`draw_curve`, 2026-12-11). Still open: a real-client test from Claude Desktop, and bundling the
-  server with the desktop installer so no Node install or path is needed.
+  (`draw_curve`, 2026-12-11). Still open: a real-client test from Claude Desktop, and shipping a Node runtime
+  with the installer (the server itself is bundled since 2026-12-11: `resources/mcp/witness-mcp.mjs`,
+  path filled in on Preferences › MCP; Node is still needed).
 
 ---
 

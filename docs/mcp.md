@@ -9,6 +9,13 @@ model, so Witness needs no API key for this; keys never go in the repository or 
 
 Run `npm install` in `web/` once first. Node 22 or later.
 
+The desktop installer ships the server as one file, so an installed app needs no checkout and no
+`npm install` (Node 22 or later is still needed to run it):
+
+    node "<install folder>/resources/mcp/witness-mcp.mjs"
+
+Preferences › MCP in the desktop app shows the config snippets with that path filled in.
+
 ## Attached or headless
 
 The server listens on `127.0.0.1:8982` (`--port` to change) for the app. Turn on
