@@ -12,7 +12,7 @@ occt = ["dep:opencascade"]
 # OpenSubdiv for Catmull-Clark subdivision surfaces (PolySplines)
 opensubdiv = ["dep:opensubdiv"]
 # Rhino .3dm import/export via openNURBS (requires STEP codec for conversion)
-rhino = ["dep:cadmpeg-codec-rhino", "dep:cadmpeg-codec-step", "dep:uuid"]
+rhino = ["dep:cadmpeg-codec-rhino", "dep:cadmpeg-codec-step", "dep:cadmpeg-codec-sat", "dep:cadmpeg-core", "dep:cadmpeg-ir", "dep:uuid"]
 
 [dependencies]
 glam = "0.24"
@@ -23,4 +23,7 @@ opencascade = { version = "=0.3.0", optional = true }
 opensubdiv = { package = "opensubdiv-rs", version = "0.7", optional = true }
 cadmpeg-codec-rhino = { version = "0.6", optional = true }
 cadmpeg-codec-step = { version = "0.6", optional = true }
-uuid = { version = "1", optional = true }
+cadmpeg-codec-sat = { version = "0.6", optional = true }
+cadmpeg-core = { version = "0.6", optional = true }
+cadmpeg-ir = { version = "0.6", optional = true }
+uuid = { version = "1", optional = true, features = ["v4"] }

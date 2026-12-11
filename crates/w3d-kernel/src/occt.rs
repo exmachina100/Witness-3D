@@ -918,90 +918,26 @@ impl Kernel for Occt {
 
     #[cfg(feature = "rhino")]
     fn write_3dm(&self, s: &Shape, path: &FilePath) -> Result<(), KernelError> {
-        use cadmpeg_codec_rhino::RhinoCodec;
-        use cadmpeg_codec_step::StepCodec;
-        use cadmpeg_ir::codec::{CodecBackend, DecodeDepth, EncoderBackend};
-        use cadmpeg_ir::codec::write::{DepthNeed, EncodeInput};
-        use cadmpeg_ir::document::CadIr;
-
-        // Step 1: Write OCCT Shape to a temporary STEP file
+        // The shape as STEP text, read into the exchange model, written as .3dm.
         let temp_step = std::env::temp_dir().join(format!("w3d_export_{}.step", uuid::Uuid::new_v4()));
-        s.write_step(&temp_step).map_err(|e| KernelError::File(format!("failed to write temporary STEP: {e}")))?;
-
-        // Step 2: Read the STEP file into CadIr using StepCodec
-        let step_bytes = std::fs::read(&temp_step).map_err(|e| KernelError::File(format!("failed to read temporary STEP: {e}")))?;
+        s.write_step(&temp_step).map_err(|e| KernelError::File(format!("the shape could not be written as STEP: {e}")))?;
+        let step_bytes = std::fs::read(&temp_step).map_err(|e| KernelError::File(format!("the temporary STEP file could not be read: {e}")));
         let _ = std::fs::remove_file(&temp_step);
-
-        let step_codec = StepCodec::default();
-        let arena = cadmpeg_core::decode::DecodeArena::new();
-        let ctx = cadmpeg_core::decode::DecodeContext::new(
-            cadmpeg_core::decode::DecodePolicy::service(),
-            &arena,
-        );
-        let view = cadmpeg_core::decode::View::new(&step_bytes);
-        let decoded = step_codec.decode_impl(&ctx, view)
-            .map_err(|e| KernelError::File(format!("failed to decode STEP: {e}")))?;
-
-        let ir: CadIr = decoded.ir;
-
-        // Step 3: Write the CadIr to .3dm using RhinoCodec
-        let rhino_codec = RhinoCodec;
-        let mut encoder = cadmpeg_ir::codec::write::Encoder::new(&rhino_codec);
-        let input = EncodeInput { ir: &ir, depth: DecodeDepth::Geometry };
-        let export_body = encoder
-            .plan(input)
-            .map_err(|e| KernelError::File(format!("failed to plan 3dm export: {e}")))?;
-
-        std::fs::write(path, &export_body.bytes)
-            .map_err(|e| KernelError::File(format!("failed to write .3dm: {e}")))?;
-
-        Ok(())
+        let bytes = exchange::convert(&cadmpeg_codec_step::StepCodec::default(), &step_bytes?, &cadmpeg_codec_rhino::RhinoCodec, ".3dm", true)?;
+        std::fs::write(path, bytes).map_err(|e| KernelError::File(format!("the .3dm file could not be written: {e}")))
     }
 
     #[cfg(feature = "rhino")]
     fn read_3dm(&self, path: &FilePath) -> Result<Shape, KernelError> {
-        use cadmpeg_codec_rhino::RhinoCodec;
-        use cadmpeg_codec_step::StepCodec;
-        use cadmpeg_ir::codec::{CodecBackend, DecodeDepth};
-        use cadmpeg_ir::codec::write::{DepthNeed, EncodeInput, EncoderBackend};
+        let bytes = std::fs::read(path).map_err(|e| KernelError::File(format!("the .3dm file could not be read: {e}")))?;
+        exchange::shape_through_step(&cadmpeg_codec_rhino::RhinoCodec, &bytes, ".3dm")
+    }
 
-        // Step 1: Read .3dm using RhinoCodec to get CadIr
-        let file_bytes = std::fs::read(path).map_err(|e| KernelError::File(format!("failed to read .3dm: {e}")))?;
-
-        let rhino_codec = RhinoCodec;
-        let arena = cadmpeg_core::decode::DecodeArena::new();
-        let ctx = cadmpeg_core::decode::DecodeContext::new(
-            cadmpeg_core::decode::DecodePolicy::service(),
-            &arena,
-        );
-        let view = cadmpeg_core::decode::View::new(&file_bytes);
-        let decoded = rhino_codec.decode_impl(&ctx, view)
-            .map_err(|e| KernelError::File(format!("failed to decode .3dm: {e}")))?;
-
-        let ir: CadIr = decoded.ir;
-
-        // Step 2: Write the CadIr to a temporary STEP file using StepCodec
-        let step_codec = StepCodec::default();
-        let mut encoder = cadmpeg_ir::codec::write::Encoder::new(&step_codec);
-        let input = EncodeInput { ir: &ir, depth: DecodeDepth::Geometry };
-        let export_body = encoder
-            .plan(input)
-            .map_err(|e| KernelError::File(format!("failed to plan STEP export: {e}")))?;
-
-        let temp_step = std::env::temp_dir().join(format!("w3d_import_{}.step", uuid::Uuid::new_v4()));
-        std::fs::write(&temp_step, &export_body.bytes)
-            .map_err(|e| KernelError::File(format!("failed to write temporary STEP: {e}")))?;
-
-        // Step 3: Read the STEP file using OCCT
-        let shape = Shape::read_step(&temp_step).map_err(|_| KernelError::File("the STEP file could not be read".into()))?;
-        let _ = std::fs::remove_file(&temp_step);
-
-        // Repair on import like STEP/IGES
-        let shape = shape.healed().map_err(|e| KernelError::File(format!("the .3dm geometry could not be repaired: {e}")))?;
-        if shape.faces().next().is_none() {
-            return Err(KernelError::File("the .3dm file holds no surfaces or solids".into()));
-        }
-        Ok(shape)
+    /// An ACIS .sat or .sab file (text or binary B-rep) read through the open cadmpeg SAT reader.
+    #[cfg(feature = "rhino")]
+    fn read_sat(&self, path: &FilePath) -> Result<Shape, KernelError> {
+        let bytes = std::fs::read(path).map_err(|e| KernelError::File(format!("the SAT file could not be read: {e}")))?;
+        exchange::shape_through_step(&cadmpeg_codec_sat::SatCodec, &bytes, "SAT")
     }
 
     fn native_format(&self) -> &'static str { "occt-brep" }
@@ -1459,4 +1395,50 @@ fn rebuilt(old: &Shape, new: &Shape, faces: &[u32]) -> Result<Vec<RebuiltFace>, 
         let [du, dv, nu, nv] = new.face_spline(f as usize).map_err(shim)?.ok_or(KernelError::Invalid("the new face is not a B-spline"))?;
         Ok(RebuiltFace { face: f, degree: [du, dv], poles: [nu, nv], deviation: old.face_deviation(new, f as usize).map_err(shim)? })
     }).collect()
+}
+
+/// Rhino .3dm and ACIS .sat through the open cadmpeg readers: a file is decoded into cadmpeg's
+/// exchange model, written from it as STEP text, and that STEP is read by OpenCascade.
+#[cfg(feature = "rhino")]
+mod exchange {
+    use super::{KernelError, Shape};
+    use cadmpeg_ir::codec::write::target::TargetRequest;
+    use cadmpeg_ir::codec::write::{EncodeInput, Encoder};
+    use cadmpeg_ir::codec::{Codec, DecodeOptions};
+
+    /// `bytes` decoded by `from` and written again by `to`; `what` names the file kind in messages.
+    pub fn convert(from: &dyn Codec, bytes: &[u8], to: &dyn Encoder, what: &str, bare: bool) -> Result<Vec<u8>, KernelError> {
+        let mut reader = std::io::Cursor::new(bytes);
+        let decoded = from.decode(&mut reader, &DecodeOptions::default())
+            .map_err(|e| KernelError::File(format!("the {what} data could not be read: {e:?}")))?;
+        // `bare`: a writer for another format refuses geometry that still carries the source
+        // file's object tags, and OpenCascade's STEP trims do not pass its exact-match check,
+        // so the copy that is written has neither; the writer then makes its own trims.
+        let mut ir = decoded.ir().clone();
+        if bare {
+            for c in &mut ir.model.curves { c.source_object = None; }
+            for s in &mut ir.model.surfaces { s.source_object = None; }
+            for p in &mut ir.model.points { p.source_object = None; }
+            for c in &mut ir.model.coedges { c.pcurves.clear(); }
+            ir.model.pcurves.clear();
+        }
+        let plan = to.plan(EncodeInput::new(&ir, None), TargetRequest::Inherit)
+            .map_err(|e| KernelError::File(format!("the {what} data could not be converted: {e}")))?;
+        let mut out = Vec::new();
+        plan.write_to(&mut out).map_err(|e| KernelError::File(format!("the {what} data could not be converted: {e}")))?;
+        Ok(out)
+    }
+
+    /// A file's bytes as an OpenCascade shape, by way of STEP, repaired as an imported STEP is.
+    pub fn shape_through_step(from: &dyn Codec, bytes: &[u8], what: &str) -> Result<Shape, KernelError> {
+        let step = convert(from, bytes, &cadmpeg_codec_step::StepCodec::default(), what, false)?;
+        let temp = std::env::temp_dir().join(format!("w3d_import_{}.step", uuid::Uuid::new_v4()));
+        std::fs::write(&temp, step).map_err(|e| KernelError::File(format!("the temporary STEP file could not be written: {e}")))?;
+        let shape = Shape::read_step(&temp);
+        let _ = std::fs::remove_file(&temp);
+        let shape = shape.map_err(|_| KernelError::File(format!("the {what} geometry could not be read")))?;
+        let shape = shape.healed().map_err(|e| KernelError::File(format!("the {what} geometry could not be repaired: {e}")))?;
+        if shape.faces().next().is_none() { return Err(KernelError::File(format!("the {what} file holds no surfaces or solids"))) }
+        Ok(shape)
+    }
 }
