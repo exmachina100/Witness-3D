@@ -9810,23 +9810,15 @@ export async function mount(root, backend) {
     c.gizmo.lead = 48; // Plasticity's Extrude shaft runs on past the distance (its minShaft; length inferred)
     c.gizmo.parseInput = parseDistanceEntry;
     c.gizmo.onStart = () => { controls.enabled = false; c.auto = false; c.dragVar = null; };
-    // The angle (race) dot on the tip and the thickness dot at the base, both across the extrude
-    // direction. The angle dot's offset is how far the side leans over the distance; typed digits
-    // while it follows (A) are degrees.
+    // Plasticity's angle (race) handle: a white ring on the distance dot, dragged round it (Ctrl
+    // snaps to 5 degrees). The thickness handle stands at the base, across the extrude direction.
     const snapTo = (v, s) => (snapping(lastPointer) ? Math.round(v / s) * s : v);
-    c.angleDot = dot(src.at, src.normal, v => {
-      const d = Math.abs(c.distance);
-      if (!(d > 1e-9)) return;
-      const typedDeg = c.angleDot.text && v !== c.angleDot.original;
-      const deg = typedDeg ? v : Math.atan2(v, d) / DEG;
-      setExtrudeShape({ angle: +Math.max(-89, Math.min(89, snapTo(deg, 1))).toFixed(2) });
-    }, null, 'ring');
-    c.angleDot.onText = t => setHud(`ANGLE ° ${t}_`);
+    c.gizmo.enableAngle(c.angle, a => { setExtrudeShape({ angle: +a.toFixed(2) }); setHud(`${+a.toFixed(1)}°`); }, [-89, 89]);
     // Plasticity's thickness handle: a yellow square on a short shaft in the face's plane.
     c.thickDot = dot(src.at, src.normal, v => setExtrudeShape({ thickness: Math.abs(snapTo(v, gridStep())) }), null, 'square');
     c.thickDot.onText = t => setHud(`THICKNESS ${t}_`);
-    for (const g of [c.angleDot, c.thickDot]) g.onStart = () => { controls.enabled = false; c.auto = false; };
-    c.extraGizmos = () => [c.angleDot, c.thickDot];
+    c.thickDot.onStart = () => { controls.enabled = false; c.auto = false; };
+    c.extraGizmos = () => [c.thickDot];
     c.placeShapeDots = () => {
       const dir = (c.direction ?? c.src.normal).clone().normalize();
       const pick = c.src.x ?? (Math.abs(dir.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0));
@@ -9834,16 +9826,10 @@ export async function mount(root, backend) {
       if (side.lengthSq() < 1e-12) side.set(1, 0, 0).addScaledVector(dir, -dir.x);
       side.normalize();
       const across = new THREE.Vector3().crossVectors(dir, side).normalize();
-      const tip = c.pivot.clone().addScaledVector(dir, c.distance);
-      c.angleDot.visible = c.distance !== 0;
-      if (!c.angleDot.busy) { c.angleDot.setFrame(tip, side); c.angleDot.render(Math.abs(c.distance) * Math.tan(c.angle * DEG)); }
-      else c.angleDot.position.copy(tip);
+      if (c.gizmo.state !== 'angle') c.gizmo.angle = c.angle;
       if (!c.thickDot.busy) { c.thickDot.setFrame(c.pivot, across); c.thickDot.render(c.thickness); }
     };
     c.placeShapeDots();
-    // Plasticity hangs the angle (race) handle on the distance knob, which stands a fixed stretch
-    // past the tip: it follows the knob as the view zooms.
-    c.frameStep = () => { if (c.angleDot.visible) c.gizmo.knob.getWorldPosition(c.angleDot.position); };
     c.onSelection = () => {
       drawOverlays();
       // The default command goes when the selection changes; a new region brings its own.
@@ -9853,9 +9839,8 @@ export async function mount(root, backend) {
     };
     c.key = action => {
       if (action === 'distance') { c.auto = false; c.gizmo.activate(lastPointer); return true; }
-      // A and Shift+T: the angle or thickness dot follows the cursor until a click; typing sets it
-      // exactly (degrees for the angle). Before any distance the angle is typed only.
-      if (action === 'angle' && c.distance !== 0) { c.auto = false; c.angleDot.activate(lastPointer); setHud('MOVE FOR THE ANGLE · CLICK TO SET, OR TYPE IT'); return true; }
+      // Shift+T: the thickness dot follows the cursor until a click; typing sets it exactly. A: the
+      // angle is typed (or drag the ring on the dot).
       if (action === 'thickness') { c.auto = false; c.thickDot.activate(lastPointer); setHud('MOVE FOR THE THICKNESS · CLICK TO SET, OR TYPE IT'); return true; }
       if (action === 'angle') {
         c.auto = false;
@@ -9937,7 +9922,7 @@ export async function mount(root, backend) {
     };
     c.finish = () => commitExtrude();
     c.abort = () => endCmd('cancelled');
-    c.cleanup = () => { c.gizmo?.dispose(); c.angleDot?.dispose(); c.thickDot?.dispose(); clearPreview(); };
+    c.cleanup = () => { c.gizmo?.dispose(); c.thickDot?.dispose(); clearPreview(); };
     setHud(auto ? 'DRAG THE DOT · E EXTRUDE' : 'DRAG THE DOT · D · A ⇧T S · Q W ⇧E ⇧Q B');
   }
   function setExtrudeOps() {
