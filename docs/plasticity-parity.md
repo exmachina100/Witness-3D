@@ -96,8 +96,16 @@ their rows rest on the 2026-11-24 reading until re-read.
     values, the rule behind each mark, the tolerances (0.01 mm, 0.5 degrees, 5 percent, as
     Analysis). Differs: the scales cannot be changed after OK, and the measurement does not follow
     the model. With no edge selected the earlier two-curve-ends check still runs (ours).
+  - 2D Snapping (manual, Construction Plane: "picked points are projected onto the active CPlane
+    instead of free 3D space"): a switch in Construction Planes. With it on, a point that snaps to an
+    object above or below the drawing's plane goes onto the plane, and the tools that draw in 3D
+    (Line, Spline, Control point curve, three-point circle, arc and rectangle) stay in the plane.
+    Position, behaviour match; off by default (the manual gives no default: inferred).
+  - Import SVG (the manual's Import table lists SVG): paths, lines, polylines, polygons, rectangles,
+    circles and ellipses come in as curves on the XY plane, in the drawing's real size, with group
+    and shape transforms. Text, images and use are not read and the message says how many.
   - Still differing from that re-read: the View Cube (ours is an axis ball without faces, edges
-    and corners), 2D Snapping, Recent Files previews, import of STL / FBX / 3MF / SVG / SAT / 3dm,
+    and corners), Recent Files previews, import of STL / FBX / 3MF / SAT / 3dm,
     Create Instance on a group, Viewport: Toggle Meshes.
 
 ## 1. Sketching and primitive tools
