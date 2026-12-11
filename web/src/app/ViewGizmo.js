@@ -1,6 +1,7 @@
 // The navigator in the viewport's top right, after Plasticity's (and Blender's) navigation gizmo:
 // coloured balls for the axes turn with the camera; click one to look along it (click the one you
-// already face to turn round), drag anywhere on the gizmo to orbit. Under it, buttons that drag to
+// already face to turn round), click a small dot between them for an edge or corner (isometric)
+// view, drag anywhere on the gizmo to orbit. Under it, buttons that drag to
 // zoom or pan, and buttons that switch perspective and orthographic, frame the selection, and go
 // home. Plain SVG and DOM, so it costs no second WebGL context.
 //
@@ -9,12 +10,21 @@
 import * as THREE from 'three';
 import { icon } from './icons.js';
 
-const SIZE = 96, R = 34, BALL = 9;
+const SIZE = 96, R = 34, BALL = 9, SPOT = 3.2;
 const AXES = [
     { name: 'x', world: [1, 0, 0], view: ['right', 'left'] },
     { name: 'y', world: [0, 0, -1], view: ['back', 'front'] },
     { name: 'z', world: [0, 1, 0], view: ['top', 'bottom'] },
 ];
+
+// Plasticity's View Cube also has its edges and corners to click: an edge looks from between two
+// faces, a corner is an isometric view. On the ball they are small dots between the axis balls,
+// in world directions: twelve for the edges, eight for the corners.
+const SPOTS = [];
+for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
+    const n = Math.abs(x) + Math.abs(y) + Math.abs(z);
+    if (n >= 2) SPOTS.push({ dir: [x, y, z], kind: n === 3 ? 's-corner' : 's-edge' });
+}
 
 export class ViewGizmo {
     /**
@@ -25,7 +35,7 @@ export class ViewGizmo {
     constructor(host, on) {
         this.on = on;
         host.innerHTML = `
-          <div class="nav-ball" data-id="nav-ball" title="Drag to orbit · click an axis to look along it">
+          <div class="nav-ball" data-id="nav-ball" title="Drag to orbit. Click an axis, or a dot between the axes, to look from there.">
             <svg viewBox="0 0 ${SIZE} ${SIZE}" width="${SIZE}" height="${SIZE}" aria-label="View orientation">
               <circle class="nav-bg" cx="${SIZE / 2}" cy="${SIZE / 2}" r="${R + BALL + 2}"/>
               <circle class="nav-ring" cx="${SIZE / 2}" cy="${SIZE / 2}" r="${R}"/>
@@ -50,6 +60,8 @@ export class ViewGizmo {
         // Drag on the ball orbits; a press that doesn't move is a click on whatever ball is under it.
         this.dragFrom(this.ball, (dx, dy) => this.on.orbit(-dx * 0.012, -dy * 0.012), (e, moved) => {
             if (moved) return;
+            const spot = e.target.closest('[data-dir]');
+            if (spot) return this.on.viewDir?.(spot.dataset.dir.split(',').map(Number));
             const hit = e.target.closest('[data-view]');
             if (hit) this.on.view(hit.dataset.view === this.facing ? opposite(hit.dataset.view) : hit.dataset.view);
         });
@@ -149,7 +161,13 @@ export class ViewGizmo {
             }
         }
         balls.sort((p, r) => p.z - r.z);
-        this.axesEl.innerHTML = balls.map(({ a, sign, x, y, z }) => {
+        // The edge and corner dots on the near side, where no axis ball covers them.
+        const spots = SPOTS.map(sp => {
+            const v = new THREE.Vector3(...sp.dir).normalize().applyQuaternion(q);
+            return { ...sp, x: c + v.x * R, y: c - v.y * R, z: v.z };
+        }).filter(sp => sp.z > 0.12 && !balls.some(b => Math.hypot(b.x - sp.x, b.y - sp.y) < BALL))
+            .map(sp => `<g class="nav-spot ${sp.kind}" data-dir="${sp.dir.join()}"><title>${sp.kind === 's-corner' ? 'ISOMETRIC VIEW' : 'EDGE VIEW'}</title><circle class="nav-spot-hit" cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="${SPOT + 3}"/><circle class="nav-spot-dot" cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="${sp.kind === 's-corner' ? SPOT : SPOT - 0.8}"/></g>`).join('');
+        this.axesEl.innerHTML = spots + balls.map(({ a, sign, x, y, z }) => {
             const view = a.view[sign > 0 ? 0 : 1];
             const dim = z < -0.2 ? ' far' : '';
             if (sign > 0) {

@@ -5148,6 +5148,7 @@ export async function mount(root, backend) {
       ['NEW SUBGROUP WITH SELECTION', () => { const { ids, groups } = picked(); orgOp(`SUBGROUP IN ${g.name}`, () => { const n = org.makeGroup(ids, undefined, groups); if (n) { n.parent = g.id; g.open = true; } }); renderOutliner(); }, none],
       ['MOVE SELECTED ITEMS TO ROOT', () => { orgOp('MOVE TO TOP', () => org.removeFromGroup(some.ids, some.groups)); renderOutliner(); }, none],
       ['SELECT ALL', () => selectKeys(all())],
+      ['CREATE INSTANCE', () => { sel.clear(); sel.add({ kind: 'group', id: g.id }); createInstances(); }],
       ['ADD MATERIAL', () => { selectKeys(all()); startTool('material'); }, !all().length],
       ['REMOVE MATERIAL', () => { selectKeys(all()); removeMaterial(); }, !all().some(k => materialOf.has(k))],
       null,
@@ -6274,16 +6275,35 @@ export async function mount(root, backend) {
   async function createInstances() {
     const ids = sel.list('solid').map(s => s.body).filter(id => bodyMesh(id));
     const curves = sel.curves.filter(curveById);
-    if (!ids.length && !curves.length) return toast('SELECT A SOLID, SHEET OR CURVE TO INSTANCE');
+    // A group (manual: "Select a group in the Outliner ... run Create Instance"): one instance of the
+    // whole group, which sits outside the group. Here it is an instance of each member with one
+    // shared pivot (the group's centre) and one set number, so the set moves, turns and scales as one.
+    const roots = sel.groups.filter(g => org.group(g) && !sel.groups.some(o => o !== g && org.within(g, o)));
+    const sets = roots.map(g => {
+      const keys = org.allMembers(g, allObjectKeys());
+      return { name: org.group(g).name, bodies: keys.filter(k => typeof k === 'number' && bodyMesh(k)), curves: keys.filter(k => typeof k === 'string' && curveById(curveKeyId(k))).map(curveKeyId) };
+    }).filter(m => m.bodies.length || m.curves.length);
+    if (!ids.length && !curves.length && !sets.length) return toast('SELECT A SOLID, SHEET, CURVE OR GROUP TO INSTANCE');
     if (cmd) await finish();
     let last = null;
     const was = JSON.stringify(instances);
+    for (const m of sets) {
+      const box = new THREE.Box3();
+      for (const id of m.bodies) box.expandByObject(bodyMesh(id));
+      for (const id of m.curves) { const cv = curveById(id), f = curveFrame(cv); for (const q of curve2d(cv)) box.expandByPoint(lift(f, q)); }
+      const centre = box.getCenter(new THREE.Vector3()).toArray(), set = nextInstance;
+      for (const id of m.bodies) instances.push(last = { ...newInstance(nextInstance++, id, centre), set, of: m.name });
+      for (const id of m.curves) instances.push(last = { ...newInstance(nextInstance++, id, centre), curve: true, set, of: m.name });
+    }
+    const inSet = new Set(sets.flatMap(m => m.bodies)), curveInSet = new Set(sets.flatMap(m => m.curves));
     for (const id of ids) {
+      if (inSet.has(id)) continue;
       const centre = new THREE.Box3().setFromObject(bodyMesh(id)).getCenter(new THREE.Vector3());
       last = newInstance(nextInstance++, id, centre.toArray());
       instances.push(last);
     }
     for (const id of curves) {
+      if (curveInSet.has(id)) continue;
       const cv = curveById(id), f = curveFrame(cv);
       const centre = new THREE.Box3().setFromPoints(curve2d(cv).map(p => lift(f, p))).getCenter(new THREE.Vector3());
       last = { ...newInstance(nextInstance++, id, centre.toArray()), curve: true };
@@ -6297,7 +6317,9 @@ export async function mount(root, backend) {
   function startInstance(id, { fresh = false, was = null } = {}) {
     const n = instances.find(m => m.id === id);
     if (!n) return;
-    const before = JSON.parse(JSON.stringify(n));
+    // An instance of a group: every instance of its set stands as this one does.
+    const mates = () => n.set !== undefined ? instances.filter(m => m.set === n.set) : [n];
+    const before = JSON.parse(JSON.stringify(mates()));
     const handle = new THREE.Object3D();
     const place = () => {
       handle.position.fromArray(n.position);
@@ -6315,6 +6337,7 @@ export async function mount(root, backend) {
       n.quaternion = handle.quaternion.clone().normalize().toArray();
       // Uniform only: take whichever component the drag changed.
       n.scale = Math.max(0.001, handle.scale.toArray().reduce((a, b) => Math.abs(b - n.scale) > Math.abs(a - n.scale) ? b : a, n.scale));
+      for (const m of mates()) if (m !== n) { m.position = [...n.position]; m.quaternion = [...n.quaternion]; m.scale = n.scale; }
       show();
     });
     scene.add(tc.getHelper());
@@ -6331,7 +6354,7 @@ export async function mount(root, backend) {
       place();
       drawInstances();
       const at = toUser(n.position).map(fmt).join(' ');
-      $('in-hint').textContent = `INSTANCE OF ${masterLabel(n)} · READ-ONLY · AT ${at}${n.scale !== 1 ? ` · ×${n.scale.toFixed(3)}` : ''}`;
+      $('in-hint').textContent = `INSTANCE OF ${n.set !== undefined ? `${String(n.of ?? 'GROUP').toUpperCase()} · ${mates().length} OBJECTS` : masterLabel(n)} · READ-ONLY · AT ${at}${n.scale !== 1 ? ` · ×${n.scale.toFixed(3)}` : ''}`;
       setState('updated');
     }
     c.mode = mode;
@@ -6348,8 +6371,9 @@ export async function mount(root, backend) {
       return true;
     };
     c.duplicate = () => {
-      const copy = { ...JSON.parse(JSON.stringify(n)), id: nextInstance++ };
-      instances.push(copy);
+      const set = nextInstance;
+      let copy = null;
+      for (const m of mates()) { const made = { ...JSON.parse(JSON.stringify(m)), id: nextInstance++, ...(m.set !== undefined ? { set } : {}) }; instances.push(made); if (m === n) copy = made; }
       endCmd('committed');
       drawInstances();
       renderOutliner();
@@ -6357,7 +6381,8 @@ export async function mount(root, backend) {
       toast(`${instanceLabel(copy.id)} · ANOTHER INSTANCE OF ${masterLabel(n)}`);
     };
     c.remove = () => {
-      instances = instances.filter(m => m.id !== id);
+      const gone = new Set(mates().map(m => m.id));
+      instances = instances.filter(m => !gone.has(m.id));
       endCmd('committed');
       drawInstances();
       renderOutliner();
@@ -6405,8 +6430,8 @@ export async function mount(root, backend) {
       renderOutliner();
     };
     c.abort = () => {
-      if (fresh) instances = instances.filter(m => m.id !== id);
-      else Object.assign(n, before);
+      if (fresh) { const gone = new Set(mates().map(m => m.id)); instances = instances.filter(m => !gone.has(m.id)); }
+      else for (const was of before) { const m = instances.find(x => x.id === was.id); if (m) Object.assign(m, was); }
       drawInstances();
       endCmd('cancelled');
       renderOutliner();
@@ -21672,6 +21697,13 @@ export async function mount(root, backend) {
     // Plasticity 2026.2: a face of the view cube turns the view to the closest matching orientation.
     // The right-click menu's named views are exact, as the numpad keys are.
     view: (name, o) => setView(name, { closest: !o?.exact }),
+    // An edge or a corner of the view cube: look from that direction, upright.
+    viewDir: d => {
+      const dir = new THREE.Vector3(...d).normalize();
+      camera.up.set(0, 1, 0);
+      const target = controls.target.clone();
+      turnTo(target, target.clone().addScaledVector(dir, camera.position.distanceTo(controls.target)), VIEW_MS);
+    },
     turn: kind => turnQuarter(kind),
     planeFromView: () => doAction('plane:view'),
     orbit: (dx, dy) => orbitBy(dx, dy),
@@ -23145,7 +23177,7 @@ export async function mount(root, backend) {
     /** Every palette command (tests and the Focus dock audit). */
     get paletteActions() { return ENTRIES.map(e => [e.action, e.label]) },
     get curves() { return curveList },
-    get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve })) },
+    get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve, set: n.set, position: n.position })) },
     get measures() { return measures.map(m => ({ ...m, value: measureShape(m).value })) },
     get history() { return history.slice(0, history.length - undone).map(h => h.text) },
     /** Turn a sentence into a command with its preview, as the ASK box does. */
