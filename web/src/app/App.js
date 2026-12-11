@@ -388,12 +388,12 @@ const SHELL = `
     <nav class="ws-tabs" data-id="ws-tabs" role="tablist" aria-label="Workspace" hidden>
       <button role="tab" data-ws="model" aria-selected="true" title="Model: build and edit the geometry (this CAD view)">${icon('ws-model')}<span>MODEL</span></button>
       <button role="tab" data-ws="studio" aria-selected="false" title="Studio. Show the visible solids in studio light. The model stays open.">${icon('ws-studio')}<span>STUDIO</span></button>
-      <button role="tab" data-ws="render" aria-selected="false" title="Render. Make path-traced images of the visible solids. Render uses the materials and the camera of Studio.">${icon('ws-render')}<span>RENDER</span></button>
+      <button role="tab" data-ws="render" aria-selected="false" title="Render. Make path-traced images of the visible solids.">${icon('ws-render')}<span>RENDER</span></button>
     </nav>
     <nav class="ctx" data-id="ctx" aria-label="Suggested commands for the selection"></nav>
     <span class="spacer"></span>
     <button class="side-toggle theme-toggle" data-id="theme-toggle" data-action="theme:toggle" aria-label="Light or dark" title="Light or dark. Change the tone of the Technical theme.">${icon('theme-tone')}</button>
-    <button class="side-toggle layout-toggle" data-id="layout-toggle" data-action="layout:toggle" aria-pressed="false" aria-label="Focus layout" title="Focus layout. Show one bar at the top and open the panels when you need them. Click again for Classic.">${icon('layout-focus')}</button>
+    <button class="side-toggle layout-toggle" data-id="layout-toggle" data-action="layout:toggle" aria-pressed="false" aria-label="Focus layout" title="Focus layout. Click again for Classic.">${icon('layout-focus')}</button>
     <button class="export" data-action="ask" title="Ask for a command in words (Ctrl+K)">${icon('ask')}ASK</button>
     <span class="file" data-id="file-name">UNTITLED.W3D</span>
     <button class="side-toggle" data-id="side-right" data-action="sidebar:right" aria-pressed="true" aria-label="Right panel" title="Show or hide the right panel: view, shader, camera, grid and snapping (Ctrl+Shift+B)">${icon('panel-right')}</button>
@@ -473,7 +473,7 @@ const SHELL = `
         <button data-toggle="constraints" aria-pressed="true" aria-label="Constraints" title="Constraints: mark the constrained curves and sheets in the viewport (Toggle Constraints)"></button>
         <button data-toggle="render" aria-pressed="false" aria-label="Render" title="Render mode: lit by an environment, with the materials' roughness and metal"></button>
         <button data-toggle="ao" aria-pressed="false" aria-label="Ambient occlusion" title="Ambient occlusion: darken creases and corners where light reaches less"></button>
-        <button data-id="section-btn" aria-pressed="false" aria-label="Section analysis" title="Section analysis: slice the view through a face or the construction plane; click again to end it"></button>
+        <button data-id="section-btn" aria-pressed="false" aria-label="Section analysis" title="Section analysis. Cut the view at a face or at the construction plane."></button>
             <button data-id="vh-shader" aria-expanded="false" aria-haspopup="dialog" aria-label="Shader" title="Shader, environment, combs and grid · right-click too">${icon('view-shader')}</button>
     </div>
     <div class="vpop" data-id="view-pop" role="dialog" aria-label="Shader and view settings" hidden>
@@ -527,7 +527,7 @@ const SHELL = `
       <output class="vs-samples" data-id="shade-samples" title="Path-tracing samples so far" hidden></output>
       <span class="vs-sep" aria-hidden="true"></span>
       <button data-id="save-image" aria-label="Save image" title="Save image: the viewport as shown, a PNG (Rendered and Path traced included)">${icon('save-image')}</button>
-      <button data-id="studio-snapshot" aria-label="Studio snapshot" title="Studio snapshot: save the visible solids with their materials as a GLB for Witness Studio or other renderers">${icon('studio-snapshot')}</button>
+      <button data-id="studio-snapshot" aria-label="Studio snapshot" title="Studio snapshot. Save the visible solids and their materials as a GLB file.">${icon('studio-snapshot')}</button>
       <button data-id="open-studio" aria-label="Open Studio" title="Open Studio. Show the visible solids in Studio. The model stays open." hidden>${icon('open-studio')}</button>
     </div>
     <div class="vpop shade-pop" data-id="shade-pop" role="dialog" aria-label="Shading options" hidden>
@@ -551,7 +551,7 @@ const SHELL = `
     <span class="gizmo-tag" data-id="gizmo-tag" hidden></span>
     <span class="dim-hover" data-id="dim-hover" hidden title="Its size: press = to type a new one"></span>
     <div class="radial" data-id="radial" hidden><div class="radial-hub" data-id="radial-hub"></div></div>
-    <output class="np-chip" data-id="np-chip" hidden title="Non-proportional view: Ctrl+Alt+drag stretches it, Ctrl+Alt+0 back to 1:1, Ctrl+Alt+N toggles">${icon('nav-np')}<span>H 1 : V 1</span></output>
+    <output class="np-chip" data-id="np-chip" hidden title="Non-proportional view. Ctrl+Alt+drag changes the ratio. Ctrl+Alt+0 resets it.">${icon('nav-np')}<span>H 1 : V 1</span></output>
     <button class="isolated" data-id="isolated" hidden title="Unisolate (Alt+.)">${icon('isolate')}<span>0 ISOLATED</span></button>
     <div class="boxsel" data-id="boxsel" hidden></div>
     <div class="pickmenu" data-id="pickmenu" role="menu" aria-label="Select from what is under the pointer" hidden></div>
@@ -676,7 +676,7 @@ const SHELL = `
         <button data-xop="slice" aria-pressed="false"><kbd>⇧Q</kbd>SLICE</button>
         <button data-xop="new" aria-pressed="false"><kbd>B</kbd>NEW</button>
       </div>
-      <div class="chips"><button data-id="ex-keep" aria-pressed="false" title="Keep tools: after a union, difference, intersect or slice, the extruded shape stays as a body too (T)"><kbd>T</kbd>KEEP TOOLS</button></div>
+      <div class="chips"><button data-id="ex-keep" aria-pressed="false" title="Keep tools (T). Keep the extruded shape as a body after the boolean."><kbd>T</kbd>KEEP TOOLS</button></div>
     </div>
     <div class="sec" data-panel="boolean" hidden>
       <span class="hint" data-id="bool-hint">THE FIRST SOLID SELECTED IS THE TARGET</span>
@@ -687,14 +687,14 @@ const SHELL = `
         <button data-bop="union" aria-pressed="false" title="Union (Q): join the tools into the targets"><kbd class="sr-only">Q</kbd><span class="sr-only">UNION</span></button>
         <button data-bop="difference" aria-pressed="true" title="Difference (W): cut the tools out of the targets"><kbd class="sr-only">W</kbd><span class="sr-only">DIFF</span></button>
         <button data-bop="intersect" aria-pressed="false" title="Intersect (Shift+E): keep only where targets and tools overlap"><kbd class="sr-only">⇧E</kbd><span class="sr-only">INTER</span></button>
-        <button data-bop="slice" aria-pressed="false" title="Merge (Shift+Q, Slice in the shortcut list): split the targets where the tools cross them, keeping every piece"><kbd class="sr-only">⇧Q</kbd><span class="sr-only">MERGE</span></button>
+        <button data-bop="slice" aria-pressed="false" title="Merge (Shift+Q). Cut the targets where the tools cross them. Keep all pieces."><kbd class="sr-only">⇧Q</kbd><span class="sr-only">MERGE</span></button>
         <button data-bop="region" aria-pressed="false" title="Region: a solid for each part of space the bodies (solids and sheets) close off"><span class="sr-only">REGION</span></button>
       </div>
       <details class="advanced"><summary>ADVANCED</summary>
       <span class="label">TARGET MATERIAL</span>
-      <div class="seg wrap2" role="group" aria-label="Target material"><button data-btmat="default" aria-pressed="true" title="The target as it is">DEFAULT</button><button data-btmat="empty" aria-pressed="false" title="Only the target's skin: a solid's faces taken as a sheet">EMPTY</button><button data-btmat="inside" aria-pressed="false" title="A sheet target as solid behind its faces (against their normals); a closed sheet as the solid it bounds">INSIDE</button><button data-btmat="outside" aria-pressed="false" title="The space in front of a sheet target's faces, or all the space outside a solid">OUTSIDE</button></div>
+      <div class="seg wrap2" role="group" aria-label="Target material"><button data-btmat="default" aria-pressed="true" title="The target as it is">DEFAULT</button><button data-btmat="empty" aria-pressed="false" title="Only the target's skin: a solid's faces taken as a sheet">EMPTY</button><button data-btmat="inside" aria-pressed="false" title="Use a sheet target as a solid on the back of its faces.">INSIDE</button><button data-btmat="outside" aria-pressed="false" title="The space in front of a sheet target's faces, or all the space outside a solid">OUTSIDE</button></div>
       <span class="label">TOOL MATERIAL</span>
-      <div class="seg wrap2" role="group" aria-label="Tool material"><button data-bumat="default" aria-pressed="true" title="The tool as it is">DEFAULT</button><button data-bumat="empty" aria-pressed="false" title="Only the tool's skin: a solid's faces taken as a sheet">EMPTY</button><button data-bumat="inside" aria-pressed="false" title="A sheet tool as solid behind its faces (against their normals); a closed sheet as the solid it bounds">INSIDE</button><button data-bumat="outside" aria-pressed="false" title="The space in front of a sheet tool's faces, or all the space outside a solid">OUTSIDE</button></div>
+      <div class="seg wrap2" role="group" aria-label="Tool material"><button data-bumat="default" aria-pressed="true" title="The tool as it is">DEFAULT</button><button data-bumat="empty" aria-pressed="false" title="Only the tool's skin: a solid's faces taken as a sheet">EMPTY</button><button data-bumat="inside" aria-pressed="false" title="Use a sheet tool as a solid on the back of its faces.">INSIDE</button><button data-bumat="outside" aria-pressed="false" title="The space in front of a sheet tool's faces, or all the space outside a solid">OUTSIDE</button></div>
       </details>
       <div class="chips"><button data-id="bool-keep" aria-pressed="false"><kbd>T</kbd>KEEP TOOLS</button></div>
     </div>
@@ -738,7 +738,7 @@ const SHELL = `
       <div class="chips" data-id="mx-convex-row"><button data-id="mx-convex" aria-pressed="false" title="Ngons: only convex polygons; a run that is not convex stays triangles">CONVEX NGONS ONLY</button></div>
       <div class="field" title="Minimum size of a piece. The tool skips smaller pieces. 0 keeps all pieces."><label for="w3d-mx-small">REMOVE SMALL FEATURES</label><input id="w3d-mx-small" data-id="mx-small" type="number" step="0.5" min="0" value="0"></div>
       <div class="chips" data-id="mx-inflect-row" hidden><button data-id="mx-inflect" aria-pressed="false" title="Inflect: finer tessellation for bodies whose curvature reverses">INFLECT</button></div>
-      <div class="chips"><button data-id="mx-radial" aria-pressed="false" title="Simplify Radial Surfaces: cylinders and cones as strips running along their axis, for cleaner edge flow">SIMPLIFY RADIAL SURFACES</button></div>
+      <div class="chips"><button data-id="mx-radial" aria-pressed="false" title="Simplify Radial Surfaces. Make cylinders and cones as strips along their axis.">SIMPLIFY RADIAL SURFACES</button></div>
       <output class="hint" data-xd-status role="status" aria-live="polite"></output>
       <div class="xd-foot"><button data-xd="cancel" title="Cancel (Esc)">CANCEL</button><button data-xd="ok" class="primary" title="Export (Enter)">EXPORT</button></div>
     </dialog>
@@ -803,27 +803,27 @@ const SHELL = `
       <div class="seg" role="group" aria-label="Continuity with the reference"><button data-accont="G0" aria-pressed="false" title="Meet the reference point (G0)">G0</button><button data-accont="G1" aria-pressed="true" title="Meet it and carry its direction on (G1)">G1</button><button data-accont="G2" aria-pressed="false" title="Carry its curvature on too (G2)">G2</button></div>
       <div class="field" title="Where along the reference curve to meet it, 0 its start to 1 its end, by length"><label for="w3d-ac-p">PARAMETER</label><input id="w3d-ac-p" data-id="ac-p" type="number" step="0.05" min="0" max="1" value="1"></div>
       <div class="field" title="How fast the curve leaves the point, against how fast it does now (D)"><label for="w3d-ac-t">TENSION</label><input id="w3d-ac-t" data-id="ac-t" type="number" step="0.1" min="0.05" value="1"></div>
-      <div class="chips"><button data-id="ac-comb" aria-pressed="true" title="Show the curvature of both curves">CURVATURE</button><button data-id="ac-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes. This session only.">CONSTRAIN</button></div>
+      <div class="chips"><button data-id="ac-comb" aria-pressed="true" title="Show the curvature of both curves">CURVATURE</button><button data-id="ac-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes.">CONSTRAIN</button></div>
     </div>
     <div class="sec" data-panel="square" hidden>
       <span class="hint" data-id="sq-hint">—</span>
       <span class="label">CONTINUITY</span>
-      <div class="seg" role="group" aria-label="Continuity with the faces along edge sides"><button data-sqcont="FREE" aria-pressed="false" title="Free: one span each way unless set, near the sides rather than on them, for a clean draft (Tab)">FREE</button><button data-sqcont="G0" aria-pressed="true" title="Meet the sides (G0) (Tab)">G0</button><button data-sqcont="G1" aria-pressed="false" title="Carry on the faces along edge sides (G1) (Tab)">G1</button><button data-sqcont="G2" aria-pressed="false" title="Carry on the faces along edge sides and bend as they do (G2) (Tab)">G2</button></div>
+      <div class="seg" role="group" aria-label="Continuity with the faces along edge sides"><button data-sqcont="FREE" aria-pressed="false" title="Free (Tab). One span in each direction. The sheet stays near the sides.">FREE</button><button data-sqcont="G0" aria-pressed="true" title="Meet the sides (G0) (Tab)">G0</button><button data-sqcont="G1" aria-pressed="false" title="Carry on the faces along edge sides (G1) (Tab)">G1</button><button data-sqcont="G2" aria-pressed="false" title="Carry on the faces along edge sides and bend as they do (G2) (Tab)">G2</button></div>
       <div class="field" title="How far the sheet carries on along the faces before turning (G1, G2) (T)"><label for="w3d-sq-t">TENSION</label><input id="w3d-sq-t" data-id="sq-t" type="number" step="0.1" min="0.1" value="1"></div>
       <div class="field" title="The surface's degree each way (D)"><label for="w3d-sq-d">DEGREE</label><input id="w3d-sq-d" data-id="sq-d" type="number" step="1" min="1" max="7" value="3"></div>
       <div class="field" title="Spans across the first side; 0 picks them to follow the sides within 0.01 mm"><label for="w3d-sq-u">SPANS U</label><input id="w3d-sq-u" data-id="sq-u" type="number" step="1" min="0" max="64" value="0"></div>
       <div class="field" title="Spans across the second side; 0 is as many as U"><label for="w3d-sq-v">SPANS V</label><input id="w3d-sq-v" data-id="sq-v" type="number" step="1" min="0" max="64" value="0"></div>
       <div class="field" title="Flatness. 0 follows the sides. 1 is the flattest result."><label for="w3d-sq-flat">FLATNESS</label><input id="w3d-sq-flat" data-id="sq-flat" type="number" step="0.1" min="0" max="1" value="0"></div>
-      <div class="field" title="How strictly the sheet keeps to the sides: 1 on them, lower loosens them for a fairer surface"><label for="w3d-sq-w">WEIGHT</label><input id="w3d-sq-w" data-id="sq-w" type="number" step="0.1" min="0.05" max="1" value="1"></div>
+      <div class="field" title="Weight. 1 keeps the sheet on the sides. A lower value gives a smoother sheet."><label for="w3d-sq-w">WEIGHT</label><input id="w3d-sq-w" data-id="sq-w" type="number" step="0.1" min="0.05" max="1" value="1"></div>
       <div class="chips" data-id="sq-xrow" hidden><button data-id="sq-quad" aria-pressed="false" title="Fill the whole loop as one untrimmed four-sided surface, cut at its four corners (Q)"><kbd>Q</kbd>QUAD SIDED</button><button data-id="sq-satisfy" aria-pressed="true" title="Satisfy tolerances. Keep the sheet on its sides in the tolerance.">SATISFY TOLERANCES</button></div>
-      <div class="field" data-id="sq-guide-row" hidden title="Profile guides. Shift+click an open curve in the loop to add it. Shift+click again to delete it."><button class="pick" data-id="sq-guide-step" aria-pressed="false" disabled>GUIDES</button><output data-id="sq-guide-count">0</output></div>
+      <div class="field" data-id="sq-guide-row" hidden title="Profile guides. Shift+click an open curve in the loop to add or delete it."><button class="pick" data-id="sq-guide-step" aria-pressed="false" disabled>GUIDES</button><output data-id="sq-guide-count">0</output></div>
       <div class="seg" data-id="sq-qrow" role="group" aria-label="Quality: how closely the fit follows the sides" hidden><button data-sqquality="auto" aria-pressed="true" title="Auto: within 0.01 mm of the sides">AUTO</button><button data-sqquality="high" aria-pressed="false" title="High: within 0.001 mm">HIGH</button><button data-sqquality="max" aria-pressed="false" title="Max: within 0.0001 mm">MAX</button></div>
       <span class="label">BOUNDARY</span>
       <div class="seg" role="group" aria-label="How the isocurves leave the free sides"><button data-sqbound="natural" aria-pressed="true" title="Natural: the isocurves leave the sides as the fit has them">NATURAL</button><button data-sqbound="normal" aria-pressed="false" title="Normal: the isocurves leave the sides square to them">NORMAL</button><button data-sqbound="next" aria-pressed="false" title="Next: square to the sides that are nearly flat">NEXT</button><button data-sqbound="adjacent" aria-pressed="false" title="Adjacent: the isocurves lean from one neighbouring side's direction to the other's">ADJ.</button></div>
-      <div class="chips"><button data-id="sq-analysis" aria-pressed="false" title="Analysis. Measure the G0 gap, the G1 angle and the G2 curvature against the tolerances.">ANALYSIS</button><button data-id="sq-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes. This session only.">CONSTRAIN</button><button data-id="sq-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
+      <div class="chips"><button data-id="sq-analysis" aria-pressed="false" title="Analysis. Measure the G0 gap, the G1 angle and the G2 curvature against the tolerances.">ANALYSIS</button><button data-id="sq-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes.">CONSTRAIN</button><button data-id="sq-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
       <div data-id="sq-analysis-row" hidden>
         <div class="field two" title="Analysis tolerances: the largest gap (mm) and angle out of a face (°) that still pass"><label for="w3d-sq-tg0">G0 MM · G1 °</label><input id="w3d-sq-tg0" data-id="sq-tg0" type="number" step="0.01" min="0" value="0.01" aria-label="G0 tolerance"><input data-id="sq-tg1" type="number" step="0.1" min="0" value="0.5" aria-label="G1 tolerance"></div>
-        <div class="field" title="Analysis tolerance: the largest difference in curvature across an edge side that still passes, per mm"><label for="w3d-sq-tg2">G2 /MM</label><input id="w3d-sq-tg2" data-id="sq-tg2" type="number" step="0.0005" min="0" value="0.001"></div>
+        <div class="field" title="Analysis tolerance. The maximum curvature difference across a side, for each mm."><label for="w3d-sq-tg2">G2 /MM</label><input id="w3d-sq-tg2" data-id="sq-tg2" type="number" step="0.0005" min="0" value="0.001"></div>
         <div class="field"><label>G0</label><output data-id="sq-r0">—</output></div>
         <div class="field"><label>G1</label><output data-id="sq-r1">—</output></div>
         <div class="field"><label>G2</label><output data-id="sq-r2">—</output></div>
@@ -855,7 +855,7 @@ const SHELL = `
       <div class="field" data-rc="points"><label for="w3d-rb-n">CONTROL POINTS</label><input id="w3d-rb-n" data-id="rb-n" type="number" step="1" min="2" max="64" value="8"></div>
       <div class="field"><label for="w3d-rb-p">DEGREE</label><input id="w3d-rb-p" data-id="rb-p" type="number" step="1" min="1" max="7" value="3"></div>
       <div class="field" data-rc="explicit" hidden><label for="w3d-rb-s">SPANS</label><input id="w3d-rb-s" data-id="rb-s" type="number" step="1" min="1" max="60" value="4"></div>
-      <div class="field" data-rc="explicit" hidden><label for="w3d-rb-w">WEIGHT</label><input id="w3d-rb-w" data-id="rb-w" type="number" step="0.05" min="0" max="1" value="0.5" title="Lower loosens the curve's shape for smoother control points; higher keeps it closer to the original"></div>
+      <div class="field" data-rc="explicit" hidden><label for="w3d-rb-w">WEIGHT</label><input id="w3d-rb-w" data-id="rb-w" type="number" step="0.05" min="0" max="1" value="0.5" title="A low value gives smoother control points. A high value keeps the shape."></div>
     </div>
     <div class="sec" data-panel="match-face" hidden>
       <span class="hint" data-id="mf-hint">—</span>
@@ -991,7 +991,7 @@ const SHELL = `
       <div class="field"><button class="pick" data-id="cut-pick-cutters" aria-pressed="false" title="Select the cutters. Click curves or faces.">CUTTERS</button><output data-id="cut-cutters">—</output></div>
       <div class="field"><label>CURVES</label><output data-id="cut-curves">0</output></div>
       <div class="field"><label>FACES</label><output data-id="cut-faces">0</output></div>
-      <div class="chips"><button data-id="cut-plane" aria-pressed="false"><kbd>P</kbd>PLANE</button><button data-id="cut-screen" aria-pressed="false" title="Screen space: the curves cut straight into the view (S)"><kbd>S</kbd>SCREEN SPACE</button><button data-id="cut-extend" aria-pressed="false" title="Extend: open curves carry straight on past their ends, so a short one cuts right through (E)"><kbd>E</kbd>EXTEND</button></div>
+      <div class="chips"><button data-id="cut-plane" aria-pressed="false"><kbd>P</kbd>PLANE</button><button data-id="cut-screen" aria-pressed="false" title="Screen space: the curves cut straight into the view (S)"><kbd>S</kbd>SCREEN SPACE</button><button data-id="cut-extend" aria-pressed="false" title="Extend (E). Extend open curves past their ends."><kbd>E</kbd>EXTEND</button></div>
       <div class="chips"><button data-id="cut-live" aria-pressed="false" title="Live (L): the cut sheets follow their cutters. Move a cutter and the sheets are cut again."><kbd>L</kbd>LIVE</button></div>
       <div class="field"><label>PIECES</label><output data-id="cut-pieces">—</output></div>
     </div>
@@ -1002,7 +1002,7 @@ const SHELL = `
       <div class="field" title="Moves the neutral plane along the pull direction (D)"><label for="w3d-draft-d">OFFSET</label><input id="w3d-draft-d" data-id="draft-d" type="number" step="0.5" value="0"></div>
       <div class="field"><label>NEUTRAL</label><output data-id="draft-pull">—</output></div>
       <div class="field"><label>PULL DIR</label><output data-id="draft-pull-dir">—</output></div>
-      <div class="seg" role="group" aria-label="Taper method"><button class="long" data-drtaper="isocline" aria-pressed="false" title="Isocline: each face tilts about its own middle to the angle from the pull, the same angle all along it">ISOCLINE</button><button data-drtaper="curve" aria-pressed="false" title="Curve: click a straight curve or edge; the faces tilt about it">CURVE</button><button data-drtaper="surface" aria-pressed="false" title="Surface: click a flat face as a second reference; the faces tilt about where they meet its plane">SURFACE</button><button data-drtaper="offset" aria-pressed="true" title="Offset: the faces tilt about the neutral plane, moved along the pull by Offset">OFFSET</button><button data-drtaper="normal" aria-pressed="false" title="Normal: the angle is added to each face's own starting slope, tilting it about the neutral plane">NORMAL</button></div>
+      <div class="seg" role="group" aria-label="Taper method"><button class="long" data-drtaper="isocline" aria-pressed="false" title="Isocline. Each face turns about its center to the same angle.">ISOCLINE</button><button data-drtaper="curve" aria-pressed="false" title="Curve: click a straight curve or edge; the faces tilt about it">CURVE</button><button data-drtaper="surface" aria-pressed="false" title="Surface. Click a flat face as a second reference.">SURFACE</button><button data-drtaper="offset" aria-pressed="true" title="Offset: the faces tilt about the neutral plane, moved along the pull by Offset">OFFSET</button><button data-drtaper="normal" aria-pressed="false" title="Normal. Add the angle to the slope of each face.">NORMAL</button></div>
       <span class="label">GROW</span>
       <div class="seg" role="group" aria-label="Grow mode"><button data-drgrow="moving" aria-pressed="true" title="Moving: an inner face drafted out past the outer wall takes the wall with it (Tab)">MOVING</button><button data-drgrow="fixed" aria-pressed="false" title="Fixed: the drafted face stops at the outer wall (Tab)">FIXED</button><button data-drgrow="none" aria-pressed="false" title="None: the drafted face carries on by itself, past the outer wall (Tab)">NONE</button></div>
     </div>
@@ -1019,7 +1019,7 @@ const SHELL = `
         <button data-imp="screen" aria-pressed="false" title="Screen space: along the view (S)"><kbd>S</kbd>SCREEN SPACE</button>
         <button data-imp="tool" aria-pressed="false" title="Imprint tool: the other solids are imprinted where they meet the target too (T)"><kbd>T</kbd>IMPRINT TOOL</button>
         <button data-imp="ctarget" aria-pressed="false" title="Complete target Edge. Extend the imprint of a sheet tool to the edges of the target.">COMPLETE TARGET</button>
-        <button data-imp="ctool" aria-pressed="false" title="Complete tool Edge: with Imprint Tool, a sheet target is carried on through each tool the same way">COMPLETE TOOL</button>
+        <button data-imp="ctool" aria-pressed="false" title="Complete tool Edge. Extend the imprint through each tool.">COMPLETE TOOL</button>
       </div>
       <div class="chips" data-id="imp-complete">
         <button data-impcomp="none" aria-pressed="true" title="Completion None: edges stay where the curves end (C)">NONE</button>
@@ -1055,9 +1055,9 @@ const SHELL = `
       <div class="field"><label>EDGES</label><output data-id="patch-edges">0</output></div>
       <div class="field" title="Open curves selected with one closed loop: the sheet passes through them"><label>GUIDES</label><output data-id="patch-guides">0</output></div>
       <div class="field" title="The sheet the Trim methods cut: select it in body mode with the base sheet's edges"><label>TARGET</label><output data-id="patch-target">—</output></div>
-      <div class="field" title="Tolerance (mm). The maximum distance between the sheet and its loop, and between the parts of the loop."><label for="w3d-patch-tol">TOLERANCE</label><input id="w3d-patch-tol" data-id="patch-tol" type="number" step="0.001" min="0.0001" value="0.001"></div>
+      <div class="field" title="Tolerance (mm). The maximum gap between the sheet and its loop."><label for="w3d-patch-tol">TOLERANCE</label><input id="w3d-patch-tol" data-id="patch-tol" type="number" step="0.001" min="0.0001" value="0.001"></div>
       <div class="chips"><button data-id="patch-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
-      <div class="chips"><button data-id="patch-analysis" aria-pressed="false" title="Analysis: check the G0 position error, G1 tangent angle, and G2 curvature difference against the target edges"><kbd>A</kbd>ANALYSIS</button></div>
+      <div class="chips"><button data-id="patch-analysis" aria-pressed="false" title="Analysis. Measure G0, G1 and G2 against the target edges."><kbd>A</kbd>ANALYSIS</button></div>
       <div data-id="patch-analysis-row" hidden>
         <div class="field"><label>G0</label><output data-id="patch-r0">—</output></div>
         <div class="field"><label>G1</label><output data-id="patch-r1">—</output></div>
@@ -1123,7 +1123,7 @@ const SHELL = `
       <div class="chips"><button data-id="hole-through" aria-pressed="false"><kbd>T</kbd>THROUGH ALL</button></div>
     </div>
     <div class="sec" data-panel="extend" hidden>
-      <span class="hint" data-id="ext-hint">CLICK NEAR THE END OF AN OPEN CURVE, OR SELECT ITS END POINT FIRST</span>
+      <span class="hint" data-id="ext-hint">CLICK NEAR THE END OF AN OPEN CURVE</span>
       <div class="field"><label for="w3d-ext-len">LENGTH</label><input id="w3d-ext-len" data-id="ext-len" type="number" step="1" min="0.01" value="10"></div>
       <span class="label">SHAPE</span>
       <div class="seg" role="group" aria-label="Extend shape">
@@ -1146,7 +1146,7 @@ const SHELL = `
       <div class="seg" role="group" aria-label="Continuity at the ${w.toLowerCase()}">${['G0', 'G1', 'G2', 'G3'].map(g => `<button data-brcont="${i}" data-g="${g}" aria-pressed="${g === 'G1'}" title="${g} at the ${w.toLowerCase()} (Tab cycles both)">${g}</button>`).join('')}</div>`).join('')}
       <span class="label">AXIS</span>
       <div class="seg" role="group" aria-label="Constrain the bridge to an axis"><button data-braxis="" aria-pressed="true" title="The bridge leaves along the curves themselves">NONE</button><button data-braxis="x" aria-pressed="false" title="The bridge leaves both ends along X"><kbd>X</kbd>X</button><button data-braxis="y" aria-pressed="false" title="The bridge leaves both ends along Y"><kbd>Y</kbd>Y</button><button data-braxis="z" aria-pressed="false" title="The bridge leaves both ends along Z"><kbd>Z</kbd>Z</button></div>
-      <div class="chips"><button data-id="br-trim" aria-pressed="false" title="Trim the curves where they run on past the bridge"><kbd>Q</kbd>TRIM</button><button data-id="br-comb" aria-pressed="false" title="Show the curvature of the bridge and the curves it joins">CURVATURE</button><button data-id="br-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes. This session only.">CONSTRAIN</button></div>
+      <div class="chips"><button data-id="br-trim" aria-pressed="false" title="Trim the curves where they run on past the bridge"><kbd>Q</kbd>TRIM</button><button data-id="br-comb" aria-pressed="false" title="Show the curvature of the bridge and the curves it joins">CURVATURE</button><button data-id="br-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes.">CONSTRAIN</button></div>
     </div>
     </div>
     <div class="sec" data-panel="bridge-edge" hidden>
@@ -1166,7 +1166,7 @@ const SHELL = `
       <!-- Plasticity 2026.2 Edge Align: solver tabs, continuity, then collapsible sections. -->
       <div class="seg" role="group" aria-label="Solver" data-id="as-solver"><button data-assolver="constrained" aria-pressed="true" title="XNurbs: the side is fitted to the reference edge and face">XNURBS</button><button data-assolver="collinear" aria-pressed="false" title="Collinear. The control points align across the edge. G0 or G1 only.">COLLINEAR</button></div>
       <span class="label">CONTINUITY</span>
-      <div class="seg" role="group" aria-label="Continuity with the reference"><button data-ascont="G0" aria-pressed="false" title="Meet the reference edge (G0)">G0</button><button data-ascont="G1" aria-pressed="true" title="Meet it and its tangent plane (G1)">G1</button><button data-ascont="G2" aria-pressed="false" title="Meet it, its tangent plane and its curvature (G2)">G2</button><button data-ascont="G3" aria-pressed="false" title="G3. Match the curvature and its rate of change across the edge. Asymmetric and Constrained only.">G3</button></div>
+      <div class="seg" role="group" aria-label="Continuity with the reference"><button data-ascont="G0" aria-pressed="false" title="Meet the reference edge (G0)">G0</button><button data-ascont="G1" aria-pressed="true" title="Meet it and its tangent plane (G1)">G1</button><button data-ascont="G2" aria-pressed="false" title="Meet it, its tangent plane and its curvature (G2)">G2</button><button data-ascont="G3" aria-pressed="false" title="G3. Match the curvature and its rate of change across the edge.">G3</button></div>
       <details class="advanced as-sec"><summary>BLENDING</summary>
         <div class="field" title="How many more rows of control points follow the aligned ones, less and less (0: none)"><label for="w3d-as-blend">BLEND EXTRA ROWS</label><input id="w3d-as-blend" data-id="as-blend" type="number" step="1" min="0" value="0"></div>
         <div class="field" title="How much the sheet's own shape holds the blended rows back (0 to 1)"><label for="w3d-as-infl">INPUT SHAPE INFLUENCE</label><input id="w3d-as-infl" data-id="as-infl" type="number" step="0.1" min="0" max="1" value="0"></div>
@@ -1178,27 +1178,27 @@ const SHELL = `
         <div class="field two" title="Align in full only between these fractions along the side, easing out to the side's ends"><label for="w3d-as-p0">PARTIAL START · END</label><input id="w3d-as-p0" data-id="as-p0" type="number" step="0.05" min="0" max="1" value="0" aria-label="Partial start"><input data-id="as-p1" type="number" step="0.05" min="0" max="1" value="1" aria-label="Partial end"></div>
       </details>
       <details class="advanced as-sec"><summary>BOUNDARY</summary>
-        <div class="seg" role="group" aria-label="How the sheet leaves the aligned side at its ends"><button data-asbound="natural" aria-pressed="true" title="Natural: the sheet leaves the side's ends as the fit has it">NATURAL</button><button data-asbound="normal" aria-pressed="false" title="Normal: the sheet leaves the side's ends square to the side">NORMAL</button><button data-asbound="next" aria-pressed="false" title="Next: square where the neighbouring side is nearly flat">NEXT</button><button data-asbound="adjacent" aria-pressed="false" title="Adjacent: along the sheet's own neighbouring sides, as they ran before">ADJ.</button><button data-asbound="skew" aria-pressed="false" title="Skew: the sheet leaves the side's ends tilted by the start and end angles from square (G1 or G2)">SKEW</button></div>
+        <div class="seg" role="group" aria-label="How the sheet leaves the aligned side at its ends"><button data-asbound="natural" aria-pressed="true" title="Natural: the sheet leaves the side's ends as the fit has it">NATURAL</button><button data-asbound="normal" aria-pressed="false" title="Normal: the sheet leaves the side's ends square to the side">NORMAL</button><button data-asbound="next" aria-pressed="false" title="Next: square where the neighbouring side is nearly flat">NEXT</button><button data-asbound="adjacent" aria-pressed="false" title="Adjacent: along the sheet's own neighbouring sides, as they ran before">ADJ.</button><button data-asbound="skew" aria-pressed="false" title="Skew. Turn the ends of the side by the start angle and the end angle.">SKEW</button></div>
         <div class="field two" data-id="as-skew-row" hidden title="Skew: how far each end of the side tilts from square, outward positive (degrees)"><label for="w3d-as-k0">SKEW START · END °</label><input id="w3d-as-k0" data-id="as-k0" type="number" step="5" min="-85" max="85" value="0" aria-label="Skew start"><input data-id="as-k1" type="number" step="5" min="-85" max="85" value="0" aria-label="Skew end"></div>
       </details>
       <details class="advanced as-sec"><summary>SURFACE REBUILD</summary>
-        <div class="field two" title="Rebuild the sheet to this degree and number of spans each way before aligning (0: keep it as it is)"><label for="w3d-as-deg">DEGREE · SPANS</label><input id="w3d-as-deg" data-id="as-deg" type="number" step="1" min="0" max="7" value="0" aria-label="Degree"><input data-id="as-spans" type="number" step="1" min="0" value="0" aria-label="Spans"></div>
+        <div class="field two" title="Degree and spans of the sheet before the align. 0 keeps the sheet."><label for="w3d-as-deg">DEGREE · SPANS</label><input id="w3d-as-deg" data-id="as-deg" type="number" step="1" min="0" max="7" value="0" aria-label="Degree"><input data-id="as-spans" type="number" step="1" min="0" value="0" aria-label="Spans"></div>
       </details>
       <details class="advanced as-sec" open><summary>SYMMETRY</summary>
         <div class="seg" role="group" aria-label="Symmetry"><button data-id="as-symmetric" aria-pressed="false" title="Symmetric: both sheets move, meeting halfway between their edges (G0 or G1)">SYMMETRIC</button><button data-id="as-asymmetric" aria-pressed="true" title="Asymmetric: only the sheet being aligned moves; the reference stays">ASYMMETRIC</button></div>
-        <div class="chips"><button data-id="as-ratio" aria-pressed="false" title="Match tangent length ratio. The sheet follows the tangent length of the reference face. G1 and G2 only.">MATCH TARGET LENGTH RATIO</button></div>
+        <div class="chips"><button data-id="as-ratio" aria-pressed="false" title="Match tangent length ratio. Follow the tangent length of the reference face.">MATCH TARGET LENGTH RATIO</button></div>
       </details>
       <details class="advanced as-sec" open><summary>ANALYSIS</summary>
-        <div class="chips"><button data-id="as-analysis" aria-pressed="false" title="Analysis: check how the sheets meet along the edge (G0 gap, G1 angle, G2 curvature) against the tolerances">ANALYSIS</button></div>
+        <div class="chips"><button data-id="as-analysis" aria-pressed="false" title="Analysis. Measure the G0 gap, the G1 angle and the G2 curvature along the edge.">ANALYSIS</button></div>
         <div data-id="as-analysis-row" hidden>
         <div class="field two" title="Analysis tolerances: the largest gap (mm) and angle between the faces (°) that still pass"><label for="w3d-as-tg0">G0 MM · G1 °</label><input id="w3d-as-tg0" data-id="as-tg0" type="number" step="0.01" min="0" value="0.01" aria-label="G0 tolerance"><input data-id="as-tg1" type="number" step="0.1" min="0" value="0.5" aria-label="G1 tolerance"></div>
-        <div class="field" title="Analysis tolerance: the largest difference in curvature across the edge that still passes, in percent"><label for="w3d-as-tg2">G2 %</label><input id="w3d-as-tg2" data-id="as-tg2" type="number" step="1" min="0" value="5"></div>
+        <div class="field" title="Analysis tolerance. The maximum curvature difference across the edge, in percent."><label for="w3d-as-tg2">G2 %</label><input id="w3d-as-tg2" data-id="as-tg2" type="number" step="1" min="0" value="5"></div>
         <div class="field"><label>G0</label><output data-id="as-r0">—</output></div>
         <div class="field"><label>G1</label><output data-id="as-r1">—</output></div>
         <div class="field"><label>G2</label><output data-id="as-r2">—</output></div>
         </div>
       </details>
-      <div class="chips"><button data-id="as-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes. This session only.">CREATE CONSTRAINTS</button><button data-id="as-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
+      <div class="chips"><button data-id="as-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes.">CREATE CONSTRAINTS</button><button data-id="as-live" aria-pressed="false" title="Live link (L). The result updates when its source changes. The file keeps the link.">LIVE</button></div>
     </div>
     <div class="sec" data-panel="project-align" hidden>
       <span class="hint" data-id="pa-hint">—</span>
@@ -1214,13 +1214,13 @@ const SHELL = `
       <div class="seg" role="group" aria-label="Projection vector" data-id="pa-axes" hidden><button data-padir="x" aria-pressed="false" title="Along X (X)">X</button><button data-padir="y" aria-pressed="false" title="Along Y (Y)">Y</button><button data-padir="z" aria-pressed="false" title="Along Z (Z)">Z</button><button data-padir="screen" aria-pressed="false" title="Along the view (S)">SCREEN</button></div>
       <div class="field" title="How fast the sheet leaves its side, against how fast it does now (D)"><label for="w3d-pa-t">TENSION</label><input id="w3d-pa-t" data-id="pa-t" type="number" step="0.1" min="0.05" value="1"></div>
       <div class="field" title="How many more rows of control points follow the aligned ones, less and less (0: none)"><label for="w3d-pa-blend">BLEND EXTRA ROWS</label><input id="w3d-pa-blend" data-id="pa-blend" type="number" step="1" min="0" value="0"></div>
-      <div class="chips"><button data-id="pa-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes. This session only.">CREATE CONSTRAINTS</button></div>
+      <div class="chips"><button data-id="pa-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes.">CREATE CONSTRAINTS</button></div>
     </div>
     <div class="sec" data-panel="insert-knot" hidden>
-      <span class="hint" data-id="ik-hint">CLICK A CURVE TO ADD A CONTROL POINT THERE; ITS SHAPE STAYS THE SAME</span>
+      <span class="hint" data-id="ik-hint">CLICK A CURVE TO ADD A CONTROL POINT</span>
     </div>
     <div class="sec" data-panel="trim" hidden>
-      <span class="hint" data-id="trim-hint">CLICK THE PIECE OF A CURVE TO CUT AWAY; IT ENDS WHERE OTHER CURVES CROSS IT</span>
+      <span class="hint" data-id="trim-hint">CLICK THE PART OF A CURVE TO DELETE</span>
     </div>
     <div class="sec" data-panel="cut-curve" hidden>
       <span class="hint" data-id="cc-hint">—</span>
@@ -1266,17 +1266,17 @@ const SHELL = `
       </details>
       <details class="advanced" data-id="mat-texture">
         <summary title="An image laid on the body from three sides (Plasticity's Texture)">TEXTURE</summary>
-        <div class="field mat-map"><label for="w3d-mat-scan">SURFACE</label><select id="w3d-mat-scan" data-mat="scan" title="A scanned surface or an imported texture set, at its real size."><option value="">NONE</option>${SCANS.map(sc => `<option value="${sc.id}" title="${sc.source} ${sc.asset} · ${sc.size} MM">${sc.name}</option>`).join('')}<optgroup label="IMPORTED" data-id="mat-set-list" hidden></optgroup></select><button data-id="mat-set-load" aria-label="Import texture set" title="Import texture set. Select the images of a set, a .zip file or a .glb file.">${icon('texset-load')}</button><button data-id="mat-set-flip" aria-label="Flip normal green" title="Flip the imported set's normal map between DirectX and OpenGL (use it when bumps look like dents)" disabled>${icon('normal-flip')}</button></div>
+        <div class="field mat-map"><label for="w3d-mat-scan">SURFACE</label><select id="w3d-mat-scan" data-mat="scan" title="A scanned surface or an imported texture set, at its real size."><option value="">NONE</option>${SCANS.map(sc => `<option value="${sc.id}" title="${sc.source} ${sc.asset} · ${sc.size} MM">${sc.name}</option>`).join('')}<optgroup label="IMPORTED" data-id="mat-set-list" hidden></optgroup></select><button data-id="mat-set-load" aria-label="Import texture set" title="Import texture set. Select the images of a set, a .zip file or a .glb file.">${icon('texset-load')}</button><button data-id="mat-set-flip" aria-label="Flip normal green" title="Flip the normal map between DirectX and OpenGL." disabled>${icon('normal-flip')}</button></div>
         <input data-id="mat-set-file" type="file" accept="image/*,.zip,.glb" multiple hidden>
         ${MAP_SLOTS.map(([k, label]) => `<div class="field mat-map"><label>${label}</label><select data-mapname="${k}" aria-label="${label} map" title="An image you load, or one of the older generated textures (Legacy procedural)"><option value="">NONE</option><optgroup label="LEGACY PROCEDURAL">${PROC_TEXTURES.map(([p, name]) => `<option value="proc:${p}">${name}</option>`).join('')}</optgroup><option value="image" disabled>IMAGE</option></select><button data-mapload="${k}" title="Load an image (PNG, JPEG) as the ${label.toLowerCase()} map">${icon('matcap-load')}</button><button data-mapclear="${k}" title="Take the ${label.toLowerCase()} map off">${icon('delete')}</button></div>`).join('')}
         <input data-id="mat-tex-file" type="file" accept="image/*" hidden>
         ${TEXTURE_FIELDS.map(([k, label, lo, hi, step]) => `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="number" step="${step}" min="${lo}" max="${hi}" value="0"></div>`).join('')}
-        <div class="field"><label for="w3d-mat-proj">PROJECTION</label><select id="w3d-mat-proj" data-mat="textureProjection" title="How the maps are laid on: Box (tri-planar), Planar, Cylindrical or Spherical, along the turned axes">${PROJECTIONS.map(p => `<option value="${p.id}" title="${p.use}">${p.name.toUpperCase()}</option>`).join('')}</select></div>
+        <div class="field"><label for="w3d-mat-proj">PROJECTION</label><select id="w3d-mat-proj" data-mat="textureProjection" title="Projection of the maps on the object.">${PROJECTIONS.map(p => `<option value="${p.id}" title="${p.use}">${p.name.toUpperCase()}</option>`).join('')}</select></div>
         <div class="field three" title="Move the mapping along its X, Y and Z, in millimetres"><label>OFFSET MM</label><input data-mat="textureOffsetX" aria-label="Offset X" type="number" step="1" value="0"><input data-mat="textureOffsetY" aria-label="Offset Y" type="number" step="1" value="0"><input data-mat="textureOffsetZ" aria-label="Offset Z" type="number" step="1" value="0"></div>
         <div class="field three" title="Turn the mapping about X, Y and Z, in degrees"><label>ROTATE</label><input data-mat="textureRotX" aria-label="Rotate X" type="number" step="5" value="0"><input data-mat="textureRotY" aria-label="Rotate Y" type="number" step="5" value="0"><input data-mat="textureRotZ" aria-label="Rotate Z" type="number" step="5" value="0"></div>
       </details>
       <details class="advanced" data-id="mat-wear">
-        <summary title="Edge wear on sharp edges and tight fillets, dirt in inside corners, seen in Material preview and Rendered">WEAR</summary>
+        <summary title="Edge wear and dirt in corners. Shows in Material preview and Rendered.">WEAR</summary>
         ${WEAR_FIELDS.map(([k, label, lo, hi, step]) => lo === null
           ? `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="color" value="${WEAR_DEFAULTS[k]}"></div>`
           : `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="number" step="${step}" min="${lo}" max="${hi}" value="${WEAR_DEFAULTS[k]}"></div>`).join('')}
@@ -1300,7 +1300,7 @@ const SHELL = `
       <span class="label">PLANE SQUARE TO</span>
       <div class="seg" role="group" aria-label="Mirror axis"><button data-mx="x" aria-pressed="true" title="Positive X (X; Shift+X negative)"><kbd>X</kbd>X</button><button data-mx="y" aria-pressed="false" title="Positive Y (Y; Shift+Y negative)"><kbd>Y</kbd>Y</button><button data-mx="z" aria-pressed="false" title="Positive Z (Z; Shift+Z negative)"><kbd>Z</kbd>Z</button></div>
       <div class="field"><label for="w3d-mirror-at">AT</label><input id="w3d-mirror-at" data-id="mirror-at" type="number" step="1" value="0"></div>
-      <div class="chips"><button data-id="mirror-neg" aria-pressed="false" aria-label="Negative direction" title="Negative direction (Shift+X/Y/Z): the copy goes to the axis's negative side"></button><button data-id="mirror-free" aria-pressed="false" aria-label="Freestyle" title="Freestyle (F). Click 2 points on the construction plane to set the mirror plane."><kbd>F</kbd></button><button data-id="mirror-cut" aria-pressed="false" aria-label="Cut down mirror plane" title="Cut down mirror plane: each solid is cut by the plane first, keeping the side the copy faces away from"></button></div>
+      <div class="chips"><button data-id="mirror-neg" aria-pressed="false" aria-label="Negative direction" title="Negative direction (Shift+X/Y/Z): the copy goes to the axis's negative side"></button><button data-id="mirror-free" aria-pressed="false" aria-label="Freestyle" title="Freestyle (F). Click 2 points on the construction plane to set the mirror plane."><kbd>F</kbd></button><button data-id="mirror-cut" aria-pressed="false" aria-label="Cut down mirror plane" title="Cut down mirror plane. Cut each solid at the plane before the mirror."></button></div>
       <div class="chips"><button data-id="mirror-join" aria-pressed="false" title="Union halves (Q): fuse each reflection into its original"><kbd>Q</kbd>UNION</button><button data-id="mirror-instance" aria-pressed="false" title="Make mirrored instances of the solids, sharing their geometry, rather than copies (I)"><kbd>I</kbd>INSTANCE</button></div>
     </div>
     <div class="sec" data-panel="rect-array" hidden>
@@ -1309,7 +1309,7 @@ const SHELL = `
       <div class="field"><button class="pick" data-id="ra-end1" aria-pressed="true" title="Select endpoint 1: the next click sets the first direction and its distance">ENDPOINT 1</button><output data-id="ra-end1-out">—</output></div>
       <div class="field"><button class="pick" data-id="ra-end2" aria-pressed="false" title="Select endpoint 2: the next click sets the second direction and its distance">ENDPOINT 2</button><output data-id="ra-end2-out">—</output></div>
       <span class="label">MODE</span>
-      <div class="seg" role="group" aria-label="Rectangular array mode"><button data-id="ra-extent" aria-pressed="false" title="Extent (Tab): the distance from the first copy to the last, the copies spread evenly over it">EXTENT</button><button data-id="ra-spacing" aria-pressed="true" title="Spacing (Tab): the distance between neighbouring copies">SPACING</button></div>
+      <div class="seg" role="group" aria-label="Rectangular array mode"><button data-id="ra-extent" aria-pressed="false" title="Extent (Tab). The distance from the first copy to the last copy.">EXTENT</button><button data-id="ra-spacing" aria-pressed="true" title="Spacing (Tab): the distance between neighbouring copies">SPACING</button></div>
       <div class="duo"><div class="field"><label for="w3d-ra-sx">DISTANCE 1</label><input id="w3d-ra-sx" data-id="ra-sx" type="number" step="1" value="30" aria-label="Distance along the first direction"></div><div class="field"><label for="w3d-ra-cx">NUMBER 1</label><input id="w3d-ra-cx" data-id="ra-cx" type="number" step="1" min="1" value="3" aria-label="Number along the first direction"></div></div>
       <div class="duo"><div class="field"><label for="w3d-ra-sy">DISTANCE 2</label><input id="w3d-ra-sy" data-id="ra-sy" type="number" step="1" value="30" aria-label="Distance along the second direction"></div><div class="field"><label for="w3d-ra-cy">NUMBER 2</label><input id="w3d-ra-cy" data-id="ra-cy" type="number" step="1" min="1" value="1" aria-label="Number along the second direction"></div></div>
       <input data-id="ra-cz" type="number" value="1" hidden><input data-id="ra-sz" type="number" value="30" hidden>
@@ -1333,7 +1333,7 @@ const SHELL = `
       <div class="field"><label for="w3d-ca-twist">TWIST</label><input id="w3d-ca-twist" data-id="ca-twist" type="number" step="15" value="0" title="Degrees the last copy turns about the curve; the copies between turn in proportion"></div>
       <div class="field"><label for="w3d-ca-scale">SCALE</label><input id="w3d-ca-scale" data-id="ca-scale" type="number" step="0.1" min="0.01" value="1" title="The last copy's size; the copies between grow or shrink evenly"></div>
       <span class="label">ALIGNMENT</span>
-      <div class="chips"><button data-caalign="normal" aria-pressed="false" title="Normal: each copy follows the curve's own frame, turning over where the curve bends the other way (A cycles)"><kbd>A</kbd>NORMAL</button><button data-caalign="parallel" aria-pressed="false" title="Parallel: every copy keeps the original's orientation (A cycles)">PARALLEL</button><button data-caalign="transport" aria-pressed="true" title="Transport: each copy turns with the curve without twisting or flipping (A cycles)">TRANSPORT</button></div>
+      <div class="chips"><button data-caalign="normal" aria-pressed="false" title="Normal (A). Each copy follows the frame of the curve."><kbd>A</kbd>NORMAL</button><button data-caalign="parallel" aria-pressed="false" title="Parallel: every copy keeps the original's orientation (A cycles)">PARALLEL</button><button data-caalign="transport" aria-pressed="true" title="Transport: each copy turns with the curve without twisting or flipping (A cycles)">TRANSPORT</button></div>
       <span class="label">METHOD</span>
       <div class="chips"><button data-camethod="ratio" aria-pressed="true" title="Ratio: the extent is a share of the curve's length, 0 to 1 (M)"><kbd>M</kbd>RATIO</button><button data-camethod="distance" aria-pressed="false" title="Distance: the extent is a length along the curve in mm (M)">DISTANCE</button></div>
       <div class="field"><label for="w3d-ca-extent">EXTENT</label><input id="w3d-ca-extent" data-id="ca-extent" type="number" step="0.1" min="0" value="1" title="How far along the curve the copies reach from its start"></div>
@@ -1366,7 +1366,7 @@ const SHELL = `
       </div>
       <div data-id="form-corner-row">
         <details class="advanced" data-id="sw-advanced"><summary title="Less used options (Plasticity's Advanced)">ADVANCED</summary>
-          <div class="chips"><button data-id="sw-simplify" aria-pressed="false" title="Simplify: parts of the sweep that lie flat become trimmed planes rather than swept surfaces">SIMPLIFY</button></div>
+          <div class="chips"><button data-id="sw-simplify" aria-pressed="false" title="Simplify. Flat parts of the sweep become trimmed planes.">SIMPLIFY</button></div>
           <span class="label">CORNER TYPE</span>
           <div class="seg" role="group" aria-label="Corner type">
             <button data-gcorner="mitre" aria-pressed="true" title="The section meets itself in a sharp mitre at the path's corners">MITRE</button>
@@ -1400,8 +1400,8 @@ const SHELL = `
         <div data-id="ls-edge-conts"></div>
         <div class="field"><label for="w3d-ls-t">TENSION</label><input id="w3d-ls-t" data-id="ls-t" type="number" step="0.1" min="0.05" value="1" title="How far the sheet carries on from each face before it turns (D); 1 is a smooth cubic"></div>
       </div>
-      <div class="chips"><button data-id="ls-loop" aria-pressed="false" title="Run the sheet on from the last curve back to the first (three curves or more)"><kbd>O</kbd>LOOP</button><button data-id="ls-limit" aria-pressed="false" title="Click a profile curve to set where the loft stops (up to two on each); click a point again to reverse it"><kbd>L</kbd>LIMIT POINT</button></div>
-      <details class="advanced" data-id="ls-advanced"><summary title="Less used options (Plasticity's Advanced)">ADVANCED</summary><div class="chips"><button data-id="ls-simplify" aria-pressed="true" title="Simplify: parts of the loft that lie flat become trimmed planes rather than lofted surfaces">SIMPLIFY</button></div><div class="field" data-id="ls-trim-row" hidden><label>TRIM OVERLAP</label><div class="chips" role="group" aria-label="Trim overlap"><button data-id="ls-trim-guides" aria-pressed="true" title="Guides. The sheet stops at the outer guides. Use 2 guides or more.">GUIDES</button><button data-id="ls-trim-profiles" aria-pressed="true" title="Profiles: the sheet stops at the first and last curves; off, it runs on along the guides to their ends">PROFILES</button></div></div></details>
+      <div class="chips"><button data-id="ls-loop" aria-pressed="false" title="Run the sheet on from the last curve back to the first (three curves or more)"><kbd>O</kbd>LOOP</button><button data-id="ls-limit" aria-pressed="false" title="Click a profile curve to set an end of the loft. Click the point again to reverse it."><kbd>L</kbd>LIMIT POINT</button></div>
+      <details class="advanced" data-id="ls-advanced"><summary title="Less used options (Plasticity's Advanced)">ADVANCED</summary><div class="chips"><button data-id="ls-simplify" aria-pressed="true" title="Simplify. Flat parts of the loft become trimmed planes.">SIMPLIFY</button></div><div class="field" data-id="ls-trim-row" hidden><label>TRIM OVERLAP</label><div class="chips" role="group" aria-label="Trim overlap"><button data-id="ls-trim-guides" aria-pressed="true" title="Guides. The sheet stops at the outer guides. Use 2 guides or more.">GUIDES</button><button data-id="ls-trim-profiles" aria-pressed="true" title="Profiles. The sheet stops at the first curve and the last curve.">PROFILES</button></div></div></details>
     </div>
     <div class="sec" data-panel="move" hidden>
       <span class="hint" data-id="move-hint">DRAG AN ARROW, PRESS X Y Z, OR TYPE</span>
@@ -1429,7 +1429,7 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="move-step" hidden>
       <span class="label">STEP</span>
-      <div class="seg" role="group" aria-label="Step"><button data-mfstep="grow" aria-pressed="true" title="Prefer Grow: the faces round the moved ones grow or shrink to meet them">PREFER GROW</button><button data-mfstep="step" aria-pressed="false" title="Prefer Step: the faces round them stay put and new walls join each moved face to where it was">PREFER STEP</button></div>
+      <div class="seg" role="group" aria-label="Step"><button data-mfstep="grow" aria-pressed="true" title="Prefer Grow: the faces round the moved ones grow or shrink to meet them">PREFER GROW</button><button data-mfstep="step" aria-pressed="false" title="Prefer Step. The faces around do not move. New walls connect each moved face.">PREFER STEP</button></div>
       <span class="label">GROW</span>
       <div class="seg" role="group" aria-label="Grow mode"><button data-mvgrow="moving" aria-pressed="true" title="Moving: an inner face moved out past the outer wall takes the wall with it">MOVING</button><button data-mvgrow="fixed" aria-pressed="false" title="Fixed: the face stops at the outer wall">FIXED</button><button data-mvgrow="none" aria-pressed="false" title="None: the face carries on by itself, past the outer wall">NONE</button></div>
     </div>
@@ -1487,7 +1487,7 @@ const SHELL = `
     <details class="inspector-section" open>
       <summary>SNAPPING</summary>
     <div class="sec" data-id="snapping">
-      <div class="chips"><button data-toggle="snap" aria-pressed="false" aria-label="Snap" title="Grid snapping without holding Ctrl"></button><button data-id="snap-object" aria-pressed="true" aria-label="Object snapping" title="Object snapping. Snap to points on solids, sheets and curves. Shift+X skips the snap type that shows.">${icon('snap-object')}</button>${OBJECT_SNAPS.map(k => `<button data-snapon="${k.id}" aria-pressed="true" aria-label="${k.label} snaps" title="Snap to ${k.label === 'AXIS' ? 'the axes' : `${k.label.toLowerCase()}s`}">${icon(`snapon-${k.id}`)}</button>`).join('')}${SNAP_KINDS.map(k => `<button data-snapkind="${k.id}" aria-pressed="true" aria-label="${k.label} snaps" title="${k.label} snaps">${icon(`snap-${k.id}`)}</button>`).join('')}</div>
+      <div class="chips"><button data-toggle="snap" aria-pressed="false" aria-label="Snap" title="Grid snapping without holding Ctrl"></button><button data-id="snap-object" aria-pressed="true" aria-label="Object snapping" title="Object snapping. Shift+X skips the snap type that shows.">${icon('snap-object')}</button>${OBJECT_SNAPS.map(k => `<button data-snapon="${k.id}" aria-pressed="true" aria-label="${k.label} snaps" title="Snap to ${k.label === 'AXIS' ? 'the axes' : `${k.label.toLowerCase()}s`}">${icon(`snapon-${k.id}`)}</button>`).join('')}${SNAP_KINDS.map(k => `<button data-snapkind="${k.id}" aria-pressed="true" aria-label="${k.label} snaps" title="${k.label} snaps">${icon(`snap-${k.id}`)}</button>`).join('')}</div>
     </div>
     </details>
     <details class="inspector-section" open>
@@ -1499,7 +1499,7 @@ const SHELL = `
         <button data-action="plane:view-at" aria-label="Facing the view at a point" title="Facing the view (Ctrl+Shift+Space), through the next point you click">${icon('plane-point')}</button>
         <button data-action="plane:world" aria-label="World XY" title="The world XY plane">${icon('plane-world')}</button>
         <button data-toggle="snap2d" aria-pressed="false" aria-label="2D Snapping" title="2D Snapping. The points that you select go onto the construction plane."></button>
-        <button data-action="plane:save" aria-label="Save plane" title="Save the construction plane to the list below (Temporary construction plane); saved with the file">${icon('plane-save')}</button>
+        <button data-action="plane:save" aria-label="Save plane" title="Save the construction plane in the list. The file keeps it.">${icon('plane-save')}</button>
       </div>
       <button data-id="new-plane">NEW PLANE</button>
       <dialog class="plane-dialog" data-id="plane-dialog" aria-label="New construction plane">
@@ -11008,7 +11008,7 @@ export async function mount(root, backend) {
     if (sel.list('pole').length) return startSlideSurface();
     if (!backend.replaceCurves) return toast('SLIDE IS NOT IN THIS BUILD');
     const picked = sel.list('vertex').filter(v => ['cv', 'spline', 'nurbs'].includes(curveById(v.id)?.kind));
-    if (!picked.length) return toast('SELECT CONTROL POINTS OF A SPLINE OR CONTROL POINT CURVE TO SLIDE');
+    if (!picked.length) return toast('SELECT CONTROL POINTS OF A CURVE TO SLIDE');
     const c = cmd = { id: 'slide', dir: 'u', out: null, gizmo: null };
     lastTool = 'slide';
     showTool('slide');
@@ -12782,7 +12782,7 @@ export async function mount(root, backend) {
     const which = curves.length === 1 && sel.size === 1 ? { curve: curves[0] }
       : faces.length && faceBody() !== null ? { body: faceBody(), faces: faces.map(f => f.n) }
       : solids.length === 1 && sel.list().every(it => it.kind === 'solid') ? { solid: solids[0] } : null;
-    const ask = 'SELECT A CIRCLE, ARC OR RECTANGLE, ROUND FACES (SEVERAL ARE SET EQUAL), A FILLET OR CHAMFER, TWO FLAT FACES, OR A BLOCK OR BALL';
+    const ask = 'SELECT A CIRCLE, AN ARC, A ROUND FACE, A FILLET OR 2 FLAT FACES';
     if (!which) return toast(ask);
     if (which.curve === undefined && !backend.faceSurfaces) return toast('DIMENSION IS NOT IN THIS BUILD');
     /** The sizes as they are now, measured afresh (an edit can renumber faces). */
@@ -13889,7 +13889,7 @@ export async function mount(root, backend) {
       $('proj-dir').textContent = curveBody ? dirName() : '—';
       setTarget(c.req?.mode === 'curve-body' || c.req?.mode === 'outline' ? label(c.req.body) : c.req?.mode === 'body-body' ? c.req.bodies.map(label).join(' · ') : c.req ? c.req.curves.map(curveLabel).join(' · ') : '—');
       if (!c.req) {
-        const missing = 'SELECT A SOLID AND CURVES, A SOLID ALONE, TWO SOLIDS, OR TWO CURVES';
+        const missing = 'SELECT A SOLID, CURVES OR 2 SOLIDS';
         $('proj-hint').textContent = missing;
         $('proj-count').textContent = 0;
         clearPreview();
@@ -14574,7 +14574,7 @@ export async function mount(root, backend) {
       }
       setTarget(c.edges.length ? c.edges.map(e => label(e.body)).join(' · ') : '—');
       if (c.edges.length !== 2) {
-        const missing = 'SELECT TWO EDGES OF SHEETS OR SOLIDS, OR TWO SHEETS (APART OR CROSSING)';
+        const missing = 'SELECT 2 EDGES OR 2 SHEETS';
         $('bs-hint').textContent = missing;
         clearPreview();
         return setHud(missing);
@@ -14909,7 +14909,7 @@ export async function mount(root, backend) {
         return setHud(missing);
       }
       if (!c.curves.length && !c.edges.length) {
-        const missing = 'SELECT CURVES OR EDGES THAT MAKE ONE CLOSED LOOP';
+        const missing = 'SELECT CURVES OR EDGES IN A CLOSED LOOP';
         $('patch-hint').textContent = missing;
         clearPreview();
         return setHud(missing);
@@ -15884,7 +15884,7 @@ export async function mount(root, backend) {
     lastTool = 'measure-continuity';
     showTool('measure-continuity');
     $('mc-seam').hidden = true;
-    $('mc-hint').textContent = 'SELECT TWO TOUCHING SURFACE EDGES FIRST, OR CLICK TWO CURVE ENDS';
+    $('mc-hint').textContent = 'SELECT 2 SURFACE EDGES OR 2 CURVE ENDS';
     setState('none');
     setHud('CLICK THE FIRST CURVE NEAR ITS END');
     const endPick = e => {
@@ -16524,7 +16524,7 @@ export async function mount(root, backend) {
     if (edges.length !== 2) {
       // Near-edge pairing (2026.2): two sheets picked in face or solid mode pair their nearest boundary edges.
       const pair = await nearPair();
-      if (pair === undefined) return toast('SELECT THE EDGE TO MOVE, THEN THE EDGE TO MEET, OR TWO SHEETS');
+      if (pair === undefined) return toast('SELECT THE EDGE TO MOVE. THEN SELECT THE EDGE TO MEET.');
       if (pair === null) return toast('THOSE SHEETS HAVE NO OPEN EDGES TO PAIR');
       edges = pair;
       sel.clear();
@@ -17632,7 +17632,7 @@ export async function mount(root, backend) {
   let draftAboutPlane = false;
   function startDraft() {
     const body = faceBody();
-    if (body === null) return toast(sel.list('face').length ? 'DRAFT THE FACES OF ONE SOLID AT A TIME' : 'SELECT THE REFERENCE FACE, THEN SHIFT-SELECT THE FACES TO DRAFT');
+    if (body === null) return toast(sel.list('face').length ? 'DRAFT THE FACES OF ONE SOLID AT A TIME' : 'SELECT THE REFERENCE FACE. THEN SHIFT-SELECT THE FACES.');
     if (!backend.previewDraft) return toast('DRAFT FACE IS NOT IN THIS BUILD');
     const c = cmd = { id: 'draft', body, faces: [], ref: null, plane: draftAboutPlane, gizmo: null, taper: 'offset', grow: 'moving', hinge: null, surface: null, sent: 0, shown: 0 };
     draftAboutPlane = false;
@@ -17832,7 +17832,7 @@ export async function mount(root, backend) {
     // Faces picked: those are left open. A whole solid picked, no faces: it is hollowed round a closed void.
     const whole = () => sel.list('face').length ? null : sel.solids.filter(id => org.shows(id) && !bodyOf(id)?.sheet);
     const body = faceBody() ?? (whole()?.length === 1 ? whole()[0] : null);
-    if (body === null) return toast(sel.list('face').length ? 'HOLLOW THE FACES OF ONE SOLID AT A TIME' : 'SELECT THE FACES TO LEAVE OPEN, OR ONE SOLID TO HOLLOW');
+    if (body === null) return toast(sel.list('face').length ? 'HOLLOW THE FACES OF ONE SOLID AT A TIME' : 'SELECT THE FACES TO OPEN, OR 1 SOLID');
     if (!backend.previewShell) return toast('HOLLOW IS NOT IN THIS BUILD');
     const c = cmd = { id: 'shell', body, faces: [], local: true, sent: 0, shown: 0, gizmo: null, at: '' };
     lastTool = 'shell';
