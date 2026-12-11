@@ -1,0 +1,68 @@
+/* Instruments (studio/instruments.js): lens dial, light ball, material card. The same rules as
+   Studio Lab's studio.css, for the main viewport, each layout in its own style. */
+.inst[hidden] { display: none !important; }
+.inst-dock { position: absolute; right: 16px; bottom: 72px; display: flex; gap: 12px; align-items: flex-end; z-index: 3; pointer-events: none; }
+/* Classic style: a flat panel card, square corners, the panel's colours. Focus: frosted rounded card (below). */
+.inst { position: relative; pointer-events: auto; background: var(--raised); border: 1px solid var(--rule); border-radius: var(--r-sm, 0); padding: 8px 8px 6px; color: var(--ink); font-family: var(--font-data, 'JetBrains Mono', monospace); }
+.inst.inst-mat { position: absolute; left: 16px; top: 16px; z-index: 3; }
+.inst-head { font-size: 10px; letter-spacing: .08em; color: var(--muted); padding: 0 4px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px; }
+.inst svg { display: block; overflow: visible; touch-action: none; }
+.inst-track { fill: none; stroke: currentColor; stroke-opacity: .22; stroke-width: 1; }
+.inst-fill { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.inst-grad { fill: none; stroke-width: 3; }
+.inst-hit { fill: none; stroke: transparent; stroke-width: 16; cursor: grab; }
+.inst-ring.busy .inst-hit, .inst-sun.busy { cursor: grabbing; }
+.inst-tick { stroke: currentColor; stroke-opacity: .45; stroke-width: 1; }
+.inst-knob { fill: var(--float, #fff); stroke: var(--accent); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; transition: transform .16s cubic-bezier(.3,1.6,.5,1); cursor: grab; }
+.inst-ring:hover .inst-knob, .inst-ring:focus-visible .inst-knob { transform: scale(1.35); }
+.inst-ring.busy .inst-knob { transform: scale(.85); fill: var(--accent); }
+.inst-ring:focus-visible { outline: none; }
+.inst-label { font-size: 8.5px; letter-spacing: .06em; fill: currentColor; fill-opacity: .7; pointer-events: none; }
+.inst-big { font-size: 13px; fill: currentColor; pointer-events: none; }
+.inst-glass { fill: none; stroke: currentColor; stroke-opacity: .18; stroke-width: .75; stroke-dasharray: 1.5 2.5; pointer-events: none; }
+.inst-ball { stroke: currentColor; stroke-opacity: .5; stroke-width: .75; }
+.inst-sun { stroke: var(--ink); stroke-width: 1.2; cursor: grab; transform-box: fill-box; transform-origin: center; transition: transform .16s cubic-bezier(.3,1.6,.5,1); }
+.inst-sun:hover { transform: scale(1.3); }
+.inst-sun.busy { transform: scale(.85); }
+.inst-swatch { stroke: currentColor; stroke-opacity: .5; stroke-width: .75; cursor: pointer; }
+.inst-chip { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font: inherit; font-size: 9px; letter-spacing: .08em; padding: 2px 8px; border: 1px solid var(--rule); border-radius: 999px; background: transparent; color: var(--muted); }
+.inst-chip[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+.inst-toggle[aria-pressed="true"] { border-color: var(--accent) !important; box-shadow: inset 0 -2px 0 var(--accent); }
+.f-catch { animation: inst-catch .28s cubic-bezier(.2,1.9,.4,1); }
+.f-settle { animation: inst-settle .4s cubic-bezier(.3,1.7,.5,1); }
+.inst.f-rise { animation: inst-rise .32s cubic-bezier(.2,1.4,.4,1); }
+@keyframes inst-catch { 0% { transform: scale(.7); } 100% { transform: scale(1); } }
+@keyframes inst-settle { 0% { transform: scale(1); } 35% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes inst-rise { 0% { opacity: 0; transform: translateY(10px) scale(.97); } 100% { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .f-catch, .f-settle, .inst.f-rise { animation: none; } .inst-knob, .inst-sun { transition: none; } }
+/* Embedded in the app, Focus's top bar floats over the view: the material card sits under it. */
+html[data-layout="focus"] .inst { background: var(--float, var(--raised)); border-radius: 14px; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+/* Classic: no bounce, the knob just grows a little. */
+html:not([data-layout="focus"]) .inst-knob, html:not([data-layout="focus"]) .inst-sun { transition: transform .12s ease-out; }
+html:not([data-layout="focus"]) .inst-ring:hover .inst-knob, html:not([data-layout="focus"]) .inst-sun:hover { transform: scale(1.15); }
+html:not([data-layout="focus"]) .f-catch, html:not([data-layout="focus"]) .f-settle, html:not([data-layout="focus"]) .inst.f-rise { animation: none; }
+
+/* In the main viewport (Rendered and Path traced). Classic: a row along the viewport's top, right of
+   the selection modes and left of the navigation bar, the icon toggles at its right end; the
+   command dialog keeps the bottom left. Focus: at the bottom left, the toggles beneath (its command
+   card is on the right). Shown only in the two rendered modes. */
+.inst-zone { position: absolute; right: 100px; top: 12px; z-index: 5; display: none; flex-direction: row-reverse; align-items: flex-start; gap: 8px; pointer-events: none; }
+[data-shading="rendered"] .inst-zone, [data-shading="traced"] .inst-zone { display: flex; }
+.inst-zone .inst-dock { position: static; order: 2; gap: 8px; align-items: flex-start; }
+.inst-zone .inst.inst-mat { position: static; order: 3; }
+.inst-zone .inst { zoom: 0.82; }
+.inst-zone .inst-bar { order: 1; display: flex; flex-direction: column; gap: 2px; padding: 2px; pointer-events: auto; border: 1px solid var(--rule); background: var(--ground); }
+.inst-zone .inst-bar button { width: 30px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.inst-zone .inst-bar button:hover { color: var(--ink); }
+.inst-zone .inst-bar button .ico { width: 17px; height: 17px; margin: 0; }
+.inst-zone .inst-bar button[aria-pressed="true"] { color: var(--ink); border: 0 !important; box-shadow: inset 2px 0 0 var(--accent); }
+.inst-zone .inst-bar button:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+html[data-layout="focus"] .inst-zone { right: auto; top: auto; left: 18px; bottom: 72px; flex-direction: column; align-items: flex-start; gap: 10px; }
+html[data-layout="focus"] .inst-zone .inst-dock { flex-direction: column; }
+html[data-layout="focus"] .inst-zone .inst.inst-mat { order: 1; }
+html[data-layout="focus"] .inst-zone .inst-bar { order: 3; flex-direction: row; border-radius: 12px; background: var(--float, var(--raised)); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); padding: 4px; }
+html[data-layout="focus"] .inst-zone .inst-bar button { border-radius: 9px; }
+html[data-layout="focus"] .inst-zone .inst-bar button[aria-pressed="true"] { box-shadow: none; color: var(--accent); }
+@media (max-width: 1100px) { html:not([data-layout="focus"]) .inst-zone { top: 60px; } html:not([data-layout="focus"]) .inst-zone .inst-dock { flex-direction: column; } }
+.inst-chip.inst-chip-ico { padding: 2px 6px; line-height: 0; }
+.inst-chip.inst-chip-ico .ico { width: 15px; height: 15px; margin: 0; }
