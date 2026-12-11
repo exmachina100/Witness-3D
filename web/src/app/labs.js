@@ -44,7 +44,7 @@ export const LABS_PANELS = `
     <div class="sec" data-panel="seam-check" hidden>
       <span class="hint" data-id="sc-hint">SELECT SEAM EDGES</span>
       <span class="label">TARGETS</span>
-      <span class="hint" data-id="sc-targets" title="Class-A targets: gap, angle between the faces, curvature difference (G2) and its rate of change (G3) across the seam; how much highlight lines bend crossing it (6 studio lights)">GAP ${CLASS_A.g0} mm · ${CLASS_A.g1}° · G2 ${CLASS_A.g2}% · G3 ${CLASS_A.g3}% · HIGHLIGHT ${HIGHLIGHT_KINK}°</span>
+      <span class="hint" data-id="sc-targets" title="Class-A targets. The limits for the gap, the angle, G2, G3 and the highlight lines across the seam.">GAP ${CLASS_A.g0} mm · ${CLASS_A.g1}° · G2 ${CLASS_A.g2}% · G3 ${CLASS_A.g3}% · HIGHLIGHT ${HIGHLIGHT_KINK}°</span>
       <ol class="sc-list" data-id="sc-list"></ol>
     </div>
     <div class="sec" data-panel="seam-solver" hidden>
@@ -121,7 +121,7 @@ export const LABS_PANELS = `
         <button data-id="ag-savekey" title="Keep the key and go on">SAVE KEY</button>
       </div>
       <textarea data-id="ag-prompt" rows="3" spellcheck="false" placeholder="E.G. MAKE THE SEAM BETWEEN THE TWO SHEETS G3 AND REPORT THE NUMBERS" title="What the agent should do; it measures with Seam Check before and after (Ctrl+Enter runs)"></textarea>
-      <div class="seg" role="group" aria-label="Agent">
+      <div class="seg icons" role="group" aria-label="Agent">
         <button data-id="ag-run" title="Run the agent on this request (Ctrl+Enter)">RUN</button>
         <button data-id="ag-stop" title="Stop after the step it is on" disabled>STOP</button>
         <button data-id="ag-keep" title="Keep every change the agent made (Enter)">KEEP</button>
@@ -227,7 +227,7 @@ export function createLabs(ctx) {
                 return;
             }
             ctx.setState('updating');
-            $('sc-hint').textContent = 'MEASURING…';
+            $('sc-hint').textContent = 'MEASURING';
             try {
                 c.results = await measureEdges(c.edges);
                 list(c.results);
@@ -266,7 +266,7 @@ export function createLabs(ctx) {
         const buttons = () => { for (const b of document.querySelectorAll('[data-sscont]')) b.setAttribute('aria-pressed', String(b.dataset.sscont === c.continuity)); };
         c.preview = () => {
             buttons();
-            $('ss-hint').textContent = `SOLVING ${c.continuity}…`;
+            $('ss-hint').textContent = `SOLVING ${c.continuity}`;
             ctx.livePreview(c, async () => {
                 const req = await seamSolveRequest(ctx.backend, { target, reference, continuity: c.continuity });
                 if (ctx.current() !== c) return null;
@@ -315,7 +315,7 @@ export function createLabs(ctx) {
         const buttons = () => { for (const btn of document.querySelectorAll('[data-gbcont]')) btn.setAttribute('aria-pressed', String(btn.dataset.gbcont === c.continuity)); };
         c.preview = () => {
             buttons();
-            $('gb-hint').textContent = `BLENDING IN ${c.continuity}…`;
+            $('gb-hint').textContent = `BLENDING IN ${c.continuity}`;
             ctx.livePreview(c, async () => {
                 const r = await g3Blend(ctx.backend, a, b, { continuity: [c.continuity, c.continuity], tension: tension() });
                 if (ctx.current() !== c) return null;
@@ -368,7 +368,7 @@ export function createLabs(ctx) {
         c.measure = async () => {
             if (!c.target) { $('sf-hint').textContent = 'CLICK A FACE TO MEASURE'; $('sf-rows').innerHTML = ''; return; }
             const mine = ++c.sent;
-            $('sf-hint').textContent = 'MEASURING…';
+            $('sf-hint').textContent = 'MEASURING';
             try {
                 const reference = c.reference == null ? null : ctx.scene().find(b => b.id === c.reference) ?? null;
                 const r = await checkSurface(ctx.backend, c.target, { reference });
@@ -427,7 +427,7 @@ export function createLabs(ctx) {
             for (const [id, k] of Object.entries(FIELDS)) { const v = +$(id).value; if (!(v >= 0)) { $('qg-hint').textContent = 'TYPE 0 OR MORE'; return; } rules[k] = v; }
             try { localStorage.setItem('w3d-gate-rules', JSON.stringify({ ...rules, pull: undefined, pull_axis: c.pull })); } catch { /* not kept */ }
             buttons();
-            $('qg-hint').textContent = 'CHECKING…';
+            $('qg-hint').textContent = 'CHECKING';
             try {
                 const scene = ctx.scene(), ids = c.bodies.filter(id => scene.some(b => b.id === id));
                 const pair = ids.length === 2 ? [[ids[0], ids[1]]] : [];
@@ -574,7 +574,7 @@ export function createLabs(ctx) {
         c.preview = () => {
             buttons();
             if (!target && !c.scan) { $('cf-hint').textContent = 'SELECT ONE FACE, OR LOAD A SCAN (OBJ OR STL)'; return; }
-            $('cf-hint').textContent = 'FITTING…';
+            $('cf-hint').textContent = 'FITTING';
             ctx.livePreview(c, async () => {
                 const options = { tolerance: +$('cf-tol').value || FIT_TOLERANCE, fair: c.fair };
                 const r = c.scan ? classAFitPoints(c.scan.points, options) : await classAFitFace(ctx.backend, target, options);
@@ -787,7 +787,7 @@ export function createLabs(ctx) {
             if (!(await keyRow())) { $('ag-hint').textContent = 'ADD YOUR API KEY FIRST'; return $('ag-key').focus(); }
             c.running = true; c.stop = false; buttons();
             ctx.setState('updating');
-            $('ag-hint').textContent = 'WORKING…';
+            $('ag-hint').textContent = 'WORKING';
             log('you', prompt);
             c.seams = []; c.fits = []; c.calls = 0;
             $('ag-sum').hidden = true;
@@ -853,7 +853,7 @@ export function createLabs(ctx) {
         $('ag-log').innerHTML = '';
         $('ag-sum').hidden = true;
         $('ag-run').onclick = () => ctx.current() === c && c.run();
-        $('ag-stop').onclick = () => { if (ctx.current() === c) { c.stop = true; $('ag-hint').textContent = 'STOPPING AFTER THIS STEP…'; } };
+        $('ag-stop').onclick = () => { if (ctx.current() === c) { c.stop = true; $('ag-hint').textContent = 'STOPPING AFTER THIS STEP'; } };
         $('ag-keep').onclick = () => ctx.current() === c && c.finish();
         $('ag-discard').onclick = () => ctx.current() === c && c.abort();
         $('ag-prompt').onkeydown = e => {
@@ -891,40 +891,40 @@ export function createLabs(ctx) {
         /** Start command `id` on `edges` (the edges selected when it was asked for). */
         start(id, edges = ctx.sel.list('edge'), faces = ctx.sel.list('face')) {
             if (id === 'seam-check') {
-                if (!ctx.backend.edgeFaces || !ctx.backend.edgeCurvature) return ctx.toast('SEAM CHECK IS NOT IN THIS BUILD YET');
+                if (!ctx.backend.edgeFaces || !ctx.backend.edgeCurvature) return ctx.toast('SEAM CHECK IS NOT IN THIS BUILD');
                 return startSeamCheck(edges);
             }
             if (id === 'seam-solver') {
-                if (!ctx.backend.edgeFaces || !ctx.backend.previewMoveFacePoles) return ctx.toast('SEAM SOLVER IS NOT IN THIS BUILD YET');
+                if (!ctx.backend.edgeFaces || !ctx.backend.previewMoveFacePoles) return ctx.toast('SEAM SOLVER IS NOT IN THIS BUILD');
                 return startSeamSolver(edges);
             }
             if (id === 'g3-blend') {
-                if (!ctx.backend.edgeFaces || !ctx.backend.previewSplineSheet || !ctx.backend.undo) return ctx.toast('G3 BLEND IS NOT IN THIS BUILD YET');
+                if (!ctx.backend.edgeFaces || !ctx.backend.previewSplineSheet || !ctx.backend.undo) return ctx.toast('G3 BLEND IS NOT IN THIS BUILD');
                 return startG3Blend(edges);
             }
             if (id === 'surface-check') {
-                if (!ctx.backend.faceUvn) return ctx.toast('SURFACE CHECK IS NOT IN THIS BUILD YET');
+                if (!ctx.backend.faceUvn) return ctx.toast('SURFACE CHECK IS NOT IN THIS BUILD');
                 return startSurfaceCheck(faces);
             }
             if (id === 'heal-slivers') {
-                if (!ctx.backend.commitRemoveFaces) return ctx.toast('HEAL SLIVERS IS NOT IN THIS BUILD YET');
+                if (!ctx.backend.commitRemoveFaces) return ctx.toast('HEAL SLIVERS IS NOT IN THIS BUILD');
                 return startHealSlivers(faces);
             }
             if (id === 'quality-gate') return startQualityGate(faces);
             if (id === 'rib' || id === 'boss') {
-                if (!ctx.backend.previewPartFeature) return ctx.toast(`${LABS_NAMES[id]} IS NOT IN THIS BUILD YET`);
+                if (!ctx.backend.previewPartFeature) return ctx.toast(`${LABS_NAMES[id]} IS NOT IN THIS BUILD`);
                 return startPartFeature(id);
             }
             if (id === 'class-a-fit') {
-                if (!ctx.backend.faceUvn || !ctx.backend.previewSplineSheet) return ctx.toast('CLASS-A FIT IS NOT IN THIS BUILD YET');
+                if (!ctx.backend.faceUvn || !ctx.backend.previewSplineSheet) return ctx.toast('CLASS-A FIT IS NOT IN THIS BUILD');
                 return startClassAFit(faces);
             }
             if (id === 'patch-layout') {
-                if (!ctx.backend.faceUvn || !ctx.backend.previewSplineSheet) return ctx.toast('PATCH LAYOUT IS NOT IN THIS BUILD YET');
+                if (!ctx.backend.faceUvn || !ctx.backend.previewSplineSheet) return ctx.toast('PATCH LAYOUT IS NOT IN THIS BUILD');
                 return startPatchLayout(faces);
             }
             if (id === 'labs-agent') {
-                if (!ctx.ai || !ctx.backend.undo) return ctx.toast('THE AGENT IS NOT IN THIS BUILD YET');
+                if (!ctx.ai || !ctx.backend.undo) return ctx.toast('THE AGENT IS NOT IN THIS BUILD');
                 return startAgent();
             }
         },
