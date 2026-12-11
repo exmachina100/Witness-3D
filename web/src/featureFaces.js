@@ -5,7 +5,7 @@
 // again by the whole sphere or cylinder they lie on, moved or resized. As in Plasticity, the faces
 // round them follow: the block's top re-trims round the moved dimple.
 
-import { boolean, bounds, numbered, numberedEdges, oc, unifyWithHistory, volume } from './Kernel.js';
+import { boolean, bounds, numbered, numberedEdges, oc, planeSheet, unifyWithHistory, volume } from './Kernel.js';
 import { behind, removeFaces, sideOfFace } from './removeFace.js';
 
 const v = p => [p.X(), p.Y(), p.Z()];
@@ -267,7 +267,7 @@ export function turnRoundWall(shape, faceNos, offset = [0, 0, 0], turn = {}) {
     // Right round: the faces' turns add up to a whole one.
     let round = 0;
     for (const n of picked) { const b = o.BRepTools.UVBounds(all[n], 0, 0, 0, 0); round += b.UMax - b.UMin; }
-    if (round < 2 * Math.PI - 1e-6) return null;
+    const whole = round >= 2 * Math.PI - 1e-6;
     // Out of the body or into it: the wall's own normal against the way out from the axis.
     const wall = all[picked[0]], uv = o.BRepTools.UVBounds(wall, 0, 0, 0, 0), pm = new o.gp_Pnt(), du = new o.gp_Vec(), dv = new o.gp_Vec();
     first.D1((uv.UMin + uv.UMax) / 2, (uv.VMin + uv.VMax) / 2, pm, du, dv);
@@ -286,8 +286,8 @@ export function turnRoundWall(shape, faceNos, offset = [0, 0, 0], turn = {}) {
         if (picked.includes(n) || !numberedEdges(all[n]).some(e => rims.some(x => x.IsSame(e)))) continue;
         const gs = new o.BRepAdaptor_Surface(all[n], true);
         if (gs.GetType() !== T.GeomAbs_Plane) return null;
-        // A flat face along the axis runs off the wall as a tangent: the wall is a part of a round, not a whole one.
-        if (Math.abs(dot(v(gs.Plane().Axis().Direction()), dir)) < 1e-3) return null;
+        // A flat face along the axis beside a whole round wall: not a wall between flat ends.
+        if (whole && Math.abs(dot(v(gs.Plane().Axis().Direction()), dir)) < 1e-3) return null;
         const side = sideOfFace(all[n], gs, p0);
         if (Math.abs(side) <= tol) return null;
         const back = behind(gs, all[n], centre, reach);
@@ -296,7 +296,29 @@ export function turnRoundWall(shape, faceNos, offset = [0, 0, 0], turn = {}) {
     }
     if (!ends) return null;
     const base = new o.gp_Ax2(new o.gp_Pnt(...sub(on, mul(dir, reach))), ax.Direction());
-    const was = new o.BRepPrimAPI_MakeCylinder(base, radius, 2 * reach).Shape();
+    let was = new o.BRepPrimAPI_MakeCylinder(base, radius, 2 * reach).Shape();
+    if (!whole) {
+        // A part of a round (a half-round end): the wall stops at two straight edges along its axis.
+        // What lies behind the flat through them goes with the wall, so only the round itself changes the body.
+        const seams = [];
+        for (const e of rims) {
+            if (seams.some(x => x.e.IsSame(e))) continue;
+            const c = new o.BRepAdaptor_Curve(o.TopoDS.Edge(e));
+            if (c.GetType() !== o.GeomAbs_CurveType.GeomAbs_Line || Math.abs(Math.abs(dot(unit(sub(v(c.Value(c.LastParameter())), v(c.Value(c.FirstParameter())))), dir)) - 1) > 1e-6) continue;
+            let shared = 0;
+            all.forEach((f, n) => { if (numberedEdges(f).some(x => x.IsSame(e))) shared += picked.includes(n) ? 1 : 10; });
+            if (shared >= 10) seams.push({ e, at: v(c.Value((c.FirstParameter() + c.LastParameter()) / 2)) });
+        }
+        if (seams.length !== 2) return null;
+        const flat = p => sub(p, mul(dir, dot(sub(p, on), dir)));
+        const a = flat(seams[0].at), b = flat(seams[1].at), chord = sub(b, a);
+        if (Math.hypot(...chord) <= tol) return null;
+        let front = unit([dir[1] * chord[2] - dir[2] * chord[1], dir[2] * chord[0] - dir[0] * chord[2], dir[0] * chord[1] - dir[1] * chord[0]]);
+        if (dot(sub(p0, a), front) < 0) front = mul(front, -1);
+        if (dot(sub(p0, a), front) <= tol) return null;
+        const back = new o.BRepPrimAPI_MakePrism(planeSheet(a, front, reach), new o.gp_Vec(...mul(front, -reach)), false, true).Shape();
+        was = join(was, back);
+    }
     const move = new o.gp_Trsf();
     const angle = turn.angle ?? 0;
     if (Math.abs(angle) > 1e-12) move.SetRotation(new o.gp_Ax1(new o.gp_Pnt(...(turn.pivot ?? [0, 0, 0])), new o.gp_Dir(...unit(turn.axis ?? [0, 0, 1]))), angle);
@@ -317,5 +339,7 @@ export function turnRoundWall(shape, faceNos, offset = [0, 0, 0], turn = {}) {
     if (result === shape) return { shape };
     const { shape: merged } = unifyWithHistory(result);
     if (numbered(merged, 'TopAbs_SOLID').length !== numbered(shape, 'TopAbs_SOLID').length) throw new Error('that move splits the body');
+    // A part wall that leaves a face beside it makes a step there: a face no face of the body gave.
+    if (!whole && numbered(merged, 'TopAbs_FACE').length > all.length) throw new Error('the faces beside that wall do not meet it there; move it along them, or use the desktop app');
     return { shape: merged };
 }

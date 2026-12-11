@@ -231,8 +231,29 @@ test('a blind hole\'s wall turns and slides, its floor kept at its depth', () =>
     close(volume(slid), volume(s));
 });
 
-test('a part of a round (a half-round end, a fillet) is not a whole wall', () => {
-    const s = boolean(box({ x: 0, y: 0, z: 0 }, { x: 50, y: 20, z: 20 }), rod([50, 10, 0], 10, 20), 'union');
-    assert.equal(turnRoundWall(s, roundWall(s), [0, 0, 0], lean), null);
-    assert.equal(turnRoundWall(s, roundWall(s), [3, 0, 0]), null);
+test('a half-round end moves along the walls beside it and turns about a line square to them', () => {
+    const s = boolean(box({ x: 0, y: 0, z: 0 }, { x: 50, y: 20, z: 20 }), rod([50, 10, 0], 10, 20), 'union'), n = faces(s).length;
+    for (const d of [5, -5]) {
+        const out = turnRoundWall(s, roundWall(s), [d, 0, 0]).shape;
+        assert.equal(faces(out).length, n);
+        close(volume(out) - volume(s), d * 400, 1e-3);
+    }
+    assert.equal(turnRoundWall(s, roundWall(s), [0, 0, 3]).shape, s);
+    const turned = turnRoundWall(s, roundWall(s), [0, 0, 0], { pivot: [50, 10, 10], axis: [0, 1, 0], angle: 0.2 }).shape;
+    assert.equal(faces(turned).length, n);
+    assert.equal(numbered(turned, 'TopAbs_SOLID').length, 1);
+    // Off the walls beside it a step would appear: refused with the reason.
+    assert.throws(() => turnRoundWall(s, roundWall(s), [0, 3, 0]), /do not meet it there/);
+    assert.throws(() => turnRoundWall(s, roundWall(s), [0, 0, 0], { pivot: [50, 10, 10], axis: [1, 0, 0], angle: 0.2 }), /do not meet it there/);
+});
+
+test('a slot\'s round end moves the same way, the slot longer or shorter', () => {
+    const cutter = boolean(box({ x: -1, y: 10, z: -1 }, { x: 50, y: 30, z: 21 }), rod([50, 20, -1], 10, 22), 'union');
+    const s = boolean(box({ x: 0, y: 0, z: 0 }, { x: 80, y: 40, z: 20 }), cutter, 'difference'), n = faces(s).length;
+    for (const d of [5, -5]) {
+        const out = turnRoundWall(s, roundWall(s), [d, 0, 0]).shape;
+        assert.equal(faces(out).length, n);
+        close(volume(out) - volume(s), -d * 400, 1e-3);
+    }
+    assert.throws(() => turnRoundWall(s, roundWall(s), [0, 3, 0]), /do not meet it there/);
 });
