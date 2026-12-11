@@ -21691,6 +21691,7 @@ export async function mount(root, backend) {
   }
   unitFields();
   applyPrefs();
+  const aoClock = { last: 0, ms: 16, slow: false };
   const modelFrame = () => {
     resize();
     // Squish compresses depth about the orbit target, so it follows the camera's distance to it.
@@ -21712,7 +21713,19 @@ export async function mount(root, backend) {
     placeLoftCallouts();
     placeConstraintBadges();
     placeViewChips();
-    if (!drawShading()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
+    if (!drawShading()) {
+      if (!view.ao) renderer.render(scene, camera);
+      else {
+        // Ambient occlusion in the shader modes: on a GPU that keeps up it is drawn every frame; on
+        // one that doesn't (frames past 36 ms), it waits while the view moves and comes back when
+        // the view is still, so orbiting stays quick.
+        const now = performance.now(), moving = !!viewRender?.moving(camera, false);
+        if (aoClock.last) aoClock.ms += ((now - aoClock.last) - aoClock.ms) * 0.2;
+        aoClock.last = now;
+        if (moving && (aoClock.slow || aoClock.ms > 36)) { aoClock.slow = true; aoClock.last = 0; renderer.render(scene, camera); }
+        else { if (!moving) aoClock.slow = false; renderAO(); }
+      }
+    }
     if (imageWanted) saveFrame();
     // Waiters read the frame now, while the canvas still holds it (render_shot).
     if (frameWaiters.length) { const w = frameWaiters; frameWaiters = []; for (const f of w) f(); }

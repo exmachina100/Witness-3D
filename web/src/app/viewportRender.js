@@ -48,6 +48,20 @@ export function cameraKey(camera, width = 0, height = 0) {
     return `${camera.uuid}:${width}x${height}:${camera.matrixWorld.elements.join(',')}:${camera.projectionMatrix.elements.join(',')}`;
 }
 
+/** While the view moves the solids are drawn no smaller than this share of the canvas (each way). */
+export const MIN_SCALE = 0.4;
+/**
+ * The next moving-frame scale from the last one and the time the last frame took: down when a frame
+ * runs past 36 ms (under about 28 a second), back up when it has room (under 20 ms), in steps that
+ * settle instead of hunting; a long gap (the first frame after a pause) is not a slow frame.
+ */
+export function nextScale(scale, ms) {
+    if (!(ms > 0) || ms > 400) return scale;
+    if (ms > 36) return Math.max(MIN_SCALE, +(scale * Math.max(0.7, Math.sqrt(30 / ms))).toFixed(3));
+    if (ms < 20 && scale < 1) return Math.min(1, +(scale * 1.08).toFixed(3));
+    return scale;
+}
+
 /** Witness Studio's key light: from the front right and above ((3, 6, 4) from the model), white. */
 export const KEY_DEFAULTS = { azimuth: 36.9, elevation: 50.2, intensity: 2, kelvin: 6600 };
 /** The key light's colour for a temperature: white at the default, warmer below, cooler above. */
@@ -140,6 +154,10 @@ export class ViewportRender {
         this.shadowFloor = this.floor.material;
         this.studioFloor = new THREE.MeshStandardMaterial({ color: 0x55575c, roughness: 0.45, transparent: true, depthWrite: false, alphaMap: fadeTexture() });
         this.maxSamples = 256;
+        // The moving view's buffer and its share of the canvas (dynamic resolution, see renderMoving).
+        this.moveTarget = null;
+        this.moveScale = 1;
+        this.lastMoving = 0;
         this.composer = null;
         this.ssr = null;
         this.ssrCamera = null;
@@ -242,6 +260,7 @@ export class ViewportRender {
         this.composer.renderTarget2.dispose();
         this.composer = null; this.ssr = null; this.ao = null; this.ssrCamera = null;
         this.acc?.target.dispose(); this.acc = null;
+        this.moveTarget?.dispose(); this.moveTarget = null;
     }
 
     /** Hides everything but the solids (and the floor and lights) while fn runs. */
@@ -402,17 +421,49 @@ export class ViewportRender {
         r.setRenderTarget(target);
     }
 
+    /**
+     * One frame of a moving view. The solids go to a buffer whose size follows the frame rate
+     * (dynamic resolution: full size on a GPU that keeps up, down to MIN_SCALE on one that doesn't),
+     * then to the screen through the finish, so the tone curve, exposure and bloom are the still
+     * picture's; the overlays are drawn over it at the canvas's own resolution.
+     */
+    renderMoving(camera) {
+        const r = this.renderer, now = performance.now();
+        const w = r.domElement.width, h = r.domElement.height;
+        if (this.lastMoving) this.moveScale = nextScale(this.moveScale, now - this.lastMoving);
+        this.lastMoving = now;
+        const k = this.moveScale;
+        const mw = Math.max(1, Math.round(w * k)), mh = Math.max(1, Math.round(h * k));
+        // Full size keeps the canvas's smooth edges (multisampled); a reduced one doesn't need them.
+        const samples = k >= 1 ? 4 : 0;
+        if (!this.moveTarget || this.moveTarget.width !== mw || this.moveTarget.height !== mh || this.moveTarget.samples !== samples) {
+            this.moveTarget?.dispose();
+            this.moveTarget = new THREE.WebGLRenderTarget(mw, mh, { type: THREE.HalfFloatType, samples });
+        }
+        const target = r.getRenderTarget();
+        r.setRenderTarget(this.moveTarget);
+        r.clear();
+        this.solidsOnly(() => r.render(this.scene, camera));
+        r.setRenderTarget(null);
+        this.finish.render(this.moveTarget.texture, mw, mh);
+        r.setRenderTarget(target);
+        this.overlays(camera);
+    }
+
     /** Draws a Rendered frame with overlays. Returns false when it couldn't (the caller draws as usual). */
     renderRendered(camera, { busy = false } = {}) {
         try {
             const meshes = this.meshes();
             if (this.moving(camera, busy)) {
-                // Moving: no reflections, so the solids and overlays go in one pass with the kept shadow.
+                // Moving: no reflections (they wait for a still view); the solids are drawn with the
+                // kept shadow at a resolution that holds the frame rate, through the same finish as
+                // the still picture, and the overlays go over them at full sharpness.
                 this.kept.key = '';
                 this.updateShadow(meshes);
-                this.renderer.render(this.scene, camera);
+                this.renderMoving(camera);
                 return true;
             }
+            this.lastMoving = 0;
             this.beauty(camera, meshes);
             this.overlays(camera);
             return true;

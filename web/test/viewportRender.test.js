@@ -89,3 +89,16 @@ test('the stage key light starts as Witness Studio\'s (3, 6, 4) white light and 
     assert.equal(keyColor(KEY_DEFAULTS.kelvin), '#ffffff');
     assert.match(keyColor(3200), /^#ff[0-9a-f]{4}$/);
 });
+
+test('the moving view\'s resolution follows the frame rate and settles', async () => {
+    const { nextScale, MIN_SCALE } = await import('../src/app/viewportRender.js');
+    assert.equal(nextScale(1, 16), 1, 'a GPU that keeps up stays at full size');
+    assert.ok(nextScale(1, 120) < 1, 'a slow frame lowers it');
+    assert.equal(nextScale(MIN_SCALE, 500), MIN_SCALE, 'a pause is not a slow frame');
+    let k = 1;
+    for (let i = 0; i < 40; i++) k = nextScale(k, 200);
+    assert.equal(k, MIN_SCALE, 'never below the floor');
+    for (let i = 0; i < 40; i++) k = nextScale(k, 10);
+    assert.equal(k, 1, 'and back to full size when there is room');
+    assert.equal(nextScale(0.7, 28), 0.7, 'steady between the two thresholds');
+});
