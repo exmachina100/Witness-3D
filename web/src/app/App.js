@@ -154,6 +154,7 @@ import { falloff as poleFalloff } from '../poleFalloff.js';
 import { surfacePoint } from '../splineEval.js';
 import { scrubFields } from './scrub.js';
 import { ViewHistory } from './viewHistory.js';
+import { NonProp } from './nonProp.js';
 import { checkMeasure, circleOf3, measureAxis, measureShape, radiusMeasure } from './measures.js';
 import { arcPoints, circleThrough, curveFromNurbs, cvPoints, ellipsePoints, endTangent, helixPoints, loops, nurbsLoop, nurbsPoints, polygonCorners, spiralAngle, tangentArc, tangentArcEnds } from '../curves.js';
 
@@ -397,7 +398,7 @@ const SHELL = `
       <span class="label">USED MATERIALS</span>
       <div data-id="mats-used"></div>
       <div class="mats-filter"><select data-id="mats-category" aria-label="Material category" title="Show one category of the library"><option value="">ALL MATERIALS</option>${MATERIAL_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('')}</select><input type="search" data-id="mats-search" placeholder="SEARCH" aria-label="Search materials" title="Show only materials whose name has this"></div>
-      <div class="mats-grid" data-id="mats-all">${MATERIAL_LIBRARY.map((m, i) => `<div class="mat-tile" draggable="true" data-libdrag="${i}" data-cat="${m.category}" data-name="${m.name}" title="Click to give the selected bodies ${m.name}, or drag it onto a body · ${m.density} G/CM³"><span class="sw" style="background: ${m.color}"></span><span class="nm">${m.name}</span></div>`).join('')}</div>
+      <div class="mats-grid" data-id="mats-all">${MATERIAL_LIBRARY.map((m, i) => `<div class="mat-tile" draggable="true" data-libdrag="${i}" data-cat="${m.category}" data-name="${m.name}" title="Click to give the selected bodies ${m.name}, or drag it onto a body · ${m.density} G/CM³${m.measured ? ` · measured values: ${m.measured} (physicallybased.info)` : ''}"><span class="sw" style="background: ${m.color}"></span><span class="nm">${m.name}</span></div>`).join('')}</div>
     </div>
     <div class="pair">
       <button data-id="undo" title="Undo (Ctrl+Z)">${icon('undo')}UNDO</button>
@@ -507,6 +508,7 @@ const SHELL = `
     <span class="gizmo-tag" data-id="gizmo-tag" hidden></span>
     <span class="dim-hover" data-id="dim-hover" hidden title="Its size: press = to type a new one"></span>
     <div class="radial" data-id="radial" hidden><div class="radial-hub" data-id="radial-hub"></div></div>
+    <output class="np-chip" data-id="np-chip" hidden title="Non-proportional view: Ctrl+Alt+drag stretches it, Ctrl+Alt+0 back to 1:1, Ctrl+Alt+N toggles">${icon('nav-np')}<span>H 1 : V 1</span></output>
     <button class="isolated" data-id="isolated" hidden title="Unisolate (Alt+.)">${icon('isolate')}<span>0 ISOLATED</span></button>
     <div class="boxsel" data-id="boxsel" hidden></div>
     <div class="pickmenu" data-id="pickmenu" role="menu" aria-label="Pick from what is under the pointer" hidden></div>
@@ -1174,7 +1176,7 @@ const SHELL = `
       <span class="hint" data-id="mat-hint">—</span>
       <div class="mat-preview" data-id="mat-preview" title="The material on a sphere, lit as in Render mode"></div>
       <span class="label">LIBRARY</span>
-      <div class="swatches" role="group" aria-label="Material library" data-id="mat-library">${MATERIAL_LIBRARY.map((m, i) => `<button data-matlib="${i}" aria-label="${m.name}" title="${m.name} · ${m.density} G/CM³" style="background: ${m.color}"></button>`).join('')}</div>
+      <div class="swatches" role="group" aria-label="Material library" data-id="mat-library">${MATERIAL_LIBRARY.map((m, i) => `<button data-matlib="${i}" aria-label="${m.name}" title="${m.name} · ${m.density} G/CM³${m.measured ? ` · measured: ${m.measured}` : ''}" style="background: ${m.color}"></button>`).join('')}</div>
       <div class="field"><label for="w3d-mat-color">COLOR</label><input id="w3d-mat-color" data-mat="color" type="color" value="#9a968c"></div>
       <div class="field"><label for="w3d-mat-rough">ROUGHNESS</label><input id="w3d-mat-rough" data-mat="roughness" type="number" step="0.05" min="0" max="1" value="0.5"></div>
       <div class="field"><label for="w3d-mat-metal">METALNESS</label><input id="w3d-mat-metal" data-mat="metalness" type="number" step="0.05" min="0" max="1" value="0"></div>
@@ -2243,6 +2245,21 @@ export async function mount(root, backend) {
   // The live seam readout: one chip on the seam nearest the edited sheet, coloured by the G level
   // it reaches (Analysis's tolerances).
   let readout = null;
+  // Physical feel in the Focus layout (step 9): the chip settles when the seam reaches a better
+  // level, clicks in when a detent or magnet catches, and wobbles free when it lets go.
+  const feelOn = () => document.documentElement.dataset.layout === 'focus' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function feelPulse(el, cls) {
+    if (!el || !feelOn()) return;
+    el.classList.remove('f-settle', 'f-catch', 'f-release');
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+  const LEVEL_RANK = { open: 0, broken: 0, G0: 1, G1: 2, G2: 3, G3: 3, held: 3 };
+  function setReadoutLevel(level) {
+    const was = readout.el.dataset.level;
+    readout.el.dataset.level = level;
+    if (was && was !== level && (LEVEL_RANK[level] ?? 0) > (LEVEL_RANK[was] ?? 0)) feelPulse(readout.el, 'f-settle');
+  }
   function hideReadout() { readout?.el.remove(); readout = null; }
   function showReadout(r) {
     if (!readout) {
@@ -2255,7 +2272,7 @@ export async function mount(root, backend) {
     }
     readout.el.textContent = readoutText(r);
     readout.el.title = `Seam: gap ${r.gap.toFixed(4)} mm, angle ${r.angle.toFixed(3)}°, curvature difference ${r.bend.toFixed(1)} % (G0 ≤ 0.01 mm, G1 ≤ 0.5°, G2 ≤ 5 %)`;
-    readout.el.dataset.level = r.level ?? 'open';
+    setReadoutLevel(r.level ?? 'open');
     readout.at.set(...r.at);
     placeViewChips();
   }
@@ -2301,7 +2318,7 @@ export async function mount(root, backend) {
     const rank = g => ['G0', 'G1', 'G2', 'G3'].indexOf(g);
     r.ok = rank(have) >= Math.min(2, rank(want));
     showReadout(r);
-    readout.el.dataset.level = r.ok ? 'held' : 'broken';
+    setReadoutLevel(r.ok ? 'held' : 'broken');
     readout.el.textContent = `${LINK_NAMES[l.kind]} ${want} ${r.ok ? '✓' : '✗'} · ${readoutText(r)}`;
   }
 
@@ -2483,6 +2500,7 @@ export async function mount(root, backend) {
       const world = h => h && { ...h, edge: { ...h.edge, points: h.edge.world } };
       r.held = world(r.held); r.near = world(r.near);
       if (r.changed) c.solved = null;
+      if (!!r.held !== !!c.held) feelPulse(readout?.el, r.held ? 'f-catch' : 'f-release');
       c.held = r.held; c.near = r.near;
       drawGlow();
       let moves = free, fast = fast0;
@@ -2607,6 +2625,7 @@ export async function mount(root, backend) {
   function putLayout(name) {
     try { closeFpop(); } catch { /* not set up yet */ }
     document.documentElement.dataset.layout = name;
+    MagnitudeGizmo.feel = name === 'focus' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     for (const b of $$('[data-action="layout:toggle"]')) b.setAttribute('aria-pressed', String(name === 'focus'));
     root.querySelector('.w3d')?.classList.toggle('f-left', false);
     root.querySelector('.w3d')?.classList.toggle('f-right', false);
@@ -2675,6 +2694,18 @@ export async function mount(root, backend) {
     };
   }
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -4000, 4000);
+  // Non-proportional view (Alias): a screen-space stretch after the projection, H and V on their own.
+  // Picking unprojects through the same matrix, so clicks stay true; the model never changes.
+  const np = new NonProp();
+  for (const cam of [persp, ortho]) {
+    const base = cam.updateProjectionMatrix.bind(cam);
+    cam.updateProjectionMatrix = () => {
+      base();
+      if (!np.on) return;
+      cam.projectionMatrix.premultiply(new THREE.Matrix4().makeScale(np.h, np.v, 1));
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    };
+  }
   // Layer 2: locked curves and regions, drawn but out of the default raycast layer so clicks pass them.
   persp.layers.enable(2);
   ortho.layers.enable(2);
@@ -2686,6 +2717,81 @@ export async function mount(root, backend) {
   // Rotate around cursor (Preferences): a middle-drag over a body turns the view about the point
   // under the cursor; over empty space it orbits the view's centre as before.
   let pivotDrag = null, navPress = null;
+  // Non-proportional view keys. Ctrl+Alt + middle/right drag is taken at once; Ctrl+Alt + left drag
+  // only once it moves, so Ctrl+Alt+click still picks an edge ring.
+  let npDrag = null, npAnim = 0;
+  function applyNp(kick = false) {
+    persp.updateProjectionMatrix();
+    ortho.updateProjectionMatrix();
+    const chip = $('np-chip');
+    if (!chip) return;
+    chip.hidden = !np.on;
+    chip.querySelector('span').textContent = np.label();
+    if (kick && !matchMedia('(prefers-reduced-motion: reduce)').matches) { chip.classList.remove('np-kick'); void chip.offsetWidth; chip.classList.add('np-kick'); }
+  }
+  /** Eases to a ratio, like letting a stretched sheet spring back (instant with reduced motion). */
+  function npTo(t) {
+    cancelAnimationFrame(npAnim);
+    const h0 = np.h, v0 = np.v, t0 = performance.now(), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260;
+    const step = now => {
+      const u = ms ? Math.min(1, (now - t0) / ms) : 1, k = 1 - (1 - u) ** 3;
+      np.set(h0 * (t.h / h0) ** k, v0 * (t.v / v0) ** k);
+      applyNp(u === 1);
+      if (u < 1) npAnim = requestAnimationFrame(step);
+    };
+    if (!ms) { np.set(t.h, t.v); return applyNp(true); }
+    npAnim = requestAnimationFrame(step);
+  }
+  viewEl.addEventListener('pointerdown', e => {
+    if (!(e.ctrlKey && e.altKey) || e.button > 2) return;
+    npDrag = { x: e.clientX, y: e.clientY, mode: ['both', 'h', 'v'][e.button], live: e.button !== 0, id: e.pointerId };
+    if (!npDrag.live) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    controls.enabled = false;
+    viewEl.classList.add('np-dragging');
+  }, true);
+  addEventListener('pointermove', e => {
+    if (!npDrag || e.pointerId !== npDrag.id) return;
+    const dx = e.clientX - npDrag.x, dy = e.clientY - npDrag.y;
+    if (!npDrag.live) {
+      if (Math.hypot(dx, dy) < 4) return;
+      npDrag.live = true;
+      controls.enabled = false;
+      viewEl.classList.add('np-dragging');
+      if (down) { down.consumed = true; down.nav = true; down.box = null; }
+      $('boxsel').hidden = true;
+    }
+    e.stopImmediatePropagation();
+    cancelAnimationFrame(npAnim);
+    np.drag(dx, dy, npDrag.mode);
+    npDrag.x = e.clientX; npDrag.y = e.clientY;
+    applyNp();
+  }, true);
+  addEventListener('pointerup', e => {
+    if (!npDrag || e.pointerId !== npDrag.id) return;
+    const was = npDrag.live;
+    npDrag = null;
+    if (!was) return;
+    controls.enabled = true;
+    viewEl.classList.remove('np-dragging');
+    if (down) { down.consumed = true; down.nav = true; }
+  }, true);
+  viewEl.addEventListener('wheel', e => {
+    if (!(e.ctrlKey && e.altKey)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    cancelAnimationFrame(npAnim);
+    np.wheel(e.deltaY);
+    applyNp();
+  }, { capture: true, passive: false });
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey && e.altKey) || e.shiftKey || e.metaKey || (e.code !== 'Digit0' && e.code !== 'Numpad0' && e.code !== 'KeyN')) return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    npTo(e.code === 'KeyN' ? np.toggle() : np.reset());
+  }, true);
   viewEl.addEventListener('pointerdown', e => {
     // Navigation presets: which button and modifier orbit, pan and zoom (Preferences › Navigation).
     const mods = { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey }, key = ['LEFT', 'MIDDLE', 'RIGHT'][e.button];
@@ -7875,7 +7981,7 @@ export async function mount(root, backend) {
         const snapped = [...sum.values()], f2 = fastBody(bodyOf(body), splines, snapped);
         if (f2) { c.poleMoves = snapped; shownFast = f2; c.poleRows = movedNets(body, snapped); paintShownPoints(); }
       }
-      if (!!hold !== !!c.detent) { c.detent = !!hold; if (hold) toast('G1 DETENT · PULL FURTHER TO LET GO'); }
+      if (!!hold !== !!c.detent) { c.detent = !!hold; feelPulse(readout?.el, hold ? 'f-catch' : 'f-release'); if (hold) toast('G1 DETENT · PULL FURTHER TO LET GO'); }
     }
     clearPreview();
     showPreviewBody(shownFast.body);
@@ -13145,7 +13251,7 @@ export async function mount(root, backend) {
     if (!best || best.d > size) return hideReadout();
     showReadout({ gap: best.d, angle: 0, bend: 0, at: best.at, level: best.d <= 0.01 ? 'G0' : null });
     readout.el.textContent = best.d <= 0.01 ? `MEETS ${label(best.body)}` : `GAP ${len(best.d, 2)} ${U()} TO ${label(best.body)}`;
-    readout.el.dataset.level = best.d <= 0.01 ? 'held' : 'open';
+    setReadoutLevel(best.d <= 0.01 ? 'held' : 'open');
   }
   function startExtendSheet({ auto = false } = {}) {
     if (!backend.previewExtendSheet) return toast('EXTEND SHEET IS NOT IN THIS BUILD YET');
@@ -20341,6 +20447,10 @@ export async function mount(root, backend) {
       <hr>
       <button role="menuitem" data-fnav="camera" title="Camera: field of view, squish, saved views and depth of field">${icon('cam-save')}<span>CAMERA…</span></button>
       <button role="menuitem" data-fnav="plane" title="Construction plane facing the view">${icon('plane-view')}<span>PLANE FROM VIEW</span><kbd>Ctrl+Space</kbd></button>
+      <hr>
+      <div class="fnav-head">NON-PROPORTIONAL ${np.on ? `<b>${np.label()}</b>` : ''}</div>
+      <button role="menuitem" data-fnav="np-reset" title="Back to 1:1 (Ctrl+Alt+drag stretches: left both, middle H, right V; Ctrl+Alt+wheel V)" ${np.on ? '' : 'disabled'}>${icon('nav-np')}<span>BACK TO 1:1</span><kbd>Ctrl+Alt+0</kbd></button>
+      <button role="menuitem" data-fnav="np-toggle" title="Toggle between 1:1 and the last ratio">${icon('nav-np')}<span>${np.on ? '1:1' : 'LAST RATIO'}</span><kbd>Ctrl+Alt+N</kbd></button>
       <div class="fnav-row"><label class="fnav-lab" for="w3d-fnav-squish" title="Squish: compresses the perspective view along the depth (1 is none)">${icon('nav-squish')}<span>SQUISH</span></label><input id="w3d-fnav-squish" data-fnav="squish" type="range" min="0.25" max="4" step="0.05" value="${squish}"><output>${Number(squish).toFixed(2)}</output></div>`;
   }
   function closeNavMore() {
@@ -20367,6 +20477,8 @@ export async function mount(root, backend) {
     if (what === 'cam') { closeNavMore(); return useCamera(Number(b.dataset.i)); }
     if (what === 'save') { saveCamera(); return drawNavMore(); }
     if (what === 'plane') { closeNavMore(); return doAction('plane:view'); }
+    if (what === 'np-reset') { closeNavMore(); return npTo(np.reset()); }
+    if (what === 'np-toggle') { closeNavMore(); return npTo(np.toggle()); }
     if (what === 'camera') { const at = navMoreBtn; closeNavMore(); return openFpop('camera', at); }
   });
   navMore.addEventListener('input', e => {
@@ -21626,7 +21738,7 @@ export async function mount(root, backend) {
       const c = cmd;
       if (!c) return null;
       // Not every command's handle is a dot with a direction (Place carries the move gizmo).
-      const out = { id: c.id, auto: !!c.auto, cascade: c.cascadeShown?.length ?? null, dot: c.gizmo?.direction ? { at: c.gizmo.position.toArray(), dir: c.gizmo.direction.toArray(), state: c.gizmo.state } : null };
+      const out = { id: c.id, auto: !!c.auto, cascade: c.cascadeShown?.length ?? null, dot: c.gizmo?.direction ? { at: c.gizmo.position.toArray(), dir: c.gizmo.direction.toArray(), state: c.gizmo.state, feel: c.gizmo._s, knob: (() => { const p = screenOf(c.gizmo.knob.getWorldPosition(new THREE.Vector3())); return [p.x, p.y]; })() } : null };
       if (c.id === 'fillet') Object.assign(out, { body: c.body, edges: c.edges, value: c.value, angle: c.angle, max: c.bad !== null ? c.good : null });
       // Place carries the move gizmo without a transform of its own, so its offset may be unset.
       if (c.tc) Object.assign(out, { bodies: c.ids, offset: c.offset ? toUser(c.offset.toArray()) : null, angle: c.quat ? angleAbout(c.quat, c.axis) : 0, axis: c.axis, scale: c.scale, follow: c.follow?.name ?? null });

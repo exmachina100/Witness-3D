@@ -23,6 +23,9 @@ function setup() {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setSize(SIZE, SIZE, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    // Exposure matched to Studio's calibration: the measured 18% grey card (GREY CARD preset) reads
+    // about 158/255 at the sphere's centre (it read 182 at exposure 1, so every swatch looked too light).
+    renderer.toneMappingExposure = 0.7;
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.02).texture;

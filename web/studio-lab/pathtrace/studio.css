@@ -39,3 +39,43 @@ html.embedded .studio-shell>.bar{visibility:hidden;height:0;min-height:0;padding
 
 /* Rows shown only for one background choice. */
 .studio-field[hidden] { display: none !important; }
+
+/* Focus layout instruments (instruments.js): lens dial, light ball, material card. Classic shows none. */
+.inst, .inst-toggle { display: none !important; }
+html[data-layout="focus"] .inst-toggle { display: inline-flex !important; }
+html[data-layout="focus"] .inst:not([hidden]) { display: block !important; }
+.inst-dock { position: absolute; right: 16px; bottom: 72px; display: flex; gap: 12px; align-items: flex-end; z-index: 3; pointer-events: none; }
+.inst { position: relative; pointer-events: auto; background: var(--float, var(--raised)); border: 1px solid var(--rule); border-radius: 14px; padding: 8px 8px 6px; backdrop-filter: blur(14px); color: var(--ink); font-family: var(--font-data, 'JetBrains Mono', monospace); }
+.inst.inst-mat { position: absolute; left: 16px; top: 16px; z-index: 3; }
+.inst-head { font-size: 10px; letter-spacing: .08em; color: var(--muted); padding: 0 4px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px; }
+.inst svg { display: block; overflow: visible; touch-action: none; }
+.inst-track { fill: none; stroke: currentColor; stroke-opacity: .22; stroke-width: 1; }
+.inst-fill { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.inst-grad { fill: none; stroke-width: 3; }
+.inst-hit { fill: none; stroke: transparent; stroke-width: 16; cursor: grab; }
+.inst-ring.busy .inst-hit, .inst-sun.busy { cursor: grabbing; }
+.inst-tick { stroke: currentColor; stroke-opacity: .45; stroke-width: 1; }
+.inst-knob { fill: var(--float, #fff); stroke: var(--accent); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; transition: transform .16s cubic-bezier(.3,1.6,.5,1); cursor: grab; }
+.inst-ring:hover .inst-knob, .inst-ring:focus-visible .inst-knob { transform: scale(1.35); }
+.inst-ring.busy .inst-knob { transform: scale(.85); fill: var(--accent); }
+.inst-ring:focus-visible { outline: none; }
+.inst-label { font-size: 8.5px; letter-spacing: .06em; fill: currentColor; fill-opacity: .7; pointer-events: none; }
+.inst-big { font-size: 13px; fill: currentColor; pointer-events: none; }
+.inst-glass { fill: none; stroke: currentColor; stroke-opacity: .18; stroke-width: .75; stroke-dasharray: 1.5 2.5; pointer-events: none; }
+.inst-ball { stroke: currentColor; stroke-opacity: .5; stroke-width: .75; }
+.inst-sun { stroke: var(--ink); stroke-width: 1.2; cursor: grab; transform-box: fill-box; transform-origin: center; transition: transform .16s cubic-bezier(.3,1.6,.5,1); }
+.inst-sun:hover { transform: scale(1.3); }
+.inst-sun.busy { transform: scale(.85); }
+.inst-swatch { stroke: currentColor; stroke-opacity: .5; stroke-width: .75; cursor: pointer; }
+.inst-chip { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font: inherit; font-size: 9px; letter-spacing: .08em; padding: 2px 8px; border: 1px solid var(--rule); border-radius: 999px; background: transparent; color: var(--muted); }
+.inst-chip[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+.inst-toggle[aria-pressed="true"] { border-color: var(--accent) !important; box-shadow: inset 0 -2px 0 var(--accent); }
+.f-catch { animation: inst-catch .28s cubic-bezier(.2,1.9,.4,1); }
+.f-settle { animation: inst-settle .4s cubic-bezier(.3,1.7,.5,1); }
+.inst.f-rise { animation: inst-rise .32s cubic-bezier(.2,1.4,.4,1); }
+@keyframes inst-catch { 0% { transform: scale(.7); } 100% { transform: scale(1); } }
+@keyframes inst-settle { 0% { transform: scale(1); } 35% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes inst-rise { 0% { opacity: 0; transform: translateY(10px) scale(.97); } 100% { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .f-catch, .f-settle, .inst.f-rise { animation: none; } .inst-knob, .inst-sun { transition: none; } }
+/* Embedded in the app, Focus's top bar floats over the view: the material card sits under it. */
+html.embedded .inst.inst-mat { top: 68px; }
