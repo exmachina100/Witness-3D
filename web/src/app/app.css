@@ -968,3 +968,12 @@ input.scrubbing { border-color: var(--accent); }
 .seam-readout[data-level="held"] { border-color: #3ecf6b; color: #3ecf6b; }
 .seam-readout[data-level="broken"] { border-color: #ff4d4d; color: #ff4d4d; }
 .nav-ring { display: none; }
+
+/* A failing command: Plasticity's mark on its dialog (red dashed border, alert icon by the title). */
+.cmd-dialog.failed { outline: 1px dashed #ff4d5e; outline-offset: -1px; }
+.cmd-dialog .cd-alert { display: inline-flex; margin: 0 auto 0 6px; }
+.cmd-dialog .cd-alert[hidden], .cmd-dialog .cd-reason[hidden] { display: none; }
+.cmd-dialog .cd-alert .ico { width: 14px; height: 14px; color: #ff4d5e; }
+.cmd-dialog .cd-alert .ico .ac { stroke: #ff4d5e; }
+.cmd-dialog .cd-reason { margin: 0; padding: 6px 10px; font-size: 10.5px; line-height: 1.35; color: var(--muted); border-top: 1px solid var(--rule); }
+.toast { cursor: pointer; }

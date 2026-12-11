@@ -100,6 +100,7 @@ const ICONS = {
     'nav-roll-ccw': `<path d="M9 9h6v6H9z"/><path ${A} d="M19 9A8 8 0 0 0 5 9M5 4v5h5"/>`,
     'nav-flip': `<path d="M9 9h6v6H9z"/><path ${A} d="M4 12a8 8 0 0 0 16 0M20 17v-5h-5"/>`,
     // Failure banner: a no-entry sign.
+    alert: `<path d="M12 4.5l8.5 14.5h-17z"/><path ${A} d="M12 10v4.5M12 16.6v.4"/>`,
     fail: `<circle cx="12" cy="12" r="8"/><path ${A} d="M6.5 17.5l11-11"/>`,
     // The Focus nav bar: previous view (a frame with a back arrow), its "more" dropdown, turntable
     // (a plinth with a ring round it) and squish (a box pressed between two arrows).
