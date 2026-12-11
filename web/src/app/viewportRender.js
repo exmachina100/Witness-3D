@@ -654,6 +654,59 @@ export class ViewportRender {
         return c;
     }
 
+    /**
+     * Gives the tracer the scene, materials, light and camera that changed since the last call.
+     * Returns the scene key.
+     */
+    prepareTrace(view, meshes, { env = null, envIntensity = 1, envRotation = new THREE.Euler(), background = this.scene.background, backgroundBlur = 0, camKey = this.camKey } = {}) {
+        const t = this.tracer;
+        const key = this.sceneKey(meshes, env), looks = this.materialKey(meshes);
+        const lightKey = `${envIntensity}:${envRotation.y}:${background?.isColor ? background.getHexString() : `${background?.uuid}:${background?.version}`}:${backgroundBlur}`;
+        if (key !== this.traceKey || t.camera !== view) {
+            this.traceKey = key; this.traceLooks = looks; this.lightKey = lightKey;
+            t.setScene(this.traceScene(meshes, env, envIntensity, envRotation, background, backgroundBlur), view);
+            this.traceCam = camKey;
+        } else if (looks !== this.traceLooks) {
+            this.traceLooks = looks;
+            t.updateMaterials();
+        } else if (lightKey !== this.lightKey) {
+            this.lightKey = lightKey;
+            t.scene.environmentIntensity = envIntensity;
+            t.scene.environmentRotation.copy(envRotation);
+            t.scene.background = background;
+            t.scene.backgroundBlurriness = backgroundBlur;
+            t.scene.backgroundRotation.copy(envRotation);
+            t.updateEnvironment();
+        } else if (this.traceCam !== camKey) {
+            this.traceCam = camKey;
+            t.updateCamera();
+        }
+        return key;
+    }
+
+    /** How long the view has been still, in ms. */
+    stillFor(now = performance.now()) { return now - (this.lastMove ?? now); }
+
+    /**
+     * Gets Path traced ready before it is chosen: loads the tracer, gives it the scene and starts
+     * the shader compile in the background (on most GPUs the longest part of the wait).
+     * Call it only while the view is still; it draws nothing.
+     */
+    warmTracer(camera, { env = null, envIntensity = 1, envRotation = new THREE.Euler(), background = this.scene.background, backgroundBlur = 0, dof = null } = {}) {
+        if (this.tracerState === 'none') { this.startTracer(); return false; }
+        if (this.tracerState !== 'ready' || this.tracer.isCompiling) return false;
+        const meshes = this.meshes();
+        if (!meshes.length) return false;
+        const camKey = `${this.camKey}|${dof ? `${dof.fStop}:${dof.focusDistance.toFixed(3)}` : ''}`;
+        const key = this.prepareTrace(this.tracedCamera(camera, dof), meshes, { env, envIntensity, envRotation, background, backgroundBlur, camKey });
+        if (key === this.warmKey) return false;
+        this.warmKey = key;
+        // The tracer compiles on the GPU's own threads (compileAsync) when its material asks for it.
+        const m = this.tracer._pathTracer?.material;
+        if (m) { m.onBeforeRender?.(); m.needsUpdate = true; }
+        return true;
+    }
+
     renderTraced(camera, { busy = false, env = null, envIntensity = 1, envRotation = new THREE.Euler(), background = this.scene.background, backgroundBlur = 0, dof = null } = {}) {
         if (this.tracerState === 'none') this.startTracer();
         const meshes = this.meshes();
@@ -666,27 +719,7 @@ export class ViewportRender {
         }
         try {
             const t = this.tracer;
-            const key = this.sceneKey(meshes, env), looks = this.materialKey(meshes);
-            const lightKey = `${envIntensity}:${envRotation.y}:${background?.isColor ? background.getHexString() : `${background?.uuid}:${background?.version}`}:${backgroundBlur}`;
-            if (key !== this.traceKey || t.camera !== view) {
-                this.traceKey = key; this.looksKey = looks; this.lightKey = lightKey;
-                t.setScene(this.traceScene(meshes, env, envIntensity, envRotation, background, backgroundBlur), view);
-                this.traceCam = camKey;
-            } else if (looks !== this.looksKey) {
-                this.looksKey = looks;
-                t.updateMaterials();
-            } else if (lightKey !== this.lightKey) {
-                this.lightKey = lightKey;
-                t.scene.environmentIntensity = envIntensity;
-                t.scene.environmentRotation.copy(envRotation);
-                t.scene.background = background;
-                t.scene.backgroundBlurriness = backgroundBlur;
-                t.scene.backgroundRotation.copy(envRotation);
-                t.updateEnvironment();
-            } else if (this.traceCam !== camKey) {
-                this.traceCam = camKey;
-                t.updateCamera();
-            }
+            const key = this.prepareTrace(view, meshes, { env, envIntensity, envRotation, background, backgroundBlur, camKey });
             if (this.denoise) this.drawGuide(view, meshes, `${camKey}#${key}`);
             if (t.samples < this.maxSamples) {
                 if (t.samples < 1) this.renderRendered(camera, { busy: true });

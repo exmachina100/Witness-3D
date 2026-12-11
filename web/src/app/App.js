@@ -4229,6 +4229,16 @@ export async function mount(root, backend) {
       exposure: view.finish?.exposure ?? 1,
     };
   }
+  /** What Path traced lights the scene with. */
+  function traceArgs() {
+    return { env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness, dof: dofNow() };
+  }
+  // Path traced is made ready while Rendered stays still for a short time, so the first traced
+  // picture comes sooner. Off: Preferences > Performance.
+  function warmTraced() {
+    if (prefs.performance?.prepareTraced === false || cmd || pointerHeld || viewRender.stillFor() < 1500) return;
+    viewRender.warmTracer(camera, traceArgs());
+  }
   /** Draws Rendered or Path traced; false when the mode is drawn the usual way (or fell back). */
   function drawShading() {
     if (!viewRender) return false;
@@ -4238,10 +4248,12 @@ export async function mount(root, backend) {
     if (mode === 'rendered') {
       const gpu = webgpuFor();
       if (gpu && viewRender.renderGpu(camera, gpu, gpuLook(gpu))) return true;
-      return viewRender.renderRendered(camera, { dof: dofNow() });
+      const drawn = viewRender.renderRendered(camera, { dof: dofNow() });
+      warmTraced();
+      return drawn;
     }
     if (mode !== 'traced') return false;
-    const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness, dof: dofNow() });
+    const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, ...traceArgs() });
     if (out) {
       const text = viewRender.tracerState === 'ready' ? `${viewRender.samples ?? 0}/${viewRender.maxSamples}` : viewRender.tracerState === 'loading' ? '…' : '';
       if (out.textContent !== text) out.textContent = text;

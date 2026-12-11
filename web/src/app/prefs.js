@@ -106,6 +106,8 @@ export const PREF_FIELDS = {
         { key: 'facetQuality', label: 'CPU FACET QUALITY', type: 'number', value: 1, min: 0.25, max: 4 },
         { key: 'zoomFacets', label: 'FINER FACETS WHEN ZOOMED IN', type: 'bool', value: true },
         { key: 'aoShader', label: 'AMBIENT OCCLUSION IN SHADER MODE', type: 'bool', value: false },
+        // Path traced is loaded and compiled while Rendered is still, so its first picture comes sooner.
+        { key: 'prepareTraced', label: 'PREPARE PATH TRACED IN RENDERED', type: 'bool', value: true },
         // Rendered mode on WebGPU (a test): three.js's WebGPU renderer with screen-space bounce light. WebGL stays the default.
         { key: 'renderer', label: 'RENDERED WITH (WEBGPU IS A TEST)', type: 'choice', value: 'webgl', options: ['webgl', 'webgpu'] },
     ],
