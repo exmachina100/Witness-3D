@@ -2347,15 +2347,28 @@ export async function mount(root, backend) {
     }
   }
   /** Apply a node: the result stays as it is and no longer follows. */
-  function applyNodes(list) {
+  async function applyNodes(list) {
     if (!list.length) return;
+    // A Loft or Sweep joined into a body keeps the body as it was before: no longer needed.
+    const bases = [...new Set(list.map(l => l.options?.base).filter(b => b != null && bodyOf(b)))];
     for (const l of list) links.drop(l);
+    if (bases.length) {
+      try { await showScene(await backend.deleteBodies(bases)); record(`DELETE ${bases.map(label).join(' ')}`, bases[0], label(bases[0])); } catch (e) { toast(say(e)); }
+    }
     toast(list.length > 1 ? `${list.length} NODES APPLIED` : 'NODE APPLIED');
     lightNode(null); drawConstraintMarks(); drawOverlays(); seamBar(); renderNodes();
   }
   /** Delete nodes: unlinked, and the bodies they made deleted (one undo step). */
   async function deleteNodes(list) {
     if (!list.length) return;
+    // A Loft or Sweep joined into a body: deleting it puts the body back as it was before.
+    const joined = list.filter(l => l.options?.base != null && bodyOf(l.options.base) && bodyOf(l.out.body));
+    list = list.filter(l => !joined.includes(l));
+    for (const l of joined) {
+      links.drop(l);
+      try { await showScene(await backend.adoptBody({ into: l.out.body, from: l.options.base })); record(`REMOVE ${LINK_NAMES.form} FROM ${label(l.out.body)}`, l.out.body); } catch (e) { toast(say(e)); }
+    }
+    if (!list.length) { lightNode(null); drawConstraintMarks(); seamBar(); renderNodes(); selectionChanged({ quiet: true }); return; }
     const made = [...new Set(list.filter(l => !holdsOnly(l) && l.out.body != null && bodyOf(l.out.body)).map(l => l.out.body))];
     for (const l of list) links.drop(l);
     lightNode(null);
@@ -2389,7 +2402,7 @@ export async function mount(root, backend) {
       const text = nodeText(l, role), only = holdsOnly(l);
       li.innerHTML = `<i class="ndot" aria-hidden="true"></i><button class="nname" title="${text}: click for its options${role === 'in' ? ' (this body feeds it)' : ''}">${text}</button>`
         + `<button class="nbtn" data-nact="apply" title="Apply: keep the shape and remove the link" aria-label="Apply node">${icon('apply')}</button>`
-        + `<button class="nbtn" data-nact="delete" title="${only ? 'Remove the link. The sheet keeps its shape.' : `Delete the node and ${label(l.out.body)}, which it made`}" aria-label="Delete node">${icon('delete')}</button>`;
+        + `<button class="nbtn" data-nact="delete" title="${l.options?.base != null ? `Delete the node. ${label(l.out.body)} goes back to its shape before.` : only ? 'Remove the link. The sheet keeps its shape.' : `Delete the node and ${label(l.out.body)}, which it made`}" aria-label="Delete node">${icon('delete')}</button>`;
       li.onpointerenter = () => lightNode(l);
       li.onpointerleave = () => lightNode(null);
       li.querySelector('.nname').onclick = e => { e.stopPropagation(); linkMenu(e, l); };
@@ -2824,6 +2837,20 @@ export async function mount(root, backend) {
     }
     // Distance: the same share of the path as it is now.
     if (path && distance != null) full.pathCurve = curvePart(curveById(ids[regions]), distance);
+    // Into a body (Union, Difference, Intersect): the body as it was before (kept, disabled, as
+    // `base`) copied, the new shape joined into the copy, and the copy put in the body's place.
+    if (l.options.base != null) {
+      if (!bodyOf(l.options.base)) throw new Error('the body as it was before is gone');
+      const { ids: [copy] } = await backend.duplicateBodies([l.options.base]);
+      let steps = 1;
+      try {
+        const made = await backend.commitForm({ ...full, replace: undefined, target: copy, op: l.options.op });
+        steps++;
+        await showScene(await backend.adoptBody({ into: l.out.body, from: made.id ?? copy }));
+        steps++;
+      } catch (e) { let list; for (let i = 0; i < steps; i++) list = await backend.undo(); await showScene(list); throw e; }
+      return { text: `${String(req.kind ?? 'form').toUpperCase()} ${l.options.op.toUpperCase()}`, steps };
+    }
     const { scene: list } = await backend.commitForm(full);
     await showScene(list);
     return `${String(req.kind ?? 'form').toUpperCase()}`;
@@ -5087,6 +5114,9 @@ export async function mount(root, backend) {
     // An extended sheet edited by hand is no longer its link's start sheet carried on: let go.
     if (typeof entry.id === 'number' && !entry.local && !entry.live) {
       for (const l of links.links.filter(l => l.kind === 'extend-sheet' && l.out.body === entry.id)) { links.drop(l); toast('EXTEND SHEET LINK LET GO: THE SHEET WAS EDITED'); }
+      // A Loft or Sweep joined into a body is made again from the body as it was before: an edit
+      // by hand would be lost, so the link lets go.
+      for (const l of links.links.filter(l => l.kind === 'form' && l.options?.base != null && l.out.body === entry.id)) { links.drop(l); toast('LIVE LINK LET GO: THE BODY WAS EDITED'); }
     }
     if (typeof entry.id === 'number' && !entry.constrained) {
       const due = constraints.bodyEdited(entry.id);
@@ -8182,31 +8212,43 @@ export async function mount(root, backend) {
     // round reaches where it meets its neighbours.
     clearTimeout(c.seamTimer);
     hideReadout();
-    if (v > 0 && !more.length && backend.previewSeams && prefs.commands.liveLinks) c.seamTimer = setTimeout(() => filletReadout(c, body, n, v), 350);
+    if (backend.previewSeams && prefs.commands.liveLinks) {
+      const parts = [{ id: c.body, edges: c.edges, shown: body }, ...(c.others ?? []).map((o, i) => ({ id: o.body, edges: o.edges, shown: more[i] }))];
+      c.seamTimer = setTimeout(() => filletReadout(c, parts, n, v), 350);
+    }
   }
   /**
-   * Measure the previewed fillet's rails (the edges where the round meets the faces beside it):
-   * the worst gap, angle and curvature difference, shown on that rail as the seam readout. The
-   * rails are the preview's edges lying about a radius from a picked edge and about as long.
+   * Measure the previewed fillet's or chamfer's rails (the edges where it meets the faces beside
+   * it) on every body it is on: the worst gap, angle and curvature difference, shown on that rail
+   * as the seam readout. The rails are each preview's edges lying about the setback from a picked
+   * edge (the radius, a chamfer's two distances, a variable point's size) and about as long.
    */
-  async function filletReadout(c, body, n, v) {
-    const orig = bodyOf(c.body);
-    if (!orig || cmd !== c || n !== c.sent) return;
-    const picked = c.edges.map(e => edgeMark(orig.edges[e] ?? [])).filter(Boolean);
+  async function filletReadout(c, parts, n, v) {
+    if (cmd !== c || n !== c.sent) return;
+    const size = Math.abs(v), sizes = [1];
+    if (v < 0 && c.chamferShape !== 'apex') sizes.push(Math.tan(c.angle * DEG));
+    if (v > 0 || (v < 0 && c.chamferShape !== 'apex')) for (const p of c.vars) sizes.push(p.scale);
+    const lo = size * Math.min(...sizes), hi = size * Math.max(...sizes);
     const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-    const rails = body.edges.map((e, i) => ({ i, m: edgeMark(e) })).filter(x => x.m && picked.some(p => { const d = far(x.m.mid, p.mid); return d > 0.3 * v && d < 1.6 * v && Math.abs(x.m.length - p.length) < 0.3 * p.length + 2 * v; })).slice(0, 6);
     const tol = { g0: 0.01, g1: 0.5, g2: 5, g3: 5 }, rank = { none: 0, G0: 1, G1: 2, G2: 3, G3: 3 };
-    let worst = null;
-    for (const r of rails) {
-      let s;
-      try { s = await checkSeam(backend, { body: 'preview', edge: r.i }, { n: 16, tol, g3: false }); } catch { continue; }
-      if (cmd !== c || n !== c.sent) return;
-      if (!worst || rank[s.level] < rank[worst.s.level] || (rank[s.level] === rank[worst.s.level] && s.worst.angle > worst.s.worst.angle)) worst = { s, at: r.m.mid };
+    let worst = null, seen = 0;
+    for (const { id, edges, shown } of parts) {
+      const orig = bodyOf(id);
+      if (!orig || !shown) continue;
+      const picked = edges.map(e => edgeMark(orig.edges[e] ?? [])).filter(Boolean);
+      const rails = shown.edges.map((e, i) => ({ i, m: edgeMark(e) })).filter(x => x.m && picked.some(p => { const d = far(x.m.mid, p.mid); return d > 0.3 * lo && d < 1.6 * hi && Math.abs(x.m.length - p.length) < 0.3 * p.length + 2 * hi; })).slice(0, 6);
+      for (const r of rails) {
+        if (seen++ >= 12) break;
+        let s;
+        try { s = await checkSeam(backend, { body: `preview:${id}`, edge: r.i }, { n: 16, tol, g3: false }); } catch { continue; }
+        if (cmd !== c || n !== c.sent) return;
+        if (!worst || rank[s.level] < rank[worst.s.level] || (rank[s.level] === rank[worst.s.level] && s.worst.angle > worst.s.worst.angle)) worst = { s, at: r.m.mid };
+      }
     }
     if (!worst || cmd !== c || n !== c.sent) return;
-    const w = worst.s.worst;
-    showReadout({ level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0, at: worst.at });
-    readout.el.textContent = `FILLET · ${readoutText({ level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0 })}`;
+    const w = worst.s.worst, seam = { level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0 };
+    showReadout({ ...seam, at: worst.at });
+    readout.el.textContent = `${v < 0 ? 'CHAMFER' : 'FILLET'} · ${readoutText(seam)}`;
   }
 
   /**
@@ -18790,7 +18832,7 @@ export async function mount(root, backend) {
     c.hint = hint;
     c.onSelection = () => drawOverlays();
     c.key = action => {
-      if (action === 'live') { c.live = !c.live; liveChip(); toast(c.live ? 'LIVE: THE SHAPE FOLLOWS ITS CURVES (NEW BODY ONLY)' : 'LIVE OFF'); return true; }
+      if (action === 'live') { c.live = !c.live; liveChip(); toast(c.live ? 'LIVE: THE SHAPE FOLLOWS ITS CURVES' : 'LIVE OFF'); return true; }
       // A and Shift+T, as in Plasticity: the pointer sets the angle (round the axis) or the wall
       // thickness (how far it moves from where the key was pressed); a click keeps it. Before the
       // axis is placed, they type the value instead.
@@ -19135,15 +19177,22 @@ export async function mount(root, backend) {
     const req = formRequest(c);
     if (!req) return endCmd('cancelled');
     try {
-      const { id, scene: list } = await backend.commitForm(req);
+      // LIVE into a body: the body as it was before kept as a disabled copy, so the link can make
+      // the boolean again (one history step with the commit).
+      const into = c.live && req.op !== 'new' && !req.keep && req.target != null && backend.duplicateBodies && backend.adoptBody;
+      const base = into ? (await backend.duplicateBodies([req.target])).ids[0] : null;
+      let id, list;
+      try { ({ id, scene: list } = await backend.commitForm(req)); }
+      catch (e) { if (base != null) await showScene(await backend.undo()); throw e; }
       endCmd('committed');
       const what = c.id === 'revolve' ? `REVOLVE ${c.angle}°${c.thickness ? ` T ${c.thickness}` : ''}` : c.id === 'loft' ? `LOFT ×${c.regions.length}${c.guides.length ? ` · ${c.guides.length} GUIDES` : ''}` : `SWEEP${c.twist ? ` ${c.twist}°` : ''}${c.scale !== 1 ? ` ×${c.scale}` : ''}${c.guides.length ? ` · ${c.guides.length === 2 ? '2 GUIDES' : 'GUIDE'} ${c.method.toUpperCase()}` : ''}${c.align === 'parallel' ? ' · PARALLEL' : ''}${c.corner === 'round' ? ' · ROUND' : ''}`;
       // LIVE (a new body): made again in place when what it was made from changes: its curves,
       // the face it was swept or revolved from, the body edges it took as guides. A boolean into
-      // a body is not linked (the body as it was before is not kept).
-      const live = c.live && req.op === 'new';
-      if (c.live && !live) toast('LIVE LINKS A NEW LOFT, SWEEP OR REVOLVE; A BOOLEAN INTO A BODY STAYS AS IT IS');
-      record(`${what}${req.op === 'new' ? '' : ` ${req.op.toUpperCase()}`}${req.keep && req.op !== 'new' ? ' · KEEP TOOLS' : ''}${live ? ' · LIVE' : ''}`, id);
+      // a body (Union, Difference, Intersect) keeps the body as it was before as a disabled copy.
+      const live = c.live && (req.op === 'new' || base != null);
+      if (c.live && !live) toast('NOT LINKED. LIVE DOES NOT LINK A BOOLEAN THAT KEEPS ITS TOOLS (T).');
+      pushStep({ text: `${what}${req.op === 'new' ? '' : ` ${req.op.toUpperCase()}`}${req.keep && req.op !== 'new' ? ' · KEEP TOOLS' : ''}${live ? ' · LIVE' : ''}`, id, tag: label(id), sources: opSources ?? [], ...(base != null && { steps: 2 }) });
+      if (base != null) { org.setDisabled([base], true); organised(); renderOutliner(); renderTotals(); }
       await showScene(list);
       if (live) {
         const { regions, path, guides, profile, face, holes, pathCurve, ...rest } = req;
@@ -19154,7 +19203,7 @@ export async function mount(root, backend) {
         const ins = [...regions.map(r => ({ curve: [r] })), ...(path != null ? [{ curve: [path] }] : []),
           ...sent.map(g => g.key ? { body: g.body, mark: edgeMark(edgeNow(g.body, g.n)) } : { curve: [g] }),
           ...(pmark ? [{ body: c.profile.body, face: pmark }] : [])];
-        const options = { req: rest, regions: regions.length, path: path != null, guides: sent.length, ...(pathCurve && { distance: c.distance }), ...(pmark && { face: c.profile.face ? 'curved' : 'flat' }) };
+        const options = { req: rest, regions: regions.length, path: path != null, guides: sent.length, ...(pathCurve && { distance: c.distance }), ...(pmark && { face: c.profile.face ? 'curved' : 'flat' }), ...(base != null && { base, op: req.op }) };
         if (c.profile && !pmark) { toast('LIVE: THE PROFILE FACE COULD NOT BE MARKED · NOT LINKED'); ins.length = 0; }
         setTimeout(() => {
           const l = ins.length ? addLink({ kind: 'form', out: { body: id }, ins, options }) : null;

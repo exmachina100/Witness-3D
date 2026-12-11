@@ -1058,7 +1058,7 @@ pub fn preview_blend(m: &Model, req: BlendRequest) -> Option<Result<Body, ApiErr
         let solid = doc.preview_blend(req.body, &req.params())?;
         let shown = body(&doc.kernel, req.body, &solid)?;
         // Kept so the seams of the preview can be measured (`preview` in the edge requests).
-        doc.ghost = Some(solid);
+        doc.ghosts.insert(req.body, solid);
         Ok(shown)
     })
 }
@@ -2135,7 +2135,7 @@ pub struct EdgeCurvatureRequest {
     pub edge: u32,
     #[serde(default)]
     pub n: Option<usize>,
-    /// Measure the last fillet preview and not `body`.
+    /// Measure `body`'s last fillet preview and not the body.
     #[serde(default)]
     pub preview: bool,
 }
@@ -2154,7 +2154,7 @@ pub fn curve_regions(m: &Model, req: CurveRegionsRequest) -> Result<Vec<Body>, A
 pub fn edge_curvature(m: &Model, req: EdgeCurvatureRequest) -> Result<Vec<w3d_kernel::CombTooth>, ApiError> {
     m.call(move |doc| {
         let n = req.n.unwrap_or(160).clamp(1, 2000);
-        Ok(if req.preview { doc.preview_edge_curvature(req.edge, n)? } else { doc.edge_curvature(req.body, req.edge, n)? })
+        Ok(if req.preview { doc.preview_edge_curvature(req.body, req.edge, n)? } else { doc.edge_curvature(req.body, req.edge, n)? })
     })
 }
 
@@ -2926,7 +2926,7 @@ pub struct EdgeFacesRequest {
 pub fn edge_faces(m: &Model, req: EdgeFacesRequest) -> Result<Vec<f64>, ApiError> {
     m.call(move |doc| {
         let pts: Vec<DVec3> = req.points.iter().map(|p| DVec3::from(*p)).collect();
-        Ok(if req.preview { doc.preview_edge_faces(req.edge, &pts)? } else { doc.edge_faces(req.body, req.edge, &pts)? })
+        Ok(if req.preview { doc.preview_edge_faces(req.body, req.edge, &pts)? } else { doc.edge_faces(req.body, req.edge, &pts)? })
     })
 }
 

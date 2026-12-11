@@ -3773,14 +3773,49 @@ inline std::unique_ptr<W3dResult> w3d_cut(const TopoDS_Shape &shape, rust::Slice
     if (!mk.IsDone() || mk.HasErrors()) throw std::runtime_error("the body could not be cut there");
     std::vector<TopoDS_Shape> pieces;
     for (TopExp_Explorer ex(mk.Shape(), TopAbs_SOLID); ex.More(); ex.Next()) pieces.push_back(ex.Current());
-    // A sheet of one face: its pieces are the faces the cut leaves, the largest first.
+    // A sheet: its pieces are the faces the cut leaves, those that still share one of the sheet's
+    // own edges kept together as one sheet, the largest first.
     bool sheet = pieces.empty() && !TopExp_Explorer(shape, TopAbs_SOLID).More();
     if (sheet) {
-      TopTools_IndexedMapOfShape own;
-      TopExp::MapShapes(shape, TopAbs_FACE, own);
-      if (own.Extent() != 1) throw std::runtime_error("cutting a sheet of several faces is not in this build yet; unjoin it and cut its faces");
-      for (TopExp_Explorer ex(mk.Shape(), TopAbs_FACE); ex.More(); ex.Next()) pieces.push_back(ex.Current());
-      if (pieces.size() < 2) throw std::runtime_error("the cutters do not cross the sheet");
+      TopTools_IndexedMapOfShape faces, own;
+      TopExp::MapShapes(mk.Shape(), TopAbs_FACE, faces);
+      TopTools_IndexedMapOfShape edges;
+      TopExp::MapShapes(shape, TopAbs_EDGE, edges);
+      for (int i = 1; i <= edges.Extent(); i++) {
+        if (mk.IsDeleted(edges(i))) continue;
+        const TopTools_ListOfShape &m = mk.Modified(edges(i));
+        if (m.IsEmpty()) own.Add(edges(i));
+        for (TopTools_ListIteratorOfListOfShape it(m); it.More(); it.Next()) own.Add(it.Value());
+      }
+      int n = faces.Extent();
+      std::vector<int> group(n);
+      for (int i = 0; i < n; i++) group[i] = i;
+      auto top = [&](int i) { while (group[i] != i) i = group[i]; return i; };
+      std::vector<TopTools_IndexedMapOfShape> kept(n);
+      for (int i = 0; i < n; i++) {
+        TopTools_IndexedMapOfShape fe;
+        TopExp::MapShapes(faces(i + 1), TopAbs_EDGE, fe);
+        for (int k = 1; k <= fe.Extent(); k++) if (own.Contains(fe(k))) kept[i].Add(fe(k));
+      }
+      for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) {
+        if (top(i) == top(j)) continue;
+        for (int k = 1; k <= kept[i].Extent(); k++) if (kept[j].Contains(kept[i](k))) { group[top(j)] = top(i); break; }
+      }
+      std::vector<int> tops;
+      for (int i = 0; i < n; i++) if (top(i) == i) tops.push_back(i);
+      if (tops.size() < 2) throw std::runtime_error("the cutters do not cross the sheet");
+      for (int t : tops) {
+        std::vector<int> part;
+        for (int i = 0; i < n; i++) if (top(i) == t) part.push_back(i);
+        if (part.size() == 1) { pieces.push_back(faces(part[0] + 1)); continue; }
+        BRepBuilderAPI_Sewing sew(1e-6, true, true, true, false);
+        for (int i : part) sew.Add(faces(i + 1));
+        sew.Perform();
+        TopTools_IndexedMapOfShape shells;
+        TopExp::MapShapes(sew.SewedShape(), TopAbs_SHELL, shells);
+        if (shells.Extent() != 1) throw std::runtime_error("the cut sheet could not be put together again");
+        pieces.push_back(shells(1));
+      }
     }
     if (pieces.size() < 2) throw std::runtime_error("the curve does not cut the body; draw it across the solid");
     auto vol = [sheet](const TopoDS_Shape &s) { GProp_GProps g; if (sheet) BRepGProp::SurfaceProperties(s, g); else BRepGProp::VolumeProperties(s, g); return g.Mass(); };
