@@ -67,4 +67,4 @@ G with one open edge of a B-spline sheet picked starts **Drag Edge** (instead of
 ## Extend Sheet gap readout
 
 - While Extend Sheet previews, a chip at the nearest open edge of another shown sheet says how far the extended sheet's edges still are from it ("GAP 3.70 MM TO B-03"), green "MEETS B-03" within 0.01 mm. The other sheets' open edges are read once per command (backend.boundaryEdges). Beyond Plasticity.
-- Seen while testing (not changed here): in the browser, Natural extension of a flat 80 mm sheet by 12 / 20 mm reached about 13 / 24 mm.
+- Fixed 2026-12-11: the browser's Natural extension solved its run from the side's speed only, so a sheet whose parameter speeds up toward the side overshot (20 mm asked, about 24 mm made); the run is now solved so the rows' mean arc length is the distance (ExtendSheet.js naturalLength).
