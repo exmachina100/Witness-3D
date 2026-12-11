@@ -135,11 +135,11 @@ test('raise degree on a whole solid fits its flat and round faces first', () => 
     const { shape, rebuilt } = raiseFaces(c);
     assert.equal(rebuilt.length, count(c, 'TopAbs_FACE'));
     // Flat caps start as the exact 2 x 2 degree-1 spline, so one raise gives 3 x 3; the round side
-    // is fitted at degree 3 first.
-    const flat = rebuilt.filter(f => f.degree[0] === 2), round = rebuilt.filter(f => f.degree[0] === 4);
+    // is the exact rational spline (four quarter arcs by a line, degree 2 x 1) raised to 3 x 2.
+    const flat = rebuilt.filter(f => f.degree[0] === 2), round = rebuilt.filter(f => f.degree[0] === 3);
     assert.equal(flat.length, 2, JSON.stringify(rebuilt));
     assert.ok(flat.every(f => f.poles[0] === 3 && f.poles[1] === 3 && f.deviation < 1e-9), JSON.stringify(rebuilt));
-    assert.ok(round.length === 1 && round[0].deviation <= 1e-3, JSON.stringify(rebuilt));
+    assert.ok(round.length === 1 && round[0].degree[1] === 2 && round[0].poles[1] === 3 && round[0].deviation < 1e-9, JSON.stringify(rebuilt));
     assert.equal(count(shape, 'TopAbs_SOLID'), 1);
-    close(volume(shape), Math.PI * 250, 0.5);
+    close(volume(shape), Math.PI * 250, 1e-6);
 });

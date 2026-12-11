@@ -67,6 +67,16 @@ their rows rest on the 2026-11-24 reading until re-read.
 - Match Face, Side: Front (manual: "the Face will be matched to the front Face of the selected
   surface"): still missing. What the option changes cannot be told from the manual line or its
   video, so it is left as unknown rather than guessed.
+- Slot (manual: "Width: Sets the slot's width", D sets the width): with Slot on, Offset Curve's field
+  reads WIDTH and holds the full width (it was the offset to each side, half of it). Match.
+- Unjoin Shells (manual: "Separate all Faces from selected Solids or Sheets into individual Faces"):
+  Alt+J with whole bodies selected now makes every face of each selected body a sheet, for several
+  bodies at once (one undo step per body). It used to split a body of several pieces into its pieces
+  and take one body at a time; that split stays in the palette as Unjoin pieces. Match.
+- Re-read on 2026-12-11 with nothing to change: Revolve (the page names Normal, Binormal and Tangent
+  with no key and no explanation: unknown, not built), Unwrap Face (no dialog on the page; ours ends
+  in Move as the 2026-12-07 videos show), Vertex Align (the sliding start/end handles for Partial
+  alignment are still a typed Parameter here: differs).
 
 ## 1. Sketching and primitive tools
 

@@ -151,6 +151,7 @@ import { cascadeBackend, edgeSide } from '../liveCascade.js';
 import { DETENT, g1Detent, g2Detent } from '../poleDetent.js';
 import { LinkGraph, edgeMark, faceMark, findEdge, findFace, headOf, keyOf as linkKey } from '../links.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
+import { checkSeam } from '../seamCheck.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
 import { SOLVER_CONTINUITY, seamSolveRequest } from '../seamSolver.js';
 import { g3Blend } from '../g3Blend.js';
@@ -365,7 +366,7 @@ const FOCUS_TOOLS = {
 function focusDockHTML() {
   const tab = ([id, name, ico, tip], i) => `<button role="tab" class="fd-tab" data-fdtab="${id}" aria-selected="${i === 1}" title="${tip}">${icon(ico)}<span>${name}</span></button>`;
   return `<section class="fdock" data-id="fdock" aria-label="Dock">
-      <div class="fd-part fd-ctx"><div class="fd-what"><span class="fd-ico" data-id="fd-ico">${icon('mode-solid')}</span><span data-id="fd-what">NOTHING SELECTED</span><button class="fd-nodes" data-id="fd-nodes" hidden title="Nodes: the live links that make or follow this body (apply, delete, options)" aria-label="Nodes">${icon('nodes')}<span>NODES</span></button></div><div class="fd-cmd" data-id="fd-cmd"></div></div>
+      <div class="fd-part fd-ctx"><div class="fd-what"><span class="fd-ico" data-id="fd-ico">${icon('mode-solid')}</span><span data-id="fd-what">NOTHING SELECTED</span><button class="fd-nodes" data-id="fd-nodes" hidden title="Nodes: the live links of this body" aria-label="Nodes">${icon('nodes')}<span>NODES</span></button></div><div class="fd-cmd" data-id="fd-cmd"></div></div>
       <div class="fd-part fd-verbs"><div class="fd-tabs" role="tablist" aria-label="Tools by verb">${FOCUS_TABS.map(tab).join('')}</div>
         <div class="fd-panes">${FOCUS_TABS.map(([id], i) => `<div class="fd-pane" role="tabpanel" data-fdpane="${id}"${i === 1 ? '' : ' hidden'}></div>`).join('')}</div></div>
       <div class="fd-part fd-snap"><div class="fd-snaps">
@@ -573,7 +574,7 @@ const SHELL = `
         </dl>
         <div class="geo" data-id="geo" hidden>
           <div class="nodes-head"><span>SURFACE</span><span class="nodes-n" data-id="geo-name"></span></div>
-          <div class="geo-grid" title="The picked sheet's degree and spans each way: a step rebuilds it in place and its nodes meet again">
+          <div class="geo-grid" title="Degree and spans of the sheet. A step rebuilds the sheet.">
             <span></span><span>DEGREE</span><span>SPANS</span>
             <span>U</span><span class="geo-step"><button class="nbtn" data-geo="du" data-d="-1" title="Degree along U: one fewer" aria-label="Degree along U: one fewer">${icon('fewer')}</button><output data-id="geo-du">—</output><button class="nbtn" data-geo="du" data-d="1" title="Degree along U: one more" aria-label="Degree along U: one more">${icon('more')}</button></span><span class="geo-step"><button class="nbtn" data-geo="su" data-d="-1" title="Spans along U: one fewer" aria-label="Spans along U: one fewer">${icon('fewer')}</button><output data-id="geo-su">—</output><button class="nbtn" data-geo="su" data-d="1" title="Spans along U: one more" aria-label="Spans along U: one more">${icon('more')}</button></span>
             <span>V</span><span class="geo-step"><button class="nbtn" data-geo="dv" data-d="-1" title="Degree along V: one fewer" aria-label="Degree along V: one fewer">${icon('fewer')}</button><output data-id="geo-dv">—</output><button class="nbtn" data-geo="dv" data-d="1" title="Degree along V: one more" aria-label="Degree along V: one more">${icon('more')}</button></span><span class="geo-step"><button class="nbtn" data-geo="sv" data-d="-1" title="Spans along V: one fewer" aria-label="Spans along V: one fewer">${icon('fewer')}</button><output data-id="geo-sv">—</output><button class="nbtn" data-geo="sv" data-d="1" title="Spans along V: one more" aria-label="Spans along V: one more">${icon('more')}</button></span>
@@ -581,7 +582,7 @@ const SHELL = `
           <span class="hint geo-hint" data-id="geo-hint" hidden></span>
         </div>
         <div class="nodes" data-id="nodes" hidden>
-          <div class="nodes-head"><span>NODES</span><span class="nodes-n" data-id="nodes-n"></span><span class="nodes-all"><button class="nbtn" data-id="nodes-apply" title="Apply all: keep the shape as it is now and stop following (every node of this body is unlinked)" aria-label="Apply all nodes">${icon('apply')}</button><button class="nbtn" data-id="nodes-delete" title="Delete all: unlink every node of this body and delete what the nodes made" aria-label="Delete all nodes">${icon('delete')}</button></span></div>
+          <div class="nodes-head"><span>NODES</span><span class="nodes-n" data-id="nodes-n"></span><span class="nodes-all"><button class="nbtn" data-id="nodes-apply" title="Apply all: keep the shape and remove the links" aria-label="Apply all nodes">${icon('apply')}</button><button class="nbtn" data-id="nodes-delete" title="Delete all: remove the links and delete the bodies they made" aria-label="Delete all nodes">${icon('delete')}</button></span></div>
           <ul class="nodes-list" data-id="nodes-list" role="list"></ul>
         </div>
       </div>
@@ -961,7 +962,7 @@ const SHELL = `
       <div class="field"><label>CURVES</label><output data-id="cut-curves">0</output></div>
       <div class="field"><label>FACES</label><output data-id="cut-faces">0</output></div>
       <div class="chips"><button data-id="cut-plane" aria-pressed="false"><kbd>P</kbd>PLANE</button><button data-id="cut-screen" aria-pressed="false" title="Screen space: the curves cut straight into the view (S)"><kbd>S</kbd>SCREEN SPACE</button><button data-id="cut-extend" aria-pressed="false" title="Extend: open curves carry straight on past their ends, so a short one cuts right through (E)"><kbd>E</kbd>EXTEND</button></div>
-      <div class="chips"><button data-id="cut-live" aria-pressed="false" title="Live (L): one-face sheets cut by faces or curves stay linked to their cutters, and are trimmed again when a cutter changes (beyond Plasticity)"><kbd>L</kbd>LIVE</button></div>
+      <div class="chips"><button data-id="cut-live" aria-pressed="false" title="Live (L): the cut sheets follow their cutters. Move a cutter and the sheets are cut again."><kbd>L</kbd>LIVE</button></div>
       <div class="field"><label>PIECES</label><output data-id="cut-pieces">—</output></div>
     </div>
     <div class="sec" data-panel="draft" hidden>
@@ -1008,7 +1009,7 @@ const SHELL = `
         <button data-proj="screen" title="Screen space: along the view (S)" aria-pressed="false"><kbd>S</kbd>SCREEN SPACE</button>
       </div>
       <div class="field"><label>DIRECTION</label><output data-id="proj-dir">—</output></div>
-      <div class="chips"><button data-id="proj-live" aria-pressed="false" title="Live (L): the curves where two bodies meet stay linked to both bodies and are drawn again when either changes (beyond Plasticity)"><kbd>L</kbd>LIVE</button></div>
+      <div class="chips"><button data-id="proj-live" aria-pressed="false" title="Live (L): the curve follows the two bodies. Change a body and the curve is made again."><kbd>L</kbd>LIVE</button></div>
       <div class="field"><label>CURVES</label><output data-id="proj-count">0</output></div>
     </div>
     <div class="sec" data-panel="patch" hidden>
@@ -1317,7 +1318,7 @@ const SHELL = `
       <div class="field" data-id="form-scale-row"><label for="w3d-form-scale">SCALE</label><input id="w3d-form-scale" data-id="form-scale" type="number" step="0.1" min="0.01" value="1"></div>
       <div class="field" data-id="form-distance-row"><label for="w3d-form-distance">DISTANCE</label><input id="w3d-form-distance" data-id="form-distance" type="number" step="0.05" min="0.01" max="1" value="1" title="How much of the path the sweep follows, from its start: 1 the whole path"></div>
       <div class="field" data-id="form-guides-row"><label>GUIDES</label><output data-id="form-guides">0</output></div>
-      <div class="chips" data-id="form-live-row"><button data-id="form-live" aria-pressed="false" title="Live link (Shift+L): a new Loft, Sweep or Revolve is made again in place whenever its profiles, path or guide curves are edited, kept in the file (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
+      <div class="chips" data-id="form-live-row"><button data-id="form-live" aria-pressed="false" title="Live link (Shift+L): a new Loft, Sweep or Revolve is made again in place whenever its profiles, path or guides (curves, a profile face, guide edges of bodies) are edited, kept in the file; a boolean into a body is not linked (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
       <div data-id="form-method-row">
         <span class="label">GUIDE METHOD</span>
         <div class="seg" role="group" aria-label="Guide method">
@@ -2277,7 +2278,7 @@ export async function mount(root, backend) {
   function applyNodes(list) {
     if (!list.length) return;
     for (const l of list) links.drop(l);
-    toast(list.length > 1 ? `${list.length} NODES APPLIED · THE SHAPE STAYS AS IT IS` : 'NODE APPLIED · THE SHAPE STAYS AS IT IS');
+    toast(list.length > 1 ? `${list.length} NODES APPLIED` : 'NODE APPLIED');
     lightNode(null); drawConstraintMarks(); drawOverlays(); seamBar(); renderNodes();
   }
   /** Delete nodes: unlinked, and the bodies they made deleted (one undo step). */
@@ -2293,7 +2294,7 @@ export async function mount(root, backend) {
         if (made.some(id => sel.list().some(it => it.body === id))) sel.clear();
         await showScene(list);
       }
-      toast(made.length ? `NODE${list.length > 1 ? 'S' : ''} DELETED WITH ${made.map(label).join(' ')}` : `NODE${list.length > 1 ? 'S' : ''} REMOVED · A SEAM RESHAPES ITS OWN SHEET, SO THE SHEET STAYS (UNDO TAKES IT BACK)`);
+      toast(made.length ? `NODE${list.length > 1 ? 'S' : ''} DELETED WITH ${made.map(label).join(' ')}` : `NODE${list.length > 1 ? 'S' : ''} REMOVED · THE SHEET KEEPS ITS SHAPE`);
     } catch (e) { toast(say(e)); }
     drawConstraintMarks(); seamBar(); renderNodes(); selectionChanged({ quiet: true });
   }
@@ -2315,8 +2316,8 @@ export async function mount(root, backend) {
       li.dataset.tone = NODE_TONE[l.kind] ?? 'make';
       const text = nodeText(l, role), only = holdsOnly(l);
       li.innerHTML = `<i class="ndot" aria-hidden="true"></i><button class="nname" title="${text}: click for its options${role === 'in' ? ' (this body feeds it)' : ''}">${text}</button>`
-        + `<button class="nbtn" data-nact="apply" title="Apply: keep the shape as it is now and stop following" aria-label="Apply node">${icon('apply')}</button>`
-        + `<button class="nbtn" data-nact="delete" title="${only ? 'Remove the node: a seam reshapes its own sheet, so the sheet stays as it is (Undo takes the seam back)' : `Delete the node and ${label(l.out.body)}, which it made`}" aria-label="Delete node">${icon('delete')}</button>`;
+        + `<button class="nbtn" data-nact="apply" title="Apply: keep the shape and remove the link" aria-label="Apply node">${icon('apply')}</button>`
+        + `<button class="nbtn" data-nact="delete" title="${only ? 'Remove the link. The sheet keeps its shape.' : `Delete the node and ${label(l.out.body)}, which it made`}" aria-label="Delete node">${icon('delete')}</button>`;
       li.onpointerenter = () => lightNode(l);
       li.onpointerleave = () => lightNode(null);
       li.querySelector('.nname').onclick = e => { e.stopPropagation(); linkMenu(e, l); };
@@ -2363,7 +2364,7 @@ export async function mount(root, backend) {
     // A seam this sheet holds that falls short: more rows are what it lacks.
     const short = readout?.el.dataset.level === 'broken' && links.nodesOf({ body: at.body }, curveExists).some(n => n.role === 'out' && SEAM_KINDS.has(n.link.kind));
     $('geo-hint').hidden = !short;
-    if (short) $('geo-hint').textContent = 'THE SEAM FALLS SHORT: ADD A SPAN (OR RAISE THE DEGREE) ACROSS IT';
+    if (short) $('geo-hint').textContent = 'THE SEAM IS NOT SMOOTH. ADD A SPAN ACROSS IT.';
   }
   async function stepGeo(key, d) {
     const g = $('geo').geo;
@@ -2723,10 +2724,34 @@ export async function mount(root, backend) {
   // Loft and Sweep with LIVE on: made again in place from the newest versions of their curves.
   LINK_NAMES.form = 'LOFT / SWEEP / REVOLVE';
   linkRecipes.form = async l => {
-    const ids = l.ins.map(r => headOf(r.curve, curveExists));
+    const { req, regions, path, distance, face } = l.options, nc = regions + (path ? 1 : 0);
+    const ids = l.ins.slice(0, nc).map(r => headOf(r.curve, curveExists));
     if (ids.some(x => x == null)) throw new Error('a curve it was made from is gone');
-    const { req, regions, path } = l.options;
-    const full = { ...req, target: null, op: 'new', regions: ids.slice(0, regions), ...(path ? { path: ids[regions] } : {}), guides: ids.slice(regions + (path ? 1 : 0)), replace: l.out.body };
+    // Guides: drawn curves by their newest id, body edges read again where they lie now.
+    const guides = [];
+    for (const r of l.ins.slice(nc, l.ins.length - (face ? 1 : 0))) {
+      if (r.curve) { const id = headOf(r.curve, curveExists); if (id == null) throw new Error('a guide curve is gone'); guides.push(id); continue; }
+      const n = linkedEdge(r);
+      if (n < 0) throw new Error('a guide edge can no longer be found');
+      const teeth = await backend.edgeCurvature({ body: r.body, edge: n, n: 64 });
+      guides.push(curveFromNurbs(smoothThrough(teeth.map(t => t.at), false), [0, -1, 0]));
+      remark(r, n);
+    }
+    const full = { ...req, target: null, op: 'new', regions: ids.slice(0, regions), ...(path ? { path: ids[regions] } : {}), guides, replace: l.out.body };
+    // A face as the profile: found again by where it lies; a flat one gives its outline (and holes).
+    if (face) {
+      const r = l.ins.at(-1), b = bodyOf(r.body), f = findFace(b, r.face);
+      if (f < 0) throw new Error('the profile face can no longer be found');
+      if (face === 'curved') full.face = { body: r.body, n: f };
+      else {
+        const { curve, holeCurves } = faceProfile(faceBoundEdges(b, f).map(n => b.edges[n]), b.facePlanes[f]);
+        full.profile = curve;
+        if (holeCurves?.length) full.holes = holeCurves;
+      }
+      r.face = faceMark(b, f) ?? r.face;
+    }
+    // Distance: the same share of the path as it is now.
+    if (path && distance != null) full.pathCurve = curvePart(curveById(ids[regions]), distance);
     const { scene: list } = await backend.commitForm(full);
     await showScene(list);
     return `${String(req.kind ?? 'form').toUpperCase()}`;
@@ -7305,6 +7330,7 @@ export async function mount(root, backend) {
     const c = cmd;
     cmd = null;
     c?.cleanup?.();
+    if (c?.seamTimer) { clearTimeout(c.seamTimer); hideReadout(); }
     if (failedParts.length) showFailed([]);
     failBanner(null);
     if (c?.then) setTimeout(() => { if (!cmd) c.then(); });
@@ -7965,6 +7991,35 @@ export async function mount(root, backend) {
     // Plasticity's tag is the plain value with its unit ("7.76 mm"), negative for a chamfer.
     setHud(c.turning ? `${+c.angle.toFixed(1)}°` : v > 0 && c.shape === 'full' ? 'FULL' : `${len(v)} ${U()}${at}`);
     if (n === c.sent) setState('updated');
+    // The fillet seam readout (live system, beyond Plasticity): once the preview rests, what the
+    // round reaches where it meets its neighbours.
+    clearTimeout(c.seamTimer);
+    hideReadout();
+    if (v > 0 && !more.length && backend.previewSeams && prefs.commands.liveLinks) c.seamTimer = setTimeout(() => filletReadout(c, body, n, v), 350);
+  }
+  /**
+   * Measure the previewed fillet's rails (the edges where the round meets the faces beside it):
+   * the worst gap, angle and curvature difference, shown on that rail as the seam readout. The
+   * rails are the preview's edges lying about a radius from a picked edge and about as long.
+   */
+  async function filletReadout(c, body, n, v) {
+    const orig = bodyOf(c.body);
+    if (!orig || cmd !== c || n !== c.sent) return;
+    const picked = c.edges.map(e => edgeMark(orig.edges[e] ?? [])).filter(Boolean);
+    const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const rails = body.edges.map((e, i) => ({ i, m: edgeMark(e) })).filter(x => x.m && picked.some(p => { const d = far(x.m.mid, p.mid); return d > 0.3 * v && d < 1.6 * v && Math.abs(x.m.length - p.length) < 0.3 * p.length + 2 * v; })).slice(0, 6);
+    const tol = { g0: 0.01, g1: 0.5, g2: 5, g3: 5 }, rank = { none: 0, G0: 1, G1: 2, G2: 3, G3: 3 };
+    let worst = null;
+    for (const r of rails) {
+      let s;
+      try { s = await checkSeam(backend, { body: 'preview', edge: r.i }, { n: 16, tol, g3: false }); } catch { continue; }
+      if (cmd !== c || n !== c.sent) return;
+      if (!worst || rank[s.level] < rank[worst.s.level] || (rank[s.level] === rank[worst.s.level] && s.worst.angle > worst.s.worst.angle)) worst = { s, at: r.m.mid };
+    }
+    if (!worst || cmd !== c || n !== c.sent) return;
+    const w = worst.s.worst;
+    showReadout({ level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0, at: worst.at });
+    readout.el.textContent = `FILLET · ${readoutText({ level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0 })}`;
   }
 
   /**
@@ -10061,23 +10116,15 @@ export async function mount(root, backend) {
     c.gizmo.lead = 48; // Plasticity's Extrude shaft runs on past the distance (its minShaft; length inferred)
     c.gizmo.parseInput = parseDistanceEntry;
     c.gizmo.onStart = () => { controls.enabled = false; c.auto = false; c.dragVar = null; };
-    // The angle (race) dot on the tip and the thickness dot at the base, both across the extrude
-    // direction. The angle dot's offset is how far the side leans over the distance; typed digits
-    // while it follows (A) are degrees.
+    // Plasticity's angle (race) handle: a white ring on the distance dot, dragged round it (Ctrl
+    // snaps to 5 degrees). The thickness handle stands at the base, across the extrude direction.
     const snapTo = (v, s) => (snapping(lastPointer) ? Math.round(v / s) * s : v);
-    c.angleDot = dot(src.at, src.normal, v => {
-      const d = Math.abs(c.distance);
-      if (!(d > 1e-9)) return;
-      const typedDeg = c.angleDot.text && v !== c.angleDot.original;
-      const deg = typedDeg ? v : Math.atan2(v, d) / DEG;
-      setExtrudeShape({ angle: +Math.max(-89, Math.min(89, snapTo(deg, 1))).toFixed(2) });
-    }, null, 'ring');
-    c.angleDot.onText = t => setHud(`ANGLE ° ${t}_`);
+    c.gizmo.enableAngle(c.angle, a => { setExtrudeShape({ angle: +a.toFixed(2) }); setHud(`${+a.toFixed(1)}°`); }, [-89, 89]);
     // Plasticity's thickness handle: a yellow square on a short shaft in the face's plane.
     c.thickDot = dot(src.at, src.normal, v => setExtrudeShape({ thickness: Math.abs(snapTo(v, gridStep())) }), null, 'square');
     c.thickDot.onText = t => setHud(`THICKNESS ${t}_`);
-    for (const g of [c.angleDot, c.thickDot]) g.onStart = () => { controls.enabled = false; c.auto = false; };
-    c.extraGizmos = () => [c.angleDot, c.thickDot];
+    c.thickDot.onStart = () => { controls.enabled = false; c.auto = false; };
+    c.extraGizmos = () => [c.thickDot];
     c.placeShapeDots = () => {
       const dir = (c.direction ?? c.src.normal).clone().normalize();
       const pick = c.src.x ?? (Math.abs(dir.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0));
@@ -10085,16 +10132,10 @@ export async function mount(root, backend) {
       if (side.lengthSq() < 1e-12) side.set(1, 0, 0).addScaledVector(dir, -dir.x);
       side.normalize();
       const across = new THREE.Vector3().crossVectors(dir, side).normalize();
-      const tip = c.pivot.clone().addScaledVector(dir, c.distance);
-      c.angleDot.visible = c.distance !== 0;
-      if (!c.angleDot.busy) { c.angleDot.setFrame(tip, side); c.angleDot.render(Math.abs(c.distance) * Math.tan(c.angle * DEG)); }
-      else c.angleDot.position.copy(tip);
+      if (c.gizmo.state !== 'angle') c.gizmo.angle = c.angle;
       if (!c.thickDot.busy) { c.thickDot.setFrame(c.pivot, across); c.thickDot.render(c.thickness); }
     };
     c.placeShapeDots();
-    // Plasticity hangs the angle (race) handle on the distance knob, which stands a fixed stretch
-    // past the tip: it follows the knob as the view zooms.
-    c.frameStep = () => { if (c.angleDot.visible) c.gizmo.knob.getWorldPosition(c.angleDot.position); };
     c.onSelection = () => {
       drawOverlays();
       // The default command goes when the selection changes; a new region brings its own.
@@ -10104,9 +10145,8 @@ export async function mount(root, backend) {
     };
     c.key = action => {
       if (action === 'distance') { c.auto = false; c.gizmo.activate(lastPointer); return true; }
-      // A and Shift+T: the angle or thickness dot follows the cursor until a click; typing sets it
-      // exactly (degrees for the angle). Before any distance the angle is typed only.
-      if (action === 'angle' && c.distance !== 0) { c.auto = false; c.angleDot.activate(lastPointer); setHud('MOVE FOR THE ANGLE · CLICK TO SET, OR TYPE IT'); return true; }
+      // Shift+T: the thickness dot follows the cursor until a click; typing sets it exactly. A: the
+      // angle is typed (or drag the ring on the dot).
       if (action === 'thickness') { c.auto = false; c.thickDot.activate(lastPointer); setHud('MOVE FOR THE THICKNESS · CLICK TO SET, OR TYPE IT'); return true; }
       if (action === 'angle') {
         c.auto = false;
@@ -10188,7 +10228,7 @@ export async function mount(root, backend) {
     };
     c.finish = () => commitExtrude();
     c.abort = () => endCmd('cancelled');
-    c.cleanup = () => { c.gizmo?.dispose(); c.angleDot?.dispose(); c.thickDot?.dispose(); clearPreview(); };
+    c.cleanup = () => { c.gizmo?.dispose(); c.thickDot?.dispose(); clearPreview(); };
     setHud(auto ? 'DRAG THE DOT · E EXTRUDE' : 'DRAG THE DOT · D · A ⇧T S · Q W ⇧E ⇧Q B');
   }
   function setExtrudeOps() {
@@ -10670,6 +10710,8 @@ export async function mount(root, backend) {
     if (!ids.length) return toast(`SELECT A CURVE TO ${offset ? 'OFFSET' : 'FILLET'}`);
     if (!backend.addCurves || (!offset && !backend.replaceCurves)) return toast(`${toolInfo(id).label} IS NOT IN THIS BUILD YET`);
     const field = offset ? 'oc-d' : 'fc-r', hint = offset ? 'oc-hint' : 'fc-hint';
+    // Slot (manual): the field is the slot's Width, twice the offset to each side.
+    const wide = () => offset && cmd?.slot ? 2 : 1;
     // Offset Curve's S (lock distances: both sides) and F (freestyle: a click sets the distance).
     const c = cmd = { id, ids, out: null, both: false, placing: false, slot: false, combined: false, gizmo: null };
     lastTool = id;
@@ -10687,7 +10729,7 @@ export async function mount(root, backend) {
       return closed.length > 1 ? [...list.filter(x => !isClosed(x)), ...unionLoops(closed)] : list;
     };
     c.each = () => ids.flatMap(cid => {
-      const src = curveById(cid), d = num(field);
+      const src = curveById(cid), d = num(field) / wide();
       // Fillet Curve: a negative distance (the dot dragged out of the corner, or C) chamfers.
       if (!offset) return [filletCurve(src, Math.abs(d), null, d < 0)];
       // Offset Region O: an open curve becomes a slot round it, closed by half circles.
@@ -10696,7 +10738,7 @@ export async function mount(root, backend) {
     });
     c.preview = () => {
       clearPreview();
-      c.gizmo?.render(num(field));
+      c.gizmo?.render(num(field) / wide());
       for (const [k, on] of [['oc-lock', c.both], ['oc-free', c.placing], ['oc-slot', c.slot], ['oc-combine', c.combined]]) if (offset) $(k).setAttribute('aria-pressed', String(on));
       if (!offset && !num(field)) { c.out = null; $(hint).textContent = `${ids.length} CURVE${ids.length > 1 ? 'S' : ''}`; setState('none'); return setHud('MOVE THE DOT'); }
       try {
@@ -10715,7 +10757,7 @@ export async function mount(root, backend) {
         const mid = pts[Math.floor(pts.length / 2)], ahead = curve2d(offsetCurve(src, 1, corner()));
         const near = ahead.reduce((a, b) => (b.distanceTo(mid) < a.distanceTo(mid) ? b : a));
         const dir = lift(f, near).sub(lift(f, mid)).normalize();
-        c.gizmo = dot(lift(f, mid), dir, v => { $(field).value = +v.toFixed(3); c.preview(); });
+        c.gizmo = dot(lift(f, mid), dir, v => { $(field).value = +(v * wide()).toFixed(3); c.preview(); });
       } catch { c.gizmo = null; }
     } else {
       // Plasticity's yellow dot on the first corner, pointing into it along the bisector:
@@ -10727,7 +10769,7 @@ export async function mount(root, backend) {
         const u = lift(f, { x: prev[0], y: prev[1] }).sub(at), w = lift(f, { x: next[0], y: next[1] }).sub(at);
         if (u.length() < 1e-9 || w.length() < 1e-9) continue;
         const dir = u.normalize().add(w.normalize());
-        if (dir.length() > 1e-6) c.gizmo = dot(at, dir.normalize(), v => { $(field).value = +(c.sign ? c.sign * Math.abs(v) : v).toFixed(3); c.preview(); }, () => { c.sign = 0; });
+        if (dir.length() > 1e-6) c.gizmo = dot(at, dir.normalize(), v => { $(field).value = +((c.sign ? c.sign * Math.abs(v) : v) * wide()).toFixed(3); c.preview(); }, () => { c.sign = 0; });
       }
     }
     c.click = e => {
@@ -10737,7 +10779,7 @@ export async function mount(root, backend) {
       const p = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(f.n, f.o), new THREE.Vector3());
       if (!p) return true;
       const d = p.sub(f.o);
-      try { $(field).value = +offsetThrough(src, [d.dot(f.x), d.dot(f.y)], corner()).toFixed(3); }
+      try { $(field).value = +(offsetThrough(src, [d.dot(f.x), d.dot(f.y)], corner()) * wide()).toFixed(3); }
       catch (err) { toast(say(err)); return true; }
       c.placing = false;
       c.preview();
@@ -10752,7 +10794,7 @@ export async function mount(root, backend) {
       }
       if (offset && action === 'lock') { c.both = !c.both; c.preview(); return true; }
       if (offset && action === 'combine') { c.combined = !c.combined; c.preview(); return true; }
-      if (offset && action === 'slot') { c.slot = !c.slot; c.preview(); return true; }
+      if (offset && action === 'slot') { c.slot = !c.slot; $(field).value = +(num(field) * (c.slot ? 2 : 0.5)).toFixed(3); slotLabel(); c.preview(); return true; }
       if (offset && action === 'freestyle') { c.placing = !c.placing; c.preview(); return true; }
       if (!offset && (action === 'radius' || action === 'chamfer')) {
         // D sets the fillet distance, C the chamfer distance, by moving the cursor (manual: Fillet
@@ -10779,7 +10821,8 @@ export async function mount(root, backend) {
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
-    c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); };
+    const slotLabel = () => { if (offset) $(field).previousElementSibling.textContent = c.slot ? 'WIDTH' : 'DISTANCE'; };
+    c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); if (offset && c.slot) { $(field).value = +(num(field) / 2).toFixed(3); c.slot = false; slotLabel(); } };
     c.preview();
   }
 
@@ -13471,7 +13514,7 @@ export async function mount(root, backend) {
             const l = addLink({ kind: 'trim', out: { body: id }, ins: cutIns, options: { keepAt, extend, ...(req.tools.dir && { dir: req.tools.dir }) } });
             if (l) { l.badgeAt = keepAt; n++; }
           }
-          toast(n ? `${n} SHEET${n > 1 ? 'S' : ''} LINKED TO ${n > 1 ? 'THEIR' : 'ITS'} CUTTERS (LIVE TRIM)` : 'LIVE TRIM HOLDS SHEETS OF ONE FACE: NOTHING LINKED');
+          toast(n ? `${n} SHEET${n > 1 ? 'S' : ''} LINKED TO THE CUTTERS` : 'NOT LINKED. LIVE TRIM NEEDS A SHEET WITH ONE FACE.');
         }
         sel.clear();
         for (const b of ids) sel.add({ kind: 'solid', body: b });
@@ -13482,6 +13525,16 @@ export async function mount(root, backend) {
     c.cleanup = () => clearPreview();
     c.onSelection();
   }
+  // Bridge Surface between crossing sheets with LIVE on and Trim walls NONE: the bridge made again
+  // in place (same id) where the walls cross now. With trimmed walls the sheets become part of the
+  // bridge's body, so nothing is left to follow and no link is made.
+  LINK_NAMES['sheet-bridge'] = 'BRIDGE SURFACE';
+  linkRecipes['sheet-bridge'] = async l => {
+    const [a, b] = l.ins;
+    const { scene: list } = await backend.commitSheetBridge({ a: a.body, b: b.body, ...l.options, replace: l.out.body });
+    await showScene(list);
+    return `BRIDGE SURFACE · WIDTH ${l.options.width}`;
+  };
   // Live Intersect: the curve where two bodies meet, drawn again where they meet now.
   LINK_NAMES.intersect = 'INTERSECT';
   linkRecipes.intersect = async l => {
@@ -14450,7 +14503,13 @@ export async function mount(root, backend) {
           const res = crossing() ? await backend.commitSheetBridge(r) : await backend.commitBridgeSurface(r);
           made.push(res.id);
           list = res.scene;
-          record(text() + (!crossing() && c.live ? ' · LIVE' : ''), res.id);
+          record(text() + (c.live && (!crossing() || (r.trim === 'none' && res.bridge != null)) ? ' · LIVE' : ''), res.id);
+          // LIVE on crossing sheets left whole (Trim walls NONE): the bridge linked to both walls
+          // (the browser build returns the bridge's id).
+          if (crossing() && c.live && r.trim === 'none' && res.bridge != null) {
+            const { a, b, ...options } = r, out = res.bridge;
+            setTimeout(() => { if (addLink({ kind: 'sheet-bridge', out: { body: out }, ins: [{ body: a }, { body: b }], options })) drawConstraintMarks(); }, 0);
+          } else if (crossing() && c.live && r.trim !== 'none') toast('NOT LINKED. SET TRIM WALLS TO NONE FOR A LIVE BRIDGE.');
         }
         // LIVE: the bridge is linked to both edges (links.js), made again in place when they change.
         if (!crossing() && c.live) {
@@ -18346,7 +18405,7 @@ export async function mount(root, backend) {
       else try {
         // The face's holes go through the shape too, as Plasticity sweeps and revolves the face itself.
         const { curve, holeCurves } = faceProfile(faceBoundEdges(b, f.n).map(n => b.edges[n]), plane);
-        profile = { curve, holes: holeCurves, label: `${label(f.body)} FACE`, body: f.body };
+        profile = { curve, holes: holeCurves, label: `${label(f.body)} FACE`, body: f.body, n: f.n };
       } catch (e) { return toast(say(e)); }
     }
     if (!profile && (!regions.length || (id === 'loft' && regions.length < 2))) return toast(id === 'loft' ? 'SELECT TWO REGIONS OR MORE, IN ORDER, TO LOFT' : `SELECT A REGION, A FACE OR A CURVE TO ${toolInfo(id).label}`);
@@ -18734,18 +18793,26 @@ export async function mount(root, backend) {
       const { id, scene: list } = await backend.commitForm(req);
       endCmd('committed');
       const what = c.id === 'revolve' ? `REVOLVE ${c.angle}°${c.thickness ? ` T ${c.thickness}` : ''}` : c.id === 'loft' ? `LOFT ×${c.regions.length}${c.guides.length ? ` · ${c.guides.length} GUIDES` : ''}` : `SWEEP${c.twist ? ` ${c.twist}°` : ''}${c.scale !== 1 ? ` ×${c.scale}` : ''}${c.guides.length ? ` · ${c.guides.length === 2 ? '2 GUIDES' : 'GUIDE'} ${c.method.toUpperCase()}` : ''}${c.align === 'parallel' ? ' · PARALLEL' : ''}${c.corner === 'round' ? ' · ROUND' : ''}`;
-      // LIVE (Loft, Sweep, new body, curves only): made again in place when its curves change.
-      const curvesOnly = !req.profile && !req.face && !req.pathCurve && (req.guides ?? []).every(g => typeof g === 'number');
-      const live = c.live && req.op === 'new' && curvesOnly;
-      if (c.live && !live) toast('LIVE LINKS A NEW LOFT, SWEEP OR REVOLVE MADE FROM CURVES; THIS ONE STAYS AS IT IS');
+      // LIVE (a new body): made again in place when what it was made from changes: its curves,
+      // the face it was swept or revolved from, the body edges it took as guides. A boolean into
+      // a body is not linked (the body as it was before is not kept).
+      const live = c.live && req.op === 'new';
+      if (c.live && !live) toast('LIVE LINKS A NEW LOFT, SWEEP OR REVOLVE; A BOOLEAN INTO A BODY STAYS AS IT IS');
       record(`${what}${req.op === 'new' ? '' : ` ${req.op.toUpperCase()}`}${req.keep && req.op !== 'new' ? ' · KEEP TOOLS' : ''}${live ? ' · LIVE' : ''}`, id);
       await showScene(list);
       if (live) {
-        const { regions, path, guides, ...rest } = req;
-        const ins = [...regions.map(r => ({ curve: [r] })), ...(path != null ? [{ curve: [path] }] : []), ...(guides ?? []).map(g => ({ curve: [g] }))];
-        const options = { req: rest, regions: regions.length, path: path != null, guides: (guides ?? []).length };
+        const { regions, path, guides, profile, face, holes, pathCurve, ...rest } = req;
+        // Guides as they went to the backend: drawn curves by id, body edges by where they lie.
+        const sent = c.id === 'revolve' ? [] : c.guides.filter(g => !g.key || g.curve);
+        const pf = c.profile ? bodyOf(c.profile.body) : null, pn = c.profile?.face?.n ?? c.profile?.n;
+        const pmark = pf && pn != null ? faceMark(pf, pn) : null;
+        const ins = [...regions.map(r => ({ curve: [r] })), ...(path != null ? [{ curve: [path] }] : []),
+          ...sent.map(g => g.key ? { body: g.body, mark: edgeMark(edgeNow(g.body, g.n)) } : { curve: [g] }),
+          ...(pmark ? [{ body: c.profile.body, face: pmark }] : [])];
+        const options = { req: rest, regions: regions.length, path: path != null, guides: sent.length, ...(pathCurve && { distance: c.distance }), ...(pmark && { face: c.profile.face ? 'curved' : 'flat' }) };
+        if (c.profile && !pmark) { toast('LIVE: THE PROFILE FACE COULD NOT BE MARKED · NOT LINKED'); ins.length = 0; }
         setTimeout(() => {
-          const l = addLink({ kind: 'form', out: { body: id }, ins, options });
+          const l = ins.length ? addLink({ kind: 'form', out: { body: id }, ins, options }) : null;
           if (l) { const b = bodyOf(id); if (b?.positions?.length) l.badgeAt = [0, 1, 2].map(k => { let t = 0; for (let i = k; i < b.positions.length; i += 3) t += b.positions[i]; return t / (b.positions.length / 3); }); drawConstraintMarks(); }
         }, 0);
       }
@@ -18875,6 +18942,28 @@ export async function mount(root, backend) {
    * Plasticity's Unjoin: the selected body taken apart into its faces (as sheets) or its separate
    * pieces. With faces selected (Unjoin Faces), only those faces come away from their body.
    */
+  /** Plasticity's Unjoin Shells (Alt+J on bodies): every face of each selected solid or sheet becomes a sheet of its own. */
+  async function unjoinShells() {
+    if (cmd) await finish();
+    const ids = targetBodies().filter(id => org.shows(id));
+    if (!ids.length) return toast('SELECT A BODY TO UNJOIN');
+    if (!backend.commitUnjoin) return toast('UNJOIN IS NOT IN THIS BUILD YET');
+    const made = [];
+    try {
+      for (const id of ids) {
+        const tag = label(id);
+        const { ids: pieces, scene: list } = await backend.commitUnjoin({ body: id, faces: true });
+        record(`UNJOIN SHELLS ${tag} ×${pieces.length}`, pieces[0]);
+        await showScene(list);
+        made.push(...pieces);
+      }
+    } catch (e) { toast(say(e)); }
+    if (!made.length) return;
+    sel.clear();
+    for (const id of made) sel.add({ kind: 'solid', body: id });
+    selectionChanged({ quiet: true });
+  }
+
   async function unjoinSelected(faces) {
     if (cmd) await finish();
     const picked = faces ? sel.list('face') : [];
@@ -19569,10 +19658,11 @@ export async function mount(root, backend) {
       // curves they were joined from (as Explode does here: a contour's pieces, a polyline's lines).
       case 'unjoin':
         // Alt+J: Unjoin Faces with faces selected, else Unjoin Curve.
-        // With a whole solid or sheet selected it is Unjoin Shells (each face a sheet when the body is one piece).
+        // With whole solids or sheets selected it is Unjoin Shells: every face its own sheet (manual:
+        // "Separate all Faces from selected Solids or Sheets into individual Faces").
         if (arg === 'key') {
           if (sel.list('face').length && !sel.curves.length) await unjoinSelected(true);
-          else if (!sel.curves.some(curveById) && targetBodies().length) await unjoinSelected(false);
+          else if (!sel.curves.some(curveById) && targetBodies().length) await unjoinShells();
           else await explodeSelected('UNJOIN');
           return true;
         }

@@ -36,3 +36,14 @@ Additions to `live-editing.md` from the Skeema promo round (2026-12-11). All bey
 - **Project › LIVE (L)** with two bodies (WHERE BODIES MEET): each curve made is an `intersect` link reading both bodies; when either changes the curve is drawn again where they meet now (one undo step). If they then meet in a different number of curves, the link lets go with a message. Both builds (previewProject + replaceCurves).
 - In NODES these show as TRIM (red dot) on the piece and under FEEDS on the cutter, and INTERSECT under FEEDS on both bodies.
 - E2E: a sheet cut by a wall at x = 8 gave pieces 0–8.2 and 8.1–20; moving the wall 4 mm gave 0–12.2 and 12.1–20 with both links kept; the meet curve followed the same move.
+
+## Live crossing-sheet bridge (beyond parity; browser build)
+
+- Bridge Surface between two crossing sheets with **LIVE** on and **Trim walls: NONE**: the bridge is a `sheet-bridge` link reading both walls and is made again in place (same id) where they cross now, with its width, shape and sense (`replace` on `commitSheetBridge`, which now also returns the bridge's id). With walls trimmed (Both, Short, Long) the sheets become part of the bridge's body, so nothing is left to follow: no link is made and a message says so. The desktop build does not return the bridge's id yet, so it makes no link.
+- Known: which side of the crossing the bridge takes follows the tool's own default for the walls' new places, so a wall moved past the other sheet's middle can put the bridge on the other side (Sense sets it).
+- E2E: a wall moved 1 mm took its bridge from x 8–10 to 9–11 with the link kept.
+
+## Fillet seam readout (beyond parity; browser build)
+
+- With Preferences › Commands › LIVE LINKS on, once a round's preview rests (350 ms) the seam readout chip sits on its worst rail (where the round meets the face beside it): level, gap, angle and curvature difference against Analysis's tolerances, e.g. "FILLET · G1 · 0.000 mm · 0.00° · 100 %" for a plain round and "FILLET · G2 · … · 0.0 %" for the G2 shape. Measured by the kernel on the previewed shape (`body: 'preview'` in `edgeFaces`/`edgeCurvature`, kept by `previewBlend`; `backend.previewSeams`), with `seamCheck.js`. Rails are the preview's edges about a radius from a picked edge and about as long. Not for chamfers, variable or several-body fillets yet; the desktop build has no measured preview yet.
+- Both layouts (a viewport chip).

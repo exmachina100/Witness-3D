@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ExtrudeFactory } from '../ExtrudeFactory.js';
 import { NoOpError } from '../GeometryFactory.js';
-import { hasSurfaceInflection, THROAT, arrayMotions, importSTEP, import3DM, importIGES, blendEdges, blendEdgesWithYBlend, boolean, booleanWithHistory, extrudeFace, bounds, box, count, draftFaces, faceSheet, imprintEdgesWithHistory, imprintWithHistory, planeSheet, regions, unifyWithHistory, dissolveEdgesWithHistory, boundaryEdges, splitWithHistory, draftWithHistory, exportSTEP, export3DM, exportIGES, facePlane, mirror, mirror as mirrorShape, numbered, numberedEdges, oc, primitive, shellFaces, stepFaces, tessellate, transform, volume, filletShell } from '../Kernel.js';
+import { hasSurfaceInflection, THROAT, arrayMotions, importSTEP, import3DM, importIGES, blendEdges, blendEdgesWithYBlend, boolean, booleanWithHistory, extrudeFace, bounds, box, count, draftFaces, faceSheet, imprintEdgesWithHistory, imprintWithHistory, planeSheet, regions, unifyWithHistory, dissolveEdgesWithHistory, boundaryEdges, splitWithHistory, draftWithHistory, exportSTEP, export3DM, exportIGES, facePlane, fingerprints, mirror, mirror as mirrorShape, numbered, numberedEdges, oc, primitive, shellFaces, stepFaces, tessellate, transform, volume, filletShell } from '../Kernel.js';
 import { curveIsOpen, curveRegions, cutSheets, extrudeCurve, loft, loftFaces, loftGuided, loftSheet, loftSheetGuided, formFace, offsetFlatFaces, pipe, regionFace, revolve, revolveCurve, simplifyFlat, splineSamples, sweep, sweepCurve, sweepGuided } from '../Forms.js';
 import { curveFromNurbs, ends, join, loops, MEET, nurbsLoop } from '../curves.js';
 import { isoparam, meetCurves, projectCurveCurve, projectCurves, projectedEdges, sectionCurves } from '../Project.js';
@@ -12,6 +12,7 @@ import { isSheet, patch, patchWithQuality } from '../Patch.js';
 import { patchTrim } from '../patchTrim.js';
 import { offsetEdges } from '../edgeTube.js';
 import { faceSurfaces } from '../faceSurfaces.js';
+import { matchEdges, matchFaces } from '../nameMatch.js';
 import { facePoles } from '../facePoles.js';
 import { faceUvn } from '../faceUvn.js';
 import { deformBodies, deformReblend, warpBodies } from '../deformBody.js';
@@ -92,17 +93,34 @@ export class LocalBackend {
 
     fresh(n) { const start = this.nextRef; this.nextRef += n; return Array.from({ length: n }, (_, i) => start + i) }
 
-    /** Store a body. With `history`, its faces and edges inherit the refs of what they came from. */
+    /**
+     * Store a body. With `history`, its faces and edges inherit the refs of what they came from.
+     * Whatever the history leaves unnamed on a body that was already there keeps its ref when it
+     * is still the same geometry (nameMatch.js), so names survive commands that give no history.
+     */
     put(id, shape, history) {
         const nf = count(shape, 'TopAbs_FACE'), ne = numberedEdges(shape).length;
-        const old = this.refs.get(id);
+        const old = this.refs.get(id), before = this.shapes.get(id);
         const inherit = (n, pairs, from) => {
             const out = new Array(n).fill(null);
             if (history && from) for (const [a, b] of pairs) if (out[b] === null && from[a] !== undefined) out[b] = from[a];
-            return out.map(r => r ?? this.fresh(1)[0]);
+            return out;
         };
+        const faces = inherit(nf, history?.faces[0] ?? [], old?.faces), edges = inherit(ne, history?.edges[0] ?? [], old?.edges);
+        if (old && before && before !== shape && (faces.includes(null) || edges.includes(null))) {
+            try {
+                const was = fingerprints(before), now = fingerprints(shape);
+                const fill = (out, names, match, a, b) => {
+                    if (!out.includes(null) || a.length !== names.length || b.length !== out.length) return;
+                    const inUse = new Set(out.filter(r => r !== null));
+                    match(a, b, { taken: out.map(r => r !== null), spent: names.map(r => inUse.has(r)) }).forEach((from, i) => { if (from >= 0 && out[i] === null) out[i] = names[from]; });
+                };
+                fill(faces, old.faces, matchFaces, was.faces, now.faces);
+                fill(edges, old.edges, matchEdges, was.edges, now.edges);
+            } catch { /* new names for what is left */ }
+        }
         this.shapes.set(id, shape);
-        this.refs.set(id, { faces: inherit(nf, history?.faces[0] ?? [], old?.faces), edges: inherit(ne, history?.edges[0] ?? [], old?.edges) });
+        this.refs.set(id, { faces: faces.map(r => r ?? this.fresh(1)[0]), edges: edges.map(r => r ?? this.fresh(1)[0]) });
     }
 
     body(id, shape) {
@@ -1305,9 +1323,11 @@ export class LocalBackend {
             if (s) this.put(id, s);
             else { this.shapes.delete(id); this.refs.delete(id); }
         }
+        // `replace`: the bridge body made before, which keeps its id (a live link's remake).
         let added = null;
-        if (bridge) { added = this.nextId++; this.put(added, bridge); }
-        return { id: shown === 2 ? added : shown === 1 ? req.b : req.a, scene: this.bodies() };
+        if (bridge) { added = req.replace ?? this.nextId++; this.put(added, bridge); }
+        else if (req.replace != null) throw new Error('the walls no longer leave a bridge of its own');
+        return { id: shown === 2 ? added : shown === 1 ? req.b : req.a, bridge: added, scene: this.bodies() };
     }
 
     /** Plasticity's Patch: a sheet filling one closed loop of curves and body edges. */
@@ -1564,13 +1584,13 @@ export class LocalBackend {
     /** Plasticity's Toggle Surface Curvature: comb teeth { at, dir, k } along edge `edge` of `body`. */
     /** Align Surface: the faces along edge `edge` of `body` and their frames at `points` (see alignSurface.js). */
     async edgeFaces({ body, edge, points = [] }) {
-        const s = this.shapes.get(body);
+        const s = body === 'preview' ? this.ghost : this.shapes.get(body);
         if (!s) throw new Error('that body no longer exists');
         return edgeFaces(s, edge, points);
     }
 
     async edgeCurvature({ body, edge, n = 160 }) {
-        const s = this.shapes.get(body);
+        const s = body === 'preview' ? this.ghost : this.shapes.get(body);
         if (!s) throw new Error('that body no longer exists');
         return edgeCurvature(s, edge, Math.min(2000, Math.max(1, n)));
     }
@@ -1861,8 +1881,13 @@ export class LocalBackend {
 
     /** The body as it would be after a fillet or chamfer; throws BlendError (with `edges`) on failure. */
     previewBlend(req) {
-        return this.latest(async () => this.body(req.body, this.blend(req)));
+        // The previewed shape is kept (body 'preview' in edgeFaces and edgeCurvature), so a
+        // fillet's seams can be measured before it is made (the fillet seam readout).
+        return this.latest(async () => { const shape = this.blend(req); this.ghost = shape; return this.body(req.body, shape); });
     }
+
+    /** Whether the last preview can be measured as body 'preview' (the fillet seam readout). */
+    get previewSeams() { return true }
 
     blend(req, withHistory = false) {
         const { body, edges, kind, limits = [] } = req;
