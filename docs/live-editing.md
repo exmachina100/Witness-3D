@@ -128,3 +128,12 @@ Square Refit of a solid's face (one face picked, no curves or edges) now links l
 edges when LIVE is on: the new sheet follows the face's edges, found again by their marks, when the
 solid is edited. A sheet refitted in place has only itself to read, so it is not linked and says so.
 Quad sided exists on xNURBS only and links through the `square` link's `xnurbs.quad` option.
+
+## Loft, Sweep and Revolve: face profiles, edge guides, partial path (2026-12-11)
+
+The `form` link now also holds, for a new body: a face as the profile (Sweep and Revolve; found
+again by its face mark, a flat face giving its outline and holes again, a curved one formed whole),
+body edges as guides (found again by their edge marks and read again as curves) and Sweep's Distance
+(the same share of the path as it is now). A guide that no longer touches every profile fails as the
+command itself would, and the link lets go with that message. Still not linked: a boolean into a
+body (Q, W, Shift+E, Shift+Q), since the body as it was before the boolean is not kept.
