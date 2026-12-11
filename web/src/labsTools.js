@@ -13,6 +13,7 @@ import { SOLVER_CONTINUITY, seamSolveRequest } from './seamSolver.js';
 import { g3Blend, nearestEdge } from './g3Blend.js';
 import { FIT_TOLERANCE, classAFitFace } from './classAFit.js';
 import { planFaceLayout } from './layoutPlanner.js';
+import { checkSurface, HIGHLIGHT_JUMP } from './surfaceCheck.js';
 
 const r4 = v => (v === null || v === undefined ? null : Math.round(v * 1e4) / 1e4);
 const pt = p => p.map(v => Math.round(v * 100) / 100);
@@ -124,6 +125,23 @@ export const LABS_TOOLS = [
             const seams = [];
             for (const [k, ref] of [A, B].entries()) seams.push(seamNumbers(await checkSeam(s.backend, { body: id, edge: nearestEdge(scene, id, mids[k]), other: ref })));
             return { body: id, seams };
+        },
+    },
+    {
+        name: 'surface_check',
+        description: `Measure one face: curvature zones (% flat, convex, concave, saddle, single-curved), tightest radius (mm), highlight smoothness (the biggest change in the normal's turn from one sample step to the next, target ≤ ${HIGHLIGHT_JUMP}°, and ripples, how often the turn rate swings), inflections, and with reference (another body's id) how far the face stands from it (mm). Changes nothing.`,
+        input_schema: { type: 'object', properties: { body: { type: 'integer' }, face: { type: 'integer' }, reference: { type: 'integer', description: 'a body to measure the distance to' } }, required: ['body', 'face'] },
+        async run(s, a) {
+            const list = s.scene.length ? s.scene : (await s.backend.bodies?.()) ?? [];
+            const reference = a.reference == null ? null : list.find(b => b.id === a.reference);
+            if (a.reference != null && !reference) throw new Error(`no body ${a.reference} to measure against`);
+            const r = await checkSurface(s.backend, { body: a.body, face: a.face }, { reference });
+            return {
+                zones_pct: r.zones, min_radius_mm: r4(r.min_radius),
+                highlight_deg: r4(r.highlight.worst), highlight_ok: r.highlight.ok, ripples: r.highlight.ripples,
+                inflections: r.inflections,
+                ...(r.deviation ? { deviation_mm: { max: r4(r.deviation.max), mean: r4(r.deviation.mean), at: pt(r.deviation.at) } } : {}),
+            };
         },
     },
     {

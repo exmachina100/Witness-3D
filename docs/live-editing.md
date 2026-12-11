@@ -89,6 +89,15 @@ satisfy, sides }`, and its recipe runs the command's own steps again on the newe
 curve cut at its corners, gaps bridged, five sides or more as patches round a centre, Quad sided,
 profile guides, which are extra curve inputs after the sides), then replaces the sheet in place.
 
+## Thicken Face adopts the live link (2026-12-11)
+
+Thicken with faces picked (Thicken Face) makes a new solid and leaves the body the faces are on, so
+it can follow that body. With LIVE on (L, the chip shows only while faces are picked) the solid is
+linked to the body: any edit of the body finds the faces again by where they lie (`faceMark`) and
+makes the solid again in place (`remakeInto`), one undo step. A whole sheet thickened becomes the
+solid itself, so there is nothing left to follow and L says so. Beyond Plasticity; off by default.
+
+
 ## Extend Sheet up to a body adopts the live link (2026-12-11)
 
 Extend Sheet with a body to reach (Ctrl+click) has a LIVE chip (L). With it on, and Modify on, the
@@ -102,3 +111,13 @@ Plasticity, whose Extend Sheet Limit is applied once.
 
 Fixed on the way: Ctrl+clicking a body to reach threw in the dot code before the preview was asked
 for, so the preview up to a body never showed.
+
+## G2 detent on control-point drags (2026-12-11)
+
+One step on from the G1 detent, with Live links on. While control points are dragged and the seam
+with the neighbour is in G1 (held by the G1 detent, or dragged there), a curvature difference across
+the seam within 15 % catches: the third row of control points is moved along the sheet's normal so
+the curvature across the seam is the neighbour's (`poleDetent.js` `g2Detent`: the curvature is linear
+in those moves, one least-squares solve). It lets go past 30 %. The readout says `DETENT · G2`, with
+the same catch and release pulse as G1. A sheet with fewer than three rows across (or degree 1
+across) has no G2 detent. Beyond Plasticity; thresholds are ours (inferred feel).
