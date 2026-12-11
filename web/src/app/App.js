@@ -162,6 +162,7 @@ import { movedSpline, surfacePoint } from '../splineEval.js';
 import { scrubFields } from './scrub.js';
 import { ViewHistory } from './viewHistory.js';
 import { NonProp } from './nonProp.js';
+import { readSvg } from '../svgImport.js';
 import { checkMeasure, circleOf3, measureAxis, measureShape, radiusMeasure } from './measures.js';
 import { CONTINUITY_LEVELS, alongEdge, sampleState, seamResult, seamSamples } from '../continuityCheck.js';
 import { arcPoints, circleThrough, curveFromNurbs, cvPoints, ellipsePoints, endTangent, helixPoints, loops, nurbsLoop, nurbsPoints, polygonCorners, spiralAngle, tangentArc, tangentArcEnds } from '../curves.js';
@@ -570,7 +571,7 @@ const SHELL = `
     <div class="sr-only" data-id="announcement" role="status" aria-atomic="true"></div>
     <div class="loading" data-id="loading">${bootHTML()}</div>
     <div class="recover" data-id="recover" role="alertdialog" aria-label="Recover a backup" hidden></div>
-    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.obj,.png,.jpg,.jpeg" hidden>
+    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.svg,.obj,.png,.jpg,.jpeg" hidden>
   </main>
 
   <aside class="right" aria-label="Inspector">
@@ -1496,6 +1497,7 @@ const SHELL = `
         <button data-action="plane:view" aria-label="Facing the view" title="Facing the view (Ctrl+Space), through the world origin">${icon('plane-view')}</button>
         <button data-action="plane:view-at" aria-label="Facing the view at a point" title="Facing the view (Ctrl+Shift+Space), through the next point you click">${icon('plane-point')}</button>
         <button data-action="plane:world" aria-label="World XY" title="The world XY plane">${icon('plane-world')}</button>
+        <button data-toggle="snap2d" aria-pressed="false" aria-label="2D Snapping" title="2D Snapping: points you pick go onto the construction plane, also when they snap to an object above or below it"></button>
         <button data-action="plane:save" aria-label="Save plane" title="Save the construction plane to the list below (Temporary construction plane); saved with the file">${icon('plane-save')}</button>
       </div>
       <button data-id="new-plane">NEW PLANE</button>
@@ -3475,7 +3477,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio', renderEdges: false, key: { ...KEY_DEFAULTS } };
+  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, snap2d: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio', renderEdges: false, key: { ...KEY_DEFAULTS } };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -9307,14 +9309,23 @@ export async function mount(root, backend) {
       const x = frameFor(h.normal);
       return { plane: { o: h.origin.clone(), n: h.normal.clone(), x, y: new THREE.Vector3().crossVectors(h.normal, x), target: h.target, face: h.face }, uv: FREE3D[c.id] ? new THREE.Vector3() : new THREE.Vector2(), snap: h.snap };
     }
-    if (FREE3D[c.id]) return drawPoint3d(e);
+    // Plasticity's 2D Snapping (Planes menu): "picked points are projected onto the active CPlane
+    // instead of free 3D space". The tools that draw in 3D then draw in their plane, as the others do.
+    const flat = !!FREE3D[c.id] && view.snap2d;
+    if (FREE3D[c.id] && !flat) return drawPoint3d(e);
+    if (flat) { const p = drawPointFlat(e); return p && { ...p, uv: new THREE.Vector3(p.uv.x, p.uv.y, 0) }; }
+    return drawPointFlat(e);
+  }
+  function drawPointFlat(e) {
+    const c = cmd;
     ray(e);
     const { o, n, x, y } = c.plane;
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, o);
     const at = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
     if (!at) return null;
-    const from = c.pts?.length && c.pts.at(-1)?.isVector2 ? o.clone().addScaledVector(x, c.pts.at(-1).x).addScaledVector(y, c.pts.at(-1).y) : null;
-    let s = e.altKey ? null : snapNear(e, shownMeshes(), plane, from);
+    const from = c.pts?.length && (c.pts.at(-1)?.isVector2 || c.pts.at(-1)?.isVector3) ? o.clone().addScaledVector(x, c.pts.at(-1).x).addScaledVector(y, c.pts.at(-1).y) : null;
+    // 2D Snapping: a snap off the plane counts too, and drops onto the plane (below).
+    let s = e.altKey ? null : view.snap2d ? snapNear(e, shownMeshes(), null, from, n) : snapNear(e, shownMeshes(), plane, from);
     // Tan/Tan: a line begun on a circle or arc may end touching another one, its start sliding
     // round the first so the line touches both.
     if (c.id === 'line' && c.pts.length === 1) {
@@ -9322,7 +9333,7 @@ export async function mount(root, backend) {
       if (t) {
         c.tanOrig ??= c.pts[0].clone();
         const ds = new THREE.Vector3(...t.start).sub(o);
-        c.pts[0] = new THREE.Vector2(ds.dot(x), ds.dot(y));
+        c.pts[0] = c.pts[0].isVector3 ? new THREE.Vector3(ds.dot(x), ds.dot(y), 0) : new THREE.Vector2(ds.dot(x), ds.dot(y));
         s = t;
       } else if (c.tanOrig) { c.pts[0] = c.tanOrig; c.tanOrig = null; }
     }
@@ -21231,6 +21242,17 @@ export async function mount(root, backend) {
   // The top bar only shows the brand (P-Menu), context strip, ASK button, and file name.
   // Backend capability checks are done in openPMenu() via P_NEEDS and doAction() handles them directly.
   /** A DXF drawing's curves added on the XY plane as one undo step, then selected. */
+  /** Import an SVG drawing (Plasticity's Import table lists SVG): its shapes as curves on the XY plane. */
+  async function importSvg(text, name) {
+    const { curves, skipped, units } = readSvg(text);
+    if (!curves.length) return toast(`NO CURVES IN ${name.toUpperCase()}`);
+    const { ids } = await backend.addCurves(curves);
+    if (cmd) abort();
+    record(`IMPORT SVG ${name.toUpperCase()}`, ids[0], curveLabel(ids[0]));
+    await curvesChanged(ids);
+    const left = Object.entries(skipped).map(([t, n]) => `${n} ${t}`).join(', ');
+    toast(`${ids.length} CURVE${ids.length > 1 ? 'S' : ''} FROM ${name.toUpperCase()} (${units.toUpperCase()})${left ? ` · NOT READ: ${left}` : ''}`);
+  }
   async function importDxf(text, name) {
     // Text comes in drawn in the Text tool's sans font (its letters as curves).
     const font = await loadFont(0).catch(() => null);
@@ -21262,7 +21284,7 @@ export async function mount(root, backend) {
     await showScene(r.scene);
     toast(`IMPORTED ${file.name.toUpperCase()}`);
   }
-  if (backend.igesSupported === false) $('import-file').accept = '.step,.stp,.dxf,.obj,.png,.jpg,.jpeg';
+  if (backend.igesSupported === false) $('import-file').accept = '.step,.stp,.dxf,.svg,.obj,.png,.jpg,.jpeg';
   $('import-file').onchange = e => fileAction(async () => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -21271,6 +21293,7 @@ export async function mount(root, backend) {
     if (/\.(step|stp)$/i.test(file.name)) return importStepData(file);
     if (/\.(igs|iges)$/i.test(file.name)) return importIGESData(file);
     if (/\.obj$/i.test(file.name)) { if (cmd) await finish(); return startPolySplines({ mesh: parseObj(await file.text()), name: file.name }); }
+    if (/\.svg$/i.test(file.name)) return importSvg(await file.text(), file.name);
     await importDxf(await file.text(), file.name);
   });
 
