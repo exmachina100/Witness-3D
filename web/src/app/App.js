@@ -1302,7 +1302,7 @@ const SHELL = `
       <div class="field" data-id="form-scale-row"><label for="w3d-form-scale">SCALE</label><input id="w3d-form-scale" data-id="form-scale" type="number" step="0.1" min="0.01" value="1"></div>
       <div class="field" data-id="form-distance-row"><label for="w3d-form-distance">DISTANCE</label><input id="w3d-form-distance" data-id="form-distance" type="number" step="0.05" min="0.01" max="1" value="1" title="How much of the path the sweep follows, from its start: 1 the whole path"></div>
       <div class="field" data-id="form-guides-row"><label>GUIDES</label><output data-id="form-guides">0</output></div>
-      <div class="chips" data-id="form-live-row"><button data-id="form-live" aria-pressed="false" title="Live link (Shift+L): a new Loft, Sweep or Revolve is made again in place whenever its profiles, path or guide curves are edited, kept in the file (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
+      <div class="chips" data-id="form-live-row"><button data-id="form-live" aria-pressed="false" title="Live link (Shift+L): a new Loft, Sweep or Revolve is made again in place whenever its profiles, path or guides (curves, a profile face, guide edges of bodies) are edited, kept in the file; a boolean into a body is not linked (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
       <div data-id="form-method-row">
         <span class="label">GUIDE METHOD</span>
         <div class="seg" role="group" aria-label="Guide method">
@@ -2535,10 +2535,34 @@ export async function mount(root, backend) {
   // Loft and Sweep with LIVE on: made again in place from the newest versions of their curves.
   LINK_NAMES.form = 'LOFT / SWEEP / REVOLVE';
   linkRecipes.form = async l => {
-    const ids = l.ins.map(r => headOf(r.curve, curveExists));
+    const { req, regions, path, distance, face } = l.options, nc = regions + (path ? 1 : 0);
+    const ids = l.ins.slice(0, nc).map(r => headOf(r.curve, curveExists));
     if (ids.some(x => x == null)) throw new Error('a curve it was made from is gone');
-    const { req, regions, path } = l.options;
-    const full = { ...req, target: null, op: 'new', regions: ids.slice(0, regions), ...(path ? { path: ids[regions] } : {}), guides: ids.slice(regions + (path ? 1 : 0)), replace: l.out.body };
+    // Guides: drawn curves by their newest id, body edges read again where they lie now.
+    const guides = [];
+    for (const r of l.ins.slice(nc, l.ins.length - (face ? 1 : 0))) {
+      if (r.curve) { const id = headOf(r.curve, curveExists); if (id == null) throw new Error('a guide curve is gone'); guides.push(id); continue; }
+      const n = linkedEdge(r);
+      if (n < 0) throw new Error('a guide edge can no longer be found');
+      const teeth = await backend.edgeCurvature({ body: r.body, edge: n, n: 64 });
+      guides.push(curveFromNurbs(smoothThrough(teeth.map(t => t.at), false), [0, -1, 0]));
+      remark(r, n);
+    }
+    const full = { ...req, target: null, op: 'new', regions: ids.slice(0, regions), ...(path ? { path: ids[regions] } : {}), guides, replace: l.out.body };
+    // A face as the profile: found again by where it lies; a flat one gives its outline (and holes).
+    if (face) {
+      const r = l.ins.at(-1), b = bodyOf(r.body), f = findFace(b, r.face);
+      if (f < 0) throw new Error('the profile face can no longer be found');
+      if (face === 'curved') full.face = { body: r.body, n: f };
+      else {
+        const { curve, holeCurves } = faceProfile(faceBoundEdges(b, f).map(n => b.edges[n]), b.facePlanes[f]);
+        full.profile = curve;
+        if (holeCurves?.length) full.holes = holeCurves;
+      }
+      r.face = faceMark(b, f) ?? r.face;
+    }
+    // Distance: the same share of the path as it is now.
+    if (path && distance != null) full.pathCurve = curvePart(curveById(ids[regions]), distance);
     const { scene: list } = await backend.commitForm(full);
     await showScene(list);
     return `${String(req.kind ?? 'form').toUpperCase()}`;
@@ -18081,7 +18105,7 @@ export async function mount(root, backend) {
       else try {
         // The face's holes go through the shape too, as Plasticity sweeps and revolves the face itself.
         const { curve, holeCurves } = faceProfile(faceBoundEdges(b, f.n).map(n => b.edges[n]), plane);
-        profile = { curve, holes: holeCurves, label: `${label(f.body)} FACE`, body: f.body };
+        profile = { curve, holes: holeCurves, label: `${label(f.body)} FACE`, body: f.body, n: f.n };
       } catch (e) { return toast(say(e)); }
     }
     if (!profile && (!regions.length || (id === 'loft' && regions.length < 2))) return toast(id === 'loft' ? 'SELECT TWO REGIONS OR MORE, IN ORDER, TO LOFT' : `SELECT A REGION, A FACE OR A CURVE TO ${toolInfo(id).label}`);
@@ -18469,18 +18493,26 @@ export async function mount(root, backend) {
       const { id, scene: list } = await backend.commitForm(req);
       endCmd('committed');
       const what = c.id === 'revolve' ? `REVOLVE ${c.angle}°${c.thickness ? ` T ${c.thickness}` : ''}` : c.id === 'loft' ? `LOFT ×${c.regions.length}${c.guides.length ? ` · ${c.guides.length} GUIDES` : ''}` : `SWEEP${c.twist ? ` ${c.twist}°` : ''}${c.scale !== 1 ? ` ×${c.scale}` : ''}${c.guides.length ? ` · ${c.guides.length === 2 ? '2 GUIDES' : 'GUIDE'} ${c.method.toUpperCase()}` : ''}${c.align === 'parallel' ? ' · PARALLEL' : ''}${c.corner === 'round' ? ' · ROUND' : ''}`;
-      // LIVE (Loft, Sweep, new body, curves only): made again in place when its curves change.
-      const curvesOnly = !req.profile && !req.face && !req.pathCurve && (req.guides ?? []).every(g => typeof g === 'number');
-      const live = c.live && req.op === 'new' && curvesOnly;
-      if (c.live && !live) toast('LIVE LINKS A NEW LOFT, SWEEP OR REVOLVE MADE FROM CURVES; THIS ONE STAYS AS IT IS');
+      // LIVE (a new body): made again in place when what it was made from changes: its curves,
+      // the face it was swept or revolved from, the body edges it took as guides. A boolean into
+      // a body is not linked (the body as it was before is not kept).
+      const live = c.live && req.op === 'new';
+      if (c.live && !live) toast('LIVE LINKS A NEW LOFT, SWEEP OR REVOLVE; A BOOLEAN INTO A BODY STAYS AS IT IS');
       record(`${what}${req.op === 'new' ? '' : ` ${req.op.toUpperCase()}`}${req.keep && req.op !== 'new' ? ' · KEEP TOOLS' : ''}${live ? ' · LIVE' : ''}`, id);
       await showScene(list);
       if (live) {
-        const { regions, path, guides, ...rest } = req;
-        const ins = [...regions.map(r => ({ curve: [r] })), ...(path != null ? [{ curve: [path] }] : []), ...(guides ?? []).map(g => ({ curve: [g] }))];
-        const options = { req: rest, regions: regions.length, path: path != null, guides: (guides ?? []).length };
+        const { regions, path, guides, profile, face, holes, pathCurve, ...rest } = req;
+        // Guides as they went to the backend: drawn curves by id, body edges by where they lie.
+        const sent = c.id === 'revolve' ? [] : c.guides.filter(g => !g.key || g.curve);
+        const pf = c.profile ? bodyOf(c.profile.body) : null, pn = c.profile?.face?.n ?? c.profile?.n;
+        const pmark = pf && pn != null ? faceMark(pf, pn) : null;
+        const ins = [...regions.map(r => ({ curve: [r] })), ...(path != null ? [{ curve: [path] }] : []),
+          ...sent.map(g => g.key ? { body: g.body, mark: edgeMark(edgeNow(g.body, g.n)) } : { curve: [g] }),
+          ...(pmark ? [{ body: c.profile.body, face: pmark }] : [])];
+        const options = { req: rest, regions: regions.length, path: path != null, guides: sent.length, ...(pathCurve && { distance: c.distance }), ...(pmark && { face: c.profile.face ? 'curved' : 'flat' }) };
+        if (c.profile && !pmark) { toast('LIVE: THE PROFILE FACE COULD NOT BE MARKED · NOT LINKED'); ins.length = 0; }
         setTimeout(() => {
-          const l = addLink({ kind: 'form', out: { body: id }, ins, options });
+          const l = ins.length ? addLink({ kind: 'form', out: { body: id }, ins, options }) : null;
           if (l) { const b = bodyOf(id); if (b?.positions?.length) l.badgeAt = [0, 1, 2].map(k => { let t = 0; for (let i = k; i < b.positions.length; i += 3) t += b.positions[i]; return t / (b.positions.length / 3); }); drawConstraintMarks(); }
         }, 0);
       }
