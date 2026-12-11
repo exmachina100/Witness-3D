@@ -474,6 +474,10 @@ const ICONS = {
     'step-off': `<path d="M4 12h16" stroke-dasharray="2 2"/><path ${A} d="M6 18L18 6"/>`,
     // Bring a suppressed step back: the step line with an arrow back into it.
     'step-on': `<path d="M4 16h16" stroke-dasharray="2 2"/><path ${A} d="M12 4v9M8 9l4 4 4-4"/>`,
+    // A variable's range: a slider track with its knob in the accent.
+    'var-range': `<path d="M4 12h16"/><path d="M4 9v6M20 9v6" stroke-dasharray="1 1"/><circle ${A} cx="10" cy="12" r="2.5"/>`,
+    // Save the variables as a named set: two stacked value cards, the front one in the accent.
+    'var-set': `<rect x="7" y="4" width="13" height="10" rx="1" stroke-dasharray="2 2"/><rect ${A} x="4" y="9" width="13" height="10" rx="1"/><path d="M7 13h7M7 16h4"/>`,
     // Edit a history step: a pencil over a step line.
     'step-edit': `<path d="M4 20h7" stroke-dasharray="2 2"/><path ${A} d="M14 5l5 5-9 9H5v-5z"/>`,
     // Fair: a wobbly curve and the smooth one through it.

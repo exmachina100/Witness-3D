@@ -969,7 +969,7 @@ input.scrubbing { border-color: var(--accent); }
 .cont-legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; }
 /* Variables tab and the = expression box (beyond Plasticity). */
 .vars-tab .vars-hint { margin: 4px 0 10px; line-height: 1.5; }
-.vars-head, .vars-row { display: grid; grid-template-columns: 70px 1fr 56px 22px; gap: 6px; align-items: center; }
+.vars-head, .vars-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 44px 18px 18px; gap: 6px; align-items: center; }
 .vars-head { font-size: 10px; letter-spacing: .08em; opacity: .55; margin-bottom: 4px; }
 .vars-row { margin-bottom: 4px; }
 .vars-row input { min-width: 0; width: 100%; box-sizing: border-box; font: inherit; font-family: var(--mono, monospace); }
@@ -1043,3 +1043,20 @@ input.bound { box-shadow: inset 0 -2px 0 var(--accent); font-style: italic; }
 .hist-start.marker { height: 4px; }
 .hist.parked { opacity: .55; }
 .hist.parked .name { text-decoration: line-through; }
+
+/* Variable ranges (slider), notes and sets. */
+.vars-row .more { padding: 0; background: none; border: 0; opacity: .6; color: inherit; }
+.vars-row .more[aria-expanded="true"], .vars-row .more:hover { opacity: 1; }
+.vars-row .more svg, .vars-row .drop svg { width: 14px; height: 14px; }
+.vars-row .vslide { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 0 0 2px; }
+.vars-row .vslide.out { opacity: .45; }
+.vars-row .vnote { grid-column: 1 / -1; font-size: 10px; opacity: .55; text-transform: none; margin-top: -2px; }
+.vars-row .vmore { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px 0 6px; }
+.vars-row .vmore label { display: grid; gap: 2px; font-size: 9px; letter-spacing: .08em; opacity: .8; }
+.vars-row .vmore label.wide { grid-column: 1 / -1; }
+.vars-sets { display: grid; grid-template-columns: 1fr 1fr 24px 24px; gap: 6px; align-items: center; margin-bottom: 8px; }
+.vars-sets select, .vars-sets input { min-width: 0; font: inherit; font-size: 11px; }
+.vars-sets button { padding: 0; background: none; border: 0; color: inherit; opacity: .75; }
+.vars-sets button:hover { opacity: 1; }
+.vars-sets button:disabled { opacity: .3; }
+.vars-sets button svg { width: 16px; height: 16px; }

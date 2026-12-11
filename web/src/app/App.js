@@ -58,7 +58,7 @@ import { plasticityGizmo } from './gizmoLook.js';
 import { rhinoMatch } from './rhinoNames.js';
 import { printCheck } from '../printCheck.js';
 import { gridParams, framePoints, framesFromMapped, faceArrayMotions } from '../faceArray.js';
-import { evaluate as evalExpr, resolve as resolveVars, checkName as checkVarName, cleanVariables, dependencies as exprDeps } from '../variables.js';
+import { evaluate as evalExpr, resolve as resolveVars, checkName as checkVarName, cleanVariables, dependencies as exprDeps, cleanSets, applySet, snapshotSet } from '../variables.js';
 import { measureContinuity, continuityTally, CONTINUITY_COLOURS, CONTINUITY_NAMES, CONTINUITY_LEVELS } from '../continuityOverlay.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
 import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
@@ -417,6 +417,12 @@ const SHELL = `
     <div class="list vars-tab" data-id="variables-tab" hidden>
       <span class="label">VARIABLES</span>
       <p class="hint vars-hint">TYPE <b>=</b> IN ANY NUMBER FIELD TO USE THEM: <b>=wall*2</b>. A STEP MADE WITH A BOUND FIELD FOLLOWS ITS VARIABLES: CHANGE ONE AND THE MODEL IS REDONE FROM THAT STEP.</p>
+      <div class="vars-sets" title="Sets: named values of the variables (configurations). Pick one to put its values on the variables">
+        <select data-id="vars-set" aria-label="Variable set"></select>
+        <input data-id="vars-set-name" aria-label="Set name" spellcheck="false" placeholder="SET NAME" title="The picked set's name">
+        <button data-id="vars-set-save" title="Save the variables' values now as a new set (or into the picked set with Shift)">${icon('var-set')}<span class="sr-only">SAVE SET</span></button>
+        <button data-id="vars-set-drop" title="Delete the picked set (the variables keep their values)">${icon('delete')}<span class="sr-only">DELETE SET</span></button>
+      </div>
       <div class="vars-head"><span>NAME</span><span>VALUE OR EXPRESSION</span><span>=</span></div>
       <div data-id="vars-list"></div>
       <button class="vars-add" data-id="vars-add" title="Add a variable">${icon('var-add')}<span>ADD VARIABLE</span></button>
@@ -5597,7 +5603,7 @@ export async function mount(root, backend) {
   }
   function renderVariables() {
     const list = $('vars-list');
-    list.innerHTML = variables.map((v, i) => `<div class="vars-row" data-name="${escv(v.name)}" data-i="${i}"><input class="vn" value="${escv(v.name)}" spellcheck="false" aria-label="Name" title="The name used in fields, as =${escv(v.name)}"><input class="ve" value="${escv(v.expr)}" spellcheck="false" aria-label="Value or expression" title="A number, or an expression of other variables"><output></output><button class="drop" aria-label="Delete" title="Delete this variable">${icon('delete')}</button></div>`).join('') || '<p class="hint">NO VARIABLES YET</p>';
+    list.innerHTML = variables.map((v, i) => `<div class="vars-row" data-name="${escv(v.name)}" data-i="${i}"><input class="vn" value="${escv(v.name)}" spellcheck="false" aria-label="Name" title="The name used in fields, as =${escv(v.name)}"><input class="ve" value="${escv(v.expr)}" spellcheck="false" aria-label="Value or expression" title="A number, or an expression of other variables"><output></output><button class="more" aria-label="Range and note" aria-expanded="${openVar === i}" title="Slider range (min, max) and a note">${icon('var-range')}</button><button class="drop" aria-label="Delete" title="Delete this variable">${icon('delete')}</button>${v.note && openVar !== i ? `<span class="vnote">${escv(v.note)}</span>` : ''}${v.min !== undefined ? `<input class="vslide" type="range" min="${v.min}" max="${v.max}" step="${(v.max - v.min) / 200}" aria-label="${escv(v.name)} slider" title="Drag to set ${escv(v.name)} between ${v.min} and ${v.max}">` : ''}${openVar === i ? `<div class="vmore"><label>MIN<input class="vmin" value="${v.min ?? ''}" inputmode="decimal"></label><label>MAX<input class="vmax" value="${v.max ?? ''}" inputmode="decimal"></label><label class="wide">NOTE<input class="vnotein" value="${escv(v.note ?? '')}" spellcheck="false"></label></div>` : ''}</div>`).join('') || '<p class="hint">NO VARIABLES YET</p>';
     for (const row of list.querySelectorAll('.vars-row')) {
       const i = Number(row.dataset.i);
       const vn = row.querySelector('.vn'), ve = row.querySelector('.ve');
@@ -5612,11 +5618,73 @@ export async function mount(root, backend) {
         for (const f of root.querySelectorAll('input[data-expr]')) f.dataset.expr = f.dataset.expr.replace(re, name);
         variablesChanged();
       };
-      ve.oninput = () => { variables[i].expr = ve.value; variablesChanged({ rerender: false }); };
-      row.querySelector('.drop').onclick = () => { variables.splice(i, 1); variablesChanged(); };
+      ve.oninput = () => { variables[i].expr = ve.value; variablesChanged({ rerender: false }); syncSlider(row, i); };
+      row.querySelector('.drop').onclick = () => { variables.splice(i, 1); if (openVar === i) openVar = -1; variablesChanged(); };
+      row.querySelector('.more').onclick = () => { openVar = openVar === i ? -1 : i; renderVariables(); };
+      // Grasshopper's number slider: dragging writes a plain number, the model follows once you let go.
+      const sl = row.querySelector('.vslide');
+      if (sl) {
+        syncSlider(row, i);
+        sl.oninput = () => { variables[i].expr = fmtNum(parseFloat(sl.value)); ve.value = variables[i].expr; variablesChanged({ rerender: false }); };
+      }
+      const num = el => { const t = el.value.trim(); if (!t) return undefined; const n = parseFloat(t); return Number.isFinite(n) ? n : NaN; };
+      const setRange = () => {
+        const lo = num(row.querySelector('.vmin')), hi = num(row.querySelector('.vmax'));
+        if (lo === undefined && hi === undefined) { delete variables[i].min; delete variables[i].max; }
+        else if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo) Object.assign(variables[i], { min: lo, max: hi });
+        else return toast('A RANGE NEEDS A MIN BELOW ITS MAX');
+        backupDue = unsaved = true; renderVariables();
+      };
+      row.querySelector('.vmin')?.addEventListener('change', setRange);
+      row.querySelector('.vmax')?.addEventListener('change', setRange);
+      row.querySelector('.vnotein')?.addEventListener('change', e => { const t = e.target.value.trim(); if (t) variables[i].note = t; else delete variables[i].note; backupDue = unsaved = true; });
     }
     showVarValues();
+    renderSets();
   }
+  var openVar = -1, varSets = [], pickedSet = -1;
+  function syncSlider(row, i) {
+    const sl = row.querySelector('.vslide'), v = variables[i];
+    if (!sl) return;
+    const val = varValues[v.name];
+    if (Number.isFinite(val)) sl.value = String(Math.min(v.max, Math.max(v.min, val)));
+    sl.classList.toggle('out', Number.isFinite(val) && (val < v.min || val > v.max));
+  }
+  // --- variable sets (configurations: Onshape's configurations, SolidWorks' design tables) -------
+  function renderSets() {
+    varSets ??= [];
+    const pick = $('vars-set');
+    pick.innerHTML = `<option value="-1">${varSets.length ? 'PICK A SET' : 'NO SETS YET'}</option>` + varSets.map((c, k) => `<option value="${k}">${escv(c.name)}</option>`).join('');
+    pick.value = String(pickedSet);
+    $('vars-set-name').value = varSets[pickedSet]?.name ?? '';
+    $('vars-set-name').disabled = $('vars-set-drop').disabled = pickedSet < 0;
+  }
+  $('vars-set').onchange = () => {
+    pickedSet = Number($('vars-set').value);
+    const set = varSets[pickedSet];
+    if (set) { variables = applySet(variables, set); toast(`SET ${set.name.toUpperCase()} PUT ON THE VARIABLES`); variablesChanged(); }
+    else renderSets();
+  };
+  $('vars-set-save').onclick = e => {
+    if (!variables.length) return toast('ADD A VARIABLE FIRST');
+    if (e.shiftKey && varSets[pickedSet]) { varSets[pickedSet] = snapshotSet(variables, varSets[pickedSet].name); toast(`SET ${varSets[pickedSet].name.toUpperCase()} UPDATED`); }
+    else {
+      let n = varSets.length + 1;
+      while (varSets.some(c => c.name === `Set ${n}`)) n++;
+      varSets.push(snapshotSet(variables, `Set ${n}`));
+      pickedSet = varSets.length - 1;
+      toast(`SAVED AS SET ${n} · RENAME IT BESIDE THE LIST`);
+    }
+    backupDue = unsaved = true;
+    renderSets();
+  };
+  $('vars-set-name').onchange = () => {
+    const name = $('vars-set-name').value.trim(), set = varSets[pickedSet];
+    if (!set) return;
+    if (!name || varSets.some((c, k) => k !== pickedSet && c.name === name)) { toast(name ? `${name.toUpperCase()} IS TAKEN` : 'A SET NEEDS A NAME'); return renderSets(); }
+    set.name = name; backupDue = unsaved = true; renderSets();
+  };
+  $('vars-set-drop').onclick = () => { if (pickedSet < 0) return; varSets.splice(pickedSet, 1); pickedSet = -1; backupDue = unsaved = true; renderSets(); };
   $('vars-add').onclick = () => {
     let n = 1;
     while (variables.some(v => v.name === `v${n}`)) n++;
@@ -21306,7 +21374,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, clouds, nextCloud, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), variables, variablesAuto: autoUpdate, ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, clouds, nextCloud, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), variables, variableSets: varSets, variablesAuto: autoUpdate, ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -21364,6 +21432,7 @@ export async function mount(root, backend) {
     links = LinkGraph.from(st?.links);
     variables = cleanVariables(st?.variables);
     autoUpdate = st?.variablesAuto !== false;
+    varSets = cleanSets(st?.variableSets); pickedSet = -1; openVar = -1;
     failedTail = null;
     ({ values: varValues, errors: varErrors } = resolveVars(variables));
     if (!$('variables-tab').hidden) renderVariables();

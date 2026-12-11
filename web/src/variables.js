@@ -3,7 +3,7 @@
 // A field set from an expression stays bound to it: changing a variable redoes every bound field
 // of the open command, so its live preview follows.
 //
-// Expressions: numbers, + - * / ^ %, brackets, unary minus, variable names and the functions below.
+// Expressions: numbers (with an optional unit: 25mm, 2.5cm, 1in, 90deg, 1.2rad), + - * / ^ %, brackets, unary minus, variable names and the functions below.
 // No JavaScript is ever run; this is a small parser of its own.
 
 const FUNCS = {
@@ -12,6 +12,9 @@ const FUNCS = {
     sqrt: Math.sqrt, abs: Math.abs, round: Math.round, floor: Math.floor, ceil: Math.ceil, min: Math.min, max: Math.max,
 };
 const CONSTS = { pi: Math.PI, e: Math.E };
+/** Units a number may carry, as factors to the model's mm and degrees. */
+export const UNITS = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8, deg: 1, rad: 180 / Math.PI };
+const UNIT_RE = /(mm|cm|m|in|ft|deg|rad)(?![A-Za-z0-9_])/y;
 
 /** Names a variable may have: a letter or _, then letters, digits or _ (not a function or constant). */
 export function checkName(name) {
@@ -30,7 +33,13 @@ function tokens(text) {
         const m = re.exec(text);
         if (!m) throw new Error(`can't read "${text.slice(i).trim()}"`);
         i = re.lastIndex;
-        if (m[1] !== undefined) out.push({ t: 'num', v: parseFloat(m[1]) });
+        if (m[1] !== undefined) {
+            // A unit written right after a number ("25mm", "1in", "90deg") turns it into mm or degrees.
+            UNIT_RE.lastIndex = i;
+            const u = UNIT_RE.exec(text);
+            if (u) i = UNIT_RE.lastIndex;
+            out.push({ t: 'num', v: parseFloat(m[1]) * (u ? UNITS[u[1]] : 1) });
+        }
         else if (m[2] !== undefined) out.push({ t: 'name', v: m[2] });
         else out.push({ t: m[3] === '**' ? '^' : m[3] });
     }
@@ -165,5 +174,27 @@ export function resolve(vars) {
 export function cleanVariables(list) {
     const seen = new Set();
     return (Array.isArray(list) ? list : []).filter(v => typeof v?.name === 'string' && typeof v?.expr === 'string' && !checkName(v.name) && !seen.has(v.name) && seen.add(v.name))
-        .map(v => ({ name: v.name, expr: v.expr, ...(typeof v.note === 'string' && v.note ? { note: v.note } : {}) }));
+        .map(v => ({
+            name: v.name, expr: v.expr,
+            ...(typeof v.note === 'string' && v.note ? { note: v.note.slice(0, 200) } : {}),
+            ...(Number.isFinite(v.min) && Number.isFinite(v.max) && v.max > v.min ? { min: v.min, max: v.max } : {}),
+        }));
 }
+
+/**
+ * Named sets of variable values (configurations, as Onshape's and SolidWorks' design tables):
+ * [{ name, values: { varName: expr } }]. Returns the usable ones.
+ */
+export function cleanSets(list) {
+    const seen = new Set();
+    return (Array.isArray(list) ? list : []).filter(c => typeof c?.name === 'string' && c.name.trim() && !seen.has(c.name) && seen.add(c.name) && c.values && typeof c.values === 'object')
+        .map(c => ({ name: c.name.slice(0, 60), values: Object.fromEntries(Object.entries(c.values).filter(([k, v]) => !checkName(k) && typeof v === 'string')) }));
+}
+
+/** A set's values put onto the variables: returns the new list (variables the set doesn't name keep theirs). */
+export function applySet(vars, set) {
+    return vars.map(v => set.values[v.name] !== undefined ? { ...v, expr: set.values[v.name] } : v);
+}
+
+/** The variables' expressions now, as a set's values. */
+export const snapshotSet = (vars, name) => ({ name, values: Object.fromEntries(vars.map(v => [v.name, v.expr])) });
