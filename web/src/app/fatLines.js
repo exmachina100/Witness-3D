@@ -2,7 +2,10 @@
 // wide, so a line thicker than that is drawn again as screen-space quads (three's LineSegments2)
 // on a child of the line. The thin line stays for picking and keeps its material swaps (hover,
 // selection, the curve's own colour); only its drawing is switched off while the thick copy shows,
-// and the copy takes the line's colour, opacity and depth test every frame.
+// and the copy takes the line's colour, opacity and depth test every frame. The quads fade over
+// their last pixel (alpha to coverage under the canvas's multisampling), so a thick line's sides
+// are smooth where a one-pixel GL line steps from pixel to pixel. Plasticity draws its edges this
+// way too, 1.4 px wide (open-source 0.6: LineMaterial linewidth 1.4; curves 1.5).
 
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -54,7 +57,7 @@ export function updateThickLines(scene, widths, size) {
         let line = copy;
         if (!line) {
             // The quads are triangles, so a depth offset keeps them clear of the faces they edge.
-            line = new LineSegments2(new LineSegmentsGeometry(), new LineMaterial({ linewidth: width, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+            line = new LineSegments2(new LineSegmentsGeometry(), new LineMaterial({ linewidth: width, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, alphaToCoverage: true }));
             line.userData.thickCopy = true;
             line.raycast = noPick;
             o.add(line);
