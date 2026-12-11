@@ -199,7 +199,7 @@ const KEYS = {
   slide: [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['U', 'POSITIVE U'], ['⇧U', 'NEGATIVE U'], ['V', 'POSITIVE V (SURFACE)'], ['⇧V', 'NEGATIVE V (SURFACE)'], ['N', 'NORMAL'], ['⏎ / RMB', 'OK']],
   'align-vertex': [['X / Y / Z', 'AXIS'], ['V', 'VALUE'], ['⏎ / RMB', 'OK']],
   'align-curve': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['C', 'CREATE CONSTRAINTS'], ['P', 'PARTIAL'], ['⏎ / RMB', 'OK']],
-  rebuild: [['C', 'CONTROL POINTS'], ['D', 'DEGREE'], ['⏎ / RMB', 'OK']],
+  rebuild: [['M', 'METHOD'], ['C', 'CONTROL POINTS'], ['D', 'DEGREE'], ['S', 'SPANS'], ['W', 'WEIGHT'], ['T', 'TOLERANCE'], ['K', 'KEEP CORNERS'], ['⏎ / RMB', 'OK']],
   'match-face': [['CLICK', 'TARGET FACE'], ['⇧ CLICK', 'FACES'], ['TAB', 'GROW'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
   image: [['G R S', 'MOVE ROTATE SCALE'], ['⇧D', 'DUPLICATE'], ['DEL', 'REMOVE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   instance: [['G R S', 'MOVE ROTATE SCALE'], ['⇧D', 'DUPLICATE'], ['DEL', 'REMOVE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
@@ -493,8 +493,8 @@ const SHELL = `
       <div class="stepper"><span>GRID</span><button data-id="grid-dec" aria-label="Smaller grid step">−</button><input data-id="grid" type="number" min="0.001" max="1000" step="any" value="2.5" title="Snap to grid size, in millimetres (type a size, or step with − and +)" aria-label="Snap to grid size"><button data-id="grid-inc" aria-label="Larger grid step">+</button></div>
         </div>
     <div class="vpop fov" data-id="fov-pop" role="dialog" aria-label="Field of view" hidden>
-      <div class="field"><label for="w3d-fov">FIELD OF VIEW</label><input id="w3d-fov" data-id="fov" type="range" min="10" max="120" step="1" value="50"></div>
-      <output data-id="fov-value">50°</output>
+      <div class="field"><label for="w3d-fov">FIELD OF VIEW</label><input id="w3d-fov" data-id="fov" type="range" min="10" max="120" step="1" value="35"></div>
+      <output data-id="fov-value">35°</output>
       <div class="field"><label for="w3d-squish">SQUISH</label><input id="w3d-squish" data-id="squish" type="range" min="0.25" max="4" step="0.05" value="1" title="Squish: compresses the perspective view along the depth (1 is none)"></div>
       <output data-id="squish-value">1.00</output>
       <div class="field cam-saved"><label for="w3d-cam-select">SAVED VIEW</label><select id="w3d-cam-select" data-id="cam-select" title="Saved cameras: pick one to fly to it (kept in the file)"><option value="">NONE SAVED</option></select><button class="pick" data-id="cam-save" aria-label="Save camera" title="Save camera: this view, field of view and depth of field, kept in the file">${icon('cam-save')}</button><button class="pick" data-id="cam-delete" aria-label="Delete camera" title="Delete the chosen saved camera">${icon('cam-delete')}</button></div>
@@ -5066,6 +5066,8 @@ export async function mount(root, backend) {
       ['NEW SUBGROUP WITH SELECTION', () => { const { ids, groups } = picked(); orgOp(`SUBGROUP IN ${g.name}`, () => { const n = org.makeGroup(ids, undefined, groups); if (n) { n.parent = g.id; g.open = true; } }); renderOutliner(); }, none],
       ['MOVE SELECTED ITEMS TO ROOT', () => { orgOp('MOVE TO TOP', () => org.removeFromGroup(some.ids, some.groups)); renderOutliner(); }, none],
       ['SELECT ALL', () => selectKeys(all())],
+      ['ADD MATERIAL', () => { selectKeys(all()); startTool('material'); }, !all().length],
+      ['REMOVE MATERIAL', () => { selectKeys(all()); removeMaterial(); }, !all().some(k => materialOf.has(k))],
       null,
       ['EXPAND ALL', () => { for (const x of org.groups) x.open = true; renderOutliner(); }],
       ['COLLAPSE ALL', () => { for (const x of org.groups) x.open = false; renderOutliner(); }],
@@ -5084,6 +5086,7 @@ export async function mount(root, backend) {
       null,
       // The material entries: the row's object is selected, then Set Material opens on it.
       ['SET MATERIAL', () => { selectKeys([key]); startTool('material'); }],
+      ['FORK MATERIAL', async () => { selectKeys([key]); await startTool('material'); if (cmd?.id === 'material') cmd.fork(); }, !materialOf.has(key)],
       ['REMOVE MATERIAL', () => { selectKeys([key]); removeMaterial(); }, !materialOf.has(key)],
       ['REMOVE FROM GROUP', () => { orgOp('REMOVE FROM GROUP', () => org.removeFromGroup([key])); renderOutliner(); }, !org.groupOf.has(key)],
       ['SELECT', () => selectKeys([key])],
@@ -6460,8 +6463,10 @@ export async function mount(root, backend) {
       row.className = 'saved-plane';
       const use = document.createElement('button');
       use.textContent = q.name;
-      use.title = `Use the saved construction plane ${q.name}`;
+      use.title = `Click: use the plane ${q.name}. Double-click: also look at it.`;
       use.onclick = () => setPlane({ origin: new THREE.Vector3(...q.origin), normal: new THREE.Vector3(...q.normal), name: q.name });
+      // Plasticity's Added Planes: "Double-clicking also aligns the view to it."
+      use.ondblclick = () => faceThePlane(new THREE.Vector3(...q.origin), new THREE.Vector3(...q.normal));
       const del = document.createElement('button');
       del.className = 'icon-btn';
       del.innerHTML = icon('close');
@@ -15216,15 +15221,14 @@ export async function mount(root, backend) {
       const row = document.createElement('div');
       row.className = 'row-item mat-row';
       row.draggable = true;
-      row.title = 'Hover to light the bodies using it, double-click to edit it, drag onto a body to give it this material';
+      row.title = 'Hover: show the bodies that use it. Double-click: edit it. Right-click: select all with this material. Drag: give it to a body.';
       row.innerHTML = `<span class="sw"></span><span class="name"></span><span class="tag">${users.length}</span>`;
       paintSwatch(row.firstChild, m);
       row.children[1].textContent = m.name;
       const bodiesOf = () => users.filter(k => typeof k === 'number' && bodyOf(k));
       row.onpointerenter = () => { boxHover = bodiesOf().map(body => ({ kind: 'solid', body })); drawOverlays(); };
       row.onpointerleave = () => { boxHover = []; drawOverlays(); };
-      row.ondblclick = () => {
-        if (cmd) return toast('FINISH THE COMMAND FIRST');
+      const selectUsers = () => {
         boxHover = [];
         sel.clear();
         for (const k of users) {
@@ -15232,8 +15236,14 @@ export async function mount(root, backend) {
           else { const c = curveKeyId(k); if (curveById(c)) sel.add({ kind: 'curve', id: c }); }
         }
         selectionChanged();
+      };
+      row.ondblclick = () => {
+        if (cmd) return toast('FINISH THE COMMAND FIRST');
+        selectUsers();
         startMaterial();
       };
+      // Plasticity's Materials: "Right-clicking a material opens 'Select All with This Material'".
+      row.oncontextmenu = e => { e.preventDefault(); openOMenu(e, [['SELECT ALL WITH THIS MATERIAL', () => { if (cmd) return toast('FINISH THE COMMAND FIRST'); selectUsers(); }]]); };
       row.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-material', JSON.stringify({ used: m.id })); e.dataTransfer.effectAllowed = 'copy'; };
       out.append(row);
     }
