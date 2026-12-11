@@ -67,6 +67,9 @@
           "/usr/share/mime/packages/witness3d.xml": "linux/witness3d-mime.xml"
         }
       }
+    },
+    "resources": {
+      "resources/mcp/": "mcp/"
     }
   }
 }

@@ -5,3 +5,5 @@ node_modules/
 /apps/desktop/src-tauri/gen
 __pycache__/
 rea-input/
+/apps/desktop/src-tauri/resources/mcp/*.mjs
+/apps/desktop/src-tauri/resources/mcp/*.wasm

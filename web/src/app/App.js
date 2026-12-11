@@ -219,7 +219,7 @@ const KEYS = {
   imprint: [['⇧ CLICK', 'FACES · CURVES'], ['⇧ ALT CLICK', 'BODY THAT IMPRINTS'], ['X Y Z', 'VECTOR'], ['S', 'SCREEN SPACE'], ['T', 'IMPRINT TOOL'], ['C', 'COMPLETION'], ['⏎ / RMB', 'OK']],
   project: [['⇧ CLICK', 'SOLID · CURVES'], ['X Y Z', 'VECTOR'], ['S', 'SCREEN SPACE'], ['L', 'LIVE LINK (BODIES MEET)'], ['⏎ / RMB', 'OK']],
   'bridge-surface': [['⇧ CLICK', 'TWO EDGES, OR TWO CROSSING SHEETS'], ['T', 'TENSION'], ['A', 'ADD WALL PAIR'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
-  'extend-sheet': [['CLICK', "A SHEET'S EDGES"], ['DRAG', 'THE DOT'], ['D', 'DISTANCE'], ['CTRL+CLICK', 'A BODY TO REACH'], ['TAB', 'NATURAL · LINEAR · SOFT · REFLECTIVE'], ['⏎ / RMB', 'OK']],
+  'extend-sheet': [['CLICK', "A SHEET'S EDGES"], ['DRAG', 'THE DOT'], ['D', 'DISTANCE'], ['CTRL+CLICK', 'A BODY TO REACH'], ['L', 'LIVE LINK'], ['TAB', 'NATURAL · LINEAR · SOFT · REFLECTIVE'], ['⏎ / RMB', 'OK']],
   thicken: [['CLICK', 'A SHEET'], ['ALT CLICK', 'FACES (THICKEN FACE)'], ['D', 'FRONT FROM CURSOR'], ['B', 'BACK'], ['S', 'LOCK DISTANCES'], ['⏎ / RMB', 'OK']],
   pipe: [['⇧ CLICK', 'CURVES OR EDGES'], ['D', 'SIZE (DOT)'], ['⇧T', 'THICKNESS'], ['T', 'KEEP TOOLS'], ['A', 'ANGLE'], ['V', 'VERTEX COUNT'], ['L', 'LIVE LINK'], ['⇧1 ⇧2', 'DISTANCES'], ['C', 'PROFILE'], ['⏎ / RMB', 'OK']],
   patch: [['⇧ CLICK', 'CURVES · EDGES'], ['T', 'TANGENT TO FACES'], ['Q', 'QUAD-SIDED'], ['⏎ / RMB', 'OK']],
@@ -1055,7 +1055,7 @@ const SHELL = `
       <span class="label">LIMIT</span>
       <div class="field"><span class="hint" data-id="es-limit" title="Ctrl-click a body: the sheet carries on until it meets it">—</span><button data-id="es-unlimit" hidden title="Extend by the distance instead">CLEAR</button></div>
       <div class="seg" data-id="es-limit-how" role="group" aria-label="Limit" hidden><button data-eslimit="minimal" aria-pressed="true" title="Stop where the sheet first meets the body">MINIMAL</button><button data-eslimit="outside" aria-pressed="false" title="Carry on through the body to its far side">OUTSIDE</button><button data-eslimit="inside" aria-pressed="false" title="Carry on past where the sheet leaves the body, to where it next meets it from outside">INSIDE</button></div>
-      <div class="chips"><button data-id="es-modify" aria-pressed="true" title="Modify: the sheet itself grows, one sheet; off, the extension is made as a sheet of its own and the sheet stays as it was">MODIFY</button></div>
+      <div class="chips"><button data-id="es-modify" aria-pressed="true" title="Modify: the sheet itself grows, one sheet; off, the extension is made as a sheet of its own and the sheet stays as it was">MODIFY</button><button data-id="es-live" aria-pressed="false" title="Live link (L): with a body to reach, the sheet is extended up to it again whenever that body is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
     </div>
     <div class="sec" data-panel="thicken" hidden>
       <span class="hint" data-id="th-hint">—</span>
@@ -1960,6 +1960,36 @@ export async function mount(root, backend) {
       ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
     b.insertAdjacentHTML('afterbegin', icon(name));
   }
+  // UI consistency (the icon rule): the options that were still text-only get their icon the same
+  // way, by selector. Only where the button has none yet; words that are the value itself (G0-G3,
+  // X Y Z, file formats) stay as they are.
+  for (const [sel, name] of [
+    ['[data-id$="-live"]', 'live'], ['[data-rflconv="any"]', 'conv-any'], ['[data-rflconv="convex"]', 'convex'], ['[data-rflconv="concave"]', 'concave'],
+    ['[data-id="cut-plane"]', 'plane-face'], ['[data-id="patch-tangent"]', 'tangent-chain'], ['[data-pcont="planar"]', 'planar'],
+    ['[data-pfaces="single"]', 'faces-single'], ['[data-pfaces="minimal"]', 'faces-minimal'], ['[data-pfaces="quality"]', 'faces-quality'],
+    ['[data-id="patch-analysis"]', 'analysis'], ['[data-id="th-lock"]', 'lock'], ['[data-id="hole-through"]', 'through-all'],
+    ['[data-id="be-start"]', 'end-start'], ['[data-id="be-end"]', 'end-end'], ['[data-id="as-asymmetric"]', 'asymmetric'],
+    ['[data-pacont="PERP"]', 'perp'], ['[data-pasolver="constrained"], [data-mfsolver="constrained"]', 'solver-constrained'], ['[data-pasolver="xnurbs"], [data-mfsolver="xnurbs"]', 'solver-xnurbs'],
+    ['[data-padir="normal"]', 'place-normal'], ['[data-padir="screen"]', 'view-screen'],
+    ['[data-popt="centre"]', 'opt-centre'], ['[data-popt="square"]', 'opt-square'], ['[data-popt="vertical"]', 'opt-vertical'],
+    ['[data-pop="union"], [data-op="join"], [data-id="mirror-join"]', 'union'], ['[data-pop="difference"], [data-op="cut"]', 'difference'], ['[data-pop="intersect"]', 'intersect'], ['[data-pop="slice"]', 'slice'], ['[data-pop="new"], [data-op="new"]', 'new-body'],
+    ['[data-id="ra-join"], [data-id="rr-join"], [data-id="ca-join"]', 'join'],
+    ['[data-id="ls-pick-guides"]', 'guide-pick'], ['[data-id="ls-clear-guides"]', 'clear'],
+    ['[data-profile="rect"]', 'rect'], ['[data-profile="circle"]', 'circle'],
+    ['[data-cffair="on"]', 'fair'], ['[data-cffair="off"]', 'closest'], ['[data-id="cf-load"]', 'import'], ['[data-id="pl-auto"]', 'repeat'],
+    ['[data-id="ag-savekey"]', 'key'], ['[data-id="ag-run"]', 'play'], ['[data-id="ag-stop"]', 'stop'], ['[data-id="ag-keep"]', 'keep'], ['[data-id="ag-discard"]', 'delete'],
+    ['[data-id="tx-custom"]', 'font-load'], ['[data-id="ex-swap"]', 'swap'], ['[data-id="sq-quad"]', 'square'], ['[data-id="sq-satisfy"]', 'check'],
+    ['[data-sqcont="FREE"]', 'freestyle'], ['[data-sqquality="auto"]', 'quality-auto'], ['[data-sqquality="high"]', 'quality-high'], ['[data-sqquality="max"]', 'quality-max'],
+    ['[data-id="oc-linear"]', 'corner-linear'], ['[data-id="oc-round"]', 'corner-round'],
+    ['[data-id="render-reset"], [data-id="camera-reset"], [data-id="units-reset"]', 'reset'],
+    ['[data-id="new-plane"]', 'plane-point'], ['[data-id="plane-pick-origin"]', 'pivot'], ['[data-id="plane-cancel"], [data-id="cd-cancel"], [data-xd="cancel"]', 'cancel'], ['[data-id="cd-ok"], [data-xd="ok"]', 'check'],
+    ['[data-action="material:set"]', 'material'], ['[data-action="material:remove"]', 'remove-material'], ['[data-action="app:preferences"]', 'preferences'],
+    ['[data-view="home"]', 'nav-home'], ['[data-view="front"]', 'face-front'], ['[data-view="back"]', 'face-back'], ['[data-view="left"]', 'face-left'], ['[data-view="right"]', 'face-right'], ['[data-view="top"]', 'face-top'], ['[data-view="bottom"]', 'face-bottom'], ['.nav-menu [data-view="focus"]', 'nav-focus'], ['.nav-menu [data-view="plane"]', 'plane-view'],
+  ]) {
+    const svg = icon(name);
+    if (!svg) continue;
+    for (const b of root.querySelectorAll(sel)) if (b.tagName === 'BUTTON' && !b.querySelector('svg')) { b.insertAdjacentHTML('afterbegin', svg); b.classList.add('lbl'); }
+  }
   const $ = id => root.querySelector(`[data-id="${id}"]`);
   const $$ = sel => [...root.querySelectorAll(sel)];
 
@@ -2666,6 +2696,23 @@ export async function mount(root, backend) {
     const { scene: list } = await backend.commitForm(full);
     await showScene(list);
     return `${String(req.kind ?? 'form').toUpperCase()}`;
+  };
+  // Extend Sheet up to a body with LIVE on: the sheet as it was before (kept as spline data) put
+  // back in place and carried on to the body again, as two backend steps that undo as one.
+  LINK_NAMES['extend-sheet'] = 'EXTEND SHEET';
+  linkRecipes['extend-sheet'] = async l => {
+    const body = l.out.body, t = l.ins[0].body, { base, marks, shape, how } = l.options;
+    const before = await backend.commitSplineSheet({ data: base, more: [], replace: body });
+    let done = false;
+    try {
+      await showScene(before.scene);
+      const edges = marks.map(m => findEdge(bodyOf(body)?.edges ?? [], m));
+      if (edges.some(n => n < 0)) throw new Error('the extended edge can no longer be found');
+      const { scene: list } = await backend.commitExtendSheet({ body, edge: edges[0], more: edges.slice(1), distance: 1, natural: shape === 'natural', shape, modify: true, limit: t, outside: how === 'outside', inside: how === 'inside' });
+      done = true;
+      await showScene(list);
+    } finally { if (!done) await showScene(await backend.undo()); }   // the sheet as it was extended stays
+    return { text: `EXTEND SHEET UP TO ${label(t)} ${shape.toUpperCase()}`, steps: 2 };
   };
   // Pipe and Patch with LIVE on (the shared system on the commands that only make new bodies): the
   // command's own commit run again on the newest inputs, its body then taking the linked one's place
@@ -4835,6 +4882,10 @@ export async function mount(root, backend) {
     backupDue = unsaved = true;
     setTimeout(drawConstraintMarks, 0);   // constraints are made or let go next to a step
     if (typeof entry.id === 'number' && !entry.local && !entry.live) setTimeout(() => relink([`b:${entry.id}`]), 0);
+    // An extended sheet edited by hand is no longer its link's start sheet carried on: let go.
+    if (typeof entry.id === 'number' && !entry.local && !entry.live) {
+      for (const l of links.links.filter(l => l.kind === 'extend-sheet' && l.out.body === entry.id)) { links.drop(l); toast('EXTEND SHEET LINK LET GO: THE SHEET WAS EDITED'); }
+    }
     if (typeof entry.id === 'number' && !entry.constrained) {
       const due = constraints.bodyEdited(entry.id);
       // Commands record their step next to showing the new scene, before or after: the aligned
@@ -13709,6 +13760,9 @@ export async function mount(root, backend) {
     c.how = 'minimal';
     c.request = () => ({ body: c.edge.body, edge: c.edge.n, more: more(), distance: num('es-d'), natural: c.shape === 'natural', shape: c.shape, modify: c.modify, ...(c.limit != null && { limit: c.limit, outside: c.how === 'outside', inside: c.how === 'inside' }) });
     $('es-modify').setAttribute('aria-pressed', 'true');
+    c.live = liveByDefault();
+    const liveChip = () => $('es-live').setAttribute('aria-pressed', String(!!c.live));
+    liveChip();
     c.setModify = on => { c.modify = on; $('es-modify').setAttribute('aria-pressed', String(on)); c.preview(); };
     // Limit Minimal, Outside or Inside.
     c.setHow = how => {
@@ -13743,7 +13797,7 @@ export async function mount(root, backend) {
       c.dotKey = key;
       c.gizmo?.dispose();
       c.gizmo = null;
-      const b = key && bodyOf(last.body), e = b?.edges[last.n];
+      const b = key ? bodyOf(last.body) : null, e = b?.edges[last.n];
       if (!e || e.length < 6) return;
       const n = e.length / 3, mid = Math.floor((n - 1) / 2);
       const a = new THREE.Vector3().fromArray(e, mid * 3), d = new THREE.Vector3().fromArray(e, (mid + 1) * 3);
@@ -13792,6 +13846,12 @@ export async function mount(root, backend) {
       c.preview();
     };
     c.key = action => {
+      if (action === 'live') {
+        c.live = !c.live;
+        liveChip();
+        toast(c.live ? (c.limit != null ? 'LIVE LINK ON' : 'LIVE LINK ON · CTRL+CLICK A BODY TO REACH') : 'LIVE LINK OFF');
+        return true;
+      }
       if (action === 'shape') { const all = ['natural', 'linear', 'soft', 'reflective']; c.setShape(all[(all.indexOf(c.shape) + 1) % all.length]); return true; }
       if (action !== 'distance') return false;
       c.entry = { label: 'DISTANCE', text: '', apply: v => { if (v > 0) { $('es-d').value = v; c.preview(); } else toast('THE DISTANCE MUST BE ABOVE ZERO'); } };
@@ -13801,9 +13861,25 @@ export async function mount(root, backend) {
     c.finish = async () => {
       if (!picked()) { setState('failed'); return toast($('es-hint').textContent); }
       try {
+        // LIVE: the sheet as it is now is what the link starts from each time (one untrimmed
+        // spline face; anything else cannot be put back from its points).
+        let base = null, marks = null;
+        const wantLink = c.live && c.limit != null && c.modify;
+        if (wantLink) {
+          const b = bodyOf(c.edge.body), req = c.request();
+          const splines = b && backend.edgeFaces ? await loadFaceSplines(backend, b).catch(() => new Map()) : new Map();
+          if (b && new Set(b.faceIds ?? []).size === 1 && splines.size === 1) {
+            const sp = [...splines.values()][0];
+            base = [sp.du, sp.dv, sp.poles.length, sp.poles[0].length, sp.uk.length, sp.vk.length, ...sp.uk, ...sp.vk, ...sp.poles.flat(2)];
+            marks = [req.edge, ...req.more].map(n => edgeMark(b.edges[n]));
+          }
+        }
+        const limit = c.limit, shape = c.shape, how = c.how;
         const { id, scene: list } = await backend.commitExtendSheet(c.request());
         endCmd('committed');
-        record(`EXTEND SHEET ${c.limit != null ? `UP TO ${label(c.limit)}` : `${len(num('es-d'))} ${U()}`} ${c.shape.toUpperCase()}`, id);
+        record(`EXTEND SHEET ${limit != null ? `UP TO ${label(limit)}` : `${len(num('es-d'))} ${U()}`} ${shape.toUpperCase()}`, id);
+        if (base && id === c.edge.body) addLink({ kind: 'extend-sheet', out: { body: id }, ins: [{ body: limit }], options: { base, marks, shape, how }, badgeAt: marks[0].mid });
+        else if (wantLink) toast('LIVE NEEDS ONE UNTRIMMED SPLINE SHEET · EXTENDED WITHOUT THE LINK');
         await showScene(list);
         sel.replace({ kind: 'solid', body: id });
         selectionChanged({ quiet: true });
@@ -19779,7 +19855,8 @@ export async function mount(root, backend) {
   function mcpConfigs() {
     const m = prefs.mcp, groups = MCP_GROUPS.filter(g => g.key !== 'files').map(g => g.key);
     const off = groups.filter(g => !m[g]);
-    return clientConfigs({ server: m.server || undefined, port: m.port, groups: off.length ? [...groups.filter(g => m[g]), 'files'] : null });
+    // The desktop app ships the server (its install folder's resources/mcp): that path, unless one is typed.
+    return clientConfigs({ server: m.server || bundledMcp || undefined, port: m.port, groups: off.length ? [...groups.filter(g => m[g]), 'files'] : null });
   }
   function mcpPageHtml() {
     const c = mcpConfigs();
@@ -19805,6 +19882,8 @@ export async function mount(root, backend) {
     if ($('mcp-count')) $('mcp-count').textContent = `(${tools.length})`;
     showMcpState();
   }
+  let bundledMcp = null;
+  backend.mcpServerPath?.().then(p => { bundledMcp = p || null; refreshMcpPage(); }, () => {});
   async function checkMcpServer() {
     const out = $('mcp-server');
     if (!out) return;
@@ -21163,7 +21242,14 @@ export async function mount(root, backend) {
       }).join('');
     }
     for (const b of $$('[data-fdrun]')) b.onclick = () => { const a = b.dataset.fdrun; if (a.startsWith('start:')) startTool(a.slice(6)); else doAction(a); };
-    for (const t of $$('[data-fdtab]')) t.onclick = () => show(t.dataset.fdtab);
+    for (const t of $$('[data-fdtab]')) t.onclick = () => { show(t.dataset.fdtab); t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
+    // In a narrow window the tab row and the tool row scroll sideways: the wheel moves them, so
+    // every tab and tool stays reachable with a plain mouse.
+    for (const row of root.querySelectorAll('.fd-tabs, .fd-pane')) row.addEventListener('wheel', e => {
+      if (row.scrollWidth <= row.clientWidth + 1 || e.ctrlKey) return;
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      row.scrollLeft += d; e.preventDefault();
+    }, { passive: false });
     const kept = store.get('w3d-focus-tab', 'solid');
     show(FOCUS_TABS.some(([id]) => id === kept) ? kept : 'solid');
   }
@@ -21765,6 +21851,7 @@ export async function mount(root, backend) {
   for (const b of $$('[data-eslimit]')) b.onclick = () => cmd?.id === 'extend-sheet' && cmd.setHow(b.dataset.eslimit);
   $('es-unlimit').onclick = () => cmd?.id === 'extend-sheet' && cmd.setLimit(null);
   $('es-modify').onclick = () => cmd?.id === 'extend-sheet' && cmd.setModify(!cmd.modify);
+  $('es-live').onclick = () => cmd?.id === 'extend-sheet' && cmd.key('live');
   $('shell-local').onclick = () => cmd?.id === 'shell' && cmd.setLocal(!cmd.local);
   for (const f of ['th-f', 'th-b']) $(f).addEventListener('input', () => cmd?.id === 'thicken' && cmd.preview());
   for (const f of ['pipe-r', 'pipe-t', 'pipe-v', 'pipe-a', 'pipe-s', 'pipe-d1', 'pipe-d2']) $(f).addEventListener('input', () => cmd?.id === 'pipe' && cmd.preview());
@@ -22430,6 +22517,8 @@ export async function mount(root, backend) {
     get links() { return links.links },
     /** Bodies showing the linked tint (tests). */
     get tinted() { return bodies.children.filter(m => m.children.some(o => o.userData.linkedTint)).map(m => m.userData.id) },
+    /** Every palette command (tests and the Focus dock audit). */
+    get paletteActions() { return ENTRIES.map(e => [e.action, e.label]) },
     get curves() { return curveList },
     get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve })) },
     get measures() { return measures.map(m => ({ ...m, value: measureShape(m).value })) },

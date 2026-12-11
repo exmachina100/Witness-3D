@@ -88,3 +88,17 @@ xNURBS fills link as Square does (L, the LIVE chip): the `square` link carries `
 satisfy, sides }`, and its recipe runs the command's own steps again on the newest sides (a closed
 curve cut at its corners, gaps bridged, five sides or more as patches round a centre, Quad sided,
 profile guides, which are extra curve inputs after the sides), then replaces the sheet in place.
+
+## Extend Sheet up to a body adopts the live link (2026-12-11)
+
+Extend Sheet with a body to reach (Ctrl+click) has a LIVE chip (L). With it on, and Modify on, the
+finished extension is linked to that body (`extend-sheet`): whenever the body is edited, the sheet
+as it was before the extension (kept in the link as spline data) is put back in place and carried on
+up to the body again with the same shape and Minimal / Outside / Inside choice. Both kernel steps are
+one undo step (`steps: 2`). The link starts from one untrimmed, non-rational spline sheet; any other
+sheet is extended without the link and says so. Editing the extended sheet itself lets the link go
+(its start sheet would be stale), with a message. Off by default, as the other LIVE chips are. Beyond
+Plasticity, whose Extend Sheet Limit is applied once.
+
+Fixed on the way: Ctrl+clicking a body to reach threw in the dot code before the preview was asked
+for, so the preview up to a body never showed.
