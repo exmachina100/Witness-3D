@@ -951,3 +951,10 @@ input.scrubbing { border-color: var(--accent); }
 .seam-readout[data-level="held"] { border-color: #3ecf6b; color: #3ecf6b; }
 .seam-readout[data-level="broken"] { border-color: #ff4d4d; color: #ff4d4d; }
 .nav-ring { display: none; }
+/* Print Check list in Export Mesh (beyond Plasticity) */
+.pcheck { list-style: none; margin: 6px 0 0; padding: 0; }
+.pcheck li { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--rule-soft, rgba(127,127,127,.25)); font-size: 0.9em; }
+.pcheck li i { width: 9px; height: 9px; border-radius: 50%; background: #2e9e5b; }
+.pcheck li.warn i { background: #d98b1c; }
+.pcheck li.bad i { background: #d23f31; }
+.pcheck li b { font-weight: 400; opacity: 0.7; }

@@ -56,6 +56,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
 import { rhinoMatch } from './rhinoNames.js';
+import { printCheck } from '../printCheck.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
 import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
 import { PROJECTIONS, placeTriangle, projectionIndex, textureTurn } from '../texturePlacement.js';
@@ -683,6 +684,10 @@ const SHELL = `
       <div class="field" title="Separate pieces smaller across (their bounding box's diagonal) than this are left out; 0 keeps them all"><label for="w3d-mx-small">REMOVE SMALL FEATURES</label><input id="w3d-mx-small" data-id="mx-small" type="number" step="0.5" min="0" value="0"></div>
       <div class="chips" data-id="mx-inflect-row" hidden><button data-id="mx-inflect" aria-pressed="false" title="Inflect: finer tessellation for bodies whose curvature reverses">INFLECT</button></div>
       <div class="chips"><button data-id="mx-radial" aria-pressed="false" title="Simplify Radial Surfaces: cylinders and cones as strips running along their axis, for cleaner edge flow">SIMPLIFY RADIAL SURFACES</button></div>
+      <div class="chips"><button data-id="mx-check" aria-pressed="true" title="Print Check: before writing STL or 3MF, check watertight, manifold, overhang, thinnest wall and size; a problem asks for a second Enter (beyond Plasticity)">PRINT CHECK</button><button data-id="mx-check-show" aria-pressed="false" title="Paint the faces that overhang or are too thin red in the viewport">SHOW</button></div>
+      <div class="field" data-id="mx-check-wall-row" title="The thinnest wall the printer holds (mm)"><label for="w3d-mx-wall">MIN WALL</label><input id="w3d-mx-wall" data-id="mx-wall" type="number" step="0.1" min="0.05" value="1"></div>
+      <div class="field" data-id="mx-check-over-row" title="Faces leaning out past this angle from vertical need supports (degrees)"><label for="w3d-mx-over">OVERHANG °</label><input id="w3d-mx-over" data-id="mx-over" type="number" step="5" min="0" max="89" value="45"></div>
+      <ul class="pcheck" data-id="mx-check-list" hidden></ul>
       <output class="hint" data-xd-status role="status" aria-live="polite"></output>
       <div class="xd-foot"><button data-xd="cancel" title="Cancel (Esc)">CANCEL</button><button data-xd="ok" class="primary" title="Export (Enter)">EXPORT</button></div>
     </dialog>
@@ -14777,6 +14782,9 @@ export async function mount(root, backend) {
       // Scale, Up Axis and Topology are the OBJ options, as in Plasticity.
       for (const id of ['mx-obj-scale', 'mx-up-label', 'mx-up', 'mx-topo-label', 'mx-topo']) $(id).hidden = c.format !== 'obj';
       $('mx-convex-row').hidden = c.format !== 'obj' || c.topology !== 'ngons';
+      const printable = ['stl', '3mf'].includes(c.format);
+      for (const id of ['mx-check', 'mx-check-show', 'mx-check-wall-row', 'mx-check-over-row']) ($(id).closest('.chips') ?? $(id)).hidden = !printable;
+      if (!printable) $('mx-check-list').hidden = true;
     };
     for (const b of $$('[data-mxup]')) b.onclick = () => { c.up = b.dataset.mxup; sync(); };
     for (const b of $$('[data-mxtopo]')) b.onclick = () => { c.topology = b.dataset.mxtopo; sync(); };
@@ -14788,7 +14796,39 @@ export async function mount(root, backend) {
       $('mx-angle').value = $('mx-eangle').value = +(30 * 10 ** -d).toFixed(1);
     };
     $('mx-radial').onclick = () => $('mx-radial').setAttribute('aria-pressed', String($('mx-radial').getAttribute('aria-pressed') !== 'true'));
+    // Print Check: its list in the dialog, and the faces it flags drawn red over the model when SHOW is on.
+    const okButton = root.querySelector('[data-panel="export-mesh"] [data-xd="ok"]');
+    okButton.textContent = 'EXPORT';
+    const overlay = new THREE.Group();
+    scene.add(overlay);
+    const drawFlags = () => {
+      overlay.clear();
+      if (!c.report || $('mx-check-show').getAttribute('aria-pressed') !== 'true') return;
+      for (const m of c.report.meshes) {
+        const tris = [...new Set([...m.overTris, ...m.thinTris])];
+        if (!tris.length) continue;
+        const pos = [];
+        for (const t of tris) for (let k = 0; k < 3; k++) { const i = m.indices[3 * t + k]; pos.push(m.positions[3 * i], m.positions[3 * i + 1], m.positions[3 * i + 2]); }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        overlay.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xd23f31, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthTest: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+      }
+    };
+    const showPrintCheck = report => {
+      const ul = $('mx-check-list');
+      ul.hidden = false;
+      ul.innerHTML = report.lines.map(([st, what, value]) => `<li class="${st}"><i></i><span>${what}</span><b>${value}</b></li>`).join('');
+      drawFlags();
+      ul.scrollIntoView({ block: 'nearest' });
+    };
+    const recheck = () => { c.checked = false; c.report = null; okButton.textContent = 'EXPORT'; $('mx-check-list').hidden = true; overlay.clear(); };
+    for (const id of ['mx-wall', 'mx-over', 'mx-tol', 'mx-angle', 'mx-small', 'mx-min', 'mx-width']) $(id).addEventListener('input', recheck);
+    $('mx-check').onclick = () => { $('mx-check').setAttribute('aria-pressed', String($('mx-check').getAttribute('aria-pressed') !== 'true')); recheck(); };
+    $('mx-check-show').onclick = () => { $('mx-check-show').setAttribute('aria-pressed', String($('mx-check-show').getAttribute('aria-pressed') !== 'true')); drawFlags(); };
+    c.cleanup = () => { overlay.clear(); scene.remove(overlay); okButton.textContent = 'EXPORT'; };
     c.key = action => { if (['obj', 'stl', 'glb', '3mf'].includes(action)) { c.format = action; sync(); return true; } return false; };
+    const keyFormat = c.key;
+    c.key = action => { const r = keyFormat(action); if (r) recheck(); return r; };
     c.finish = async () => {
       const tolerance = num('mx-tol'), angle = num('mx-angle') * DEG, maxWidth = num('mx-width'), minWidth = num('mx-min');
       const small = num('mx-small');
@@ -14813,6 +14853,19 @@ export async function mount(root, backend) {
           meshes.push({ name: instanceLabel(n.id), ...look(n.master), sheet: sheet(n.master), ...sized(pos, ix) });
         }
         const triangles = meshes.reduce((n, m) => n + m.indices.length / 3, 0), polygons = meshes.reduce((n, m) => n + (m.polygons?.length ?? m.indices.length / 3), 0);
+        // Print Check (STL and 3MF, beyond Plasticity): problems stop the first Enter and show the
+        // report; a second Enter (EXPORT ANYWAY) writes the file.
+        if (['stl', '3mf'].includes(c.format) && $('mx-check').getAttribute('aria-pressed') === 'true' && !c.checked) {
+          const report = printCheck(meshes, { minWall: num('mx-wall') || 1, overhang: num('mx-over') || 45 });
+          c.report = report;
+          showPrintCheck(report);
+          if (!report.ok) {
+            c.checked = true;
+            root.querySelector('[data-panel="export-mesh"] [data-xd="ok"]').textContent = 'EXPORT ANYWAY';
+            setState('none');
+            throw new Error('PRINT CHECK FOUND PROBLEMS · ⏎ AGAIN EXPORTS ANYWAY');
+          }
+        }
         const name = `witness3d-${ids.length === 1 ? label(ids[0]).toLowerCase() : 'model'}.${c.format}`;
         const write = { obj: toObj, stl: toStl, glb: toGlb, '3mf': to3mf }[c.format];
         if (c.format === 'glb') await Promise.all(meshes.map(m => loadScanBytes(m.mat?.scan)));
