@@ -55,6 +55,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
+import { rhinoMatch } from './rhinoNames.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
 import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
 import { PROJECTIONS, placeTriangle, projectionIndex, textureTurn } from '../texturePlacement.js';
@@ -19646,10 +19647,17 @@ export async function mount(root, backend) {
     for (const b of $$('[data-pltab]')) b.setAttribute('aria-selected', String(b.dataset.pltab === (palette.tab ?? 'all')));
     const pool = palette.suggest ? suggestions() : palette.tab === 'fav' ? favourites.map(a => ENTRIES.find(x => x.action === a)).filter(Boolean) : ENTRIES;
     // Whole-word starts first, then anywhere in the name, then letters in order.
+    // Rhino's command names and aliases find ours too (beyond Plasticity: Sweep2 finds Sweep), shown
+    // beside the label as "≈ RHINO NAME" (rhinoNames.js).
+    const rhino = new Map();
     const rank = e => {
       const l = e.label.replace(/[^A-Z0-9 ]/g, '');
       if (!q || l.split(' ').some(w => w.startsWith(q)) || l.startsWith(q)) return 0;
+      const rh = rhinoMatch(q, e.action);
+      if (rh) rhino.set(e, rh.name);
+      if (rh?.rank === 0) return 0.5;
       if (l.replace(/\s+/g, '').includes(q)) return 1;
+      if (rh) return 1.5;
       return fuzzy(q, l.replace(/\s+/g, '')) ? 2 : 3;
     };
     palette.items = pool.map(e => [rank(e), e]).filter(([r]) => r < 3).sort((a, b) => a[0] - b[0]).map(([, e]) => e).slice(0, palette.suggest ? Infinity : 12);
@@ -19661,7 +19669,7 @@ export async function mount(root, backend) {
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', i === palette.index);
       const clash = palette.binding === e && palette.clash;
-      li.innerHTML = `<span>${iconFor(e.action)}${e.label}</span><button class="pl-more" aria-label="More for ${e.label}" title="Shortcut and favourites">…</button><kbd class="${clash ? 'clash' : ''}">${palette.binding !== e ? keyLabel(e.action) : clash ? `${showKey(clash)} IS ${labelOf(keys[clash])} · AGAIN TAKES IT` : 'PRESS A KEY'}</kbd>`;
+      li.innerHTML = `<span>${iconFor(e.action)}${e.label}${rhino.has(e) ? `<em class="pl-rhino" title="Rhino's name for this command">≈ ${rhino.get(e)}</em>` : ''}</span><button class="pl-more" aria-label="More for ${e.label}" title="Shortcut and favourites">…</button><kbd class="${clash ? 'clash' : ''}">${palette.binding !== e ? keyLabel(e.action) : clash ? `${showKey(clash)} IS ${labelOf(keys[clash])} · AGAIN TAKES IT` : 'PRESS A KEY'}</kbd>`;
       li.onmousedown = ev => { ev.preventDefault(); if (ev.button === 0 && !ev.target.closest('.pl-more')) runPalette(i); };
       // Plasticity (manual: Command Palette): right-click a command for Assign Shortcut, Remove Shortcut
       // and favourites; 2026.2 also puts a "…" on each row for the same menu.
