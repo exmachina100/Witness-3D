@@ -15,6 +15,8 @@ const ICONS = {
     // LABS Class-A Fit: a rippled patch outline and the one smooth patch fitted over it, its corner points marked.
     // Surface Check: a patch with a highlight band across it and a tick.
     'surface-check': `<path d="M4 8c4-3 12-3 16 0v9c-4-3-12-3-16 0z"/><path ${A} d="M7 14c3-4 7-4 10-2"/><path ${A} d="M14.5 18.5l1.5 1.5 3-3.5"/>`,
+    // Heal Slivers: two faces with a thin strip between them closing up.
+    'heal-slivers': `<path d="M4 6h6v12H4z"/><path d="M14 6h6v12h-6z"/><path ${A} d="M12 4v16"/><path ${A} d="M10.5 10l1.5 2-1.5 2M13.5 10l-1.5 2 1.5 2"/>`,
     'class-a-fit': `<path d="M4 16c2-1 3 1 5 0s3-2 5-1 3 1 6 0" stroke-dasharray="2 1.5"/><path ${A} d="M4 13c5-6 11-6 16 0"/><path ${A} d="M4 13h0M20 13h0M9 9h0M15 9h0" stroke-width="3"/>`,
     // LABS Patch Layout: a panel split into four-sided patches along a curved feature line.
     'patch-layout': `<path d="M4 5h16v14H4z"/><path ${A} d="M11 5c2 4 2 10 0 14"/><path d="M4 12h16" stroke-dasharray="2 1.5"/>`,
