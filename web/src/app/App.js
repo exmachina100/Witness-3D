@@ -242,7 +242,7 @@ const KEYS = {
   'tangent-circle': [['CLICK', 'FIRST · SECOND CURVE · SIZE OR THIRD CURVE'], ['F', 'FREEZE'], ['TAB', 'RADIUS'], ['ESC', 'CANCEL']],
   extend: [['CLICK', 'NEAR AN END'], ['D / DRAG DOT', 'LENGTH'], ['CLICK CURVE / SOLID', 'EXTEND TO IT'], ['S', 'SHAPE NATURAL · LINEAR · ARC · SOFT · REFL'], ['⏎', 'OK'], ['ESC', 'CANCEL']],
   bridge: [['T / D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['Q', 'TRIM'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
-  'bridge-edge': [['D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['⏎ / RMB', 'OK']],
+  'bridge-edge': [['D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['Q', 'TRIM'], ['⏎ / RMB', 'OK']],
   'align-surface': [['TAB', 'CONTINUITY G0 G1 G2 (G3 WITH LIVE)'], ['D', 'TENSION'], ['B', 'BOUNDARY ALIGNMENT'], ['P', 'PARTIAL ALIGNMENT'], ['C', 'CREATE CONSTRAINTS'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
   'project-align': [['TAB', 'CONTINUITY G0 G1 G2 PERP'], ['N', 'NORMAL'], ['X Y Z S', 'VECTOR'], ['D', 'TENSION'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
   xnurbs: [['CLICK', 'SIDES: CURVES OR EDGES'], ['⇧ CLICK', 'GUIDES: CURVES INSIDE'], ['TAB', 'CONTINUITY G0 G1 G2'], ['T', 'TENSION'], ['⏎ / RMB', 'OK']],
@@ -804,6 +804,7 @@ const SHELL = `
       <span class="label">CONTINUITY</span>
       <div class="seg" role="group" aria-label="Continuity with the reference"><button data-accont="G0" aria-pressed="false" title="Meet the reference point (G0)">G0</button><button data-accont="G1" aria-pressed="true" title="Meet it and carry its direction on (G1)">G1</button><button data-accont="G2" aria-pressed="false" title="Carry its curvature on too (G2)">G2</button></div>
       <div class="field" title="Where along the reference curve to meet it, 0 its start to 1 its end, by length"><label for="w3d-ac-p">PARAMETER</label><input id="w3d-ac-p" data-id="ac-p" type="number" step="0.05" min="0" max="1" value="1"></div>
+      <div class="field" title="Where the curve that moves stops, 0 its start to 1 its end, by length. The part past this point is cut off."><label for="w3d-ac-p2">START PARAMETER</label><input id="w3d-ac-p2" data-id="ac-p2" type="number" step="0.05" min="0" max="1" value="1"></div>
       <div class="field" title="How fast the curve leaves the point, against how fast it does now (D)"><label for="w3d-ac-t">TENSION</label><input id="w3d-ac-t" data-id="ac-t" type="number" step="0.1" min="0.05" value="1"></div>
       <div class="chips"><button data-id="ac-comb" aria-pressed="true" title="Show the curvature of both curves">CURVATURE</button><button data-id="ac-constrain" aria-pressed="true" title="Create constraints (C). The result updates when the other object changes.">CONSTRAIN</button></div>
     </div>
@@ -865,6 +866,8 @@ const SHELL = `
       <div class="field"><label>TARGET</label><output data-id="mf-target" title="Click the face whose surface the faces should take">—</output></div>
       <span class="label">GROW</span>
       <div class="seg" role="group" aria-label="Grow mode"><button data-mfgrow="moving" aria-pressed="true" title="An inner face matched past the outer wall takes the wall with it (Tab)">MOVING</button><button data-mfgrow="fixed" aria-pressed="false" title="Stop at the outer wall (Tab)">FIXED</button><button data-mfgrow="none" aria-pressed="false" title="Carry on past the outer wall by itself (Tab)">NONE</button></div>
+      <span class="label">SIDE</span>
+      <div class="chips"><button data-id="mf-front" aria-pressed="true" title="On: the faces match the front face of the body you click. Off: they match its back face, behind the point you click.">FRONT</button></div>
       <span class="label">SOLVER</span>
       <div class="seg" role="group" aria-label="Solver"><button data-mfsolver="constrained" aria-pressed="true" title="Constrained solver (default)">CONSTRAINED</button><button data-mfsolver="xnurbs" aria-pressed="false" title="xNURBS-style solver">XNURBS</button></div>
       <div class="field"><label for="w3d-mf-skew">SKEW</label><input id="w3d-mf-skew" data-id="mf-skew" type="number" step="0.1" min="-1" max="1" value="0" title="UV flow bias along matched edge (-1 to 1)"></div>
@@ -1160,6 +1163,7 @@ const SHELL = `
       <div class="field two" title="Moves only the third control point; G3 is kept"><label for="w3d-be-t3a">G3 TENSION</label><input id="w3d-be-t3a" data-id="be-t3a" type="number" step="0.1" min="0.05" value="1" aria-label="G3 TENSION at the start"><input data-id="be-t3b" type="number" step="0.1" min="0.05" value="1" aria-label="G3 TENSION at the end"></div>
       <span class="label">CONTINUITY</span>
       <div class="chips"><button data-id="be-start" title="Continuity with the first edge (click to cycle)">START G1</button><button data-id="be-end" title="Continuity with the second edge (click to cycle)">END G1</button></div>
+      <div class="chips"><button data-id="be-trim" aria-pressed="false" title="Trim (Q). With a parameter inside an edge, the part of the edge before the bridge becomes a curve too."><kbd>Q</kbd>TRIM</button></div>
       <span class="label">AXIS</span>
       <div class="seg" role="group" aria-label="Constrain the bridge to an axis"><button data-beaxis="" aria-pressed="true" title="The bridge leaves along the edges themselves">NONE</button><button data-beaxis="x" aria-pressed="false" title="The bridge leaves both ends along X"><kbd>X</kbd>X</button><button data-beaxis="y" aria-pressed="false" title="The bridge leaves both ends along Y"><kbd>Y</kbd>Y</button><button data-beaxis="z" aria-pressed="false" title="The bridge leaves both ends along Z"><kbd>Z</kbd>Z</button></div>
     </div>
@@ -1345,6 +1349,14 @@ const SHELL = `
       <span class="hint" data-id="form-hint">—</span>
       <div class="field" data-id="form-angle-row"><label for="w3d-form-angle">ANGLE °</label><input id="w3d-form-angle" data-id="form-angle" type="number" step="15" value="360"></div>
       <div class="field" data-id="form-thickness-row"><label for="w3d-form-thickness">THICKNESS</label><input id="w3d-form-thickness" data-id="form-thickness" type="number" step="0.5" min="0" value="0"></div>
+      <div data-id="form-axis-row">
+        <span class="label">AXIS</span>
+        <div class="seg" role="group" aria-label="Axis">
+          <button data-raxis="normal" aria-pressed="false" title="The axis goes through the start point, square to the profile curve, in its plane">NORMAL</button>
+          <button data-raxis="binormal" aria-pressed="false" title="The axis goes through the start point, square to the plane of the profile">BINORMAL</button>
+          <button data-raxis="tangent" aria-pressed="false" title="The axis goes through the start point, along the profile curve">TANGENT</button>
+        </div>
+      </div>
       <div class="field" data-id="form-path-row" hidden><label>PATH</label><output data-id="form-path">—</output></div>
       <div class="field" data-id="form-twist-row"><label for="w3d-form-twist">TWIST °</label><input id="w3d-form-twist" data-id="form-twist" type="number" step="15" value="0"></div>
       <div class="field" data-id="form-scale-row"><label for="w3d-form-scale">SCALE</label><input id="w3d-form-scale" data-id="form-scale" type="number" step="0.1" min="0.01" value="1"></div>
@@ -2037,7 +2049,7 @@ export async function mount(root, backend) {
     const name = (b.dataset.proj && (b.dataset.proj === 'screen' ? 'view-screen' : `proj-${b.dataset.proj}`)) ?? (b.dataset.imp && (b.dataset.imp === 'screen' ? 'view-screen' : `proj-${b.dataset.imp}`)) ?? (b.dataset.impcomp && `completion-${b.dataset.impcomp}`) ?? b.dataset.draw ?? b.dataset.bop ?? (b.dataset.xforient && `orient-${b.dataset.xforient}`) ?? (b.dataset.xfpivot && `pivot-${b.dataset.xfpivot}`) ?? (b.dataset.btmat && `mat-${b.dataset.btmat}`) ?? (b.dataset.bumat && `mat-${b.dataset.bumat}`) ?? b.dataset.xop ?? b.dataset.fop ?? b.dataset.spiral ?? (b.dataset.toggle && `view-${b.dataset.toggle}`)
       ?? (b.dataset.gmethod && `guide-${b.dataset.gmethod}`) ?? (b.dataset.galign && `align-${b.dataset.galign}`) ?? (b.dataset.caalign && `align-${b.dataset.caalign}`) ?? (b.dataset.camethod && `array-${b.dataset.camethod}`) ?? (b.dataset.gcorner && (b.dataset.gcorner === 'round' ? 'corner-round' : 'corner-linear')) ?? (b.dataset.grow && `grow-${b.dataset.grow}`) ?? (b.dataset.mfgrow && `grow-${b.dataset.mfgrow}`) ?? (b.dataset.mvgrow && `grow-${b.dataset.mvgrow}`) ?? (b.dataset.mfstep && `step-${b.dataset.mfstep}`) ?? (b.dataset.drgrow && `grow-${b.dataset.drgrow}`) ?? (b.dataset.eslimit && `limit-${b.dataset.eslimit}`) ?? (b.dataset.flshape && `fillet-${b.dataset.flshape}`) ?? (b.dataset.chshape && `chamfer-${b.dataset.chshape}`) ?? (b.dataset.drtaper && `taper-${b.dataset.drtaper}`) ?? (b.dataset.avaxis && `axis-${b.dataset.avaxis}`) ?? (b.dataset.extshape && `extend-${b.dataset.extshape}`) ?? (b.dataset.esshape && `extend-${b.dataset.esshape}`) ?? (b.dataset.isodir && `iso-${b.dataset.isodir}`) ?? (b.dataset.rbmethod && `rebuild-${b.dataset.rbmethod}`) ?? (b.dataset.rcmethod && `rebuild-${b.dataset.rcmethod}`) ?? (b.dataset.oecorner && `corner-${b.dataset.oecorner}`) ?? (b.dataset.saplane && `section-${b.dataset.saplane}`) ?? (b.dataset.plaxis && (b.dataset.plaxis === 'normal' ? 'place-normal' : `axis-${b.dataset.plaxis}`)) ?? b.dataset.plop ?? b.dataset.pipeop
       ?? (b.dataset.txfont && `font-${b.dataset.txfont}`) ?? (b.dataset.txalign && `txalign-${b.dataset.txalign}`) ?? (b.dataset.sldir && { u: 'slide-u', '-u': 'slide-back', v: 'slide-v', '-v': 'slide-vback', n: 'slide-n' }[b.dataset.sldir]) ?? (b.dataset.dcflip && { mirror: 'mirror', swap: 'swap-uv', normal: 'reverse-sheet' }[b.dataset.dcflip]) ?? (b.dataset.imdepth && `depth-${b.dataset.imdepth}`) ?? (b.dataset.imcull && `cull-${b.dataset.imcull}`) ?? b.dataset.inmode ?? (b.dataset.bsshape && `bridge-${b.dataset.bsshape}`) ?? (b.dataset.bstrim && `trimwall-${b.dataset.bstrim}`) ?? (b.dataset.mxtopo && `topo-${b.dataset.mxtopo}`) ?? (b.dataset.pmethod && (b.dataset.pmethod === 'fill' ? 'patch-fill' : `trim-${b.dataset.pmethod}`)) ?? (b.dataset.pfmode && `falloff-${b.dataset.pfmode}`) ?? ((b.dataset.sqbound ?? b.dataset.asbound) && `bound-${b.dataset.sqbound ?? b.dataset.asbound}`) ?? (b.dataset.pfmirror && `mirror-${b.dataset.pfmirror}`) ?? (b.dataset.assolver && `solver-${b.dataset.assolver}`)
-      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
+      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'br-trim': 'trim', 'be-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
     b.insertAdjacentHTML('afterbegin', icon(name));
   }
   // UI consistency (the icon rule): the options that were still text-only get their icon the same
@@ -11367,6 +11379,7 @@ export async function mount(root, backend) {
     setState('none');
     setTarget(`${curveLabel(target)} → ${curveLabel(reference)}`);
     $('ac-p').value = endR;
+    $('ac-p2').value = endT;
     const buttons = () => {
       for (const b of $$('[data-accont]')) b.setAttribute('aria-pressed', String(b.dataset.accont === c.continuity));
       $('ac-comb').setAttribute('aria-pressed', String(c.comb));
@@ -11376,7 +11389,9 @@ export async function mount(root, backend) {
       clearPreview();
       buttons();
       try {
-        c.out = alignCurveEnd(curveById(target), endT, curveById(reference), endR, { continuity: c.continuity, at: num('ac-p'), tension: num('ac-t') });
+        // The start handle: the target is cut back to that point first, and its new end is aligned.
+        const from = Math.abs(num('ac-p2') - endT) > 1e-9 ? bridgeEnd(curveById(target), endT, num('ac-p2')).kept : curveById(target);
+        c.out = alignCurveEnd(from, endT, curveById(reference), endR, { continuity: c.continuity, at: num('ac-p'), tension: num('ac-t') });
         showCurvePreview([c.out]);
         if (c.comb) showCombPreview([c.out, curveById(reference)]);
         $('ac-hint').textContent = `${curveLabel(target)} ${endT ? 'END' : 'START'} MEETS ${curveLabel(reference)} IN ${c.continuity}`;
@@ -11389,14 +11404,17 @@ export async function mount(root, backend) {
     // names the continuity (a click cycles it), and a dot on the reference where the target meets
     // it slides along it (Partial Alignment: click, move along the curve, click to keep). Their look
     // and the click-move-click handling are inferred; the manual names them only.
-    const refPoints = () => {
-      const src = curveById(reference);
+    // A second dot, on the curve that moves (the manual's "start and end" handles; what the start
+    // handle does is not in the manual, so inferred): it slides along that curve and sets where the
+    // curve stops; the part past it is cut off and the new end meets the reference.
+    const refPoints = (id = reference) => {
+      const src = curveById(id);
       if (!src) return [];
       const f = curveFrame(src);
       return curve2d(src).map(q => lift(f, q));
     };
-    const along = t => {
-      const pts = refPoints();
+    const along = (t, id = reference) => {
+      const pts = refPoints(id);
       if (!pts.length) return null;
       const cum = [0];
       for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + pts[k].distanceTo(pts[k - 1]));
@@ -11419,9 +11437,15 @@ export async function mount(root, backend) {
       ring.position.copy(badgeAt);
       ring.userData = { handle: 'continuity', at: badgeAt };
       alignHandles.add(ring);
-      const dot = new THREE.Points(new THREE.BufferGeometry().setFromPoints([meet]), c.drag ? alignHandleMat.picked : alignHandleMat.dot);
+      const dot = new THREE.Points(new THREE.BufferGeometry().setFromPoints([meet]), c.drag && c.drag !== 'p2' ? alignHandleMat.picked : alignHandleMat.dot);
       dot.userData = { handle: 'p', at: meet };
       alignHandles.add(dot);
+      const from = along(num('ac-p2'), target);
+      if (from) {
+        const start = new THREE.Points(new THREE.BufferGeometry().setFromPoints([from]), c.drag === 'p2' ? alignHandleMat.picked : alignHandleMat.dot);
+        start.userData = { handle: 'p2', at: from };
+        alignHandles.add(start);
+      }
     };
     const handleAt = e => {
       const p = local(e);
@@ -11438,8 +11462,8 @@ export async function mount(root, backend) {
       const h = handleAt(e);
       if (!h) return false;
       if (h === 'continuity') { c.key('continuity'); return true; }
-      c.drag = true;
-      setHud('MOVE ALONG THE REFERENCE TO SET WHERE IT MEETS · CLICK TO KEEP');
+      c.drag = h;
+      setHud(h === 'p2' ? 'MOVE ALONG THE CURVE TO SET WHERE IT STOPS · CLICK TO KEEP' : 'MOVE ALONG THE REFERENCE TO SET WHERE IT MEETS · CLICK TO KEEP');
       paintHandles();
       return true;
     };
@@ -11447,13 +11471,16 @@ export async function mount(root, backend) {
       if (!c.drag) return;
       const p = local(e);
       let best = 0, bd = Infinity;
+      const own = c.drag === 'p2';
       for (let k = 0; k <= 200; k++) {
-        const at = along(k / 200);
+        // The start handle cannot reach the curve's other end: some of the curve must stay.
+        if (own && Math.abs(k / 200 - (1 - endT)) < 0.02) continue;
+        const at = along(k / 200, own ? target : reference);
         if (!at) return;
         const q = screenOf(at), d = Math.hypot(q.x - p.x, q.y - p.y);
         if (d < bd) { bd = d; best = k / 200; }
       }
-      $('ac-p').value = best;
+      $(own ? 'ac-p2' : 'ac-p').value = best;
       c.preview();
     };
     c.setContinuity = g => { c.continuity = g; c.preview(); };
@@ -12473,7 +12500,17 @@ export async function mount(root, backend) {
     const body = faceBody();
     if (body === null) return toast(sel.list('face').length ? 'MATCH THE FACES OF ONE SOLID AT A TIME' : 'SELECT THE FACES TO MATCH');
     if (!backend.previewMatchFaces) return toast('MATCH FACE IS NOT IN THIS BUILD');
-    const c = cmd = { id: 'match-face', body, faces: [], target: null, grow: 'moving', solver: 'constrained', skew: 0, live: liveByDefault(), sent: 0, shown: 0 };
+    const c = cmd = { id: 'match-face', body, faces: [], target: null, grow: 'moving', solver: 'constrained', skew: 0, front: true, live: liveByDefault(), sent: 0, shown: 0 };
+    // Side: Front (manual: "the Face will be matched to the front Face of the selected surface").
+    // What Off does is not in the manual, so inferred: the target is the face of the clicked body
+    // that is farthest along the view line through the click, its back face.
+    c.setFront = on => {
+      c.front = on;
+      $('mf-front').setAttribute('aria-pressed', String(on));
+      if (c.target?.back !== undefined) { c.target = { body: c.target.body, n: on ? c.target.near : c.target.back, near: c.target.near, back: c.target.back }; c.showTarget(); c.preview(); }
+    };
+    c.showTarget = () => { $('mf-target').textContent = `${label(c.target.body)} · FACE ${c.target.n + 1}`; };
+    c.setFront(true);
     const liveChip = () => $('mf-live').setAttribute('aria-pressed', String(!!c.live));
     liveChip();
     lastTool = 'match-face';
@@ -12534,8 +12571,13 @@ export async function mount(root, backend) {
         return true;
       }
       if (hit.body === c.body && c.faces.includes(hit.n)) return true;
-      c.target = { body: hit.body, n: hit.n };
-      $('mf-target').textContent = `${label(hit.body)} · FACE ${hit.n + 1}`;
+      // The same body's last face along the view line: its back face.
+      const mesh = shownMeshes().find(m => m.userData.id === hit.body);
+      const through = mesh ? raycaster.intersectObject(mesh, false) : [];
+      const last = through[through.length - 1];
+      const back = last ? mesh.userData.faceIds[last.faceIndex] : hit.n;
+      c.target = { body: hit.body, n: c.front ? hit.n : back, near: hit.n, back };
+      c.showTarget();
       c.preview();
       return true;
     };
@@ -16572,7 +16614,21 @@ export async function mount(root, backend) {
     let teeth;
     try { teeth = await Promise.all(edges.map(e => backend.edgeCurvature({ body: e.body, edge: e.n, n: 1000 }))); }
     catch (e) { return toast(say(e)); }
-    const c = cmd = { id: 'bridge-edge', out: null, continuity: ['G1', 'G1'], axis: '' };
+    const c = cmd = { id: 'bridge-edge', out: null, parts: [], trim: false, continuity: ['G1', 'G1'], axis: '' };
+    // Q, "toggle trim" (the manual says no more, and a body edge cannot be cut as a curve can, so
+    // inferred): with a parameter inside an edge, the part of that edge that leads up to the bridge
+    // is made as a curve with it, so edge, bridge and edge read as one trimmed run.
+    const edgePart = (t, s, other) => {
+      const n = t.length - 1, i = Math.round(s * n);
+      if (i <= 0 || i >= n) return null;
+      const A = edgePoint(t, s), ahead = [0, 1, 2].reduce((d, k) => d + (other[k] - A.at[k]) * A.along[k], 0) >= 0;
+      const [from, to] = ahead ? [0, i] : [i, n];
+      const count = Math.min(64, to - from), pts = [];
+      for (let k = 0; k <= count; k++) pts.push([...t[Math.round(from + (to - from) * k / count)].at]);
+      return curveFromNurbs(smoothThrough(pts, false), [0, -1, 0]);
+    };
+    c.setTrim = on => { c.trim = on; $('be-trim').setAttribute('aria-pressed', String(on)); c.preview?.(); };
+    $('be-trim').setAttribute('aria-pressed', 'false');
     const cycle = g => EDGE_CONTINUITY[(EDGE_CONTINUITY.indexOf(g) + 1) % EDGE_CONTINUITY.length];
     c.cycleEnd = i => { c.continuity[i] = cycle(c.continuity[i]); c.preview(); };
     lastTool = 'bridge-edge';
@@ -16587,8 +16643,9 @@ export async function mount(root, backend) {
         const A = edgePoint(teeth[0], num('be-p1')), B = edgePoint(teeth[1], num('be-p2'));
         for (const b of $$('[data-beaxis]')) b.setAttribute('aria-pressed', String(b.dataset.beaxis === c.axis));
         c.out = bridgeCurve(bridgePoles(A, B, { ...bridgeTensions('be'), continuity: c.continuity, axis: c.axis ? toWorld(AXES[c.axis]) : null }));
-        showCurvePreview([c.out]);
-        $('be-hint').textContent = `${c.continuity.join(' / ')} WITH THE EDGES`;
+        c.parts = c.trim ? [edgePart(teeth[0], num('be-p1'), B.at), edgePart(teeth[1], num('be-p2'), A.at)].filter(Boolean) : [];
+        showCurvePreview([c.out, ...c.parts]);
+        $('be-hint').textContent = `${c.continuity.join(' / ')} WITH THE EDGES${c.trim ? c.parts.length ? ` · ${c.parts.length} EDGE ${c.parts.length > 1 ? 'PARTS' : 'PART'} AS CURVES` : ' · TRIM NEEDS A PARAMETER INSIDE AN EDGE' : ''}`;
         setHud(`BRIDGE EDGE · ${c.continuity.join(' / ')} · TENSION ${num('be-t1a')} / ${num('be-t1b')}${c.axis ? ` · ${c.axis.toUpperCase()} AXIS` : ''}`);
         setState('updated');
       } catch (e) { c.out = null; $('be-hint').textContent = say(e); setHud('BRIDGE EDGE FAILED'); setState('failed'); }
@@ -16601,6 +16658,7 @@ export async function mount(root, backend) {
         return true;
       }
       if (action?.startsWith('axis-')) { c.axis = c.axis === action.slice(5) ? '' : action.slice(5); c.preview(); return true; }
+      if (action === 'trim') { c.setTrim(!c.trim); return true; }
       if (action !== 'tension') return false;
       c.entry = { label: 'TENSION', text: '', apply: v => { if (v > 0) { $('be-t1a').value = $('be-t1b').value = v; c.preview(); } else toast('THE TENSION MUST BE ABOVE ZERO'); } };
       setHud('TENSION _');
@@ -16609,9 +16667,9 @@ export async function mount(root, backend) {
     c.finish = async () => {
       if (!c.out) return toast($('be-hint').textContent);
       try {
-        const { ids: made } = await backend.addCurves([c.out]);
+        const { ids: made } = await backend.addCurves([c.out, ...c.parts]);
         endCmd('committed');
-        record('BRIDGE EDGE', made[0], curveLabel(made[0]));
+        record(`BRIDGE EDGE${c.parts.length ? ' · TRIM' : ''}`, made[0], curveLabel(made[0]));
         await curvesChanged(made);
       } catch (e) { setState('failed'); toast(say(e)); }
     };
@@ -18804,7 +18862,8 @@ export async function mount(root, backend) {
     showTool(id);
     setState('none');
     setTarget(target ? label(target) : 'NEW BODY');
-    $('form-angle-row').hidden = $('form-thickness-row').hidden = id !== 'revolve';
+    $('form-angle-row').hidden = $('form-thickness-row').hidden = $('form-axis-row').hidden = id !== 'revolve';
+    for (const b of $$('[data-raxis]')) b.setAttribute('aria-pressed', 'false');
     $('form-twist-row').hidden = $('form-scale-row').hidden = $('form-distance-row').hidden = id !== 'sweep';
     $('form-path-row').hidden = id !== 'sweep';
     $('form-ops').hidden = id === 'loft';
@@ -19069,6 +19128,39 @@ export async function mount(root, backend) {
   }
   /** The first profile of a Revolve, Loft or Sweep: a face's outline given whole, or the first region's curve. */
   const formProfile = c => c.profile ? c.profile.curve ?? null : curveById(c.regions[0]);
+  /**
+   * Revolve's Normal, Binormal and Tangent (the manual names them and says no more, so inferred):
+   * the axis through the start point along one direction of the profile's frame, taken where the
+   * profile curve comes nearest that point. Tangent runs along the curve, Normal square to it in
+   * the profile's plane, Binormal square to the plane.
+   */
+  function revolveAxisFrom(c, which) {
+    const prof = formProfile(c);
+    if (!prof) { toast('THIS PROFILE HAS NO CURVE FRAME · CLICK THE AXIS END'); return false; }
+    if (!c.p1) { toast('CLICK THE AXIS START FIRST'); return false; }
+    const f = curveFrame(prof), pts = curve2d(prof).map(q => lift(f, q));
+    if (pts.length < 2) return false;
+    let best = Infinity, tangent = null, size = 0;
+    const seg = new THREE.Line3(), near = new THREE.Vector3();
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      size = Math.max(size, a.distanceTo(pts[0]));
+      if (a.distanceTo(b) < 1e-9) continue;
+      seg.set(a, b).closestPointToPoint(c.p1, true, near);
+      const d = near.distanceTo(c.p1);
+      if (d < best) { best = d; tangent = b.clone().sub(a).normalize(); }
+    }
+    if (!tangent) return false;
+    const dir = which === 'tangent' ? tangent : which === 'binormal' ? f.n.clone() : new THREE.Vector3().crossVectors(f.n, tangent).normalize();
+    c.p2 = c.p1.clone().addScaledVector(dir, Math.max(size, 10));
+    c.moving = null;
+    if (!c.line) c.line = axisLine();
+    updateAxisLine(c.p2);
+    for (const b of $$('[data-raxis]')) b.setAttribute('aria-pressed', String(b.dataset.raxis === which));
+    c.hint?.();
+    previewFormCmd();
+    return true;
+  }
   /** The middle of face `n` of body `b`: the mean of its facets' corners. */
   function faceCentre(b, n) {
     const sum = new THREE.Vector3();
@@ -22450,6 +22542,7 @@ export async function mount(root, backend) {
   $('rb-corners').onclick = () => cmd?.id === 'rebuild' && cmd.toggleCorners();
   $('rf-shrink').onclick = () => cmd?.id === 'rebuild-face' && cmd.setShrink(!cmd.shrink);
   for (const b of $$('[data-mfgrow]')) b.onclick = () => cmd?.id === 'match-face' && cmd.setGrow(b.dataset.mfgrow);
+  $('mf-front').onclick = () => cmd?.id === 'match-face' && cmd.setFront(!cmd.front);
   for (const b of $$('[data-drtaper]')) b.onclick = () => cmd?.id === 'draft' && cmd.taperTo(b.dataset.drtaper);
   for (const b of $$('[data-drgrow]')) b.onclick = () => cmd?.id === 'draft' && cmd.growTo(b.dataset.drgrow);
   $('ut-keep').onclick = () => cmd?.id === 'untrim' && cmd.setKeep(!cmd.keep);
@@ -22514,7 +22607,7 @@ export async function mount(root, backend) {
   $('iso-subdivide').onclick = () => cmd?.id === 'isoparam' && cmd.setSubdivide(!cmd.subdivide);
   for (const k of ['iso-count', 'iso-param']) $(k).oninput = () => cmd?.id === 'isoparam' && cmd.preview();
   for (const b of $$('[data-accont]')) b.onclick = () => cmd?.id === 'align-curve' && cmd.setContinuity(b.dataset.accont);
-  for (const id of ['ac-p', 'ac-t']) $(id).addEventListener('input', () => cmd?.id === 'align-curve' && cmd.preview());
+  for (const id of ['ac-p', 'ac-p2', 'ac-t']) $(id).addEventListener('input', () => cmd?.id === 'align-curve' && cmd.preview());
   $('ac-comb').onclick = () => cmd?.id === 'align-curve' && cmd.key('view-curvature');
   $('ac-constrain').onclick = () => cmd?.id === 'align-curve' && cmd.key('constrain');
   for (const b of $$('[data-avaxis]')) b.onclick = () => cmd?.id === 'align-vertex' && cmd.setAxis(b.dataset.avaxis);
@@ -22528,6 +22621,7 @@ export async function mount(root, backend) {
   for (const b of $$('[data-braxis]')) b.onclick = () => cmd?.id === 'bridge' && cmd.setAxis?.(b.dataset.braxis);
   for (const b of $$('[data-beaxis]')) b.onclick = () => cmd?.id === 'bridge-edge' && cmd.key(`axis-${b.dataset.beaxis}`);
   for (const id of ['be-p1', 'be-p2', 'be-t1a', 'be-t1b', 'be-t2a', 'be-t2b', 'be-t3a', 'be-t3b']) $(id).addEventListener('input', () => cmd?.id === 'bridge-edge' && cmd.preview());
+  $('be-trim').onclick = () => cmd?.id === 'bridge-edge' && cmd.setTrim(!cmd.trim);
   $('be-start').onclick = () => cmd?.id === 'bridge-edge' && cmd.cycleEnd(0);
   for (const b of $$('[data-sqcont]')) b.onclick = () => cmd?.id === 'square' && cmd.setContinuity(b.dataset.sqcont);
   for (const id of ['sq-d', 'sq-u', 'sq-v', 'sq-t', 'sq-flat', 'sq-w']) $(id).addEventListener('input', () => cmd?.id === 'square' && cmd.preview());
@@ -22658,6 +22752,7 @@ export async function mount(root, backend) {
   $('ex-free').onclick = () => cmd?.id === 'extrude' && cmd.key('freestyle');
   $('ex-pivot').onclick = () => cmd?.id === 'extrude' && cmd.key('pivot');
   $('ex-individual').onclick = () => cmd?.id === 'extrude' && cmd.key('individual');
+  for (const b of $$('[data-raxis]')) b.onclick = () => { if (cmd?.id === 'revolve') revolveAxisFrom(cmd, b.dataset.raxis); };
   for (const b of $$('[data-gmethod]')) b.onclick = () => { if (cmd?.id === 'sweep') { setForm({ method: b.dataset.gmethod }); setGuideChips(cmd); } };
   for (const b of $$('[data-galign]')) b.onclick = () => { if (cmd?.id === 'sweep') { setForm({ align: b.dataset.galign }); setGuideChips(cmd); } };
   for (const b of $$('[data-gcorner]')) b.onclick = () => { if (cmd?.id === 'sweep') { setForm({ corner: b.dataset.gcorner }); setGuideChips(cmd); } };
@@ -23252,6 +23347,7 @@ export async function mount(root, backend) {
       if (c.id === 'pushpull') Object.assign(out, { placed: !!c.at, distance: c.distance });
       if (c.dots) out.dots = Object.fromEntries(Object.entries(c.dots).map(([k, g]) => [k, { at: g.position.toArray(), dir: g.direction.toArray(), value: g.value, state: g.state }]));
       if (c.id === 'extrude') Object.assign(out, { region: c.src.region ?? null, face: c.src.face ?? null, target: c.src.target, distance: c.distance, op: c.op, outcome: c.outcome, angle: c.angle, thickness: c.thickness, outer: c.outer, lock: c.lock, back: c.back });
+      if (c.id === 'match-face') Object.assign(out, { target: c.target, front: c.front, faces: c.faces });
       if (c.id === 'boolean') Object.assign(out, { target: c.target, tools: c.tools, op: c.op, keep: c.keep });
       if (c.id === 'offset') Object.assign(out, { body: c.body, faces: c.faces, distance: c.distance, angle: c.angle });
       if (FORMS[c.id]) Object.assign(out, { regions: c.regions, target: c.target, op: c.op, outcome: c.outcome, axis: c.p1 && c.p2 ? [c.p1.toArray(), c.p2.toArray()] : null, angle: c.angle, thickness: c.thickness, path: c.path, twist: c.twist, scale: c.scale });
