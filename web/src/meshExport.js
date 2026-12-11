@@ -499,7 +499,7 @@ export function to3mf(meshes) {
         }
         const t = [];
         for (let k = 0; k < m.indices.length; k += 3) t.push(`<triangle v1="${m.indices[k]}" v2="${m.indices[k + 1]}" v3="${m.indices[k + 2]}"/>`);
-        return `<object id="${i + 2}" name="${xml(m.name)}" type="model" pid="1" pindex="${i}"><mesh><vertices>${v.join('')}</vertices><triangles>${t.join('')}</triangles></mesh></object>`;
+        return `<object id="${i + 2}" name="${xml(raw.name ?? `Body ${i + 1}`)}" type="model" pid="1" pindex="${i}"><mesh><vertices>${v.join('')}</vertices><triangles>${t.join('')}</triangles></mesh></object>`;
     });
     // Metal and roughness go in the Materials extension's display properties, so viewers that read
     // them show chrome as chrome; colour (with its opacity as alpha) stays on the core base material.

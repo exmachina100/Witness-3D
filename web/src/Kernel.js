@@ -185,12 +185,41 @@ export function boundaryEdges(shape) {
 }
 
 export function numbered(shape, kind) {
-    const o = oc(), out = [];
+    const o = oc(), out = [], seen = onceEach();
     for (const ex = new o.TopExp_Explorer(shape, o.TopAbs_ShapeEnum[kind], o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) {
         const s = ex.Current();
-        if (!out.some(t => t.IsSame(s))) out.push(s);
+        if (!seen(s)) out.push(s);
     }
     return out;
+}
+
+/**
+ * Tells whether a shape was met before (IsSame), for numbering faces and edges once each. With
+ * `keyOf` (a number or string that the same shape always gives, such as an edge's middle point),
+ * shapes are compared only with those of the same key, so a body of thousands of faces is numbered
+ * in about linear time.
+ */
+function onceEach(keyOf = null) {
+    const buckets = new Map(), all = [];
+    return s => {
+        let list = all;
+        if (keyOf) {
+            let k = null;
+            try { k = keyOf(s); } catch { k = null; }
+            if (k !== null) { list = buckets.get(k); if (!list) buckets.set(k, list = []); }
+        }
+        if (list.some(t => t.IsSame(s))) return true;
+        list.push(s);
+        return false;
+    };
+}
+
+/** An edge's middle point, rounded: the same edge gives the same text whichever way it runs. */
+function edgeKey(edge) {
+    const c = new (oc().BRepAdaptor_Curve)(edge);
+    const p = c.Value((c.FirstParameter() + c.LastParameter()) / 2);
+    const r = v => Math.round(v * 1e5);
+    return `${r(p.X())},${r(p.Y())},${r(p.Z())}`;
 }
 
 function listOf(list) {
@@ -440,10 +469,10 @@ export function tessellate(shape, { deflection = 0.01, angle = 0.25, radial = fa
  * means the same edge on the web and on the desktop.
  */
 export function numberedEdges(shape) {
-    const o = oc(), edges = [];
+    const o = oc(), edges = [], seen = onceEach(edgeKey);
     for (const ex = new o.TopExp_Explorer(shape, o.TopAbs_ShapeEnum.TopAbs_EDGE, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) {
         const e = o.TopoDS.Edge(ex.Current());
-        if (!edges.some(f => f.IsSame(e))) edges.push(e);
+        if (!seen(e)) edges.push(e);
     }
     return edges;
 }
@@ -816,6 +845,22 @@ function blendResult(shape, mk, edges, edgeIds, chamfer, withHistory) {
 }
 
 /** The planar face of `shape` at `faceIndex` (as numbered by tessellate): a point on it and its outward normal. */
+/** Every face's plane, in face number order (null where a face is not flat): facePlane for all, in one pass. */
+export function facePlanes(shape) {
+    const o = oc(), out = [];
+    for (const ex = new o.TopExp_Explorer(shape, o.TopAbs_ShapeEnum.TopAbs_FACE, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) {
+        const face = o.TopoDS.Face(ex.Current());
+        const surface = new o.BRepAdaptor_Surface(face, true);
+        if (surface.GetType() !== o.GeomAbs_SurfaceType.GeomAbs_Plane) { out.push(null); continue; }
+        const pln = surface.Plane();
+        const d = pln.Axis().Direction(), l = pln.Location();
+        const n = new THREE.Vector3(d.X(), d.Y(), d.Z());
+        if (face.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED) n.negate();
+        out.push({ normal: n, origin: new THREE.Vector3(l.X(), l.Y(), l.Z()) });
+    }
+    return out;
+}
+
 export function facePlane(shape, faceIndex) {
     const o = oc();
     let i = 0;
