@@ -426,7 +426,25 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .nav-buttons .ico { width: 16px; height: 16px; }
 .nav-buttons [data-nav="zoom"], .nav-buttons [data-nav="pan"] { cursor: ns-resize; }
 .nav-buttons [data-nav="pan"] { cursor: move; }
-.nav-buttons .nav-x { display: none; }
+/* Previous view and the more menu (turntable, twist, saved views, non-proportional) in both layouts. */
+.nav-buttons .nav-x[disabled] { opacity: .35; }
+.nav.f-spinning .nav-bg { stroke: var(--accent); }
+/* Loft's numbered sections, Classic style: square tags, solid leaders. Focus restyles them (focus.css). */
+.fcallouts { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.fco { position: absolute; display: flex; align-items: center; gap: 6px; height: 0; }
+.fco i { flex: 1; border-top: 1px solid var(--rule); }
+.fco b { font: 600 10px var(--font-data, monospace); padding: 1px 4px; border: 1px solid var(--rule); background: var(--raised); color: var(--ink); }
+.fco.last b { border-color: var(--accent); color: var(--accent); }
+.fco.last i { border-top-color: var(--accent); }
+/* LIVE seam chip, Classic style: colours ease, a small settle and catch, no wobble. */
+.seam-readout { transition: color .2s ease, border-color .2s ease; }
+.seam-readout.f-settle { animation: c-settle .28s ease-out; }
+.seam-readout.f-catch { animation: c-catch .2s ease-out; }
+.seam-readout.f-release { animation: c-release .24s ease-out; }
+@keyframes c-settle { 40% { scale: 1.06; } }
+@keyframes c-catch { 0% { scale: .94; } }
+@keyframes c-release { 40% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .seam-readout { transition: none; } .seam-readout.f-settle, .seam-readout.f-catch, .seam-readout.f-release { animation: none; } }
 .nav-menu { width: 230px; z-index: 30; }
 .nav-pad { display: grid; grid-template-columns: repeat(3, 34px); gap: 2px; justify-content: center; padding: 6px 0 4px; }
 .nav-menu .nav-pad button { width: 34px; height: 30px; padding: 0; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--rule-soft); }
