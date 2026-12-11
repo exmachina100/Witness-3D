@@ -14,15 +14,17 @@ import { g3Blend, nearestEdge } from '../g3Blend.js';
 import { FIT_TOLERANCE, classAFitFace, classAFitPoints } from '../classAFit.js';
 import { scanPoints } from '../scanPoints.js';
 import { planFaceLayout } from '../layoutPlanner.js';
+import { checkSurface, HIGHLIGHT_JUMP, ZONES } from '../surfaceCheck.js';
 import { labsSession } from '../labsTools.js';
 import { runAgent } from '../labsAgent.js';
 
 /** The LABS commands, by id: their dialog titles. */
-export const LABS_NAMES = { 'seam-check': 'SEAM CHECK', 'seam-solver': 'SEAM SOLVER', 'g3-blend': 'G3 BLEND', 'class-a-fit': 'CLASS-A FIT', 'patch-layout': 'PATCH LAYOUT', 'labs-agent': 'SURFACING AGENT' };
+export const LABS_NAMES = { 'seam-check': 'SEAM CHECK', 'seam-solver': 'SEAM SOLVER', 'g3-blend': 'G3 BLEND', 'surface-check': 'SURFACE CHECK', 'class-a-fit': 'CLASS-A FIT', 'patch-layout': 'PATCH LAYOUT', 'labs-agent': 'SURFACING AGENT' };
 
 /** The LABS commands' keys, as KEYS lists them for the key strip. */
 export const LABS_KEYS = {
     'seam-check': [['CLICK', 'ADD AN EDGE'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
+    'surface-check': [['CLICK', 'A FACE, OR A BODY TO MEASURE AGAINST'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
     'seam-solver': [['TAB', 'CONTINUITY'], ['ENTER', 'KEEP AND MEASURE'], ['ESC', 'CANCEL']],
     'g3-blend': [['TAB', 'CONTINUITY'], ['ENTER', 'KEEP AND MEASURE'], ['ESC', 'CANCEL']],
     'class-a-fit': [['ENTER', 'KEEP THE PATCH'], ['ESC', 'CANCEL']],
@@ -50,6 +52,11 @@ export const LABS_PANELS = `
       <div class="seg" role="group" aria-label="Continuity">${SOLVER_CONTINUITY.map(c => `<button data-gbcont="${c}" aria-pressed="${c === 'G3'}" title="Meet both faces in ${c} (Tab cycles)">${c}</button>`).join('')}</div>
       <div class="field" title="How far the blend runs along the first face before it turns"><label for="w3d-gb-t1">TENSION 1</label><input id="w3d-gb-t1" data-id="gb-t1" type="number" step="0.1" min="0.1" value="1"></div>
       <div class="field" title="How far the blend runs along the second face before it turns"><label for="w3d-gb-t2">TENSION 2</label><input id="w3d-gb-t2" data-id="gb-t2" type="number" step="0.1" min="0.1" value="1"></div>
+    </div>
+    <div class="sec" data-panel="surface-check" hidden>
+      <span class="hint" data-id="sf-hint">SELECT A FACE TO MEASURE</span>
+      <div class="sf-rows" data-id="sf-rows" role="list" aria-label="Surface measurements"></div>
+      <span class="hint" data-id="sf-ref" title="Select the face together with another body to measure how far the face stands from it">NO REFERENCE</span>
     </div>
     <div class="sec" data-panel="class-a-fit" hidden>
       <span class="hint" data-id="cf-hint">SELECT A FACE TO REBUILD AS ONE CLASS-A PATCH</span>
@@ -306,6 +313,54 @@ export function createLabs(ctx) {
         for (const btn of document.querySelectorAll('[data-gbcont]')) btn.onclick = () => { if (ctx.current() === c) { c.continuity = btn.dataset.gbcont; c.preview(); } };
         for (const id of ['gb-t1', 'gb-t2']) $(id).oninput = () => ctx.current() === c && c.preview();
         c.preview();
+    }
+    /**
+     * Surface Check: one face's curvature zones, tightest radius, highlight smoothness and
+     * inflections, and its distance from a reference body when one is selected with it. It only
+     * measures; clicking another face measures that one, a body of another kind sets the reference.
+     */
+    function startSurfaceCheck(faces) {
+        const solids = ctx.sel.list('solid');
+        const c = { id: 'surface-check', target: faces.length ? { body: faces[0].body, face: faces[0].n } : null, reference: null, sent: 0 };
+        c.reference = solids.find(x => x.body !== c.target?.body)?.body ?? faces.find(f => f.body !== c.target?.body)?.body ?? null;
+        ctx.begin(c);
+        ctx.setState('none');
+        const row = (label, value, ok = null, title = '') => `<div class="sf-row" role="listitem" title="${title}"><span>${label}</span><b${ok === false ? ' class="bad"' : ''}>${value}${ok === null ? '' : ok ? ' ✓' : ' ✗'}</b></div>`;
+        c.measure = async () => {
+            if (!c.target) { $('sf-hint').textContent = 'CLICK A FACE TO MEASURE'; $('sf-rows').innerHTML = ''; return; }
+            const mine = ++c.sent;
+            $('sf-hint').textContent = 'MEASURING…';
+            try {
+                const reference = c.reference == null ? null : ctx.scene().find(b => b.id === c.reference) ?? null;
+                const r = await checkSurface(ctx.backend, c.target, { reference });
+                if (ctx.current() !== c || mine !== c.sent) return;
+                c.result = r;
+                const zones = ZONES.filter(z => r.zones[z] > 0).map(z => `${z.toUpperCase()} ${r.zones[z]}%`).join(' · ');
+                $('sf-rows').innerHTML = row('ZONES', zones, null, 'Share of the face that is flat, convex, concave, saddle-shaped or bent one way only')
+                    + row('MIN RADIUS', r.min_radius === null ? '—' : `${r.min_radius.toFixed(2)} mm`, null, 'The tightest bend on the face')
+                    + row('HIGHLIGHT', `${r.highlight.worst.toFixed(2)}°`, r.highlight.ok, `The biggest change in how fast the face turns from one sample to the next (a crease or flat spot in a reflection); target ${HIGHLIGHT_JUMP}° or less`)
+                    + row('RIPPLES', String(r.highlight.ripples), r.highlight.ripples === 0 ? true : null, 'How often the rate of turn swings up and down along the face')
+                    + row('INFLECTIONS', String(r.inflections), null, 'How often the bend changes sign along the face')
+                    + (r.deviation ? row('OFF REFERENCE', `${r.deviation.max.toFixed(4)} mm`, null, `Furthest distance to the reference body; mean ${r.deviation.mean.toFixed(4)} mm`) : '');
+                $('sf-ref').textContent = reference ? `REFERENCE: ${ctx.label(c.reference)}` : 'NO REFERENCE · CLICK ANOTHER BODY TO MEASURE AGAINST';
+                $('sf-hint').textContent = 'CLICK ANOTHER FACE TO MEASURE IT · ENTER WHEN DONE';
+                ctx.setState('updated');
+                ctx.setHud(`SURFACE CHECK · HIGHLIGHT ${r.highlight.worst.toFixed(2)}° · INFLECTIONS ${r.inflections}`);
+            } catch (e) { if (ctx.current() === c) { $('sf-rows').innerHTML = ''; ctx.setState('failed'); ctx.toast(ctx.say(e)); } }
+        };
+        c.click = e => {
+            const hit = ctx.pickAt(e);
+            if (!hit || hit.body == null) return false;
+            if (c.target && hit.body !== c.target.body) c.reference = hit.body;
+            else if (hit.kind === 'face') c.target = { body: hit.body, face: hit.n };
+            else return false;
+            c.measure();
+            return true;
+        };
+        c.finish = () => ctx.endCmd(null);
+        c.abort = () => ctx.endCmd(null);
+        c.cleanup = () => {};
+        c.measure();
     }
     /**
      * Class-A Fit: the selected face rebuilt as one single-span patch of degree 5 to 7 within the
@@ -648,6 +703,10 @@ export function createLabs(ctx) {
             if (id === 'g3-blend') {
                 if (!ctx.backend.edgeFaces || !ctx.backend.previewSplineSheet || !ctx.backend.undo) return ctx.toast('G3 BLEND IS NOT IN THIS BUILD YET');
                 return startG3Blend(edges);
+            }
+            if (id === 'surface-check') {
+                if (!ctx.backend.faceUvn) return ctx.toast('SURFACE CHECK IS NOT IN THIS BUILD YET');
+                return startSurfaceCheck(faces);
             }
             if (id === 'class-a-fit') {
                 if (!ctx.backend.faceUvn || !ctx.backend.previewSplineSheet) return ctx.toast('CLASS-A FIT IS NOT IN THIS BUILD YET');
