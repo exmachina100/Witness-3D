@@ -159,6 +159,8 @@ import { cascadeBackend, edgeSide } from '../liveCascade.js';
 import { DETENT, g1Detent } from '../poleDetent.js';
 import { LinkGraph, edgeMark, faceMark, findEdge, findFace, headOf, keyOf as linkKey } from '../links.js';
 import { recipeLayout, recipeSvg } from '../recipeView.js';
+import { railRevolve } from '../railRevolve.js';
+import { sheetData as gridSheetData } from '../gridFit.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
 import { SOLVER_CONTINUITY, seamSolveRequest } from '../seamSolver.js';
@@ -1328,6 +1330,7 @@ const SHELL = `
       <span class="hint" data-id="form-hint">—</span>
       <div class="field" data-id="form-angle-row"><label for="w3d-form-angle">ANGLE °</label><input id="w3d-form-angle" data-id="form-angle" type="number" step="15" value="360"></div>
       <div class="field" data-id="form-thickness-row"><label for="w3d-form-thickness">THICKNESS</label><input id="w3d-form-thickness" data-id="form-thickness" type="number" step="0.5" min="0" value="0"></div>
+      <div class="chips" data-id="form-rail-row" hidden><button data-id="form-rail" aria-pressed="false" title="Rail (R): after the axis, click a curve the profile's outer end follows round the axis instead of a circle; the result is a sheet (beyond Plasticity, as Rhino's RailRevolve)"><kbd>R</kbd>RAIL</button><output data-id="form-rail-out">—</output></div>
       <div class="field" data-id="form-path-row" hidden><label>PATH</label><output data-id="form-path">—</output></div>
       <div class="field" data-id="form-twist-row"><label for="w3d-form-twist">TWIST °</label><input id="w3d-form-twist" data-id="form-twist" type="number" step="15" value="0"></div>
       <div class="field" data-id="form-scale-row"><label for="w3d-form-scale">SCALE</label><input id="w3d-form-scale" data-id="form-scale" type="number" step="0.1" min="0.01" value="1"></div>
@@ -1975,7 +1978,7 @@ export async function mount(root, backend) {
     const name = (b.dataset.proj && (b.dataset.proj === 'screen' ? 'view-screen' : `proj-${b.dataset.proj}`)) ?? (b.dataset.imp && (b.dataset.imp === 'screen' ? 'view-screen' : `proj-${b.dataset.imp}`)) ?? (b.dataset.impcomp && `completion-${b.dataset.impcomp}`) ?? b.dataset.draw ?? b.dataset.bop ?? (b.dataset.xforient && `orient-${b.dataset.xforient}`) ?? (b.dataset.xfpivot && `pivot-${b.dataset.xfpivot}`) ?? (b.dataset.btmat && `mat-${b.dataset.btmat}`) ?? (b.dataset.bumat && `mat-${b.dataset.bumat}`) ?? b.dataset.xop ?? b.dataset.fop ?? b.dataset.spiral ?? (b.dataset.toggle && `view-${b.dataset.toggle}`)
       ?? (b.dataset.gmethod && `guide-${b.dataset.gmethod}`) ?? (b.dataset.galign && `align-${b.dataset.galign}`) ?? (b.dataset.caalign && `align-${b.dataset.caalign}`) ?? (b.dataset.camethod && `array-${b.dataset.camethod}`) ?? (b.dataset.gcorner && (b.dataset.gcorner === 'round' ? 'corner-round' : 'corner-linear')) ?? (b.dataset.grow && `grow-${b.dataset.grow}`) ?? (b.dataset.mfgrow && `grow-${b.dataset.mfgrow}`) ?? (b.dataset.mvgrow && `grow-${b.dataset.mvgrow}`) ?? (b.dataset.mfstep && `step-${b.dataset.mfstep}`) ?? (b.dataset.drgrow && `grow-${b.dataset.drgrow}`) ?? (b.dataset.eslimit && `limit-${b.dataset.eslimit}`) ?? (b.dataset.flshape && `fillet-${b.dataset.flshape}`) ?? (b.dataset.chshape && `chamfer-${b.dataset.chshape}`) ?? (b.dataset.drtaper && `taper-${b.dataset.drtaper}`) ?? (b.dataset.avaxis && `axis-${b.dataset.avaxis}`) ?? (b.dataset.extshape && `extend-${b.dataset.extshape}`) ?? (b.dataset.esshape && `extend-${b.dataset.esshape}`) ?? (b.dataset.isodir && `iso-${b.dataset.isodir}`) ?? (b.dataset.rbmethod && `rebuild-${b.dataset.rbmethod}`) ?? (b.dataset.rcmethod && `rebuild-${b.dataset.rcmethod}`) ?? (b.dataset.oecorner && `corner-${b.dataset.oecorner}`) ?? (b.dataset.saplane && `section-${b.dataset.saplane}`) ?? (b.dataset.plaxis && (b.dataset.plaxis === 'normal' ? 'place-normal' : `axis-${b.dataset.plaxis}`)) ?? b.dataset.plop ?? b.dataset.pipeop
       ?? (b.dataset.txfont && `font-${b.dataset.txfont}`) ?? (b.dataset.txalign && `txalign-${b.dataset.txalign}`) ?? (b.dataset.sldir && { u: 'slide-u', '-u': 'slide-back', v: 'slide-v', '-v': 'slide-vback', n: 'slide-n' }[b.dataset.sldir]) ?? (b.dataset.dcflip && { mirror: 'mirror', swap: 'swap-uv', normal: 'reverse-sheet' }[b.dataset.dcflip]) ?? (b.dataset.imdepth && `depth-${b.dataset.imdepth}`) ?? (b.dataset.imcull && `cull-${b.dataset.imcull}`) ?? b.dataset.inmode ?? (b.dataset.bsshape && `bridge-${b.dataset.bsshape}`) ?? (b.dataset.bstrim && `trimwall-${b.dataset.bstrim}`) ?? (b.dataset.mxtopo && `topo-${b.dataset.mxtopo}`) ?? (b.dataset.pmethod && (b.dataset.pmethod === 'fill' ? 'patch-fill' : `trim-${b.dataset.pmethod}`)) ?? (b.dataset.pfmode && `falloff-${b.dataset.pfmode}`) ?? ((b.dataset.sqbound ?? b.dataset.asbound) && `bound-${b.dataset.sqbound ?? b.dataset.asbound}`) ?? (b.dataset.pfmirror && `mirror-${b.dataset.pfmirror}`) ?? (b.dataset.assolver && `solver-${b.dataset.assolver}`)
-      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'rb-fair': 'fair', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'ps-remesh': 'remesh', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'fa-instance': 'instance', 'fa-align': 'align-normal', 'fa-attr': 'attractor', 'ra-attr': 'attractor', 'rr-attr': 'attractor', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
+      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'rb-fair': 'fair', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'ps-remesh': 'remesh', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'fa-instance': 'instance', 'fa-align': 'align-normal', 'fa-attr': 'attractor', 'form-rail': 'rail-revolve', 'ra-attr': 'attractor', 'rr-attr': 'attractor', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
     b.insertAdjacentHTML('afterbegin', icon(name));
   }
   const $ = id => root.querySelector(`[data-id="${id}"]`);
@@ -18531,6 +18534,11 @@ export async function mount(root, backend) {
     $('form-angle-row').hidden = $('form-thickness-row').hidden = id !== 'revolve';
     $('form-twist-row').hidden = $('form-scale-row').hidden = $('form-distance-row').hidden = id !== 'sweep';
     $('form-path-row').hidden = id !== 'sweep';
+    $('form-rail-row').hidden = id !== 'revolve';
+    c.railOn = false; c.rail = null;
+    const railChip = () => { $('form-rail').setAttribute('aria-pressed', String(c.railOn)); $('form-rail-out').textContent = c.rail ? curveLabel(c.rail) : '—'; };
+    railChip();
+    $('form-rail').onclick = () => c.key('rail');
     $('form-ops').hidden = id === 'loft';
     $('form-guides-row').hidden = id === 'revolve';
     $('form-live-row').hidden = id === 'revolve';
@@ -18546,7 +18554,7 @@ export async function mount(root, backend) {
     const hint = () => {
       const guides = c.guides.length ? ` · GUIDES ${c.guides.map(g => g.key ? `${label(g.body)} EDGE ${g.n + 1}` : curveLabel(g)).join(', ')}` : '';
       const text = id === 'loft' ? `${c.regions.map(r => curveLabel(r)).join(' → ')}${guides || ' · CLICK GUIDES (OPTIONAL)'}`
-        : id === 'revolve' ? (!c.p1 ? 'CLICK THE AXIS START' : !c.p2 ? 'CLICK THE AXIS END' : `${c.angle}° ABOUT THE AXIS${c.thickness ? ` · WALLS ${c.thickness}` : ''}`)
+        : id === 'revolve' ? (!c.p1 ? 'CLICK THE AXIS START' : !c.p2 ? 'CLICK THE AXIS END' : c.railOn ? (c.rail ? `ROUND THE AXIS ALONG RAIL ${curveLabel(c.rail)} · SHEET` : 'CLICK THE RAIL CURVE') : `${c.angle}° ABOUT THE AXIS${c.thickness ? ` · WALLS ${c.thickness}` : ''}`)
         : !c.path ? 'CLICK THE CURVE TO SWEEP ALONG' : `ALONG ${curveLabel(c.path)}${guides || ' · CLICK GUIDES (OPTIONAL, UP TO TWO)'}`;
       $('form-guides').textContent = c.guides.length;
       $('form-path').textContent = c.path ? curveLabel(c.path) : '—';
@@ -18556,6 +18564,7 @@ export async function mount(root, backend) {
     c.hint = hint;
     c.onSelection = () => drawOverlays();
     c.key = action => {
+      if (action === 'rail' && id === 'revolve') { c.railOn = !c.railOn; railChip(); hint(); previewFormCmd(); return true; }
       if (action === 'live' && id !== 'revolve') { c.live = !c.live; liveChip(); toast(c.live ? 'LIVE: THE SHAPE FOLLOWS ITS CURVES (NEW BODY ONLY)' : 'LIVE OFF'); return true; }
       // A and Shift+T, as in Plasticity: the pointer sets the angle (round the axis) or the wall
       // thickness (how far it moves from where the key was pressed); a click keeps it. Before the
@@ -18622,6 +18631,12 @@ export async function mount(root, backend) {
         else if (p.distanceTo(c.p1) > 1e-6) { c.p2 = p; updateAxisLine(c.p2); }
         hint();
         previewFormCmd();
+        return true;
+      }
+      // Revolve RAIL: a click on a curve (not the profile) makes it the rail.
+      if (id === 'revolve' && c.railOn) {
+        const r = curveAt(e);
+        if (r !== null && !c.regions.includes(r)) { c.rail = r; railChip(); hint(); previewFormCmd(); }
         return true;
       }
       // Loft: each click on another curve adds it as a guide, or takes it off again. Sweep: the
@@ -18864,6 +18879,7 @@ export async function mount(root, backend) {
   async function previewFormCmd() {
     const c = cmd;
     if (!FORMS[c?.id]) return;
+    if (c.id === 'revolve' && c.railOn) return previewRailRevolve(c);
     placeRevolveHandles(c);
     const req = formRequest(c);
     const n = ++c.sent;
@@ -18896,8 +18912,56 @@ export async function mount(root, backend) {
     $('form-outcome').textContent = p.outcome.toUpperCase();
     if (n === c.sent) setState('updated');
   }
+  /** Model-space points along drawn curve `c`, fine enough to fit through. */
+  function curveWorldPoints(c) {
+    const f = curveFrame(c);
+    let pts;
+    try { pts = nurbsPoints(curveAsNurbs(c), 16).map(q => lift(f, new THREE.Vector3(q[0], q[1], 0), q[2] ?? 0)); }
+    catch { pts = curve2d(c).map(p => lift(f, new THREE.Vector3(p.x, p.y, 0), p.z ?? 0)); if (isClosed(c)) pts.push(pts[0].clone()); }
+    return pts.map(p => p.toArray());
+  }
+  /** Revolve RAIL's sheet numbers, or null while the axis or rail is missing. */
+  function railRevolveData(c) {
+    if (!c.p1 || !c.p2 || c.rail == null) return null;
+    const prof = curveById(c.regions[0]) ?? formProfile(c), rail = curveById(c.rail);
+    if (!prof || !rail) throw new Error('pick an open profile curve and a rail curve');
+    const railPts = curveWorldPoints(rail), closed = isClosed(rail);
+    if (closed) railPts.pop();
+    const { sheet } = railRevolve(curveWorldPoints(prof), railPts, { o: c.p1.toArray(), a: c.p2.clone().sub(c.p1).toArray() }, { closed });
+    return gridSheetData(sheet);
+  }
+  async function previewRailRevolve(c) {
+    for (const g of [c.angleDot, c.thickDot]) if (g) g.visible = false;
+    let data;
+    try { data = railRevolveData(c); } catch (e) { clearPreview(); setState('failed'); return setHud(say(e)); }
+    if (!data) { clearPreview(); setState('none'); return c.hint(); }
+    const n = ++c.sent;
+    setState('updating');
+    try {
+      const b = await backend.previewSplineSheet({ data });
+      if (cmd !== c || n !== c.sent) return;
+      clearPreview();
+      showPreviewBody(b);
+      $('form-outcome').textContent = 'SHEET';
+      setState('updated');
+    } catch (e) { if (cmd === c) { clearPreview(); setState('failed'); setHud(say(e)); } }
+  }
   async function commitFormCmd() {
     const c = cmd;
+    if (c.id === 'revolve' && c.railOn) {
+      let data;
+      try { data = railRevolveData(c); } catch (e) { return toast(say(e)); }
+      if (!data) return toast(c.p2 ? 'CLICK THE RAIL CURVE' : 'CLICK THE AXIS FIRST');
+      try {
+        const { ids, scene: list } = await backend.commitSplineSheet({ data, more: [] });
+        endCmd('committed');
+        record(`REVOLVE · RAIL ${curveLabel(c.rail)}`, ids[0]);
+        await showScene(list);
+        sel.replace({ kind: 'solid', body: ids[0] });
+        selectionChanged({ quiet: true });
+      } catch (e) { setState('failed'); toast(say(e)); }
+      return;
+    }
     const req = formRequest(c);
     if (!req) return endCmd('cancelled');
     try {
