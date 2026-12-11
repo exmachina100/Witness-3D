@@ -142,6 +142,7 @@ import { parallelCylinders, parallelFlatFaces, relatedFaces, samePlane } from '.
 import { circleTangents, closestOnScreen, commonTangents, curvePointSnaps, intersections, perpendicularFeet, tangentPoints } from '../curveSnaps.js';
 import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, setPref, themeAttrs, toggledLayout, toggledTheme, viewColors, wheelSpeed, withTheme } from './prefs.js';
 import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
+import { DRAW_CURVE_SCHEMA, mcpCurve } from './mcpCurves.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
 import { cascadeBackend, edgeSide } from '../liveCascade.js';
@@ -19996,6 +19997,7 @@ export async function mount(root, backend) {
       } } },
     ]);
     add('model', [
+      { name: 'draw_curve', description: 'Draw a curve from coordinates (mm, x right, y back, z up): a line through points, a spline through points, a control-point curve or a circle. It is added as one undo step and selected; a closed flat curve is a region (same id), so Extrude, Revolve or Sweep can take it as region. Returns its curve id.', inputSchema: DRAW_CURVE_SCHEMA },
       { name: 'set_material', description: 'Give bodies a library material by name (as Set Material does). Without a name, lists the library.', inputSchema: { type: 'object', properties: { bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids' }, material: { type: 'string', description: 'library material name, e.g. WORN RED PAINT' } } } },
     ]);
     add('commands', [
@@ -20060,6 +20062,15 @@ export async function mount(root, backend) {
     if (name === 'select') { api.select(args.items ?? []); return mcpResult({ selection: api.context() }); }
     if (name === 'set_view') { setView(args.view, { animate: false }); return mcpResult({ view: args.view }); }
     if (name === 'render_shot') return renderShot(args);
+    if (name === 'draw_curve') {
+      const { curve, label } = mcpCurve(args);
+      if (!backend.addCurves) throw new Error('drawing is not in this build yet');
+      if (cmd) await finish();
+      const { ids } = await backend.addCurves([curve]);
+      record(`MCP · ${label}`, ids[0], curveLabel(ids[0]));
+      await curvesChanged(ids);
+      return mcpResult({ curve: ids[0], region: !!(curve.closed || curve.kind === 'circle'), ...mcpSummary(before) });
+    }
     if (name === 'set_material') {
       if (!args.material) return mcpResult(MATERIAL_LIBRARY.map(m => ({ name: m.name, category: m.category })));
       const i = MATERIAL_LIBRARY.findIndex(m => m.name.toUpperCase() === String(args.material).toUpperCase());
@@ -21965,6 +21976,7 @@ export async function mount(root, backend) {
     /** The viewport shading mode (wire, solid, material, rendered, traced), and setting it. */
     get shading() { return shadingOf(view) },
     get zoomBoost() { return zoomBoost },
+    mcpCall: (name, args) => mcpCall(name, args ?? {}),
     setShading(id) { setShading(view, id); applyView(); return shadingOf(view); },
     get viewRender() { return viewRender },
     /** Give body `id` the library material `library` (an index into MATERIAL_LIBRARY), with optional changes. */
