@@ -8164,31 +8164,43 @@ export async function mount(root, backend) {
     // round reaches where it meets its neighbours.
     clearTimeout(c.seamTimer);
     hideReadout();
-    if (v > 0 && !more.length && backend.previewSeams && prefs.commands.liveLinks) c.seamTimer = setTimeout(() => filletReadout(c, body, n, v), 350);
+    if (backend.previewSeams && prefs.commands.liveLinks) {
+      const parts = [{ id: c.body, edges: c.edges, shown: body }, ...(c.others ?? []).map((o, i) => ({ id: o.body, edges: o.edges, shown: more[i] }))];
+      c.seamTimer = setTimeout(() => filletReadout(c, parts, n, v), 350);
+    }
   }
   /**
-   * Measure the previewed fillet's rails (the edges where the round meets the faces beside it):
-   * the worst gap, angle and curvature difference, shown on that rail as the seam readout. The
-   * rails are the preview's edges lying about a radius from a picked edge and about as long.
+   * Measure the previewed fillet's or chamfer's rails (the edges where it meets the faces beside
+   * it) on every body it is on: the worst gap, angle and curvature difference, shown on that rail
+   * as the seam readout. The rails are each preview's edges lying about the setback from a picked
+   * edge (the radius, a chamfer's two distances, a variable point's size) and about as long.
    */
-  async function filletReadout(c, body, n, v) {
-    const orig = bodyOf(c.body);
-    if (!orig || cmd !== c || n !== c.sent) return;
-    const picked = c.edges.map(e => edgeMark(orig.edges[e] ?? [])).filter(Boolean);
+  async function filletReadout(c, parts, n, v) {
+    if (cmd !== c || n !== c.sent) return;
+    const size = Math.abs(v), sizes = [1];
+    if (v < 0 && c.chamferShape !== 'apex') sizes.push(Math.tan(c.angle * DEG));
+    if (v > 0 || (v < 0 && c.chamferShape !== 'apex')) for (const p of c.vars) sizes.push(p.scale);
+    const lo = size * Math.min(...sizes), hi = size * Math.max(...sizes);
     const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-    const rails = body.edges.map((e, i) => ({ i, m: edgeMark(e) })).filter(x => x.m && picked.some(p => { const d = far(x.m.mid, p.mid); return d > 0.3 * v && d < 1.6 * v && Math.abs(x.m.length - p.length) < 0.3 * p.length + 2 * v; })).slice(0, 6);
     const tol = { g0: 0.01, g1: 0.5, g2: 5, g3: 5 }, rank = { none: 0, G0: 1, G1: 2, G2: 3, G3: 3 };
-    let worst = null;
-    for (const r of rails) {
-      let s;
-      try { s = await checkSeam(backend, { body: 'preview', edge: r.i }, { n: 16, tol, g3: false }); } catch { continue; }
-      if (cmd !== c || n !== c.sent) return;
-      if (!worst || rank[s.level] < rank[worst.s.level] || (rank[s.level] === rank[worst.s.level] && s.worst.angle > worst.s.worst.angle)) worst = { s, at: r.m.mid };
+    let worst = null, seen = 0;
+    for (const { id, edges, shown } of parts) {
+      const orig = bodyOf(id);
+      if (!orig || !shown) continue;
+      const picked = edges.map(e => edgeMark(orig.edges[e] ?? [])).filter(Boolean);
+      const rails = shown.edges.map((e, i) => ({ i, m: edgeMark(e) })).filter(x => x.m && picked.some(p => { const d = far(x.m.mid, p.mid); return d > 0.3 * lo && d < 1.6 * hi && Math.abs(x.m.length - p.length) < 0.3 * p.length + 2 * hi; })).slice(0, 6);
+      for (const r of rails) {
+        if (seen++ >= 12) break;
+        let s;
+        try { s = await checkSeam(backend, { body: `preview:${id}`, edge: r.i }, { n: 16, tol, g3: false }); } catch { continue; }
+        if (cmd !== c || n !== c.sent) return;
+        if (!worst || rank[s.level] < rank[worst.s.level] || (rank[s.level] === rank[worst.s.level] && s.worst.angle > worst.s.worst.angle)) worst = { s, at: r.m.mid };
+      }
     }
     if (!worst || cmd !== c || n !== c.sent) return;
-    const w = worst.s.worst;
-    showReadout({ level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0, at: worst.at });
-    readout.el.textContent = `FILLET · ${readoutText({ level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0 })}`;
+    const w = worst.s.worst, seam = { level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0 };
+    showReadout({ ...seam, at: worst.at });
+    readout.el.textContent = `${v < 0 ? 'CHAMFER' : 'FILLET'} · ${readoutText(seam)}`;
   }
 
   /**

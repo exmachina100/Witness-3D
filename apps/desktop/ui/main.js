@@ -10,8 +10,8 @@ import '../../../web/src/app/studio/instruments.css';
 import { mount } from '../../../web/src/app/App.js';
 
 const tauri = window.__TAURI__;
-// An edge request on body 'preview' measures the last fillet preview.
-const ghost = req => req.body === 'preview' ? { ...req, body: 0, preview: true } : req;
+// An edge request on body 'preview:<id>' measures that body's last fillet preview.
+const ghost = req => typeof req.body === 'string' && req.body.startsWith('preview:') ? { ...req, body: +req.body.slice(8), preview: true } : req;
 
 const W3D = [{ name: 'Witness 3D', extensions: ['w3d'] }];
 // STEP, and IGES on the desktop (the browser's OpenCascade build has no IGES).

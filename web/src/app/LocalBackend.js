@@ -1611,13 +1611,23 @@ export class LocalBackend {
     /** Plasticity's Toggle Surface Curvature: comb teeth { at, dir, k } along edge `edge` of `body`. */
     /** Align Surface: the faces along edge `edge` of `body` and their frames at `points` (see alignSurface.js). */
     async edgeFaces({ body, edge, points = [] }) {
-        const s = body === 'preview' ? this.ghost : this.shapes.get(body);
+        const s = this.measured(body);
         if (!s) throw new Error('that body no longer exists');
         return edgeFaces(s, edge, points);
     }
 
+    /**
+     * The shape an edge request reads: a body, or a fillet preview ('preview:<body>' for that body's
+     * last preview, 'preview' for the last of all).
+     */
+    measured(body) {
+        if (body === 'preview') return this.ghost;
+        if (typeof body === 'string' && body.startsWith('preview:')) return this.ghosts?.get(+body.slice(8));
+        return this.shapes.get(body);
+    }
+
     async edgeCurvature({ body, edge, n = 160 }) {
-        const s = body === 'preview' ? this.ghost : this.shapes.get(body);
+        const s = this.measured(body);
         if (!s) throw new Error('that body no longer exists');
         return edgeCurvature(s, edge, Math.min(2000, Math.max(1, n)));
     }
@@ -1910,7 +1920,12 @@ export class LocalBackend {
     previewBlend(req) {
         // The previewed shape is kept (body 'preview' in edgeFaces and edgeCurvature), so a
         // fillet's seams can be measured before it is made (the fillet seam readout).
-        return this.latest(async () => { const shape = this.blend(req); this.ghost = shape; return this.body(req.body, shape); });
+        return this.latest(async () => {
+            const shape = this.blend(req);
+            this.ghost = shape;
+            (this.ghosts ??= new Map()).set(req.body, shape);
+            return this.body(req.body, shape);
+        });
     }
 
     /** Whether the last preview can be measured as body 'preview' (the fillet seam readout). */
