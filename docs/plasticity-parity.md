@@ -77,6 +77,20 @@ their rows rest on the 2026-11-24 reading until re-read.
   with no key and no explanation: unknown, not built), Unwrap Face (no dialog on the page; ours ends
   in Move as the 2026-12-07 videos show), Vertex Align (the sliding start/end handles for Partial
   alignment are still a typed Parameter here: differs).
+- Manual pages the first pass could not fetch were all re-read (46 pages; table in the project
+  files, `audit-2026-12/recheck/skipped-pages.md`). Fixed from it:
+  - Camera: the field of view starts at 35 (manual: "The default is 35 in perspective mode"; it was 50).
+  - P-Menu: Export and Quick save version come before Save as startup scene, and Import reads
+    Import/Append, as the manual lists them.
+  - Rebuild Curve's key hints list every key it has (M, C, D, S, W, T, K).
+  - Added Planes: a double-click on a plane also looks at it (manual: "Double-clicking also aligns
+    the view to it").
+  - Materials: a right-click on a used material gives Select all with this material. The Outliner's
+    object menu has Fork material; the group menu has Add material and Remove material.
+  - Still differing from that re-read: Measure Continuity (works on curve ends, not surface edges;
+    the earlier "match" above was wrong), the View Cube (ours is an axis ball without faces, edges
+    and corners), 2D Snapping, Recent Files previews, import of STL / FBX / 3MF / SVG / SAT / 3dm,
+    Create Instance on a group, Viewport: Toggle Meshes.
 
 ## 1. Sketching and primitive tools
 
