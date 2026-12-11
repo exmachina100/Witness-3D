@@ -143,6 +143,7 @@ import { circleTangents, closestOnScreen, commonTangents, curvePointSnaps, inter
 import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, setPref, themeAttrs, toggledLayout, toggledTheme, viewColors, wheelSpeed, withTheme } from './prefs.js';
 import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { DRAW_CURVE_SCHEMA, mcpCurve } from './mcpCurves.js';
+import { bridgeMaterial } from './bridgeMaterial.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
 import { cascadeBackend, edgeSide } from '../liveCascade.js';
@@ -18645,7 +18646,10 @@ export async function mount(root, backend) {
   function bridgeOutline() {
     if (!backend.sceneChanged) return;
     const document = $('file-name').textContent.replace(/\.W3D$/i, '');
-    backend.sceneChanged({ document, objects: org.outline(current.map(b => b.id)) }).then(showBridge, () => {});
+    // Each body's material goes with it (its physical values), so Blender and Cinema 4D start close.
+    const objects = org.outline(current.map(b => b.id));
+    for (const [id, o] of Object.entries(objects)) { const m = bridgeMaterial(materials.get(materialOf.get(Number(id)))); if (m) o.material = m; }
+    backend.sceneChanged({ document, objects }).then(showBridge, () => {});
   }
   function renderIsolated() {
     const n = org.isolated, b = $('isolated');
@@ -20141,7 +20145,11 @@ export async function mount(root, backend) {
     unsaved = false;
   }
   /** Groups, hidden and locked bodies and materials go into the file with the geometry. */
+  let bridgeMats = '';
   async function keepAppState() {
+    // A change of materials goes to the bridges too (the meshes themselves are not sent again).
+    const mats = JSON.stringify([...materialOf].filter(([k]) => typeof k === 'number').map(([k, v]) => [k, bridgeMaterial(materials.get(v))]));
+    if (mats !== bridgeMats) { const first = bridgeMats === ''; bridgeMats = mats; if (!first || mats !== '[]') bridgeOutline(); }
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }

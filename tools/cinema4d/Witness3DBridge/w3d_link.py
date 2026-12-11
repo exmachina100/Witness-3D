@@ -138,6 +138,31 @@ def face_groups(face_ids):
     return sorted(groups.items())
 
 
+def srgb(c):
+    """A linear colour channel (0..1) as sRGB, which Cinema 4D's colour fields show."""
+    c = min(1.0, max(0.0, float(c)))
+    return c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+
+
+def material(m):
+    """A bridge material ({ id, name, color (linear RGB), metalness, roughness, opacity,
+    transmission, ior, ... }) as what a Cinema 4D standard material is set to, or None. Pure, so
+    it is tested without Cinema 4D."""
+    if not m:
+        return None
+    c = list(m.get("color") or [0.5, 0.5, 0.5])[:3]
+    opacity, transmission = float(m.get("opacity", 1.0)), float(m.get("transmission", 0.0))
+    return {
+        "id": m.get("id"),
+        "name": str(m.get("name") or "Witness Material"),
+        "color": tuple(round(srgb(v), 4) for v in c),
+        "metalness": float(m.get("metalness", 0.0)),
+        "roughness": float(m.get("roughness", 0.5)),
+        "transparency": round(max(transmission, 1.0 - opacity), 4),
+        "ior": float(m.get("ior", 1.5)),
+    }
+
+
 def plan(msg, only_visible=False):
     """
     A "meshes" message as what Cinema 4D should hold under the document's root null: the group
@@ -163,6 +188,7 @@ def plan(msg, only_visible=False):
             "revision": o["revision"],
             "path": path,
             "hidden": hidden,
+            "material": material(o.get("material")),
             "points": [to_c4d(p[i:i + 3]) for i in range(0, len(p), 3)],
             "polys": [(ix[i], ix[i + 2], ix[i + 1]) for i in range(0, len(ix), 3)],
         })
