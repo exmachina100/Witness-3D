@@ -41,11 +41,10 @@ html.embedded .studio-shell>.bar{visibility:hidden;height:0;min-height:0;padding
 .studio-field[hidden] { display: none !important; }
 
 /* Focus layout instruments (instruments.js): lens dial, light ball, material card. Classic shows none. */
-.inst, .inst-toggle { display: none !important; }
-html[data-layout="focus"] .inst-toggle { display: inline-flex !important; }
-html[data-layout="focus"] .inst:not([hidden]) { display: block !important; }
+.inst[hidden] { display: none !important; }
 .inst-dock { position: absolute; right: 16px; bottom: 72px; display: flex; gap: 12px; align-items: flex-end; z-index: 3; pointer-events: none; }
-.inst { position: relative; pointer-events: auto; background: var(--float, var(--raised)); border: 1px solid var(--rule); border-radius: 14px; padding: 8px 8px 6px; backdrop-filter: blur(14px); color: var(--ink); font-family: var(--font-data, 'JetBrains Mono', monospace); }
+/* Classic style: a flat panel card, square corners, the panel's colours. Focus: frosted rounded card (below). */
+.inst { position: relative; pointer-events: auto; background: var(--raised); border: 1px solid var(--rule); border-radius: var(--r-sm, 0); padding: 8px 8px 6px; color: var(--ink); font-family: var(--font-data, 'JetBrains Mono', monospace); }
 .inst.inst-mat { position: absolute; left: 16px; top: 16px; z-index: 3; }
 .inst-head { font-size: 10px; letter-spacing: .08em; color: var(--muted); padding: 0 4px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px; }
 .inst svg { display: block; overflow: visible; touch-action: none; }
@@ -78,4 +77,9 @@ html[data-layout="focus"] .inst:not([hidden]) { display: block !important; }
 @keyframes inst-rise { 0% { opacity: 0; transform: translateY(10px) scale(.97); } 100% { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .f-catch, .f-settle, .inst.f-rise { animation: none; } .inst-knob, .inst-sun { transition: none; } }
 /* Embedded in the app, Focus's top bar floats over the view: the material card sits under it. */
-html.embedded .inst.inst-mat { top: 68px; }
+html[data-layout="focus"].embedded .inst.inst-mat { top: 68px; }
+html[data-layout="focus"] .inst { background: var(--float, var(--raised)); border-radius: 14px; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+/* Classic: no bounce, the knob just grows a little. */
+html:not([data-layout="focus"]) .inst-knob, html:not([data-layout="focus"]) .inst-sun { transition: transform .12s ease-out; }
+html:not([data-layout="focus"]) .inst-ring:hover .inst-knob, html:not([data-layout="focus"]) .inst-sun:hover { transform: scale(1.15); }
+html:not([data-layout="focus"]) .f-catch, html:not([data-layout="focus"]) .f-settle, html:not([data-layout="focus"]) .inst.f-rise { animation: none; }

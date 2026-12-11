@@ -2247,7 +2247,8 @@ export async function mount(root, backend) {
   let readout = null;
   // Physical feel in the Focus layout (step 9): the chip settles when the seam reaches a better
   // level, clicks in when a detent or magnet catches, and wobbles free when it lets go.
-  const feelOn = () => document.documentElement.dataset.layout === 'focus' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Both layouts (the user's rule: one set of features, each layout in its own style; CSS sets how much it moves).
+  const feelOn = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
   function feelPulse(el, cls) {
     if (!el || !feelOn()) return;
     el.classList.remove('f-settle', 'f-catch', 'f-release');
@@ -2625,7 +2626,8 @@ export async function mount(root, backend) {
   function putLayout(name) {
     try { closeFpop(); } catch { /* not set up yet */ }
     document.documentElement.dataset.layout = name;
-    MagnitudeGizmo.feel = name === 'focus' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    MagnitudeGizmo.feel = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    MagnitudeGizmo.style = name === 'focus' ? 'soft' : 'firm';
     for (const b of $$('[data-action="layout:toggle"]')) b.setAttribute('aria-pressed', String(name === 'focus'));
     root.querySelector('.w3d')?.classList.toggle('f-left', false);
     root.querySelector('.w3d')?.classList.toggle('f-right', false);
@@ -5408,7 +5410,7 @@ export async function mount(root, backend) {
     placeMeasureLabels();
   }
   /** Each measurement's value sits at its middle (a radius's at its leader's end), kept there as the view moves. */
-  // Focus: Loft's sections numbered 01, 02, 03 at the frame's right, each on a dotted leader from
+  // Loft's sections numbered 01, 02, 03 at the frame's right (both layouts, each styled its own way), each on a dotted leader from
   // the section's right-most point (mockup l2); the section picked last is in accent.
   const loftCallouts = document.createElement('div');
   loftCallouts.className = 'fcallouts';
@@ -5416,13 +5418,14 @@ export async function mount(root, backend) {
   root.querySelector('main.view')?.appendChild(loftCallouts);
   function placeLoftCallouts() {
     const regions = cmd?.id !== 'loft' ? [] : cmd.curves ? cmd.curves.map(x => typeof x === 'number' ? curveById(x) : null).filter(Boolean) : cmd.regions ?? [];
-    if (document.documentElement.dataset.layout !== 'focus' || regions.length < 2) {
+    if (regions.length < 2) {
       if (loftCallouts.childElementCount) loftCallouts.replaceChildren();
       return;
     }
     const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
     const card = $('cmd-dialog'), cr = card && !card.hidden ? card.getBoundingClientRect() : null;
-    const endX = Math.min(r.left - v.left + r.width * 0.8, cr ? cr.left - v.left - 44 : Infinity);
+    // Stop short of a command card floating at the right (Focus); Classic's dialog sits in the panel.
+    const endX = Math.min(r.left - v.left + r.width * 0.8, cr && cr.left > r.left + r.width / 2 ? cr.left - v.left - 44 : Infinity);
     const rows = [];
     regions.forEach((c, i) => {
       let best = null;
