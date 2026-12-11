@@ -299,6 +299,21 @@ const ICONS = {
     // Align Vertex: scattered points brought onto one accent line.
     'insert-knot': `<path d="M3 17C7 5 11 5 13 11s6 7 8-2"/><path ${A} d="M12 4v4M10 6h4"/><path ${A} d="M12.4 10h0" stroke-width="3" stroke-linecap="round"/>`,
     instance: `<path d="M3 9l6-3 6 3v7l-6 3-6-3z" stroke-dasharray="2 2"/><path ${A} d="M9 7l6-3 6 3v7l-6 3-6-3zM9 7l6 3 6-3M15 10v7"/>`,
+    // Align and Distribute (ours): bodies as bars against the orange line they move to; X bars lie
+    // left to right, Z bars stand up, Y plates lie in depth. Distribute: equal orange gaps.
+    align: `<path d="M8 6h8v4H8z"/><path d="M8 14h13v4H8z"/><path ${A} d="M8 3v18"/>`,
+    'align-x-min': `<path d="M4 6h10v4H4z"/><path d="M4 14h15v4H4z"/><path ${A} d="M4 3v18"/>`,
+    'align-x-center': `<path d="M7 6h10v4H7z"/><path d="M4.5 14h15v4h-15z"/><path ${A} d="M12 3v18"/>`,
+    'align-x-max': `<path d="M10 6h10v4H10z"/><path d="M5 14h15v4H5z"/><path ${A} d="M20 3v18"/>`,
+    'distribute-x': `<path d="M3 7h4v10H3z"/><path d="M10 7h4v10h-4z"/><path d="M17 7h4v10h-4z"/><path ${A} d="M7 12h3M14 12h3"/>`,
+    'align-z-min': `<path d="M6 10h4v10H6z"/><path d="M14 5h4v15h-4z"/><path ${A} d="M3 20h18"/>`,
+    'align-z-center': `<path d="M6 7h4v10H6z"/><path d="M14 4.5h4v15h-4z"/><path ${A} d="M3 12h18"/>`,
+    'align-z-max': `<path d="M6 4h4v10H6z"/><path d="M14 4h4v15h-4z"/><path ${A} d="M3 4h18"/>`,
+    'distribute-z': `<path d="M7 3h10v4H7z"/><path d="M7 10h10v4H7z"/><path d="M7 17h10v4H7z"/><path ${A} d="M12 7v3M12 14v3"/>`,
+    'align-y-min': `<path d="M4 18l4-5h6l-4 5z"/><path d="M12 18l6-8h4l-6 8z"/><path ${A} d="M2 18h20"/>`,
+    'align-y-center': `<path d="M6 15.5l4-5h6l-4 5z"/><path d="M12 17l6-8h4l-6 8z"/><path ${A} d="M2 13h20"/>`,
+    'align-y-max': `<path d="M4 13l4-5h6l-4 5z"/><path d="M10 16l6-8h4l-6 8z"/><path ${A} d="M4 8h18"/>`,
+    'distribute-y': `<path d="M3 20l3-3h8l-3 3z"/><path d="M7.5 14l3-3h8l-3 3z"/><path d="M12 8l3-3h7l-3 3z"/><path ${A} d="M8 17l1-1.5M12.5 11l1-1.5"/>`,
     'create-instance': `<path d="M3 9l6-3 6 3v7l-6 3-6-3z"/><path ${A} d="M11 7l5-2.5 5 2.5v6l-5 2.5-5-2.5z" stroke-dasharray="2 2"/>`,
     'realize-instance': `<path d="M3 9l6-3 6 3v7l-6 3-6-3z" stroke-dasharray="2 2"/><path ${A} d="M11 8l5-2.5 5 2.5v6l-5 2.5-5-2.5zM11 8l5 2.5 5-2.5M16 10.5v6"/>`,
     image: `<rect x="3" y="5" width="18" height="14"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle ${A} cx="16" cy="9" r="1.6"/>`,

@@ -367,6 +367,16 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .palette-favs button:hover { border-color: var(--accent); }
 .palette-favs button svg { width: 14px; height: 14px; }
 .palette li.none { color: var(--dim); cursor: default; }
+.palette li .pl-recent { margin-left: 8px; font-size: 9px; letter-spacing: 1px; opacity: 0.5; }
+.align-pop { position: absolute; z-index: 40; left: 50%; bottom: 150px; transform: translateX(-50%); display: grid; gap: 4px; padding: 8px; background: var(--raised); border: 1px solid var(--rule); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+.align-pop[hidden] { display: none; }
+.align-pop .al-row { display: flex; align-items: center; gap: 4px; }
+.align-pop .al-axis { width: 16px; font-size: 10px; letter-spacing: 1px; text-align: center; }
+.align-pop .al-x { color: #e5484d; } .align-pop .al-y { color: #46a758; } .align-pop .al-z { color: #4c8dff; }
+.align-pop button { display: grid; place-items: center; width: 30px; height: 30px; color: var(--ink); background: var(--ground); border: 1px solid var(--rule); cursor: pointer; }
+.align-pop button:hover { border-color: var(--accent); }
+.align-pop button:last-child { margin-left: 6px; }
+.ctx-what { align-self: center; padding: 0 8px; font-size: 10px; letter-spacing: 1px; color: var(--muted); white-space: nowrap; }
 @media (max-width: 900px) { .cmdbar { display: none; } }
 
 .ask { width: min(560px, calc(100% - 32px)); }

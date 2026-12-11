@@ -145,6 +145,23 @@ their rows rest on the 2026-11-24 reading until re-read.
   - Import of `.3dm` and ACIS `.sat` / `.sab` on the desktop: read by the open-source cadmpeg crates (kernel feature `rhino`, now on in the desktop build), changed to STEP text, then read and repaired as a STEP import. A box written to `.3dm` and read again keeps its volume (test `exchange.rs`). The open `.3dm` writer takes flat-sided bodies only, so Export 3dm of a round body gives an error. No real Rhino or ACIS sample file was read here, and the desktop build was not compiled in the cloud. The browser does not read these two formats.
   - Still differing from that re-read: Viewport: Toggle Meshes.
 
+## Beyond Plasticity: simpler work (2026-12-11)
+
+These five are ours. Plasticity does not have them, so none of them changes a Plasticity behaviour
+unless stated.
+
+- **Start with the last values** (Preferences › Commands, off by default). A command's number
+  fields start with the values of its last use in this session. Off, each command starts with its
+  defaults, as in Plasticity. A command an AI or the MCP server starts always uses the values of the call.
+- **Command palette.** Type what you want to do ("round corner" finds Fillet). With nothing typed,
+  the last six commands come first, below RECENT. Names and keys match first, as before.
+- **Selection name.** The Classic context strip and the Focus dock show what is selected ("2 edges").
+- **Align and Distribute** for two or more bodies: context strip, Focus dock and palette. Each
+  axis has low side, middle, high side and equal gaps. One step in History.
+- **Rectangle corner radius.** In the rectangle's confirm step, R (or the third dot) sets a corner
+  radius. 0 gives the sharp rectangle of Plasticity. **Select open curves** and **Select closed
+  curves** are in the palette.
+
 ## 1. Sketching and primitive tools
 
 Every drawing tool leaves the curve it made selected, as in Plasticity (a closed one as its region; not when Knife used it up), in both builds.

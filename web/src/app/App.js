@@ -129,6 +129,8 @@ import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, WEAR_DEFAULTS, WEAR_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, presetCredit, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
 import { claude, describe, reply, request } from './ai.js';
 import { PROVIDERS, chatSender, connection, discover, listModels } from './aiProviders.js';
+import { keptValues, purposeFit, withRecent } from './purpose.js';
+import { ALIGN_AXES, alignOffsets, distributeOffsets, userBox } from '../alignBodies.js';
 import { icon } from './icons.js';
 import { limitEdges, mergeShortEdges, polygonize, removeSmallParts, to3mf, toGlb, toObj, toStl } from '../meshExport.js';
 import { flatten, toDxf, toSvg } from '../drawingExport.js';
@@ -368,7 +370,7 @@ const FOCUS_TOOLS = {
   solid: ['tool:extrude', 'tool:revolve', 'tool:loft', 'tool:sweep', 'tool:pipe', '|', 'tool:fillet', 'tool:shell', 'tool:hole', 'tool:draft', 'tool:offset', '|', 'tool:boolean', 'tool:cut', 'tool:imprint', 'tool:project'],
   surface: ['tool:patch', 'tool:bridge-surface', 'square', 'xnurbs', 'constrained-surface', '|', 'tool:extend-sheet', 'tool:thicken', 'untrim', 'reverse-sheet', '|', 'match-face', 'align-surface', 'project-align', 'polysplines'],
   edit: ['tool:offset-curve', 'tool:fillet-curve', 'tool:bridge', 'bridge-edge', 'extend', 'cut-curve', 'trim', '|', 'align-curve', 'rebuild', 'deform-curve', 'slide', 'insert-knot', '|', 'join', 'explode', 'unjoin:faces', 'tool:remove-face', 'remove-fillets', 'dissolve'],
-  transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', 'paste-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', '|', 'create-instance', 'realize-instance'],
+  transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', 'paste-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', '|', 'align', '|', 'create-instance', 'realize-instance'],
   analyze: ['measure:distance', 'measure:radius', 'measure:continuity', 'dimension', '|', 'view:curvature', 'view:surface-curvature', 'view:zebra', 'view:draft', 'view:reflection-zebra', 'section'],
   labs: ['start:seam-check', 'start:surface-check', 'start:seam-solver', 'start:g3-blend', 'start:class-a-fit', 'start:patch-layout', 'start:heal-slivers', 'start:quality-gate', 'start:rib', 'start:boss', 'start:labs-agent', '|', 'ask'],
 };
@@ -515,6 +517,9 @@ const SHELL = `
       </div>
       <div class="stepper"><span>GRID</span><button data-id="grid-dec" aria-label="Smaller grid step">−</button><input data-id="grid" type="number" min="0.001" max="1000" step="any" value="2.5" title="Snap to grid size, in millimetres (type a size, or step with − and +)" aria-label="Snap to grid size"><button data-id="grid-inc" aria-label="Larger grid step">+</button></div>
         </div>
+    <div class="align-pop" data-id="align-pop" role="dialog" aria-label="Align and distribute" hidden>${ALIGN_AXES.map(ax => `<div class="al-row" role="group" aria-label="${ax.toUpperCase()} axis"><span class="al-axis al-${ax}">${ax.toUpperCase()}</span>`
+      + [['min', { x: 'Align left', y: 'Align front', z: 'Align bottom' }[ax]], ['center', `Align the middles on ${ax.toUpperCase()}`], ['max', { x: 'Align right', y: 'Align back', z: 'Align top' }[ax]]].map(([w, t]) => `<button data-align="${ax}-${w}" title="${t}" aria-label="${t}">${icon(`align-${ax}-${w}`)}</button>`).join('')
+      + `<button data-distribute="${ax}" title="Distribute on ${ax.toUpperCase()}: equal gaps" aria-label="Distribute on ${ax.toUpperCase()}">${icon(`distribute-${ax}`)}</button></div>`).join('')}</div>
     <div class="vpop fov" data-id="fov-pop" role="dialog" aria-label="Field of view" hidden>
       <div class="field"><label for="w3d-fov">FIELD OF VIEW</label><input id="w3d-fov" data-id="fov" type="range" min="10" max="120" step="1" value="35"></div>
       <output data-id="fov-value">35°</output>
@@ -7522,8 +7527,28 @@ export async function mount(root, backend) {
     const c = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
     return { accent: new THREE.Color(c || '#ff5a1f') };
   }
+  // Fields start with the last value (Preferences › Commands, ours): the number fields a kept
+  // command had changed come back when the same command starts again, for this session.
+  const lastValues = new Map();
+  let lastValuesOff = 0;
+  const panelNumbers = () => Object.fromEntries($$('[data-panel]:not([hidden]) input[data-id]').filter(i => !i.disabled && !i.readOnly && !['color', 'checkbox', 'radio', 'file', 'range', 'password'].includes(i.type) && i.value !== '' && Number.isFinite(parseFloat(i.value))).map(i => [i.dataset.id, i.value]));
+  function startWithLast(c) {
+    if (cmd !== c || c.startValues) return;
+    c.startValues = panelNumbers();
+    const kept = lastValues.get(c.id);
+    if (!prefs.commands.lastValues || !kept || lastValuesOff || c.by) return;
+    for (const [id, v] of Object.entries(kept)) {
+      const input = $(id);
+      if (!input || !(id in c.startValues) || input.value === v) continue;
+      input.value = v;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      if (cmd !== c) return;
+    }
+  }
   function showTool(id) {
     toolbar.setActive(id);
+    if (id && cmd?.id === id) { const c = cmd; setTimeout(() => startWithLast(c), 0); }
     queueMicrotask(() => syncInstruments?.());
     for (const b of $$('.fdock [data-fdrun]')) b.setAttribute('aria-pressed', String(!!id && [`tool:${id}`, `start:${id}`, id].includes(b.dataset.fdrun)));
     focusToolId = id;
@@ -7578,6 +7603,7 @@ export async function mount(root, backend) {
   function setTarget(text) { $('target').textContent = text ?? '—'; $('status-target').textContent = text ?? 'VOID'; }
   function endCmd(state) {
     const c = cmd;
+    if (c?.startValues && state === 'committed') lastValues.set(c.id, keptValues(lastValues.get(c.id), c.startValues, panelNumbers()));
     cmd = null;
     if (c?.by && !stepBy) { stepBy = c.by; setTimeout(() => { if (stepBy === c.by) stepBy = null; }, 0); }
     c?.cleanup?.();
@@ -9382,7 +9408,7 @@ export async function mount(root, backend) {
     c.key = action => {
       if (c.adjust) {
         // D and F: that size from the cursor, or typed.
-        const i = { 'size-d': 0, 'size-f': 1 }[action];
+        const i = { 'size-d': 0, 'size-f': 1, 'size-r': 2 }[action];
         if (i !== undefined) c.adjust.gizmos[i]?.activate(lastPointer);
         return true;
       }
@@ -9961,6 +9987,22 @@ export async function mount(root, backend) {
   // ellipse, step 4: "Confirm by clicking OK in the command dialog or by right-clicking"): after
   // the last click the shape stays open, its sizes on yellow dots, D (and F) to set them from the
   // cursor or by typing; Enter, right-click or OK keeps it. Escape keeps it as placed.
+  // A rectangle with round corners (ours, beyond Plasticity's rectangle; 0 = sharp, as there): in
+  // the confirm step a third dot (R) at the first corner sets the corner radius, and the kept
+  // rectangle has all four corners rounded, as Fillet Curve makes them.
+  const RECTS = new Set(['rect', 'center-rect', 'rect3']);
+  // At half the short side the two arcs meet: the radius stops a little before, so each side keeps a straight part.
+  function cornerRadius(c, curve = c.adjust?.curve) {
+    if (!RECTS.has(c.id) || curve?.kind !== 'polyline' || curve.points.length !== 4) return 0;
+    const side = (i, j) => Math.hypot(curve.points[i][0] - curve.points[j][0], curve.points[i][1] - curve.points[j][1]);
+    return Math.min(Math.abs(c.adjust?.values[2] ?? 0), Math.min(side(0, 1), side(1, 2)) * 0.4995);
+  }
+  function roundedRect(c, curve) {
+    const r = cornerRadius(c, curve);
+    if (!(r > 1e-6)) return curve;
+    try { const { kind, pieces } = filletCurve(curve, r); return { kind, pieces }; } catch { return curve; }
+  }
+  const roundedText = (c, text, curve) => (cornerRadius(c, curve) > 1e-6 ? `${text} R ${cornerRadius(c, curve).toFixed(2)}` : text);
   const ADJUSTED = { rect: 1, 'center-rect': 1, rect3: 1, circle: 1, circle2: 1, circle3: 1, polygon: 1, ellipse: 1, ellipse3: 1 };
   /** The sizes a shape can be adjusted by: [{ key, label, at, dir, value }] in its plane, and how to rebuild it. */
   function shapeSizes(c, curve) {
@@ -9989,7 +10031,8 @@ export async function mount(root, backend) {
       ? [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => mid.clone().addScaledVector(u, a * W).addScaledVector(v, b * L).toArray())
       : [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => k[0].clone().addScaledVector(u, a * W).addScaledVector(v, b * L).toArray());
     const f = half ? 2 : 1;
-    return { sizes: [{ key: 'D', label: 'WIDTH', at: half ? mid : k[0], dir: u, value: w / f }, { key: 'F', label: 'LENGTH', at: half ? mid : k[0], dir: v, value: l / f }],
+    return { sizes: [{ key: 'D', label: 'WIDTH', at: half ? mid : k[0], dir: u, value: w / f }, { key: 'F', label: 'LENGTH', at: half ? mid : k[0], dir: v, value: l / f },
+      { key: 'R', label: 'CORNER RADIUS', at: k[2], dir: k[0].clone().sub(k[2]).normalize(), value: 0 }],
       build: ([W, L]) => Math.abs(W) > 1e-6 && Math.abs(L) > 1e-6 && { ...curve, points: corners(W, L) },
       text: ([W, L]) => `RECTANGLE ${(f * Math.abs(W)).toFixed(2)} × ${(f * Math.abs(L)).toFixed(2)}` };
   }
@@ -10001,14 +10044,15 @@ export async function mount(root, backend) {
     const show = () => {
       const now = shape.build(values);
       if (now) { c.adjust.curve = now; c.adjust.text = shape.text(values); }
-      const pts = curve2d(c.adjust.curve);
+      const round = roundedRect(c, c.adjust.curve);
+      const pts = round === c.adjust.curve ? curve2d(round) : curveSamples(round).points.map(q => new THREE.Vector2(q[0], q[1]));
       drawPreview.geometry.dispose();
       drawPreview.geometry = new THREE.BufferGeometry().setFromPoints([...pts, pts[0]].map(q => lift(frame, q, 0.03)));
       drawPreview.visible = true;
       const size = shape.sizes.map((z, i) => `${z.key} ${z.label} ${fmt(Math.abs(values[i]))}`).join(' · ');
-      $('draw-size').textContent = c.adjust.text;
+      $('draw-size').textContent = roundedText(c, c.adjust.text);
       $('draw-hint').textContent = `${size} · ⏎ OK`;
-      setHud(`${c.adjust.text} · ⏎ OK`);
+      setHud(`${roundedText(c, c.adjust.text)} · ⏎ OK`);
     };
     c.adjust.show = show;
     c.extraGizmos = () => c.adjust?.gizmos ?? [];
@@ -10027,7 +10071,8 @@ export async function mount(root, backend) {
     const a = cmd.adjust;
     for (const g of a.gizmos) g.dispose();
     a.gizmos = [];
-    return commitCurve(curveOf(asPlaced ? a.placed ?? a.curve : a.curve, a.frame), a.text);
+    const kept = asPlaced ? a.placed ?? a.curve : a.curve;
+    return commitCurve(curveOf(roundedRect(cmd, kept), a.frame), roundedText(cmd, a.text, kept));
   }
 
   function commitLine(closed) {
@@ -19905,6 +19950,28 @@ export async function mount(root, backend) {
     orgOp('LOCK', () => org.setLocked(ids, true));
     organised();
   }
+  // Align and Distribute for bodies (ours, beyond Plasticity; alignBodies.js): each selected body
+  // moves along one axis. One step in History, undone as one.
+  async function alignSelected(kind, axis, where) {
+    try {
+      if (cmd) await finish();
+      const ids = sel.solids.filter(id => org.picks(id));
+      const boxes = ids.map(id => userBox(id, bodyOf(id).positions));
+      const moves = kind === 'distribute' ? distributeOffsets(boxes, axis) : alignOffsets(boxes, axis, where);
+      if (!moves.length) return toast('THE BODIES ARE IN LINE.');
+      let list = null;
+      for (const m of moves) ({ scene: list } = await backend.commitMotion({ bodies: [m.id], offset: [m.offset[0], m.offset[2], 0 - m.offset[1]] }));
+      pushStep({ text: kind === 'distribute' ? `DISTRIBUTE ${axis.toUpperCase()}` : `ALIGN ${axis.toUpperCase()} ${where.toUpperCase()}`, id: moves[0].id, tag: label(moves[0].id), sources: [], ...(moves.length > 1 ? { steps: moves.length } : {}) });
+      await showScene(list);
+    } catch (e) { toast(say(e)); }
+  }
+  function toggleAlignPop(open = $('align-pop').hidden) {
+    $('align-pop').hidden = !open;
+  }
+  for (const b of $$('[data-align]')) b.onclick = () => doAction(`align:${b.dataset.align}`);
+  for (const b of $$('[data-distribute]')) b.onclick = () => doAction(`distribute:${b.dataset.distribute}`);
+  addEventListener('pointerdown', e => { if (!$('align-pop').hidden && !e.target.closest?.('[data-id="align-pop"], [data-fdrun="align"], [data-ctx="align"]')) toggleAlignPop(false); }, true);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !$('align-pop').hidden) toggleAlignPop(false); }, true);
   async function exportSelected() {
     const ids = sel.bodies.length ? sel.bodies : current.map(b => b.id);
     // With nothing selected, each shown solid instance goes too, as its master where it stands.
@@ -19935,6 +20002,8 @@ export async function mount(root, backend) {
     if (!['select', 'view', 'plane', 'sources', 'sidebar', 'layout', 'grid', 'snap', 'constraints', 'overlays', 'undo', 'redo', 'app', 'radial', 'shader'].includes(kind)) keepSources();
     switch (kind) {
       case 'sources': selectSources(arg === 'forward' ? 1 : -1); return true;
+      case 'align': if (!arg) break; await alignSelected('align', ...arg.split('-')); return true;
+      case 'distribute': await alignSelected('distribute', arg); return true;
       case 'measure': await startTool(arg === 'radius' ? 'measure-radius' : arg === 'continuity' ? 'measure-continuity' : 'measure-distance'); return true;
       case 'constraints':
         // Remove constraints: the bridges stay as they are and no longer follow their curves.
@@ -20042,6 +20111,12 @@ export async function mount(root, backend) {
           sel.clear();
           if (curveGroup.visible) for (const o of curveGroup.children) if (o.visible && o.layers.isEnabled(0) && o.userData.curve !== undefined) sel.add({ kind: 'curve', id: o.userData.curve });
           if (!sel.size) toast('NO CURVES TO SELECT');
+        } else if (arg === 'open-curves' || arg === 'closed-curves') {
+          // Ours (beyond Plasticity): the shown curves that are open, or closed. Open ones do not make a region.
+          const closed = arg === 'closed-curves';
+          sel.clear();
+          if (curveGroup.visible) for (const o of curveGroup.children) if (o.visible && o.layers.isEnabled(0) && o.userData.curve !== undefined && isClosed(curveById(o.userData.curve)) === closed) sel.add({ kind: 'curve', id: o.userData.curve });
+          if (!sel.size) toast(closed ? 'NO CLOSED CURVES TO SELECT' : 'NO OPEN CURVES TO SELECT');
         } else if (arg === 'constraints') {
           // Plasticity 2026.2's Select All Constraints: what the constraints hold, curves and sheets.
           sel.clear();
@@ -20210,6 +20285,7 @@ export async function mount(root, backend) {
       case 'alt-duplicate': await altDuplicate(); return true;
       case 'create-outline': await createOutline(); return true;
       case 'toggle-points': await togglePoints(); return true;
+      case 'align': toggleAlignPop(); return true;
       case 'create-instance': await createInstances(); return true;
       case 'cut-curve': if (cmd) await finish(); startCutCurve(); return true;
       case 'bridge-edge': await startBridgeEdge(); return true;
@@ -20965,21 +21041,26 @@ export async function mount(root, backend) {
       groups.get(g).push(e);
     }
     const order = [...CTX_GROUPS.map(([g]) => g), 'MORE'];
-    el.innerHTML = order.filter(g => groups.has(g)).map(g => `<div class="ctx-group" role="group" aria-label="${g}">`
+    // The selection has a name, and its tools keep one order (CTX_GROUPS).
+    el.innerHTML = `<span class="ctx-what" data-id="ctx-what">${selectionText()}</span>` + order.filter(g => groups.has(g)).map(g => `<div class="ctx-group" role="group" aria-label="${g}">`
       + groups.get(g).map(e => { const k = keyLabel(e.action); return `<button data-ctx="${e.action}" aria-label="${e.label}" title="${e.label}${k ? ` (${k})` : ''}">${iconFor(e.action)}</button>`; }).join('')
       + '</div>').join('');
     for (const b of el.querySelectorAll('[data-ctx]')) b.onclick = () => doAction(b.dataset.ctx);
     renderDockContext();
   }
+  /** The selection's name, by kind and count: "2 CURVES", "1 FACE · 3 EDGES" (Focus dock and Classic context strip). */
+  function selectionText() {
+    const counts = new Map();
+    for (const it of sel.list()) counts.set(it.kind, (counts.get(it.kind) ?? 0) + 1);
+    const words = { solid: ['SOLID', 'SOLIDS'], face: ['FACE', 'FACES'], edge: ['EDGE', 'EDGES'], curve: ['CURVE', 'CURVES'], point: ['POINT', 'POINTS'], pole: ['POINT', 'POINTS'], vertex: ['VERTEX', 'VERTICES'], region: ['REGION', 'REGIONS'], group: ['GROUP', 'GROUPS'], image: ['IMAGE', 'IMAGES'] };
+    return [...counts].map(([k, n]) => `${n} ${(words[k] ?? [k.toUpperCase(), `${k.toUpperCase()}S`])[n === 1 ? 0 : 1]}`).join(' · ') || 'NOTHING SELECTED';
+  }
   /** The Focus dock's left part: what is selected, by kind and count, with the kind's icon. */
   function renderDockContext() {
     markLiveModes();
     if (!$('fd-what')) return;
-    const list = sel.list(), counts = new Map();
-    for (const it of list) counts.set(it.kind, (counts.get(it.kind) ?? 0) + 1);
-    const words = { solid: ['SOLID', 'SOLIDS'], face: ['FACE', 'FACES'], edge: ['EDGE', 'EDGES'], curve: ['CURVE', 'CURVES'], point: ['POINT', 'POINTS'], pole: ['POINT', 'POINTS'], vertex: ['VERTEX', 'VERTICES'], region: ['REGION', 'REGIONS'], group: ['GROUP', 'GROUPS'], image: ['IMAGE', 'IMAGES'] };
-    const text = [...counts].map(([k, n]) => `${n} ${(words[k] ?? [k.toUpperCase(), `${k.toUpperCase()}S`])[n === 1 ? 0 : 1]}`).join(' · ');
-    $('fd-what').textContent = text || 'NOTHING SELECTED';
+    const list = sel.list();
+    $('fd-what').textContent = selectionText();
     const first = list[0]?.kind, ico = { face: 'mode-face', edge: 'mode-edge', point: 'mode-point', pole: 'mode-point', vertex: 'mode-point', curve: 'spline' }[first] ?? 'mode-solid';
     $('fd-ico').innerHTML = icon(ico);
     $('fd-ico').classList.toggle('on', !!list.length);
@@ -21043,7 +21124,7 @@ export async function mount(root, backend) {
     if (sel.solids.length > 1) out.push('tool:boolean');
     if (sel.solids.length === 2) out.push('tool:project');
     if (instances.some(n => sel.solids.includes(n.master) || sel.curves.includes(n.master))) out.push('realize-instance');
-    if (kinds.has('solid')) out.push('tool:move', 'tool:rotate', 'tool:scale', 'duplicate', 'create-outline', 'toggle-points', 'place', 'copy-place', 'dimension', 'tool:mirror', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', 'unify', 'boundary-edges', 'remove-fillets', 'raise-degree', 'deform-curve', 'create-instance', 'delete', 'hide', 'isolate', 'group', 'lock', 'material:set', 'material:fork', 'material:remove', 'export:step', ...(backend.exportIGES && backend.igesSupported !== false ? ['export:iges'] : []), 'export:mesh', 'export:drawing');
+    if (kinds.has('solid')) out.push('tool:move', 'tool:rotate', 'tool:scale', ...(sel.solids.length > 1 ? ['align'] : []), 'duplicate', 'create-outline', 'toggle-points', 'place', 'copy-place', 'dimension', 'tool:mirror', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', 'unify', 'boundary-edges', 'remove-fillets', 'raise-degree', 'deform-curve', 'create-instance', 'delete', 'hide', 'isolate', 'group', 'lock', 'material:set', 'material:fork', 'material:remove', 'export:step', ...(backend.exportIGES && backend.igesSupported !== false ? ['export:iges'] : []), 'export:mesh', 'export:drawing');
     if (kinds.has('face')) out.push('tool:extrude', 'tool:offset', 'tool:thicken', 'tool:shell', 'tool:hole', 'tool:remove-face', 'alt-duplicate', 'remove-fillets', 'isoparam', 'rebuild', 'raise-degree', 'remove-nominal', 'subdivide', 'match-face', 'untrim', 'unwrap', 'toggle-points', 'view:surface-curvature', 'plane:selection', 'plane:selection-keep-view');
     if (sel.list('face').length >= 2) out.push('tool:loft');
     if (sel.list('edge').length === 1 && sel.list('face').length === 1) out.push('project-align');
@@ -21093,7 +21174,11 @@ export async function mount(root, backend) {
     // Plasticity 2026.2's palette has two tabs under Search (B 2:20; their meaning inferred): every
     // command, or the favourites.
     for (const b of $$('[data-pltab]')) b.setAttribute('aria-selected', String(b.dataset.pltab === (palette.tab ?? 'all')));
-    const pool = palette.suggest ? suggestions() : palette.tab === 'fav' ? favourites.map(a => ENTRIES.find(x => x.action === a)).filter(Boolean) : ENTRIES;
+    const all = !palette.suggest && palette.tab !== 'fav';
+    // With nothing typed, the commands used last come first.
+    const pool = palette.suggest ? suggestions() : palette.tab === 'fav' ? favourites.map(a => ENTRIES.find(x => x.action === a)).filter(Boolean)
+      : q ? ENTRIES : [...recentCommands.map(a => ENTRIES.find(x => x.action === a)).filter(Boolean), ...ENTRIES.filter(e => !recentCommands.includes(e.action))];
+    const typed = $('palette-input').value;
     // Whole-word starts first, then anywhere in the name, then letters in order.
     const rank = e => {
       const l = e.label.replace(/[^A-Z0-9 ]/g, '');
@@ -21102,7 +21187,9 @@ export async function mount(root, backend) {
       if (l.replace(/\s+/g, '').startsWith(q)) return -1;
       if (l.split(' ').some(w => w.startsWith(q))) return 0;
       if (l.replace(/\s+/g, '').includes(q)) return 1;
-      return fuzzy(q, l.replace(/\s+/g, '')) ? 2 : 3;
+      if (fuzzy(q, l.replace(/\s+/g, ''))) return 2;
+      // No name fits: a command whose purpose has every typed word ("round corner" finds Fillet).
+      return all && purposeFit(typed, e.action) === 1 ? 2.5 : 3;
     };
     palette.items = pool.map(e => [rank(e), e]).filter(([r]) => r < 3).sort((a, b) => a[0] - b[0]).map(([, e]) => e).slice(0, palette.suggest ? Infinity : 12);
     palette.index = Math.min(palette.index, Math.max(0, palette.items.length - 1));
@@ -21113,7 +21200,7 @@ export async function mount(root, backend) {
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', i === palette.index);
       const clash = palette.binding === e && palette.clash;
-      li.innerHTML = `<span>${iconFor(e.action)}${e.label}</span><button class="pl-more" aria-label="More for ${e.label}" title="Shortcut and favourites">…</button><kbd class="${clash ? 'clash' : ''}">${palette.binding !== e ? keyLabel(e.action) : clash ? `${showKey(clash)} IS ${labelOf(keys[clash])} · AGAIN TAKES IT` : 'PRESS A KEY'}</kbd>`;
+      li.innerHTML = `<span>${iconFor(e.action)}${e.label}${!q && all && recentCommands.includes(e.action) ? '<small class="pl-recent">RECENT</small>' : ''}</span><button class="pl-more" aria-label="More for ${e.label}" title="Shortcut and favourites">…</button><kbd class="${clash ? 'clash' : ''}">${palette.binding !== e ? keyLabel(e.action) : clash ? `${showKey(clash)} IS ${labelOf(keys[clash])} · AGAIN TAKES IT` : 'PRESS A KEY'}</kbd>`;
       li.onmousedown = ev => { ev.preventDefault(); if (ev.button === 0 && !ev.target.closest('.pl-more')) runPalette(i); };
       // Plasticity (manual: Command Palette): right-click a command for Assign Shortcut, Remove Shortcut
       // and favourites; 2026.2 also puts a "…" on each row for the same menu.
@@ -21148,6 +21235,8 @@ export async function mount(root, backend) {
     favs.hidden = !favs.children.length;
   }
   const labelOf = action => ENTRIES.find(x => x.action === action)?.label ?? String(action).toUpperCase();
+  let recentCommands = store.get('w3d-recent-commands', []);
+  function noteRecent(action) { recentCommands = withRecent(recentCommands, action); store.set('w3d-recent-commands', recentCommands); }
   let favourites = store.get('w3d-favourites', []);
   function setFavourite(action, on) {
     favourites = on ? [...favourites.filter(a => a !== action), action] : favourites.filter(a => a !== action);
@@ -21156,7 +21245,7 @@ export async function mount(root, backend) {
   function runPalette(i) {
     const e = palette?.items[i];
     closePalette();
-    if (e) doAction(e.action);
+    if (e) { noteRecent(e.action); doAction(e.action); }
   }
   for (const b of $$('[data-pltab]')) { b.onmousedown = ev => ev.preventDefault(); b.onclick = () => { palette.tab = b.dataset.pltab; palette.index = 0; renderPalette(); }; }
   $('palette-input').addEventListener('input', () => { palette.index = 0; renderPalette(); $('palette-use').hidden = !$('palette-input').value; });
@@ -23242,6 +23331,9 @@ export async function mount(root, backend) {
      * The selection is named by ref: `edges` (fillet), `body` (move, rotate, scale) or `face` (push/pull).
      */
     async run(id, args = {}) {
+      // A tool an AI or a script starts takes its values from the call, not from the last use.
+      lastValuesOff++;
+      setTimeout(() => { lastValuesOff--; }, 100);
       const { edges, body, bodies: ids, face, faces, region, regions, path, target, tools, curves: curveIds, with: withBodies, ...rest } = args;
       const errors = check(id, rest);
       if (errors.length) throw new Error(errors.join('; '));
