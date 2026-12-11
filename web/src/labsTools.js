@@ -16,6 +16,7 @@ import { planFaceLayout } from './layoutPlanner.js';
 import { checkSurface, HIGHLIGHT_JUMP } from './surfaceCheck.js';
 import { SLIVER_WIDTH, findSlivers, healSlivers } from './slivers.js';
 import { GATE_RULES, runGate } from './qualityGate.js';
+import { PART_RULES, bossSize, ribSize } from './partFeatures.js';
 
 const r4 = v => (v === null || v === undefined ? null : Math.round(v * 1e4) / 1e4);
 const pt = p => p.map(v => Math.round(v * 100) / 100);
@@ -164,6 +165,30 @@ export const LABS_TOOLS = [
             if (!list.length) throw new Error('the model is empty');
             const r = await runGate(s.backend, list, a.rules ?? {}, { bodies: a.bodies ?? null, checks: a.checks ?? ['draft', 'wall', 'radius'], shutlines: a.shutlines ?? [], keep_outs: a.keep_outs ?? [] });
             return { ok: r.ok, failed: r.failed, checks: r.checks, rules: r.rules };
+        },
+    },
+    {
+        name: 'rib',
+        description: `Add a rib to the inside of a solid part: it grows from the line from→to (two points above the wall, model coordinates, y up) against the pull direction down to the wall, drafted. Give wall (the part's nominal wall); the rib is ${PART_RULES.rib_ratio} × wall thick at its root unless thickness is given. Reports the height and the width at the top.`,
+        input_schema: { type: 'object', properties: { body: { type: 'integer' }, from: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, to: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, pull: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'the direction the tool pulls off, from the wall toward the rib top; default [0,1,0]' }, wall: { type: 'number' }, thickness: { type: 'number' }, draft: { type: 'number', description: `degrees, default ${PART_RULES.draft_deg}` } }, required: ['body', 'from', 'to', 'wall'] },
+        async run(s, a) {
+            if (!s.backend.commitPartFeature) throw new Error('ribs are not in this build yet');
+            const pull = a.pull ?? [0, 1, 0], size = ribSize(a.wall);
+            const r = await s.backend.commitPartFeature({ body: a.body, kind: 'rib', a: a.from, b: a.to, toward: pull.map(v => 0 - v), thickness: a.thickness ?? size.thickness, draft: a.draft ?? PART_RULES.draft_deg });
+            await s.committed(r.scene, 'rib', a.body);
+            return { body: a.body, height_mm: r4(r.height), top_width_mm: r4(r.tip), root_width_mm: r4(a.thickness ?? size.thickness), over_rule_height: r.height > size.max_height + 1e-9 ? `taller than ${PART_RULES.rib_height_ratio} × wall (${r4(size.max_height)} mm)` : undefined };
+        },
+    },
+    {
+        name: 'boss',
+        description: `Add a screw boss to the inside of a solid part: it grows from the point at (above the wall, model coordinates) against the pull direction down to the wall, drafted, with a hole that stops at the wall. Give hole (diameter) and wall; the boss wall is ${PART_RULES.boss_wall_ratio} × wall unless outer (diameter at the root) is given.`,
+        input_schema: { type: 'object', properties: { body: { type: 'integer' }, at: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, pull: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, hole: { type: 'number' }, wall: { type: 'number' }, outer: { type: 'number' }, draft: { type: 'number' } }, required: ['body', 'at', 'hole', 'wall'] },
+        async run(s, a) {
+            if (!s.backend.commitPartFeature) throw new Error('bosses are not in this build yet');
+            const pull = a.pull ?? [0, 1, 0], size = bossSize(a.hole, a.wall);
+            const r = await s.backend.commitPartFeature({ body: a.body, kind: 'boss', at: a.at, toward: pull.map(v => 0 - v), hole: a.hole, outer: a.outer ?? size.outer, draft: a.draft ?? PART_RULES.draft_deg });
+            await s.committed(r.scene, 'boss', a.body);
+            return { body: a.body, height_mm: r4(r.height), outer_top_mm: r4(r.tip), outer_root_mm: r4(a.outer ?? size.outer), hole_mm: a.hole };
         },
     },
     {

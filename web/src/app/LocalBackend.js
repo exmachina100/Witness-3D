@@ -13,6 +13,7 @@ import { patchTrim } from '../patchTrim.js';
 import { offsetEdges } from '../edgeTube.js';
 import { faceSurfaces } from '../faceSurfaces.js';
 import { matchEdges, matchFaces } from '../nameMatch.js';
+import { bossShape, ribShape } from '../partFeatures.js';
 import { facePoles } from '../facePoles.js';
 import { faceUvn } from '../faceUvn.js';
 import { deformBodies, deformReblend, warpBodies } from '../deformBody.js';
@@ -1542,6 +1543,21 @@ export class LocalBackend {
     }
 
     previewMoveFacePoles(req) { return this.latest(async () => this.body(req.body, this.movePolesResult(req))) }
+
+    /** LABS Rib and Boss (partFeatures.js): `kind` 'rib' or 'boss' grown onto `body`. */
+    partFeatureResult({ body, kind, ...how }) {
+        const s = this.shapes.get(body);
+        if (!s) throw new Error('that body no longer exists');
+        if (isSheet(s)) throw new Error('a rib or boss needs a solid; thicken the sheet first');
+        return kind === 'boss' ? bossShape(s, how) : ribShape(s, how);
+    }
+    previewPartFeature(req) { return this.latest(async () => { const r = this.partFeatureResult(req); return { body: this.body(req.body, r.shape), height: r.height, tip: r.tip }; }) }
+    async commitPartFeature(req) {
+        const r = this.partFeatureResult(req);
+        this.checkpoint();
+        this.put(req.body, r.shape);
+        return { id: req.body, height: r.height, tip: r.tip, scene: this.bodies() };
+    }
 
     /** Moving surface control points as one undo step: the body keeps its id. `more` moves other bodies' in the same step. */
     async commitMoveFacePoles(req) {

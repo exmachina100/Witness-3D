@@ -19,6 +19,9 @@ const ICONS = {
     'heal-slivers': `<path d="M4 6h6v12H4z"/><path d="M14 6h6v12h-6z"/><path ${A} d="M12 4v16"/><path ${A} d="M10.5 10l1.5 2-1.5 2M13.5 10l-1.5 2 1.5 2"/>`,
     // LABS Quality Gate: a part outline passing a gate with a tick.
     'quality-gate': `<path d="M4 20V8l8-4 8 4v12"/><path d="M4 20h16"/><path ${A} d="M8 13l3 3 5-6"/>`,
+    // LABS Rib: a thin wall standing on a plate. LABS Boss: a tube with its hole standing on a plate.
+    rib: `<path d="M3 18h18v3H3z"/><path ${A} d="M11 18l.5-12h1l.5 12"/>`,
+    boss: `<path d="M3 18h18v3H3z"/><path ${A} d="M8 18l1-11h6l1 11"/><path ${A} d="M11 18V9h2v9" stroke-dasharray="2 1.5"/>`,
     'class-a-fit': `<path d="M4 16c2-1 3 1 5 0s3-2 5-1 3 1 6 0" stroke-dasharray="2 1.5"/><path ${A} d="M4 13c5-6 11-6 16 0"/><path ${A} d="M4 13h0M20 13h0M9 9h0M15 9h0" stroke-width="3"/>`,
     // LABS Patch Layout: a panel split into four-sided patches along a curved feature line.
     'patch-layout': `<path d="M4 5h16v14H4z"/><path ${A} d="M11 5c2 4 2 10 0 14"/><path d="M4 12h16" stroke-dasharray="2 1.5"/>`,

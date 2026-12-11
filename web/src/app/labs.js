@@ -16,18 +16,21 @@ import { scanPoints } from '../scanPoints.js';
 import { planFaceLayout } from '../layoutPlanner.js';
 import { checkSurface, HIGHLIGHT_JUMP, ZONES } from '../surfaceCheck.js';
 import { SLIVER_WIDTH, findSlivers, healSlivers } from '../slivers.js';
-import { GATE_RULES, runGate } from '../qualityGate.js';
+import { GATE_RULES, facets, runGate } from '../qualityGate.js';
+import { PART_RULES, bossSize, ribSize } from '../partFeatures.js';
 import { labsSession } from '../labsTools.js';
 import { runAgent } from '../labsAgent.js';
 
 /** The LABS commands, by id: their dialog titles. */
-export const LABS_NAMES = { 'seam-check': 'SEAM CHECK', 'seam-solver': 'SEAM SOLVER', 'g3-blend': 'G3 BLEND', 'surface-check': 'SURFACE CHECK', 'heal-slivers': 'HEAL SLIVERS', 'quality-gate': 'QUALITY GATE', 'class-a-fit': 'CLASS-A FIT', 'patch-layout': 'PATCH LAYOUT', 'labs-agent': 'SURFACING AGENT' };
+export const LABS_NAMES = { 'seam-check': 'SEAM CHECK', 'seam-solver': 'SEAM SOLVER', 'g3-blend': 'G3 BLEND', 'surface-check': 'SURFACE CHECK', 'heal-slivers': 'HEAL SLIVERS', 'quality-gate': 'QUALITY GATE', rib: 'RIB', boss: 'BOSS', 'class-a-fit': 'CLASS-A FIT', 'patch-layout': 'PATCH LAYOUT', 'labs-agent': 'SURFACING AGENT' };
 
 /** The LABS commands' keys, as KEYS lists them for the key strip. */
 export const LABS_KEYS = {
     'seam-check': [['CLICK', 'ADD AN EDGE'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
     'surface-check': [['CLICK', 'A FACE, OR A BODY TO MEASURE AGAINST'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
     'heal-slivers': [['ENTER', 'REMOVE THE SLIVERS'], ['ESC', 'CANCEL']],
+    rib: [['CLICK', '2 POINTS'], ['ENTER', 'KEEP'], ['ESC', 'CANCEL']],
+    boss: [['CLICK', 'A POINT'], ['ENTER', 'KEEP'], ['ESC', 'CANCEL']],
     'quality-gate': [['X', 'PULL X'], ['Y', 'PULL Y'], ['Z', 'PULL Z'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
     'seam-solver': [['TAB', 'CONTINUITY'], ['ENTER', 'KEEP AND MEASURE'], ['ESC', 'CANCEL']],
     'g3-blend': [['TAB', 'CONTINUITY'], ['ENTER', 'KEEP AND MEASURE'], ['ESC', 'CANCEL']],
@@ -80,6 +83,19 @@ export const LABS_PANELS = `
         <div class="field" title="Flush tolerance (mm)"><label for="w3d-qg-flush">FLUSH ±</label><input id="w3d-qg-flush" data-id="qg-flush" type="number" step="0.1" min="0" value="${GATE_RULES.flush_tolerance_mm}"></div>
         <div class="field" title="Minimum distance between two bodies (mm)"><label for="w3d-qg-clear">CLEARANCE</label><input id="w3d-qg-clear" data-id="qg-clear" type="number" step="0.5" min="0" value="${GATE_RULES.min_clearance_mm}"></div>
       </details>
+    </div>
+    <div class="sec" data-panel="rib" hidden>
+      <span class="hint" data-id="pfr-hint">CLICK 2 POINTS ON THE INSIDE WALL</span>
+      <div class="field" title="Nominal wall of the part (mm). The rib root is ${PART_RULES.rib_ratio} × wall."><label for="w3d-pfr-wall">WALL</label><input id="w3d-pfr-wall" data-id="pfr-wall" type="number" step="0.1" min="0" value="2"></div>
+      <div class="field" title="Rib height above the first point (mm)"><label for="w3d-pfr-height">HEIGHT</label><input id="w3d-pfr-height" data-id="pfr-height" type="number" step="0.5" min="0" value="6"></div>
+      <div class="field" title="Draft angle on each side"><label for="w3d-pfr-draft">DRAFT °</label><input id="w3d-pfr-draft" data-id="pfr-draft" type="number" step="0.5" min="0" value="${PART_RULES.draft_deg}"></div>
+    </div>
+    <div class="sec" data-panel="boss" hidden>
+      <span class="hint" data-id="pfb-hint">CLICK A POINT ON THE INSIDE WALL</span>
+      <div class="field" title="Hole diameter (mm)"><label for="w3d-pfb-hole">HOLE</label><input id="w3d-pfb-hole" data-id="pfb-hole" type="number" step="0.1" min="0" value="3"></div>
+      <div class="field" title="Nominal wall of the part (mm). The boss wall is ${PART_RULES.boss_wall_ratio} × wall."><label for="w3d-pfb-wall">WALL</label><input id="w3d-pfb-wall" data-id="pfb-wall" type="number" step="0.1" min="0" value="2"></div>
+      <div class="field" title="Boss height above the point (mm)"><label for="w3d-pfb-height">HEIGHT</label><input id="w3d-pfb-height" data-id="pfb-height" type="number" step="0.5" min="0" value="8"></div>
+      <div class="field" title="Draft angle"><label for="w3d-pfb-draft">DRAFT °</label><input id="w3d-pfb-draft" data-id="pfb-draft" type="number" step="0.5" min="0" value="${PART_RULES.draft_deg}"></div>
     </div>
     <div class="sec" data-panel="class-a-fit" hidden>
       <span class="hint" data-id="cf-hint">SELECT A FACE TO REBUILD AS ONE CLASS-A PATCH</span>
@@ -443,6 +459,70 @@ export function createLabs(ctx) {
         for (const btn of document.querySelectorAll('[data-qgpull]')) btn.onclick = () => { if (ctx.current() === c) { c.pull = btn.dataset.qgpull; c.run(); } };
         for (const id of Object.keys(FIELDS)) $(id).onchange = () => ctx.current() === c && c.run();
         c.run();
+    }
+
+    /**
+     * Rib (two clicks) and Boss (one click) on the inside wall of a solid. The feature stands along
+     * the wall's normal at the first click, HEIGHT above it.
+     */
+    function startPartFeature(kind) {
+        const p = kind === 'rib' ? 'pfr' : 'pfb', need = kind === 'rib' ? 2 : 1;
+        const c = { id: kind, body: null, points: [], up: null, sent: 0, shown: 0 };
+        ctx.begin(c);
+        ctx.sel.clear();
+        ctx.selectionChanged?.({ quiet: true });
+        ctx.setState('none');
+        // The wall's outward direction at a click: the nearest facet of the clicked face.
+        const normalAt = (body, face, at) => {
+            let best = null, d = Infinity;
+            for (const f of facets(body)) { if (f.face !== face) continue; const q = Math.hypot(f.mid[0] - at[0], f.mid[1] - at[1], f.mid[2] - at[2]); if (q < d) { d = q; best = f.n; } }
+            return best;
+        };
+        const request = () => {
+            const up = c.up, h = +$(`${p}-height`).value, wall = +$(`${p}-wall`).value, draft = +$(`${p}-draft`).value;
+            if (!(h > 0) || !(wall > 0) || !(draft >= 0)) throw new Error('TYPE NUMBERS ABOVE 0');
+            const lift = q => [q[0] + up[0] * h, q[1] + up[1] * h, q[2] + up[2] * h], toward = up.map(v => 0 - v);
+            if (kind === 'rib') return { body: c.body, kind, a: lift(c.points[0]), b: lift(c.points[1]), toward, thickness: ribSize(wall).thickness, draft };
+            const hole = +$('pfb-hole').value;
+            return { body: c.body, kind, at: lift(c.points[0]), toward, hole, outer: bossSize(hole, wall).outer, draft };
+        };
+        c.preview = () => {
+            if (c.points.length < need) { $(`${p}-hint`).textContent = kind === 'rib' && c.points.length ? 'CLICK THE SECOND POINT' : kind === 'rib' ? 'CLICK 2 POINTS ON THE INSIDE WALL' : 'CLICK A POINT ON THE INSIDE WALL'; return; }
+            ctx.livePreview(c, async () => {
+                const r = await ctx.backend.previewPartFeature(request());
+                c.made = r;
+                $(`${p}-hint`).textContent = kind === 'rib' ? `ROOT ${ribSize(+$('pfr-wall').value).thickness.toFixed(2)} MM · TOP ${r.tip.toFixed(2)} MM` : `OUTER ${bossSize(+$('pfb-hole').value, +$('pfb-wall').value).outer.toFixed(2)} MM · TOP ${r.tip.toFixed(2)} MM`;
+                return r.body;
+            }, b => ctx.showPreviewBody(b), `${p}-hint`);
+        };
+        c.click = e => {
+            const hit = ctx.pickAt(e);
+            if (!hit?.point || hit.body == null) return false;
+            if (c.points.length >= need) c.points = [];
+            // The first point sets the wall, so it must be on a face; the second may be on an edge.
+            if (!c.points.length && hit.kind !== 'face') return false;
+            if (c.points.length && hit.body !== c.body) return false;
+            const body = ctx.scene().find(b => b.id === hit.body);
+            if (!body || body.sheet) { ctx.toast('A RIB OR BOSS NEEDS A SOLID. THICKEN THE SHEET FIRST'); return true; }
+            const at = [hit.point.x, hit.point.y, hit.point.z];
+            if (!c.points.length) { c.body = hit.body; c.up = normalAt(body, hit.n, at); if (!c.up) return false; ctx.clearPreview(); }
+            c.points.push(at);
+            c.preview();
+            return true;
+        };
+        c.finish = async () => {
+            if (c.points.length < need) return ctx.endCmd(null);
+            try {
+                const r = await ctx.backend.commitPartFeature(request());
+                ctx.endCmd('committed');
+                ctx.record(kind === 'rib' ? `RIB ${r.height.toFixed(1)}` : `BOSS ⌀${$('pfb-hole').value}`, c.body, ctx.label(c.body));
+                await ctx.showScene(r.scene);
+            } catch (e) { ctx.setState('failed'); ctx.toast(ctx.say(e)); }
+        };
+        c.abort = () => ctx.endCmd('cancelled');
+        c.cleanup = () => ctx.clearPreview();
+        for (const id of [`${p}-wall`, `${p}-height`, `${p}-draft`, ...(kind === 'boss' ? ['pfb-hole'] : [])]) $(id).oninput = () => ctx.current() === c && c.preview();
+        c.preview();
     }
 
     function startHealSlivers(faces) {
@@ -831,6 +911,10 @@ export function createLabs(ctx) {
                 return startHealSlivers(faces);
             }
             if (id === 'quality-gate') return startQualityGate(faces);
+            if (id === 'rib' || id === 'boss') {
+                if (!ctx.backend.previewPartFeature) return ctx.toast(`${LABS_NAMES[id]} IS NOT IN THIS BUILD YET`);
+                return startPartFeature(id);
+            }
             if (id === 'class-a-fit') {
                 if (!ctx.backend.faceUvn || !ctx.backend.previewSplineSheet) return ctx.toast('CLASS-A FIT IS NOT IN THIS BUILD YET');
                 return startClassAFit(faces);
