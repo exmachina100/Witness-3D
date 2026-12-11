@@ -64,7 +64,7 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .tabs { display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--rule); }
 /* Plasticity's Materials tab: used materials as rows, the library as a two-column swatch grid. */
 .mats-tab, .vars-tab { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
-.mats-tab[hidden] { display: none; }
+.mats-tab[hidden], .vars-tab[hidden] { display: none; }
 .mats-tab .label { font-size: 10px; color: var(--muted); letter-spacing: 0.12em; margin-top: 6px; }
 .mats-tab .mat-row { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; cursor: grab; }
 .mats-tab .sw { display: block; width: 14px; height: 14px; border: 1px solid var(--rule-soft); }
@@ -983,3 +983,9 @@ input.bound { box-shadow: inset 0 -2px 0 var(--accent, #ff5a1f); font-style: ita
 .expr-vars { display: flex; flex-wrap: wrap; gap: 4px; font-size: 10px; letter-spacing: .06em; }
 .expr-vars button { padding: 1px 6px; font: 11px var(--mono, monospace); text-transform: none; }
 .vars-hint b { text-transform: none; font-family: var(--mono, monospace); }
+/* Editable history: each step's recipe under its name, an edit button on hover. */
+.hist { flex-wrap: wrap; }
+.hist .recipe { flex-basis: 100%; padding-left: 26px; font: 10px/1.35 var(--mono, monospace); opacity: .55; text-transform: none; white-space: normal; }
+.hist .hist-edit { padding: 0 4px; background: none; border: 0; opacity: 0; }
+.hist:hover .hist-edit, .hist .hist-edit:focus-visible { opacity: .8; }
+.hist .hist-edit svg { width: 14px; height: 14px; }

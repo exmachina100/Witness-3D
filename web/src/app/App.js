@@ -4608,6 +4608,15 @@ export async function mount(root, backend) {
       // sheets follow once that has happened.
       if (due.length) setTimeout(() => { realigning = realigning.then(() => realignSurfaces(due)); }, 0);
     }
+    // The step's recipe, from the running command or the one that has just ended (most commands
+    // end before they record).
+    const src = cmd?.startSel ? { c: cmd } : endedRecipe && performance.now() - endedRecipe.t < 3000 ? endedRecipe : null;
+    if (src && !entry.recipe && !entry.local && typeof entry.id === 'number') {
+      entry.recipe = src.recipe ?? { tool: src.c.toolId, sel: src.c.startSel, fields: captureFields() };
+      if (src === endedRecipe) endedRecipe = null;
+      const ed = src.c.editing;
+      if (ed && !ed.done) { ed.idMap[ed.oldId] = entry.id; ed.done = true; if (ed.later.length) setTimeout(() => replaySteps(ed.later, ed.idMap), 300); }
+    }
     history.splice(history.length - undone, undone, entry);
     undone = 0;
     sourceAt = null;
@@ -5328,7 +5337,12 @@ export async function mount(root, backend) {
     history.forEach((h, i) => {
       const row = document.createElement('div');
       row.className = 'row-item hist' + (i >= live ? ' undone' : '');
-      row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${h.text}</span><span class="tag">${h.tag}</span>`;
+      row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${h.text}</span><span class="tag">${h.tag}</span>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-edit" aria-label="Edit" title="Edit this step: reopen its dialog with its values; later steps are redone after it (or double-click the row)">${icon('step-edit')}</button>` : ''}${h.recipe ? `<span class="recipe" title="The step's recipe: what it started from and its values (= marks a field bound to variables)">${escv(recipeText(h.recipe))}</span>` : ''}`;
+      if (h.recipe && i < live) {
+        row.ondblclick = () => editStep(i);
+        const b = row.querySelector('.hist-edit');
+        if (b) b.onclick = e => { e.stopPropagation(); editStep(i); };
+      }
       $('history').append(row);
     });
     $('undo').disabled = live === 0;
@@ -5359,7 +5373,7 @@ export async function mount(root, backend) {
   // Named numbers kept in the file. Typing = in a number field opens a one-line expression box over
   // it; Enter sets the field and binds it, so editing a variable redoes the open command's preview.
   let variables = [], varValues = {}, varErrors = {};
-  const escv = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  function escv(t) { return String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]); }
   const fmtNum = v => String(Math.round(v * 1e6) / 1e6);
   function variablesChanged({ rerender = true } = {}) {
     ({ values: varValues, errors: varErrors } = resolveVars(variables));
@@ -5426,7 +5440,7 @@ export async function mount(root, backend) {
   /** Every bound field still on screen, set again from its expression. */
   function reflowBound() {
     for (const f of root.querySelectorAll('input[data-expr]')) {
-      if (!f.offsetParent) continue;
+      if (f.closest('[data-panel]')?.hidden !== false) continue;
       try {
         const v = evalExpr(f.dataset.expr, varValues);
         if (Math.abs(v - parseFloat(f.value)) > 1e-9 || f.value === '') setFieldValue(f, v);
@@ -5434,7 +5448,106 @@ export async function mount(root, backend) {
     }
   }
   /** The fields bound in the panels on screen: [{ id, expr }], for history to keep. */
-  const boundFields = () => [...root.querySelectorAll('input[data-expr]')].filter(f => f.offsetParent && f.dataset.id).map(f => ({ id: f.dataset.id, expr: f.dataset.expr }));
+  const boundFields = () => [...root.querySelectorAll('input[data-expr]')].filter(f => f.closest('[data-panel]')?.hidden === false && f.dataset.id).map(f => ({ id: f.dataset.id, expr: f.dataset.expr }));
+  // --- editable history and recipes (beyond Plasticity) -------------------------
+  // Every step a dialog command records keeps a recipe: the selection it started from (as refs)
+  // and its panel's values and choices, with any = bindings. Editing a step undoes back to it,
+  // reopens its dialog with those values, and once it is kept redoes the later steps from their
+  // recipes. A later step that can't be redone stops there and says so.
+  // var: renderHistory can run before this line during mount.
+  var endedRecipe = null;
+  var REPLAYABLE = new Set(['fillet', 'extrude', 'offset', 'thicken', 'shell', 'boolean', 'move', 'rotate', 'scale', 'loft', 'sweep', 'revolve', 'pipe']);
+  const pressKey = b => {
+    if (b.dataset.id) return `[data-id="${b.dataset.id}"]`;
+    const [k, v] = Object.entries(b.dataset)[0] ?? [];
+    return k ? `[data-${k.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}="${v}"]` : null;
+  };
+  // The running command's panels (the dialog itself may be folded or quiet until used).
+  const shownPanels = () => [...root.querySelectorAll('.sec[data-panel]')].filter(p => !p.hidden);
+  function captureFields() {
+    const out = [];
+    for (const sec of shownPanels()) {
+      for (const b of sec.querySelectorAll('button[aria-pressed]')) { const key = pressKey(b); if (key) out.push({ press: key, on: b.getAttribute('aria-pressed') === 'true', label: b.textContent.trim() }); }
+      for (const el of sec.querySelectorAll('input, select')) {
+        const key = pressKey(el);
+        if (!key || el.type === 'file' || el.disabled || el.type === 'search' || el.type === 'hidden') continue;
+        out.push({ id: key, value: el.type === 'checkbox' ? el.checked : el.value, label: el.closest('.field')?.querySelector('label')?.textContent?.trim() || el.getAttribute('aria-label') || '', ...(el.dataset.expr && { expr: el.dataset.expr }) });
+      }
+    }
+    return out;
+  }
+  function recipeText(r) {
+    const vals = r.fields.filter(f => f.id && f.value !== '' && f.label).map(f => `${f.label} ${f.expr ? `${f.expr} (${f.value})` : f.value}`);
+    const on = r.fields.filter(f => f.press && f.on && f.label).map(f => f.label);
+    const what = r.sel.length ? `${r.sel.length} ${r.sel.every(it => it.kind === r.sel[0].kind) ? r.sel[0].kind.toUpperCase() : 'ITEM'}${r.sel.length === 1 ? '' : 'S'}` : '';
+    return [r.tool.toUpperCase(), what, ...vals, ...on].filter(Boolean).join(' · ');
+  }
+  function restoreFields(fields) {
+    const panels = shownPanels();
+    const find = q => panels.map(p => p.querySelector(q)).find(Boolean);
+    for (const f of fields.filter(f => f.press)) { const b = find(f.press); if (b && (b.getAttribute('aria-pressed') === 'true') !== f.on && !b.disabled) b.click(); }
+    for (const f of fields.filter(f => f.id)) {
+      const el = find(f.id.startsWith('[') ? f.id : `[data-id="${f.id}"]`);
+      if (!el || el.disabled) continue;
+      let value = f.value;
+      // A bound field takes its variables as they are now.
+      if (f.expr) { try { value = fmtNum(evalExpr(f.expr, varValues)); } catch { /* keep the recorded value */ } }
+      if (el.type === 'checkbox') { if (el.checked !== value) el.click(); continue; }
+      if (String(el.value) === String(value)) { if (f.expr) bindField(el, f.expr); continue; }
+      el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      if (f.expr) bindField(el, f.expr);
+    }
+  }
+  const remapRefs = (refs, idMap) => refs.map(it => it.body !== undefined && idMap[it.body] !== undefined ? { ...it, body: idMap[it.body] } : it);
+  async function runRecipe(r, idMap) {
+    sel.fromRefs(remapRefs(r.sel, idMap), current);
+    if (r.sel.length && !sel.size) throw new Error('what it started from is gone');
+    selectionChanged({ quiet: true });
+    await startTool(r.tool);
+    if (!cmd) throw new Error('it did not start');
+    restoreFields(r.fields);
+    // Some commands set their fields once their first preview is in: set them again after it.
+    await new Promise(res => setTimeout(res, 400));
+    if (cmd) restoreFields(r.fields);
+    await new Promise(res => setTimeout(res, 300));
+  }
+  async function editStep(i) {
+    const live = history.length - undone;
+    if (i >= live) return toast('REDO TO THAT STEP FIRST');
+    const steps = history.slice(i, live);
+    const bad = steps.findIndex(h => !h.recipe || !REPLAYABLE.has(h.recipe.tool));
+    if (bad === 0) return toast(`${steps[0].text} CAN'T BE EDITED (ONLY DIALOG COMMANDS KEEP A RECIPE)`);
+    if (bad > 0) return toast(`STEP ${i + bad + 1} (${steps[bad].text}) CAN'T BE REDONE BY ITSELF, SO EARLIER STEPS CAN'T BE EDITED`);
+    if (cmd) abort();
+    for (let k = 0; k < live - i; k++) await doAction('undo');
+    const [first, ...later] = steps;
+    try { await runRecipe(first.recipe, {}); }
+    catch (err) { return toast(`STEP ${i + 1} COULD NOT REOPEN: ${say(err)} · REDO PUTS IT BACK`); }
+    cmd.editing = { later, oldId: first.id, idMap: {} };
+    toast(later.length ? `EDITING STEP ${i + 1} · ⏎ KEEPS IT AND REDOES ${later.length} LATER STEP${later.length === 1 ? '' : 'S'} · ESC, THEN REDO, PUTS THEM BACK` : `EDITING STEP ${i + 1} · ⏎ KEEPS IT`);
+  }
+  async function replaySteps(later, idMap) {
+    let done = 0;
+    for (const h of later) {
+      const before = history.length - undone;
+      try {
+        await runRecipe(h.recipe, idMap);
+        await finish();
+        if (cmd) { const c = cmd; abort(); throw new Error(`${c.id} could not finish`); }
+        if (history.length - undone <= before) throw new Error('it made nothing');
+        idMap[h.id] = history[history.length - undone - 1].id;
+        done++;
+      } catch (err) {
+        if (cmd) abort();
+        toast(`REDID ${done} OF ${later.length} LATER STEPS · ${h.text} FAILED: ${say(err)}`);
+        setState('failed');
+        return;
+      }
+    }
+    toast(`STEP EDITED · ${done} LATER STEP${done === 1 ? '' : 'S'} REDONE`);
+  }
   let exprBox = null;
   function openExprBox(f) {
     exprBox?.close(false);
@@ -7099,6 +7212,7 @@ export async function mount(root, backend) {
     const c = cmd;
     cmd = null;
     if (c) c.bound = boundFields();
+    if (c?.startSel) endedRecipe = { c, recipe: { tool: c.toolId, sel: c.startSel, fields: captureFields() }, t: performance.now() };
     for (const f of root.querySelectorAll('input[data-expr]')) unbindField(f);
     exprBox?.close(null);
     c?.cleanup?.();
@@ -7141,7 +7255,14 @@ export async function mount(root, backend) {
   }
   function abort() { if (!cmd?.dialogFinish) cmd?.abort(); }
 
+  /** Start a tool; the selection it started from is kept on the command for its history recipe. */
   async function startTool(id, opts = {}) {
+    const refs = sel.toRefs(current);
+    const r = await startToolNow(id, opts);
+    if (cmd && !cmd.startSel) { cmd.startSel = refs; cmd.toolId = id; }
+    return r;
+  }
+  async function startToolNow(id, opts = {}) {
     if (cmd && cmd.id === id && !cmd.auto) return;
     // G with one open edge of a sheet picked: Drag Edge (live edge blend), ending an untouched
     // auto-invoked command (Extend Sheet) without committing it.

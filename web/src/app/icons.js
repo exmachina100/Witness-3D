@@ -445,6 +445,8 @@ const ICONS = {
     'tab-variables': `<path d="M4 7l6 10M10 7l-6 10"/><path ${A} d="M14 10h6M14 14h6"/>`,
     // Add a variable: a plus beside a short value line.
     'var-add': `<path d="M4 12h16" stroke-dasharray="2 2"/><path ${A} d="M12 6v12M6 12h12"/>`,
+    // Edit a history step: a pencil over a step line.
+    'step-edit': `<path d="M4 20h7" stroke-dasharray="2 2"/><path ${A} d="M14 5l5 5-9 9H5v-5z"/>`,
     'tab-assets': `<path d="M5 8l7-4 7 4v8l-7 4-7-4z"/><path ${A} d="M5 8l7 4 7-4M12 12v8"/>`,
     'pack-load': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 3v8M9 8l3 3 3-3"/>`,
     'pack-export': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 12V3M9 6l3-3 3 3"/>`,
