@@ -985,7 +985,7 @@ input.scrubbing { border-color: var(--accent); }
 .asset-tile img.sw { object-fit: contain; background: #1b1b1e; }
 .mats-online { margin-top: 6px; }
 .online-tile { cursor: pointer; position: relative; }
-.online-tile img.sw { object-fit: cover; background: #242424; }
+.online-tile img.sw { object-fit: contain; background: #242424; }
 .online-tile .nm { text-transform: none !important; letter-spacing: 0.02em; }
 .online-tile.have .nm::after { content: ' ●'; color: var(--accent); }
 .online-tile.busy { opacity: 0.55; cursor: progress; }
