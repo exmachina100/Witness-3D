@@ -97,7 +97,8 @@ import { ALIGN_CONTINUITY, alignAnalysis, alignRequest, readEdgeFaces, sideOf, s
 import { PROJECT_CONTINUITY, projectAlignRequest } from '../projectAlign.js';
 import { constrainedSurface, splineSheetData } from '../constrainedSurface.js';
 import { parseObj, polySplines } from '../meshPatches.js';
-import { groupOrder, outboxRequest } from './outbox.js';
+import { groupOrder, outboxRequest, polyhedronData } from './outbox.js';
+import { fbxMeshes, fbxUnitMm, read3mf, readStl } from '../meshImport.js';
 import { square, squareAnalysis, quadSides, loopCorners, splitClosedAtCorners, bridgeGaps } from '../square.js';
 import { nSidedFill } from '../nSided.js';
 import { combTeeth, isoLines, onFace } from '../isoCombs.js';
@@ -120,6 +121,7 @@ import { formatLength, fromUnit, parseAngle, parseLength, showLength, showMass, 
 import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
 import { KEY_DEFAULTS, SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
+import { WebGPURendered } from './webgpuRender.js';
 import { mountInstruments } from './studio/instruments.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, WEAR_DEFAULTS, WEAR_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, presetCredit, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
@@ -572,7 +574,7 @@ const SHELL = `
     <div class="sr-only" data-id="announcement" role="status" aria-atomic="true"></div>
     <div class="loading" data-id="loading">${bootHTML()}</div>
     <div class="recover" data-id="recover" role="alertdialog" aria-label="Recover a backup" hidden></div>
-    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.svg,.obj,.png,.jpg,.jpeg" hidden>
+    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.svg,.obj,.stl,.3mf,.fbx,.png,.jpg,.jpeg" hidden>
   </main>
 
   <aside class="right" aria-label="Inspector">
@@ -4083,6 +4085,15 @@ export async function mount(root, backend) {
     new THREE.CubeCamera(0.05, 100, target).update(renderer, environmentRoom(id));
     return (traceEnvs[id] = target.texture);
   }
+  /** Drops the environments drawn on the GPU so they are drawn again (after a GPU failure). */
+  function resetLitTextures() {
+    for (const k of Object.keys(envMaps)) { if (k !== 'hdr') { envMaps[k].dispose?.(); delete envMaps[k]; } }
+    for (const k of Object.keys(traceEnvs)) delete traceEnvs[k];
+    pmrem?.dispose(); pmrem = null;
+    viewRender?.disposeComposer();
+    viewRender?.restart();
+    applyView();
+  }
   function environmentRoom(id) {
     return lightingScene(id);
   }
@@ -4192,13 +4203,43 @@ export async function mount(root, backend) {
   /** The next frame drawn, as a PNG no longer than `size` px (as drawn: Rendered and Path traced included). */
   const nextFramePng = size => new Promise(ok => frameWaiters.push(() => ok(canvasPng(canvas, size))));
   const nextFrame = () => new Promise(ok => frameWaiters.push(ok));
+  // Rendered on WebGPU (Preferences > Performance > RENDERED WITH): loaded the first time it is asked
+  // for; until then, and if it fails, Rendered draws on WebGL as before.
+  let webgpu = null;
+  function webgpuFor() {
+    if (prefs.performance?.renderer !== 'webgpu') return null;
+    if (!webgpu) {
+      webgpu = new WebGPURendered();
+      webgpu.load().then(ok => { if (!ok) { webgpu.told = true; toast(`WEBGPU NOT AVAILABLE · ${webgpu.reason} · RENDERED USES WEBGL`); } });
+    }
+    if (webgpu.state === 'failed' && !webgpu.told) {
+      webgpu.told = true;
+      toast(`WEBGPU STOPPED · ${webgpu.reason} · RENDERED USES WEBGL`);
+      // A GPU that failed under WebGPU can take WebGL's drawn textures with it: make the environments again.
+      resetLitTextures();
+    }
+    return webgpu.state === 'ready' ? webgpu : null;
+  }
+  function gpuLook(gpu) {
+    const id = view.environment;
+    const env = id === 'hdr' && hdrSource ? gpu.environment('hdr', { image: hdrSource }) : gpu.environment(id === 'hdr' ? 'studio' : id, { room: () => environmentRoom(id === 'hdr' ? 'studio' : id) });
+    return {
+      environment: env, envIntensity: view.envIntensity, envRotation: scene.environmentRotation,
+      background: view.background === 'environment' ? env : litBackground(), backgroundBlur: scene.backgroundBlurriness,
+      exposure: view.finish?.exposure ?? 1,
+    };
+  }
   /** Draws Rendered or Path traced; false when the mode is drawn the usual way (or fell back). */
   function drawShading() {
     if (!viewRender) return false;
     const mode = shadingOf(view);
     const out = $('shade-samples');
     if (mode !== 'traced' && out && !out.hidden) out.hidden = true;
-    if (mode === 'rendered') return viewRender.renderRendered(camera, { dof: dofNow() });
+    if (mode === 'rendered') {
+      const gpu = webgpuFor();
+      if (gpu && viewRender.renderGpu(camera, gpu, gpuLook(gpu))) return true;
+      return viewRender.renderRendered(camera, { dof: dofNow() });
+    }
     if (mode !== 'traced') return false;
     const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness, dof: dofNow() });
     if (out) {
@@ -5153,6 +5194,7 @@ export async function mount(root, backend) {
       ['NEW SUBGROUP WITH SELECTION', () => { const { ids, groups } = picked(); orgOp(`SUBGROUP IN ${g.name}`, () => { const n = org.makeGroup(ids, undefined, groups); if (n) { n.parent = g.id; g.open = true; } }); renderOutliner(); }, none],
       ['MOVE SELECTED ITEMS TO ROOT', () => { orgOp('MOVE TO TOP', () => org.removeFromGroup(some.ids, some.groups)); renderOutliner(); }, none],
       ['SELECT ALL', () => selectKeys(all())],
+      ['CREATE INSTANCE', () => { sel.clear(); sel.add({ kind: 'group', id: g.id }); createInstances(); }],
       ['ADD MATERIAL', () => { selectKeys(all()); startTool('material'); }, !all().length],
       ['REMOVE MATERIAL', () => { selectKeys(all()); removeMaterial(); }, !all().some(k => materialOf.has(k))],
       null,
@@ -6279,16 +6321,35 @@ export async function mount(root, backend) {
   async function createInstances() {
     const ids = sel.list('solid').map(s => s.body).filter(id => bodyMesh(id));
     const curves = sel.curves.filter(curveById);
-    if (!ids.length && !curves.length) return toast('SELECT A SOLID, SHEET OR CURVE TO INSTANCE');
+    // A group (manual: "Select a group in the Outliner ... run Create Instance"): one instance of the
+    // whole group, which sits outside the group. Here it is an instance of each member with one
+    // shared pivot (the group's centre) and one set number, so the set moves, turns and scales as one.
+    const roots = sel.groups.filter(g => org.group(g) && !sel.groups.some(o => o !== g && org.within(g, o)));
+    const sets = roots.map(g => {
+      const keys = org.allMembers(g, allObjectKeys());
+      return { name: org.group(g).name, bodies: keys.filter(k => typeof k === 'number' && bodyMesh(k)), curves: keys.filter(k => typeof k === 'string' && curveById(curveKeyId(k))).map(curveKeyId) };
+    }).filter(m => m.bodies.length || m.curves.length);
+    if (!ids.length && !curves.length && !sets.length) return toast('SELECT A SOLID, SHEET, CURVE OR GROUP TO INSTANCE');
     if (cmd) await finish();
     let last = null;
     const was = JSON.stringify(instances);
+    for (const m of sets) {
+      const box = new THREE.Box3();
+      for (const id of m.bodies) box.expandByObject(bodyMesh(id));
+      for (const id of m.curves) { const cv = curveById(id), f = curveFrame(cv); for (const q of curve2d(cv)) box.expandByPoint(lift(f, q)); }
+      const centre = box.getCenter(new THREE.Vector3()).toArray(), set = nextInstance;
+      for (const id of m.bodies) instances.push(last = { ...newInstance(nextInstance++, id, centre), set, of: m.name });
+      for (const id of m.curves) instances.push(last = { ...newInstance(nextInstance++, id, centre), curve: true, set, of: m.name });
+    }
+    const inSet = new Set(sets.flatMap(m => m.bodies)), curveInSet = new Set(sets.flatMap(m => m.curves));
     for (const id of ids) {
+      if (inSet.has(id)) continue;
       const centre = new THREE.Box3().setFromObject(bodyMesh(id)).getCenter(new THREE.Vector3());
       last = newInstance(nextInstance++, id, centre.toArray());
       instances.push(last);
     }
     for (const id of curves) {
+      if (curveInSet.has(id)) continue;
       const cv = curveById(id), f = curveFrame(cv);
       const centre = new THREE.Box3().setFromPoints(curve2d(cv).map(p => lift(f, p))).getCenter(new THREE.Vector3());
       last = { ...newInstance(nextInstance++, id, centre.toArray()), curve: true };
@@ -6302,7 +6363,9 @@ export async function mount(root, backend) {
   function startInstance(id, { fresh = false, was = null } = {}) {
     const n = instances.find(m => m.id === id);
     if (!n) return;
-    const before = JSON.parse(JSON.stringify(n));
+    // An instance of a group: every instance of its set stands as this one does.
+    const mates = () => n.set !== undefined ? instances.filter(m => m.set === n.set) : [n];
+    const before = JSON.parse(JSON.stringify(mates()));
     const handle = new THREE.Object3D();
     const place = () => {
       handle.position.fromArray(n.position);
@@ -6320,6 +6383,7 @@ export async function mount(root, backend) {
       n.quaternion = handle.quaternion.clone().normalize().toArray();
       // Uniform only: take whichever component the drag changed.
       n.scale = Math.max(0.001, handle.scale.toArray().reduce((a, b) => Math.abs(b - n.scale) > Math.abs(a - n.scale) ? b : a, n.scale));
+      for (const m of mates()) if (m !== n) { m.position = [...n.position]; m.quaternion = [...n.quaternion]; m.scale = n.scale; }
       show();
     });
     scene.add(tc.getHelper());
@@ -6336,7 +6400,7 @@ export async function mount(root, backend) {
       place();
       drawInstances();
       const at = toUser(n.position).map(fmt).join(' ');
-      $('in-hint').textContent = `INSTANCE OF ${masterLabel(n)} · READ-ONLY · AT ${at}${n.scale !== 1 ? ` · ×${n.scale.toFixed(3)}` : ''}`;
+      $('in-hint').textContent = `INSTANCE OF ${n.set !== undefined ? `${String(n.of ?? 'GROUP').toUpperCase()} · ${mates().length} OBJECTS` : masterLabel(n)} · READ-ONLY · AT ${at}${n.scale !== 1 ? ` · ×${n.scale.toFixed(3)}` : ''}`;
       setState('updated');
     }
     c.mode = mode;
@@ -6353,8 +6417,9 @@ export async function mount(root, backend) {
       return true;
     };
     c.duplicate = () => {
-      const copy = { ...JSON.parse(JSON.stringify(n)), id: nextInstance++ };
-      instances.push(copy);
+      const set = nextInstance;
+      let copy = null;
+      for (const m of mates()) { const made = { ...JSON.parse(JSON.stringify(m)), id: nextInstance++, ...(m.set !== undefined ? { set } : {}) }; instances.push(made); if (m === n) copy = made; }
       endCmd('committed');
       drawInstances();
       renderOutliner();
@@ -6362,7 +6427,8 @@ export async function mount(root, backend) {
       toast(`${instanceLabel(copy.id)} · ANOTHER INSTANCE OF ${masterLabel(n)}`);
     };
     c.remove = () => {
-      instances = instances.filter(m => m.id !== id);
+      const gone = new Set(mates().map(m => m.id));
+      instances = instances.filter(m => !gone.has(m.id));
       endCmd('committed');
       drawInstances();
       renderOutliner();
@@ -6410,8 +6476,8 @@ export async function mount(root, backend) {
       renderOutliner();
     };
     c.abort = () => {
-      if (fresh) instances = instances.filter(m => m.id !== id);
-      else Object.assign(n, before);
+      if (fresh) { const gone = new Set(mates().map(m => m.id)); instances = instances.filter(m => !gone.has(m.id)); }
+      else for (const was of before) { const m = instances.find(x => x.id === was.id); if (m) Object.assign(m, was); }
       drawInstances();
       endCmd('cancelled');
       renderOutliner();
@@ -19917,8 +19983,9 @@ export async function mount(root, backend) {
       case 'export': if (arg === 'mesh' || arg === 'drawing') await startTool(`export-${arg}`); else if (arg === 'iges') exportSelectedIGES(); else exportSelected(); return true;
       case 'import': {
         if (!backend.importStep && !backend.importStepData && !backend.addCurves) { toast('NOT IN THE BROWSER'); return true; }
-        // In the browser, import is handled via file input in the palette or drag-drop
-        openPalette(false, 'IMPORT');
+        // The desktop asks for the file itself; the browser asks through its file input.
+        if (backend.importStep) await fileAction(async () => importPicked(await backend.importStep()));
+        else $('import-file').click();
         return true;
       }
       // Unjoin Curve (Alt+J), and Unjoin with only curves selected: joined curves back into the
@@ -20279,6 +20346,14 @@ export async function mount(root, backend) {
     curveMat.normal.color.set(light ? 0x55534e : look.theme === 'soft' ? 0xaab0ba : look.theme === 'tech-dark' ? 0xa9a79f : 0x9a968c);
     for (const m of [curveMat.hover, overlayMat.hover, vertexMat.hover, cpMat.hover, alignHandleMat.dot]) m.color.set(light ? 0x111111 : 0xffffff);
     vertexMat.normal.color.set(light ? 0x55534e : 0x9a968c); cpMat.normal.color.set(light ? 0x3a3936 : 0x9a968c);
+    // Control points: Classic takes Plasticity's colours (purple, pale yellow under the pointer,
+    // yellow when selected; its open-source control-point colours); Focus keeps its own quiet
+    // grey with the accent for the selected ones. On a light ground the hover stays dark.
+    if (look.layout !== 'focus') {
+      cpMat.normal.color.set(0xa000aa);
+      if (!light) cpMat.hover.color.set(0xffff88);
+      cpMat.selected.color.set(light ? COLORS.accent : 0xffff00);
+    } else cpMat.selected.color.set(COLORS.accent);
     netLine.color.set(light ? 0x6f6d66 : 0x9a968c);
     combMat.color.set(light ? 0x2a2a28 : 0xffffff); combMat.opacity = light ? 0.55 : 0.7;
     for (const m of [overlayMat.hoverFace, phantom.add.face, regionMat.normal, regionMat.hover]) m.color.set(ink);
@@ -21315,6 +21390,43 @@ export async function mount(root, backend) {
   // Backend capability checks are done in openPMenu() via P_NEEDS and doAction() handles them directly.
   /** A DXF drawing's curves added on the XY plane as one undo step, then selected. */
   /** Import an SVG drawing (Plasticity's Import table lists SVG): its shapes as curves on the XY plane. */
+  /**
+   * Mesh files (the manual's Import table lists STL, FBX and 3MF): each mesh comes in as a body of
+   * flat faces, a solid when it is closed, through the same route as a plain mesh from Blender's
+   * Outbox. One undo step; the bodies are named as in the file. Plasticity keeps a mesh object;
+   * a faceted body is this app's match for it (inferred).
+   */
+  async function importMeshes(list, name) {
+    if (!backend.commitOutbox) throw new Error('mesh import is not in this build');
+    if (cmd) await finish();
+    const res = await backend.commitOutbox({ items: list.map(m => ({ mesh: polyhedronData(m) })) });
+    const ids = res.ids.filter(id => id != null);
+    if (!ids.length) throw new Error(res.errors.find(Boolean) ?? 'the mesh could not be made');
+    const before = org.snapshot();
+    res.ids.forEach((id, i) => { if (id != null && list[i].name) org.renameObject(id, list[i].name); });
+    pushStep({ text: `IMPORT ${name.toUpperCase()}`, id: ids[0], tag: `${ids.length} OBJECT${ids.length === 1 ? '' : 'S'}`, sources: [], org: { before, after: org.snapshot() } });
+    await showScene(res.scene);
+    organised();
+    renderOutliner();
+    sel.clear();
+    for (const id of ids) sel.add({ kind: 'solid', body: id });
+    selectionChanged({ quiet: true });
+    const failed = res.ids.length - ids.length;
+    toast(`IMPORTED ${name.toUpperCase()}${failed ? ` · NOT MADE: ${failed}` : ''}`);
+  }
+  /** An FBX file's meshes, each where its node puts it, through three's loader. */
+  async function readFbx(buffer) {
+    const { FBXLoader } = await import('three/addons/loaders/FBXLoader.js');
+    const root = new FBXLoader().parse(buffer, '');
+    root.updateMatrixWorld(true);
+    const list = [];
+    root.traverse(o => {
+      if (!o.isMesh || !o.geometry?.attributes?.position) return;
+      const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+      list.push({ name: o.name, positions: g.attributes.position.array, index: g.index?.array ?? null });
+    });
+    return fbxMeshes(list, fbxUnitMm(new Uint8Array(buffer)));
+  }
   async function importSvg(text, name) {
     const { curves, skipped, units } = readSvg(text);
     if (!curves.length) return toast(`NO CURVES IN ${name.toUpperCase()}`);
@@ -21356,7 +21468,28 @@ export async function mount(root, backend) {
     await showScene(r.scene);
     toast(`IMPORTED ${file.name.toUpperCase()}`);
   }
-  if (backend.igesSupported === false) $('import-file').accept = '.step,.stp,.dxf,.svg,.obj,.png,.jpg,.jpeg';
+  /** What the desktop's Import dialog gave: a kernel import done there, or a file's text or bytes to read here. */
+  async function importPicked(r) {
+    if (!r) return;
+    const name = r.name ?? '';
+    if (r.dxf !== undefined) return importDxf(r.dxf, name);
+    if (r.image) return importImage(r.image, name);
+    if (r.bytes) {
+      const bytes = r.bytes instanceof Uint8Array ? r.bytes : new Uint8Array(r.bytes);
+      if (/\.stl$/i.test(name)) return importMeshes(readStl(bytes, name.replace(/\.[^.]+$/, '')), name);
+      if (/\.3mf$/i.test(name)) return importMeshes(await read3mf(bytes), name);
+      if (/\.fbx$/i.test(name)) return importMeshes(await readFbx(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)), name);
+      if (/\.svg$/i.test(name)) return importSvg(new TextDecoder().decode(bytes), name);
+      if (/\.obj$/i.test(name)) { if (cmd) await finish(); return startPolySplines({ mesh: parseObj(new TextDecoder().decode(bytes)), name }); }
+      throw new Error('this file type is not read');
+    }
+    if (cmd) abort();
+    sel.clear();
+    record('IMPORT', r.id);
+    await showScene(r.scene);
+    toast('IMPORTED');
+  }
+  if (backend.igesSupported === false) $('import-file').accept = '.step,.stp,.dxf,.svg,.obj,.stl,.3mf,.fbx,.png,.jpg,.jpeg';
   $('import-file').onchange = e => fileAction(async () => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -21365,6 +21498,9 @@ export async function mount(root, backend) {
     if (/\.(step|stp)$/i.test(file.name)) return importStepData(file);
     if (/\.(igs|iges)$/i.test(file.name)) return importIGESData(file);
     if (/\.obj$/i.test(file.name)) { if (cmd) await finish(); return startPolySplines({ mesh: parseObj(await file.text()), name: file.name }); }
+    if (/\.stl$/i.test(file.name)) return importMeshes(readStl(new Uint8Array(await file.arrayBuffer()), file.name.replace(/\.[^.]+$/, '')), file.name);
+    if (/\.3mf$/i.test(file.name)) return importMeshes(await read3mf(new Uint8Array(await file.arrayBuffer())), file.name);
+    if (/\.fbx$/i.test(file.name)) return importMeshes(await readFbx(await file.arrayBuffer()), file.name);
     if (/\.svg$/i.test(file.name)) return importSvg(await file.text(), file.name);
     await importDxf(await file.text(), file.name);
   });
@@ -21615,6 +21751,13 @@ export async function mount(root, backend) {
     // Plasticity 2026.2: a face of the view cube turns the view to the closest matching orientation.
     // The right-click menu's named views are exact, as the numpad keys are.
     view: (name, o) => setView(name, { closest: !o?.exact }),
+    // An edge or a corner of the view cube: look from that direction, upright.
+    viewDir: d => {
+      const dir = new THREE.Vector3(...d).normalize();
+      camera.up.set(0, 1, 0);
+      const target = controls.target.clone();
+      turnTo(target, target.clone().addScaledVector(dir, camera.position.distanceTo(controls.target)), VIEW_MS);
+    },
     turn: kind => turnQuarter(kind),
     planeFromView: () => doAction('plane:view'),
     orbit: (dx, dy) => orbitBy(dx, dy),
@@ -23085,6 +23228,7 @@ export async function mount(root, backend) {
     mcpCall: (name, args) => mcpCall(name, args ?? {}),
     setShading(id) { setShading(view, id); applyView(); return shadingOf(view); },
     get viewRender() { return viewRender },
+    get webgpu() { return webgpu },
     /** Give body `id` the library material `library` (an index into MATERIAL_LIBRARY), with optional changes. */
     setBodyMaterial(id, library, overrides) { return giveMaterial(id, library, overrides); },
     /** Lays an image on a body: { image: data URL, point, normal, size mm, angle deg, aspect h/w }. */
@@ -23099,7 +23243,7 @@ export async function mount(root, backend) {
     /** Every palette command (tests and the Focus dock audit). */
     get paletteActions() { return ENTRIES.map(e => [e.action, e.label]) },
     get curves() { return curveList },
-    get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve })) },
+    get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve, set: n.set, position: n.position })) },
     get measures() { return measures.map(m => ({ ...m, value: measureShape(m).value })) },
     get history() { return history.slice(0, history.length - undone).map(h => h.text) },
     /** Turn a sentence into a command with its preview, as the ASK box does. */

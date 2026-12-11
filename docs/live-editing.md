@@ -30,7 +30,7 @@ G with one open edge of a B-spline sheet picked starts **Drag Edge** (instead of
 ## Bridge Surface adopts the live link
 
 - **LIVE chip (L)** in the Bridge Surface panel when two edges are bridged (default from Preferences › Commands › Live links). The bridge is a `bridge-surface` link reading both edges (by edge mark); when either input body changes, the bridge is made again in place, keeping its body id (`replace` on commitBridgeSurface, `Document::commit_bridge_surface_replacing` on desktop), as its own undo step "(LIVE)". Badge menu: Update now, Unlink.
-- Crossing-sheet bridges (Width/Shape/Trim walls) are not linked yet: they trim the input sheets, so remaking them needs the untrimmed inputs kept.
+- Crossing-sheet bridges are linked when Trim walls is NONE (`sheet-bridge` link, see `live-nodes.md`). With Trim walls on they are not linked: the trim changes the input sheets, so a remake needs the untrimmed inputs kept.
 
 ## Match Face adopts the live link
 
@@ -79,8 +79,8 @@ backends (`Document::adopt_body` on the desktop). The two kernel steps are one u
 on the history entry). What links: a new pipe along one drawn curve (its drawn profile too), a filled
 patch over one loop of drawn curves and edges without guides, a new body extruded from one drawn
 region, a new revolve from curves. Anything else says so and stays as it is. Off by default, as the
-other LIVE chips are (Preferences › Commands › Live links). Not linked yet: xNURBS and n-sided fills,
-crossing-sheet bridges, Thicken, fillets.
+other LIVE chips are (Preferences › Commands › Live links). Linked since then: xNURBS fills, Thicken Face,
+crossing-sheet bridges without Trim walls. Not linked yet: crossing-sheet bridges with Trim walls, fillets.
 
 ## xNURBS adopts the live link (2026-12-11)
 

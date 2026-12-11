@@ -236,12 +236,12 @@ export function mountInstruments(view, $, { nameOf, picked, icons = null }) {
     view.append(mat.box, dock);
     const bar = view.querySelector('.studio-toolbar');
     const toggles = {};
-    for (const [key, label, title, inst] of [['lens', 'LENS', 'Lens dial: focal length, exposure, auto orbit', lens], ['light', 'LIGHT', 'Light ball: key light direction, intensity and colour', light]]) {
+    for (const [key, label, title, inst] of [['lens', 'LENS', 'Lens dial. Set the focal length and the exposure.', lens], ['light', 'LIGHT', 'Light ball. Aim the key light. Set its power and colour.', light]]) {
         const b = document.createElement('button');
         b.className = 'studio-action inst-toggle';
         b.dataset.inst = key;
         b.title = title;
-        if (icons?.[key]) { b.innerHTML = icons[key]; b.setAttribute('aria-label', title.split(':')[0]); b.title = icons[`${key}Title`] ?? title; } else b.textContent = label;
+        if (icons?.[key]) { b.innerHTML = icons[key]; b.setAttribute('aria-label', title.split('.')[0]); b.title = icons[`${key}Title`] ?? title; } else b.textContent = label;
         b.setAttribute('aria-pressed', 'false');
         b.onclick = () => { inst.box.hidden = !inst.box.hidden; b.setAttribute('aria-pressed', String(!inst.box.hidden)); if (!inst.box.hidden) { inst.draw(); pulse(inst.box, 'f-rise'); } };
         bar?.prepend(b);

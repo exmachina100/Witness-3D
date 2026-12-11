@@ -419,6 +419,12 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .nav-axis text { font: 700 10px var(--font-data); fill: var(--ground); text-anchor: middle; pointer-events: none; letter-spacing: 0; }
 .nav-axis:hover circle { stroke: var(--ink); }
 .nav-axis.far, .nav-line.far { opacity: 0.55; }
+.nav-spot { cursor: pointer; }
+.nav-spot-hit { fill: transparent; }
+.nav-spot-dot { fill: var(--muted); opacity: 0; transition: opacity 120ms; }
+.nav-ball:hover .nav-spot-dot { opacity: 0.55; }
+.nav-spot.s-corner .nav-spot-dot { fill: var(--ink); }
+.nav-spot:hover .nav-spot-dot { opacity: 1; fill: var(--accent); }
 .nav-buttons { display: flex; flex-direction: column; border: 1px solid rgba(239, 235, 224, 0.25); background: var(--ground); }
 .nav-buttons button { width: 30px; height: 30px; display: grid; place-items: center; color: var(--muted); touch-action: none; }
 .nav-buttons button + button { border-top: 1px solid var(--rule-soft); }

@@ -1137,6 +1137,16 @@ async fn read_image(path: PathBuf) -> Result<tauri::ipc::Response, String> {
     Ok(tauri::ipc::Response::new(std::fs::read(&path).map_err(|e| e.to_string())?))
 }
 
+/// A mesh or SVG file for File › Import, read in the UI (STL, 3MF, FBX, OBJ, SVG).
+#[tauri::command]
+async fn read_import(path: PathBuf) -> Result<tauri::ipc::Response, String> {
+    let ext = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase());
+    if !matches!(ext.as_deref(), Some("stl" | "3mf" | "fbx" | "obj" | "svg")) { return Err("this file type is not read".into()) }
+    let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+    if size > 256 << 20 { return Err("that file is over 256 MB".into()) }
+    Ok(tauri::ipc::Response::new(std::fs::read(&path).map_err(|e| e.to_string())?))
+}
+
 /// An installed font for the Text command's font list.
 #[derive(serde::Serialize, Debug, PartialEq)]
 struct SystemFont { name: String, path: PathBuf }
@@ -1382,6 +1392,7 @@ pub fn run() {
             commit_poly_splines,
             read_dxf,
             read_image,
+            read_import,
             preview_offset,
             commit_offset,
             replace_curves,

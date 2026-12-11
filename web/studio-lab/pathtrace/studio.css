@@ -88,3 +88,7 @@ html:not([data-layout="focus"]) .f-catch, html:not([data-layout="focus"]) .f-set
 .inst-toggle .ico, .inst-chip .ico { width: 16px; height: 16px; display: block; }
 .inst-toggle { padding: 6px 8px !important; }
 .inst-chip { padding: 3px 8px; line-height: 0; }
+
+/* Action buttons are icons (the shared set); the tooltip gives the words. */
+.studio-action .ico { width: 16px; height: 16px; display: block; }
+.studio-action[aria-pressed="true"] { border-color: var(--accent) !important; }
