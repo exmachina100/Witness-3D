@@ -1305,9 +1305,11 @@ export class LocalBackend {
             if (s) this.put(id, s);
             else { this.shapes.delete(id); this.refs.delete(id); }
         }
+        // `replace`: the bridge body made before, which keeps its id (a live link's remake).
         let added = null;
-        if (bridge) { added = this.nextId++; this.put(added, bridge); }
-        return { id: shown === 2 ? added : shown === 1 ? req.b : req.a, scene: this.bodies() };
+        if (bridge) { added = req.replace ?? this.nextId++; this.put(added, bridge); }
+        else if (req.replace != null) throw new Error('the walls no longer leave a bridge of its own');
+        return { id: shown === 2 ? added : shown === 1 ? req.b : req.a, bridge: added, scene: this.bodies() };
     }
 
     /** Plasticity's Patch: a sheet filling one closed loop of curves and body edges. */
@@ -1564,13 +1566,13 @@ export class LocalBackend {
     /** Plasticity's Toggle Surface Curvature: comb teeth { at, dir, k } along edge `edge` of `body`. */
     /** Align Surface: the faces along edge `edge` of `body` and their frames at `points` (see alignSurface.js). */
     async edgeFaces({ body, edge, points = [] }) {
-        const s = this.shapes.get(body);
+        const s = body === 'preview' ? this.ghost : this.shapes.get(body);
         if (!s) throw new Error('that body no longer exists');
         return edgeFaces(s, edge, points);
     }
 
     async edgeCurvature({ body, edge, n = 160 }) {
-        const s = this.shapes.get(body);
+        const s = body === 'preview' ? this.ghost : this.shapes.get(body);
         if (!s) throw new Error('that body no longer exists');
         return edgeCurvature(s, edge, Math.min(2000, Math.max(1, n)));
     }
@@ -1861,8 +1863,13 @@ export class LocalBackend {
 
     /** The body as it would be after a fillet or chamfer; throws BlendError (with `edges`) on failure. */
     previewBlend(req) {
-        return this.latest(async () => this.body(req.body, this.blend(req)));
+        // The previewed shape is kept (body 'preview' in edgeFaces and edgeCurvature), so a
+        // fillet's seams can be measured before it is made (the fillet seam readout).
+        return this.latest(async () => { const shape = this.blend(req); this.ghost = shape; return this.body(req.body, shape); });
     }
+
+    /** Whether the last preview can be measured as body 'preview' (the fillet seam readout). */
+    get previewSeams() { return true }
 
     blend(req, withHistory = false) {
         const { body, edges, kind, limits = [] } = req;

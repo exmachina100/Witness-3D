@@ -151,6 +151,7 @@ import { cascadeBackend, edgeSide } from '../liveCascade.js';
 import { DETENT, g1Detent, g2Detent } from '../poleDetent.js';
 import { LinkGraph, edgeMark, faceMark, findEdge, findFace, headOf, keyOf as linkKey } from '../links.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
+import { checkSeam } from '../seamCheck.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
 import { SOLVER_CONTINUITY, seamSolveRequest } from '../seamSolver.js';
 import { g3Blend } from '../g3Blend.js';
@@ -7296,6 +7297,7 @@ export async function mount(root, backend) {
     const c = cmd;
     cmd = null;
     c?.cleanup?.();
+    if (c?.seamTimer) { clearTimeout(c.seamTimer); hideReadout(); }
     if (failedParts.length) showFailed([]);
     failBanner(null);
     if (c?.then) setTimeout(() => { if (!cmd) c.then(); });
@@ -7956,6 +7958,35 @@ export async function mount(root, backend) {
     // Plasticity's tag is the plain value with its unit ("7.76 mm"), negative for a chamfer.
     setHud(c.turning ? `${+c.angle.toFixed(1)}°` : v > 0 && c.shape === 'full' ? 'FULL ROUND' : `${len(v)} ${U()}${at}`);
     if (n === c.sent) setState('updated');
+    // The fillet seam readout (live system, beyond Plasticity): once the preview rests, what the
+    // round reaches where it meets its neighbours.
+    clearTimeout(c.seamTimer);
+    hideReadout();
+    if (v > 0 && !more.length && backend.previewSeams && prefs.commands.liveLinks) c.seamTimer = setTimeout(() => filletReadout(c, body, n, v), 350);
+  }
+  /**
+   * Measure the previewed fillet's rails (the edges where the round meets the faces beside it):
+   * the worst gap, angle and curvature difference, shown on that rail as the seam readout. The
+   * rails are the preview's edges lying about a radius from a picked edge and about as long.
+   */
+  async function filletReadout(c, body, n, v) {
+    const orig = bodyOf(c.body);
+    if (!orig || cmd !== c || n !== c.sent) return;
+    const picked = c.edges.map(e => edgeMark(orig.edges[e] ?? [])).filter(Boolean);
+    const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const rails = body.edges.map((e, i) => ({ i, m: edgeMark(e) })).filter(x => x.m && picked.some(p => { const d = far(x.m.mid, p.mid); return d > 0.3 * v && d < 1.6 * v && Math.abs(x.m.length - p.length) < 0.3 * p.length + 2 * v; })).slice(0, 6);
+    const tol = { g0: 0.01, g1: 0.5, g2: 5, g3: 5 }, rank = { none: 0, G0: 1, G1: 2, G2: 3, G3: 3 };
+    let worst = null;
+    for (const r of rails) {
+      let s;
+      try { s = await checkSeam(backend, { body: 'preview', edge: r.i }, { n: 16, tol, g3: false }); } catch { continue; }
+      if (cmd !== c || n !== c.sent) return;
+      if (!worst || rank[s.level] < rank[worst.s.level] || (rank[s.level] === rank[worst.s.level] && s.worst.angle > worst.s.worst.angle)) worst = { s, at: r.m.mid };
+    }
+    if (!worst || cmd !== c || n !== c.sent) return;
+    const w = worst.s.worst;
+    showReadout({ level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0, at: worst.at });
+    readout.el.textContent = `FILLET · ${readoutText({ level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0 })}`;
   }
 
   /**
@@ -13465,6 +13496,16 @@ export async function mount(root, backend) {
     c.cleanup = () => clearPreview();
     c.onSelection();
   }
+  // Bridge Surface between crossing sheets with LIVE on and Trim walls NONE: the bridge made again
+  // in place (same id) where the walls cross now. With trimmed walls the sheets become part of the
+  // bridge's body, so nothing is left to follow and no link is made.
+  LINK_NAMES['sheet-bridge'] = 'BRIDGE SURFACE';
+  linkRecipes['sheet-bridge'] = async l => {
+    const [a, b] = l.ins;
+    const { scene: list } = await backend.commitSheetBridge({ a: a.body, b: b.body, ...l.options, replace: l.out.body });
+    await showScene(list);
+    return `BRIDGE SURFACE · WIDTH ${l.options.width}`;
+  };
   // Live Intersect: the curve where two bodies meet, drawn again where they meet now.
   LINK_NAMES.intersect = 'INTERSECT';
   linkRecipes.intersect = async l => {
@@ -14433,7 +14474,13 @@ export async function mount(root, backend) {
           const res = crossing() ? await backend.commitSheetBridge(r) : await backend.commitBridgeSurface(r);
           made.push(res.id);
           list = res.scene;
-          record(text() + (!crossing() && c.live ? ' · LIVE' : ''), res.id);
+          record(text() + (c.live && (!crossing() || (r.trim === 'none' && res.bridge != null)) ? ' · LIVE' : ''), res.id);
+          // LIVE on crossing sheets left whole (Trim walls NONE): the bridge linked to both walls
+          // (the browser build returns the bridge's id).
+          if (crossing() && c.live && r.trim === 'none' && res.bridge != null) {
+            const { a, b, ...options } = r, out = res.bridge;
+            setTimeout(() => { if (addLink({ kind: 'sheet-bridge', out: { body: out }, ins: [{ body: a }, { body: b }], options })) drawConstraintMarks(); }, 0);
+          } else if (crossing() && c.live && r.trim !== 'none') toast('LIVE NEEDS TRIM WALLS: NONE · TRIMMED WALLS BECOME PART OF THE BRIDGE, SO NOTHING IS LEFT TO FOLLOW');
         }
         // LIVE: the bridge is linked to both edges (links.js), made again in place when they change.
         if (!crossing() && c.live) {
