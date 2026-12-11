@@ -74,12 +74,33 @@ export function checkMeasure(m) {
         if (m.axis !== null && !pt(m.axis)) bad.push('axis');
     } else if (m?.kind === 'radius') {
         if (![m.centre, m.normal, m.p].every(pt) || !(m.radius > 0)) bad.push('circle');
+    } else if (m?.kind === 'continuity') {
+        if (!['G0', 'G1', 'G2'].includes(m.level)) bad.push('level');
+        if (!Array.isArray(m.samples) || !m.samples.length || !m.samples.every(s => pt(s.at) && pt(s.normal) && [s.gap, s.angle, s.bend].every(Number.isFinite))) bad.push('samples');
+        if (!m.scale || ![m.scale.G0, m.scale.G1, m.scale.G2].every(x => Number.isFinite(x) && x >= 0)) bad.push('scale');
     } else bad.push('kind');
     return bad;
 }
 
+/**
+ * The drawing of a Measure Continuity result: comb teeth along the seam (each the value of the
+ * measured level times its scale, along the surface normal), a mark at each sample and where the
+ * largest value is.
+ */
+export function continuityShape(m) {
+    const value = s => m.level === 'G0' ? s.gap : m.level === 'G1' ? s.angle : s.bend;
+    const k = m.scale[m.level];
+    const tips = m.samples.map(s => add(s.at, mul(s.normal, value(s) * k)));
+    const teeth = m.samples.map((s, i) => [s.at, tips[i]]);
+    const comb = tips.slice(1).map((t, i) => [tips[i], t]);
+    const max = m.samples.reduce((b, s, i) => value(s) > value(m.samples[b]) ? i : b, 0);
+    const mid = m.samples[Math.floor(m.samples.length / 2)].at;
+    return { value: value(m.samples[max]), line: [], ext: [...teeth, ...comb], label: mid, max, tips };
+}
+
 /** The drawing of stored measurement `m`: { value, line, ext?, label }. */
 export function measureShape(m) {
+    if (m.kind === 'continuity') return continuityShape(m);
     if (m.kind === 'radius') return radiusMeasure({ centre: m.centre, normal: m.normal, radius: m.radius }, m.p);
     return distanceMeasure(m.a, m.b, m.p, { k: m.axis }, m.axis ? 'k' : null);
 }
@@ -87,5 +108,6 @@ export function measureShape(m) {
 /** `m` moved by `d` (the G key on a measurement). */
 export function moveMeasure(m, d) {
     const t = q => add(q, d);
+    if (m.kind === 'continuity') return m;   // it sits on the seam it measured
     return m.kind === 'radius' ? { ...m, centre: t(m.centre), p: t(m.p) } : { ...m, a: t(m.a), b: t(m.b), p: t(m.p) };
 }

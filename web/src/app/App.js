@@ -60,6 +60,7 @@ import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
 import { PROJECTIONS, placeTriangle, projectionIndex, textureTurn } from '../texturePlacement.js';
 import { SCANS, checkScanSet, clearCustomScans, customScans, loadScanBytes, newScanId, registerScan, scanOf, scanGain } from './scans.js';
 import { flipNormalGreen, importTextureSet } from './textureSetImport.js';
+import { kindsOf, mapUrls, onlineSetId, pageUrl, searchOnline, thumbUrl } from '../ambientcg.js';
 import { wearGeometry } from '../wearMask.js';
 import { checkDecal, decalBox, decalSize, facingTriangles } from '../decals.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
@@ -118,7 +119,8 @@ import { P_MENU, RADIALS, mergeKeys, parseRadial, shortLabel, showKey, sliceAt, 
 import { formatLength, fromUnit, parseAngle, parseLength, showLength, showMass, showVolume, toUnit } from '../units.js';
 import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
-import { SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
+import { KEY_DEFAULTS, SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
+import { mountInstruments } from './studio/instruments.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, WEAR_DEFAULTS, WEAR_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, presetCredit, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
 import { claude, describe, MODEL, reply, request } from './ai.js';
@@ -160,14 +162,16 @@ import { movedSpline, surfacePoint } from '../splineEval.js';
 import { scrubFields } from './scrub.js';
 import { ViewHistory } from './viewHistory.js';
 import { NonProp } from './nonProp.js';
+import { readSvg } from '../svgImport.js';
 import { checkMeasure, circleOf3, measureAxis, measureShape, radiusMeasure } from './measures.js';
+import { CONTINUITY_LEVELS, alongEdge, sampleState, seamResult, seamSamples } from '../continuityCheck.js';
 import { arcPoints, circleThrough, curveFromNurbs, cvPoints, ellipsePoints, endTangent, helixPoints, loops, nurbsLoop, nurbsPoints, polygonCorners, spiralAngle, tangentArc, tangentArcEnds } from '../curves.js';
 
 const KEYS = {
   material: [['FORK', 'OWN COPY'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   idle: [['CLICK', 'SELECT'], ['⇧ CLICK', 'ADD'], ['CTRL CLICK', 'REMOVE'], ['CTRL ⇧ CLICK', 'PICK FROM LIST'], ['DRAG', 'BOX'], ['MMB', 'ORBIT'], ['RMB', 'PAN'], ['F', 'SEARCH']],
   // Plasticity's Fillet hints, in its words and order; then ours (the dot, loops, copying a radius).
-  fillet: [['A', 'CHAMFER ANGLE'], ['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['CTRL', 'MODIFY SELECTION'], ['V', 'ADD VARIABLE POINT'], ['L', 'ADD LIMIT POINT'], ['T', 'TOGGLE TANGENT EDGES'], ['DRAG DOT', 'ROUND OR CHAMFER'], ['⌥ CLICK', 'LOOP'], ['CLICK ROUND', 'COPY RADIUS'], ['⏎ / RMB', 'OK']],
+  fillet: [['D', 'FILLET'], ['C', 'CHAMFER'], ['A', 'ANGLE'], ['V', 'VARIABLE POINT'], ['L', 'LIMIT POINT'], ['T', 'TANGENT EDGES'], ['⌥ CLICK', 'LOOP'], ['⏎ / RMB', 'OK']],
   move: [['X Y Z', 'AXIS'], ['⇧ X Y Z', 'PLANE'], ['G', 'SCREEN'], ['CTRL', 'SNAP'], ['⏎ / RMB', 'OK']],
   rotate: [['X Y Z', 'AXIS'], ['G', 'SCREEN'], ['F', 'FREESTYLE'], ['V', 'PIVOT'], ['CTRL', '5°'], ['⏎ / RMB', 'OK']],
   scale: [['S', 'UNIFORM'], ['X Y Z', 'ONE AXIS'], ['⇧ X Y Z', 'PLANE'], ['F', 'FREESTYLE'], ['CTRL', '0.1'], ['⏎ / RMB', 'OK']],
@@ -199,7 +203,7 @@ const KEYS = {
   slide: [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['U', 'POSITIVE U'], ['⇧U', 'NEGATIVE U'], ['V', 'POSITIVE V (SURFACE)'], ['⇧V', 'NEGATIVE V (SURFACE)'], ['N', 'NORMAL'], ['⏎ / RMB', 'OK']],
   'align-vertex': [['X / Y / Z', 'AXIS'], ['V', 'VALUE'], ['⏎ / RMB', 'OK']],
   'align-curve': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['C', 'CREATE CONSTRAINTS'], ['P', 'PARTIAL'], ['⏎ / RMB', 'OK']],
-  rebuild: [['C', 'CONTROL POINTS'], ['D', 'DEGREE'], ['⏎ / RMB', 'OK']],
+  rebuild: [['M', 'METHOD'], ['C', 'CONTROL POINTS'], ['D', 'DEGREE'], ['S', 'SPANS'], ['W', 'WEIGHT'], ['T', 'TOLERANCE'], ['K', 'KEEP CORNERS'], ['⏎ / RMB', 'OK']],
   'match-face': [['CLICK', 'TARGET FACE'], ['⇧ CLICK', 'FACES'], ['TAB', 'GROW'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
   image: [['G R S', 'MOVE ROTATE SCALE'], ['⇧D', 'DUPLICATE'], ['DEL', 'REMOVE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   instance: [['G R S', 'MOVE ROTATE SCALE'], ['⇧D', 'DUPLICATE'], ['DEL', 'REMOVE'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
@@ -211,9 +215,9 @@ const KEYS = {
   text: [['TYPE', 'THE TEXT'], ['CTRL ⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   place: [['CLICK', 'FROM, THEN TO'], ['S', 'SCALE'], ['A', 'ANGLE'], ['D', 'OFFSET'], ['F', 'FLIP'], ['I', 'INSTANCE'], ['X Y Z', 'AXIS'], ['Q W ⇧E ⇧Q B', 'BOOLEAN'], ['CLICK', 'PLACE ANOTHER'], ['⏎ / RMB', 'OK']],
   'rebuild-face': [['M', 'METHOD'], ['T', 'TOLERANCE'], ['D', 'DEGREE'], ['S', 'SPANS'], ['E', 'EXTEND'], ['H', 'SHRINK'], ['⇧ CLICK', 'FACES'], ['⏎ / RMB', 'OK']],
-  'fillet-vertex': [['DRAG DOT', 'IN ROUND · OUT CHAMFER'], ['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['⏎ / RMB', 'OK']],
+  'fillet-vertex': [['D', 'FILLET'], ['C', 'CHAMFER'], ['⏎ / RMB', 'OK']],
   'offset-curve': [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['V / C', 'GAP FILL'], ['S', 'LOCK DISTANCES'], ['F', 'FREESTYLE: CLICK'], ['O', 'SLOT'], ['I', 'COMBINED'], ['⏎ / RMB', 'OK']],
-  'fillet-curve': [['DRAG DOT', 'IN ROUND · OUT CHAMFER'], ['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['⏎ / RMB', 'OK']],
+  'fillet-curve': [['D', 'FILLET'], ['C', 'CHAMFER'], ['⏎ / RMB', 'OK']],
   'remove-face': [['⇧ CLICK', 'FACES'], ['⏎ / RMB', 'OK']],
   cut: [['CLICK', 'TARGETS, THEN CUTTERS'], ['⇧ CLICK', 'MORE TARGETS'], ['P', 'CONSTRUCTION PLANE'], ['S', 'SCREEN SPACE'], ['E', 'EXTEND'], ['C', 'CUT CURVE'], ['L', 'LIVE LINK (SHEETS)'], ['⏎ / RMB', 'OK']],
   draft: [['A', 'ANGLE'], ['D', 'OFFSET'], ['TAB', 'GROW'], ['⇧ CLICK', 'FACES'], ['CLICK LINE', 'CURVE TAPER'], ['⏎ / RMB', 'OK']],
@@ -229,7 +233,7 @@ const KEYS = {
   'measure-distance': [['CLICK', 'TWO POINTS'], ['MOVE', 'PICKS THE AXIS'], ['CLICK', 'PLACE'], ['RMB', 'PLACE STRAIGHT'], ['ESC', 'DONE']],
   'measure-radius': [['CLICK', 'A ROUND EDGE OR CURVE'], ['CLICK', 'PLACE'], ['ESC', 'DONE']],
   'move-measure': [['MOVE', 'MOVE IT'], ['CLICK', 'PLACE'], ['ESC', 'CANCEL']],
-  'measure-continuity': [['CLICK', 'NEAR TWO CURVE ENDS'], ['ESC', 'DONE']],
+  'measure-continuity': [['SELECT', 'TWO TOUCHING SURFACE EDGES'], ['TAB', 'CONTINUITY G0 G1 G2'], ['⏎ / RMB', 'OK'], ['CLICK', 'OR TWO CURVE ENDS']],
   export: [['CLICK', 'A FORMAT'], ['ESC', 'CANCEL']],
   'export-mesh': [['TYPE', 'OPTIONS IN THE DIALOG'], ['⏎ / RMB', 'SAVE'], ['ESC', 'CANCEL']],
   'export-drawing': [['VIEW', 'AS THE CAMERA SEES IT'], ['H', 'HIDDEN LINES'], ['C', 'CURVES'], ['⏎ / RMB', 'SAVE'], ['ESC', 'CANCEL']],
@@ -361,7 +365,7 @@ const FOCUS_TOOLS = {
   edit: ['tool:offset-curve', 'tool:fillet-curve', 'tool:bridge', 'bridge-edge', 'extend', 'cut-curve', 'trim', '|', 'align-curve', 'rebuild', 'deform-curve', 'slide', 'insert-knot', '|', 'join', 'explode', 'unjoin:faces', 'tool:remove-face', 'remove-fillets', 'dissolve'],
   transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', 'paste-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', '|', 'create-instance', 'realize-instance'],
   analyze: ['measure:distance', 'measure:radius', 'measure:continuity', 'dimension', '|', 'view:curvature', 'view:surface-curvature', 'view:zebra', 'view:draft', 'view:reflection-zebra', 'section'],
-  labs: ['start:seam-check', 'start:surface-check', 'start:seam-solver', 'start:g3-blend', 'start:class-a-fit', 'start:patch-layout', 'start:heal-slivers', 'start:quality-gate', 'start:labs-agent', '|', 'ask'],
+  labs: ['start:seam-check', 'start:surface-check', 'start:seam-solver', 'start:g3-blend', 'start:class-a-fit', 'start:patch-layout', 'start:heal-slivers', 'start:quality-gate', 'start:rib', 'start:boss', 'start:labs-agent', '|', 'ask'],
 };
 function focusDockHTML() {
   const tab = ([id, name, ico, tip], i) => `<button role="tab" class="fd-tab" data-fdtab="${id}" aria-selected="${i === 1}" title="${tip}">${icon(ico)}<span>${name}</span></button>`;
@@ -422,6 +426,14 @@ const SHELL = `
       <div data-id="mats-used"></div>
       <div class="mats-filter"><select data-id="mats-category" aria-label="Material category" title="Show one category of the library"><option value="">ALL MATERIALS</option>${MATERIAL_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('')}</select><input type="search" data-id="mats-search" placeholder="SEARCH" aria-label="Search materials" title="Show only materials whose name has this"></div>
       <div class="mats-grid" data-id="mats-all">${MATERIAL_LIBRARY.map((m, i) => `<div class="mat-tile" draggable="true" data-libdrag="${i}" data-cat="${m.category}" data-name="${m.name}" title="Click to give the selected bodies ${m.name}, or drag it onto a body · ${m.density} G/CM³${presetCredit(m) ? ` · ${presetCredit(m)}` : ''}"><span class="sw" style="background: ${m.color}"></span><span class="nm">${m.name}</span></div>`).join('')}</div>
+      <span class="label">ONLINE · AMBIENTCG</span>
+      <div class="chips"><button data-id="online-open" aria-pressed="false" aria-label="Show ambientCG materials" title="Show ambientCG materials. The pictures come from the ambientCG servers. Licence: CC0.">${icon('online-library')}</button></div>
+      <div class="mats-online" data-id="online-body" hidden>
+        <div class="mats-filter"><select data-id="online-kind" aria-label="Kind of online material" title="Show one kind of material."><option value="">ALL KINDS</option></select><input type="search" data-id="online-search" placeholder="SEARCH AMBIENTCG" aria-label="Search ambientCG" title="Type words to find a material."></div>
+        <span class="hint" data-id="online-count">—</span>
+        <div class="mats-grid" data-id="online-grid"></div>
+        <div class="chips"><button data-id="online-more" aria-label="Show more materials" title="Show more materials." hidden>${icon('online-more')}</button></div>
+      </div>
     </div>
     <div class="pair">
       <button data-id="undo" title="Undo (Ctrl+Z)">${icon('undo')}UNDO</button>
@@ -474,34 +486,41 @@ const SHELL = `
       <div class="stepper" data-id="shader-option" hidden><span data-id="shader-option-label">STRIPES</span><button data-id="shader-option-dec" aria-label="Less">−</button><output data-id="shader-option-value">24</output><button data-id="shader-option-inc" aria-label="More">+</button></div>
       <div data-id="render-options" hidden>
         <span class="label">ENVIRONMENT</span>
-        <div class="chips icons view-icons env-icons" role="group" aria-label="Environment">${ENVIRONMENTS.map(e => `<button data-env="${e.id}" aria-pressed="${e.id === 'studio'}" aria-label="${e.name}" title="${e.name}: ${e.use}">${icon(`env-${e.id}`)}</button>`).join('')}<button data-id="hdr-custom" aria-pressed="false" hidden aria-label="Your HDR" title="Your HDR environment"></button><button data-id="hdr-load" aria-label="Load HDR" title="Load HDR: an HDR or EXR environment image (equirectangular) to light render mode"></button></div>
+        <div class="chips icons view-icons env-icons" role="group" aria-label="Environment">${ENVIRONMENTS.map(e => `<button data-env="${e.id}" aria-pressed="${e.id === 'studio'}" aria-label="${e.name}" title="${e.name}: ${e.use}">${icon(`env-${e.id}`)}</button>`).join('')}<button data-id="hdr-custom" aria-pressed="false" hidden aria-label="Your HDR" title="Your HDR environment"></button><button data-id="hdr-load" aria-label="Load HDR" title="Load an HDR or EXR environment image."></button></div>
         <input type="file" data-id="hdr-file" accept="${HDR_ACCEPT}" hidden>
         <div class="field"><label for="w3d-env-rot">ROTATION</label><input id="w3d-env-rot" data-id="env-rot" type="range" min="-180" max="180" step="1" value="0"></div>
         <div class="field"><label for="w3d-env-int">INTENSITY</label><input id="w3d-env-int" data-id="env-int" type="range" min="0" max="10" step="0.1" value="1"></div>
-        <div class="field"><label for="w3d-bg-select">BACKGROUND</label><select id="w3d-bg-select" data-id="bg-select" title="Background: what shows behind the model in Material preview, Rendered and Path traced">${BACKGROUNDS.map(b => `<option value="${b.id}" title="${b.name}: ${b.use}">${b.name.toUpperCase()}</option>`).join('')}</select></div>
+        <div class="field"><label for="w3d-bg-select">BACKGROUND</label><select id="w3d-bg-select" data-id="bg-select" title="Background behind the model.">${BACKGROUNDS.map(b => `<option value="${b.id}" title="${b.name}: ${b.use}">${b.name.toUpperCase()}</option>`).join('')}</select></div>
         <div class="field" data-bg-for="gradient" hidden><label for="w3d-bg-top">TOP / BOTTOM</label><span class="bg-cols"><input id="w3d-bg-top" data-id="bg-top" type="color" value="#3a3d44" title="Gradient top colour"><input data-id="bg-bottom" type="color" value="#121315" title="Gradient bottom colour" aria-label="Gradient bottom colour"></span></div>
-        <div class="field" data-bg-for="environment" hidden><label for="w3d-bg-blur">BACKGROUND BLUR</label><input id="w3d-bg-blur" data-id="bg-blur" type="range" min="0" max="1" step="0.05" value="0.3" title="How soft the environment looks behind the model (lighting is unchanged)"></div>
-        <div class="field" data-shade-for="rendered traced"><label for="w3d-stage">STAGE</label><select id="w3d-stage" data-id="stage" title="Stage (Rendered and Path traced): Studio is Witness Studio's grey floor and key light; Shadow only keeps the viewport floor clear"><option value="studio" title="Grey floor fading out, key light from the front right: the Studio look">STUDIO</option><option value="shadow" title="Only the shadow, on a clear ground">SHADOW ONLY</option></select></div>
-        <div class="field" data-shade-for="rendered traced"><label>EDGES</label><button class="pick" data-id="render-edges" aria-pressed="false" aria-label="Edges in the render" title="Edges in the render (Rendered and Path traced): draw the model's edge lines over the picture. Off for a clean product shot">${icon('view-edges')}</button></div>
-        <div class="field" data-shade-for="traced"><label>DENOISE</label><button class="pick" data-id="denoise" aria-pressed="true" aria-label="Denoise" title="Denoise (Path traced): filter the grain out while samples build up, keeping edges sharp">${icon('denoise')}</button></div>
-        <div class="field" data-shade-for="rendered traced"><label for="w3d-fin-tone">TONE CURVE</label><select id="w3d-fin-tone" data-fin="toneMap" title="Tone curve: how bright light rolls off to white (Rendered and Path traced)">${TONE_MAPS.map(t => `<option value="${t.id}" title="${t.name}: ${t.use}">${t.name.toUpperCase()}</option>`).join('')}</select></div>
-        ${[['exposure', 'EXPOSURE', 0.1, 4, 0.05, 'Brightness of the whole picture before the tone curve'], ['bloom', 'BLOOM', 0, 1, 0.05, 'A soft glow around the brightest highlights'], ['sharpen', 'SHARPEN', 0, 1, 0.05, 'Crisper edges and texture'], ['vignette', 'VIGNETTE', 0, 1, 0.05, 'Darker corners that draw the eye to the middle'], ['grain', 'GRAIN', 0, 1, 0.05, 'Fine film grain']].map(([k, label, lo, hi, step, tip]) => `<div class="field" data-shade-for="rendered traced"><label for="w3d-fin-${k}">${label}</label><input id="w3d-fin-${k}" data-fin="${k}" type="range" min="${lo}" max="${hi}" step="${step}" value="${FINISH_DEFAULTS[k]}" title="${tip} (Rendered and Path traced)"></div>`).join('')}
-        <div class="field"><label for="w3d-ao-radius">AO RADIUS</label><input id="w3d-ao-radius" data-id="ao-radius" type="range" min="1" max="60" step="1" value="15" title="How far ambient occlusion reaches out of creases and corners"></div>
-        <div class="field"><label for="w3d-ao-falloff">AO FALLOFF</label><input id="w3d-ao-falloff" data-id="ao-falloff" type="range" min="0.05" max="1" step="0.05" value="0.5" title="How quickly ambient occlusion fades with distance: lower is a tighter shadow"></div>
-        <button data-id="render-reset" class="wide" title="Rotation, intensity, AO radius and AO falloff back to their defaults">RESET TO DEFAULT</button>
+        <div class="field" data-bg-for="environment" hidden><label for="w3d-bg-blur">BACKGROUND BLUR</label><input id="w3d-bg-blur" data-id="bg-blur" type="range" min="0" max="1" step="0.05" value="0.3" title="Blur of the environment behind the model. The light does not change."></div>
+        <div class="field" data-shade-for="rendered traced"><label for="w3d-stage">STAGE</label><select id="w3d-stage" data-id="stage" title="Stage. Studio has a grey floor and a key light. Shadow only has a clear floor."><option value="studio" title="Grey floor and key light.">STUDIO</option><option value="shadow" title="Shadow on a clear floor.">SHADOW ONLY</option></select></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label>KEY LIGHT</label><button class="pick" data-id="key-reset" aria-label="Reset key light" title="Reset the key light.">${icon('reset')}</button></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-az">ROUND</label><input id="w3d-key-az" data-id="key-az" type="range" min="0" max="360" step="0.5" value="36.9" title="Direction of the key light around the model, in degrees."></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-el">HEIGHT</label><input id="w3d-key-el" data-id="key-el" type="range" min="5" max="90" step="0.5" value="50.2" title="Height of the key light above the floor, in degrees."></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-int">POWER</label><input id="w3d-key-int" data-id="key-int" type="range" min="0" max="4" step="0.05" value="2" title="Power of the key light."></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-k">KELVIN</label><input id="w3d-key-k" data-id="key-k" type="range" min="2000" max="10000" step="50" value="6600" title="Colour temperature of the key light, in kelvin. 6600 is white."></div>
+        <div class="field" data-shade-for="rendered"><label for="w3d-bounce">BOUNCE</label><input id="w3d-bounce" data-id="bounce" type="range" min="0" max="1" step="0.05" value="0.5" title="Bounce light. Near surfaces light each other with their colour. 0 is off."></div>
+        <div class="field" data-shade-for="rendered traced"><label>EDGES</label><button class="pick" data-id="render-edges" aria-pressed="false" aria-label="Edges in the render" title="Show the edge lines of the model in the picture.">${icon('view-edges')}</button></div>
+        <div class="field" data-shade-for="traced"><label>DENOISE</label><button class="pick" data-id="denoise" aria-pressed="true" aria-label="Denoise" title="Remove grain while the picture builds up. Edges stay sharp.">${icon('denoise')}</button></div>
+        <div class="field" data-shade-for="rendered traced"><label for="w3d-fin-tone">TONE CURVE</label><select id="w3d-fin-tone" data-fin="toneMap" title="Tone curve. It sets how bright light goes to white.">${TONE_MAPS.map(t => `<option value="${t.id}" title="${t.name}: ${t.use}">${t.name.toUpperCase()}</option>`).join('')}</select></div>
+        ${[['exposure', 'EXPOSURE', 0.1, 4, 0.05, 'Brightness of the picture.'], ['bloom', 'BLOOM', 0, 1, 0.05, 'Glow around the brightest points.'], ['sharpen', 'SHARPEN', 0, 1, 0.05, 'Sharper edges and texture.'], ['vignette', 'VIGNETTE', 0, 1, 0.05, 'Darker corners.'], ['grain', 'GRAIN', 0, 1, 0.05, 'Film grain.']].map(([k, label, lo, hi, step, tip]) => `<div class="field" data-shade-for="rendered traced"><label for="w3d-fin-${k}">${label}</label><input id="w3d-fin-${k}" data-fin="${k}" type="range" min="${lo}" max="${hi}" step="${step}" value="${FINISH_DEFAULTS[k]}" title="${tip}"></div>`).join('')}
+        <div class="field"><label for="w3d-ao-radius">AO RADIUS</label><input id="w3d-ao-radius" data-id="ao-radius" type="range" min="1" max="60" step="1" value="15" title="Reach of the ambient occlusion shadow."></div>
+        <div class="field"><label for="w3d-ao-falloff">AO FALLOFF</label><input id="w3d-ao-falloff" data-id="ao-falloff" type="range" min="0.05" max="1" step="0.05" value="0.5" title="Fade of the ambient occlusion shadow. A lower value gives a tighter shadow."></div>
+        <button data-id="render-reset" class="wide" title="Reset rotation, intensity, AO radius and AO falloff.">RESET TO DEFAULT</button>
       </div>
       <div class="stepper"><span>GRID</span><button data-id="grid-dec" aria-label="Smaller grid step">−</button><input data-id="grid" type="number" min="0.001" max="1000" step="any" value="2.5" title="Snap to grid size, in millimetres (type a size, or step with − and +)" aria-label="Snap to grid size"><button data-id="grid-inc" aria-label="Larger grid step">+</button></div>
         </div>
     <div class="vpop fov" data-id="fov-pop" role="dialog" aria-label="Field of view" hidden>
-      <div class="field"><label for="w3d-fov">FIELD OF VIEW</label><input id="w3d-fov" data-id="fov" type="range" min="10" max="120" step="1" value="50"></div>
-      <output data-id="fov-value">50°</output>
+      <div class="field"><label for="w3d-fov">FIELD OF VIEW</label><input id="w3d-fov" data-id="fov" type="range" min="10" max="120" step="1" value="35"></div>
+      <output data-id="fov-value">35°</output>
       <div class="field"><label for="w3d-squish">SQUISH</label><input id="w3d-squish" data-id="squish" type="range" min="0.25" max="4" step="0.05" value="1" title="Squish: compresses the perspective view along the depth (1 is none)"></div>
       <output data-id="squish-value">1.00</output>
       <div class="field cam-saved"><label for="w3d-cam-select">SAVED VIEW</label><select id="w3d-cam-select" data-id="cam-select" title="Saved cameras: pick one to fly to it (kept in the file)"><option value="">NONE SAVED</option></select><button class="pick" data-id="cam-save" aria-label="Save camera" title="Save camera: this view, field of view and depth of field, kept in the file">${icon('cam-save')}</button><button class="pick" data-id="cam-delete" aria-label="Delete camera" title="Delete the chosen saved camera">${icon('cam-delete')}</button></div>
-      <div class="field dof-row"><label>DEPTH OF FIELD</label><button class="pick" data-id="dof" aria-pressed="false" aria-label="Depth of field" title="Depth of field (Path traced): what is nearer or farther than the focus point blurs, as through a real lens">${icon('dof')}</button><button class="pick" data-id="dof-focus" aria-pressed="false" aria-label="Pick focus point" title="Pick focus point: click a solid to focus on it (without one, the orbit pivot is in focus)">${icon('focus-pick')}</button></div>
+      <div class="field dof-row"><label>DEPTH OF FIELD</label><button class="pick" data-id="dof" aria-pressed="false" aria-label="Depth of field" title="Depth of field. Objects away from the focus point become soft (Rendered and Path traced).">${icon('dof')}</button><button class="pick" data-id="dof-focus" aria-pressed="false" aria-label="Pick focus point" title="Pick focus point: click a solid to focus on it (without one, the orbit pivot is in focus)">${icon('focus-pick')}</button></div>
       <div class="field" data-dof-row hidden><label for="w3d-dof-fstop">F-STOP</label><select id="w3d-dof-fstop" data-id="dof-fstop" title="Aperture: a low f-number blurs more (at the model's real size)">${[1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22].map(f => `<option value="${f}"${f === 2.8 ? ' selected' : ''}>F/${f}</option>`).join('')}</select></div>
     </div>
     <div class="nav" data-id="nav" aria-label="View navigation"></div>
+    <div class="inst-zone" data-id="inst-zone"><div class="studio-toolbar inst-bar" data-id="inst-bar" role="toolbar" aria-label="Instruments"></div></div>
     <div class="vshade" data-id="vshade" role="toolbar" aria-label="Viewport shading">
       <div class="vs-seg" role="group" aria-label="Shading mode">${SHADING_MODES.map(m => `<button data-shading="${m.id}" aria-pressed="${m.id === 'solid'}" aria-label="${m.name}" title="${m.name}: ${m.use}">${icon(`shade-${m.id}`)}</button>`).join('')}</div>
       <button data-id="shade-more" class="vs-more" aria-expanded="false" aria-haspopup="dialog" aria-label="Shading options" title="Shading options: environment, ground shadow, reflections and path-tracing samples">${icon('unfold')}</button>
@@ -553,7 +572,7 @@ const SHELL = `
     <div class="sr-only" data-id="announcement" role="status" aria-atomic="true"></div>
     <div class="loading" data-id="loading">${bootHTML()}</div>
     <div class="recover" data-id="recover" role="alertdialog" aria-label="Recover a backup" hidden></div>
-    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.obj,.png,.jpg,.jpeg" hidden>
+    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.svg,.obj,.png,.jpg,.jpeg" hidden>
   </main>
 
   <aside class="right" aria-label="Inspector">
@@ -590,19 +609,19 @@ const SHELL = `
     <details class="inspector-section" data-id="tool-properties" hidden>
       <summary>TOOL PROPERTIES</summary>
     <div class="sec" data-panel="fillet" hidden>
-      <span class="hint" data-id="blend-hint">SELECT EDGES TO ROUND</span>
-      <div class="field"><label for="w3d-blend-distance">DISTANCE</label><input id="w3d-blend-distance" data-id="blend-distance" type="number" step="0.5" value="0" title="Negative makes a chamfer"></div>
-      <div class="field"><label for="w3d-blend-distance2">DISTANCE 2</label><input id="w3d-blend-distance2" data-id="blend-distance2" type="number" step="0.5" min="0" value="0" disabled title="A chamfer's distance along its second face (sets the angle); unused by fillets"></div>
+      <span class="hint" data-id="blend-hint">SELECT EDGES.</span>
+      <div class="field"><label for="w3d-blend-distance">DISTANCE</label><input id="w3d-blend-distance" data-id="blend-distance" type="number" step="0.5" value="0" title="A negative value makes a chamfer."></div>
+      <div class="field"><label for="w3d-blend-distance2">DISTANCE 2</label><input id="w3d-blend-distance2" data-id="blend-distance2" type="number" step="0.5" min="0" value="0" disabled title="The chamfer distance on the second face."></div>
       <div class="chips"><button data-id="blend-link" aria-pressed="true">EQUAL DISTANCES</button></div>
-      <div class="field" data-id="blend-angle-row" hidden><label for="w3d-blend-angle">ANGLE °</label><input id="w3d-blend-angle" data-id="blend-angle" type="number" step="5" min="1" max="89" value="45" title="The chamfer's angle"></div>
-      <div class="field"><label>SHAPE</label><output data-id="blend-kind">ROUND</output></div>
-      <div class="seg" role="group" aria-label="Fillet shape" data-id="blend-fillet-row"><button data-flshape="conic" aria-pressed="true" title="Conic: a circular round at Tension 0.5; lower flattens it, higher pulls it into the corner">CONIC</button><button data-flshape="g2" aria-pressed="false" title="Curvature continuous with the faces it joins">G2</button><button data-flshape="chordal" aria-pressed="false" title="The distance is the width across the round">CHORDAL</button><button data-flshape="full" aria-pressed="false" title="Full: two edges of one face; the round touches that face and both beside it, so the size is not used">FULL</button></div>
-      <div class="seg" role="group" aria-label="Chamfer shape" data-id="blend-chamfer-row" hidden><button data-chshape="offset" aria-pressed="true" title="Offset: the distance is set back along each face (the default chamfer)">OFFSET</button><button data-chshape="apex" aria-pressed="false" title="Apex: the distance is measured from the sharp corner square to the chamfer face, so its borders move less">APEX</button></div>
-      <div class="field" data-id="blend-tension-row" hidden><label for="w3d-blend-tension">TENSION</label><input id="w3d-blend-tension" data-id="blend-tension" type="number" step="0.05" min="0.05" max="0.95" value="0.5" title="Conic: 0.5 a circular round, lower flatter, higher pulled into the corner. G2: how far toward the corner it reaches"></div>
-      <div class="field"><label>EDGES</label><output data-id="blend-count">0</output></div>
-      <div class="field"><label>VARIABLE POINTS</label><output data-id="blend-vars" title="V adds one on a rounded edge; drag its dot for the radius there">0</output></div>
-      <div class="field"><label>LIMIT POINTS</label><output data-id="blend-limits" title="L adds one on a rounded edge; with two the round runs only between them">0</output></div>
-      <div class="chips"><button data-id="blend-tangent" aria-pressed="true" title="Add tangent edges to selection: the round runs on along edges tangent to the picked ones. Off, it stops at the ends of the picked edges"><kbd>T</kbd>ADD TANGENT EDGES</button><button data-id="blend-yblend" aria-pressed="false" title="Attempt to create Y-Blend: where three or more rounds meet at a corner the kernel can't close, try corner patches instead of failing">Y-BLEND</button></div>
+      <div class="field" data-id="blend-angle-row" hidden><label for="w3d-blend-angle">ANGLE °</label><input id="w3d-blend-angle" data-id="blend-angle" type="number" step="5" min="1" max="89" value="45" title="The chamfer angle."></div>
+      <div class="field" hidden><label>SHAPE</label><output data-id="blend-kind">ROUND</output></div>
+      <div class="seg icons" role="group" aria-label="Fillet shape" data-id="blend-fillet-row"><button data-flshape="conic" aria-pressed="true" title="Conic. Tension 0.5 gives a circular fillet."><span class="sr-only">CONIC</span></button><button data-flshape="g2" aria-pressed="false" title="G2. The fillet has curvature continuity with the faces."><span class="sr-only">G2</span></button><button data-flshape="chordal" aria-pressed="false" title="Chordal. The distance is the width of the fillet."><span class="sr-only">CHORDAL</span></button><button data-flshape="full" aria-pressed="false" title="Full. Select two edges of one face."><span class="sr-only">FULL</span></button></div>
+      <div class="seg icons" role="group" aria-label="Chamfer shape" data-id="blend-chamfer-row" hidden><button data-chshape="offset" aria-pressed="true" title="Offset. The distance is measured along each face."><span class="sr-only">OFFSET</span></button><button data-chshape="apex" aria-pressed="false" title="Apex. The distance is measured from the corner."><span class="sr-only">APEX</span></button></div>
+      <div class="field" data-id="blend-tension-row" hidden><label for="w3d-blend-tension">TENSION</label><input id="w3d-blend-tension" data-id="blend-tension" type="number" step="0.05" min="0.05" max="0.95" value="0.5" title="0.5 is circular. A higher value moves the fillet into the corner."></div>
+      <div class="field" hidden><label>EDGES</label><output data-id="blend-count">0</output></div>
+      <div class="field" data-id="blend-vars-row" hidden><label>VARIABLE POINTS</label><output data-id="blend-vars" title="Press V on a fillet edge to add a point. Move its dot to set the radius.">0</output></div>
+      <div class="field" data-id="blend-limits-row" hidden><label>LIMIT POINTS</label><output data-id="blend-limits" title="Press L on a fillet edge to add a point. Two points limit the fillet.">0</output></div>
+      <div class="chips icons"><button data-id="blend-tangent" aria-pressed="true" aria-label="Add tangent edges" title="Add tangent edges (T)."><kbd class="sr-only">T</kbd><span class="sr-only">ADD TANGENT EDGES</span></button><button data-id="blend-yblend" aria-pressed="false" aria-label="Y-Blend" title="Y-Blend. Use corner patches where three or more fillets meet."><span class="sr-only">Y-BLEND</span></button></div>
     </div>
     <div class="sec" data-panel="spiral" hidden>
       <span class="hint" data-id="spiral-hint">CLICK THE START OF THE AXIS</span>
@@ -632,7 +651,7 @@ const SHELL = `
       </div>
     </div>
     <div class="sec" data-panel="extrude" hidden>
-      <span class="hint" data-id="ex-hint">DRAG THE DOT, OR D AND TYPE</span>
+      <span class="hint" data-id="ex-hint">MOVE THE DOT.</span>
       <div class="field"><label for="w3d-ex-distance">DISTANCE</label><input id="w3d-ex-distance" data-id="ex-distance" type="number" step="2.5" value="0"></div>
       <div class="field"><label for="w3d-ex-back">DISTANCE 2</label><input id="w3d-ex-back" data-id="ex-back" type="number" step="2.5" min="0" value="0" title="How far it also goes the other way (S locks it to the distance)"></div>
       <div class="chips"><button data-id="ex-swap" title="Swap Distance 1 and Distance 2 (Plasticity's ⇅)">⇅ SWAP DISTANCES</button></div>
@@ -680,7 +699,7 @@ const SHELL = `
       <div class="chips"><button data-id="bool-keep" aria-pressed="false"><kbd>T</kbd>KEEP TOOLS</button></div>
     </div>
     <div class="sec" data-panel="offset" hidden>
-      <span class="hint" data-id="off-hint">DRAG THE DOT, OR D AND TYPE</span>
+      <span class="hint" data-id="off-hint">MOVE THE DOT.</span>
       <div class="field"><label for="w3d-off-distance">DISTANCE</label><input id="w3d-off-distance" data-id="off-distance" type="number" step="0.5" value="0"></div>
       <div class="field"><label for="w3d-off-angle">ANGLE ADJACENT °</label><input id="w3d-off-angle" data-id="off-angle" type="number" step="1" value="0"></div>
       <span class="label">GROW</span>
@@ -886,6 +905,17 @@ const SHELL = `
       <div class="field"><label for="w3d-sa-d">DISTANCE</label><input id="w3d-sa-d" data-id="sa-d" type="number" step="1" value="0" title="How far the slice moves into the model (D)"></div>
       <div class="chips"><button data-id="sa-flip" aria-pressed="false" title="Keep the other side (F)"><kbd>F</kbd>FLIP</button></div>
     </div>
+    <div class="sec" data-panel="measure-continuity" hidden>
+      <span class="hint" data-id="mc-hint">—</span>
+      <div data-id="mc-seam" hidden>
+        <span class="label">CONTINUITY</span>
+        <div class="seg" role="group" aria-label="Continuity to measure"><button data-mclevel="G0" aria-pressed="false" title="G0: the surfaces touch (Tab)">G0</button><button data-mclevel="G1" aria-pressed="true" title="G1: the surfaces are tangent (Tab)">G1</button><button data-mclevel="G2" aria-pressed="false" title="G2: the surfaces have the same curvature (Tab)">G2</button></div>
+        <div class="field" title="Comb height for each millimetre of gap"><label for="w3d-mc-s0">G0 SCALE</label><input id="w3d-mc-s0" data-id="mc-s0" type="number" step="1" min="0" value="10"></div>
+        <div class="field" title="Comb height for each degree between the surfaces"><label for="w3d-mc-s1">G1 SCALE</label><input id="w3d-mc-s1" data-id="mc-s1" type="number" step="0.1" min="0" value="0.2"></div>
+        <div class="field" title="Comb height for each percent of curvature difference"><label for="w3d-mc-s2">G2 SCALE</label><input id="w3d-mc-s2" data-id="mc-s2" type="number" step="0.05" min="0" value="0.1"></div>
+        <div class="chips"><button data-id="mc-max" aria-pressed="true" title="Show maxes: show the largest value on the comb">SHOW MAXES</button></div>
+      </div>
+    </div>
     <div class="sec" data-panel="dimension" hidden>
       <span class="hint" data-id="dm-hint">—</span>
       <div data-id="dm-fields"></div>
@@ -939,12 +969,12 @@ const SHELL = `
     <div class="sec" data-panel="fillet-vertex" hidden>
       <span class="hint" data-id="fv-hint">—</span>
       <div class="field"><label for="w3d-fv-r">RADIUS</label><input id="w3d-fv-r" data-id="fv-r" type="number" step="0.5" value="0"></div>
-      <div class="field"><label>SHAPE</label><output data-id="fv-shape">ROUND</output></div>
+      <div class="field" hidden><label>SHAPE</label><output data-id="fv-shape">ROUND</output></div>
     </div>
     <div class="sec" data-panel="fillet-curve" hidden>
       <span class="hint" data-id="fc-hint">—</span>
-      <div class="field"><label for="w3d-fc-r">RADIUS</label><input id="w3d-fc-r" data-id="fc-r" type="number" step="0.5" value="2" title="Below zero: a chamfer of that distance"></div>
-      <div class="field"><label>SHAPE</label><output data-id="fc-shape">ROUND</output></div>
+      <div class="field"><label for="w3d-fc-r">RADIUS</label><input id="w3d-fc-r" data-id="fc-r" type="number" step="0.5" value="0" title="A negative value makes a chamfer."></div>
+      <div class="field" hidden><label>SHAPE</label><output data-id="fc-shape">ROUND</output></div>
     </div>
     <div class="sec" data-panel="remove-fillets" hidden>
       <span class="hint" data-id="rfl-hint">—</span>
@@ -1468,6 +1498,7 @@ const SHELL = `
         <button data-action="plane:view" aria-label="Facing the view" title="Facing the view (Ctrl+Space), through the world origin">${icon('plane-view')}</button>
         <button data-action="plane:view-at" aria-label="Facing the view at a point" title="Facing the view (Ctrl+Shift+Space), through the next point you click">${icon('plane-point')}</button>
         <button data-action="plane:world" aria-label="World XY" title="The world XY plane">${icon('plane-world')}</button>
+        <button data-toggle="snap2d" aria-pressed="false" aria-label="2D Snapping" title="2D Snapping: points you pick go onto the construction plane, also when they snap to an object above or below it"></button>
         <button data-action="plane:save" aria-label="Save plane" title="Save the construction plane to the list below (Temporary construction plane); saved with the file">${icon('plane-save')}</button>
       </div>
       <button data-id="new-plane">NEW PLANE</button>
@@ -1903,6 +1934,15 @@ export function plasticityControls(body) {
 
 /** The model axis (y-up) of each user axis X, Y, Z (the user's Y runs along the model's z). */
 const USER_TO_MODEL = { 0: 0, 1: 2, 2: 1 };
+
+/** A Fillet count (variable or limit points); its row shows only when the count is above zero. */
+function blendCount(which, n) {
+  const out = document.querySelector(`.w3d [data-id="blend-${which}"]`);
+  if (!out) return;
+  out.textContent = n;
+  const row = document.querySelector(`.w3d [data-id="blend-${which}-row"]`);
+  if (row) row.hidden = !(n > 0);
+}
 
 /** Lock buttons shown as a link at the right of a pair of fields: [button, first field]. */
 const PAIR_LOCKS = [['ex-lock', 'ex-distance'], ['blend-link', 'blend-distance']];
@@ -3438,7 +3478,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio', renderEdges: false };
+  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, snap2d: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio', renderEdges: false, key: { ...KEY_DEFAULTS } };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -4013,8 +4053,11 @@ export async function mount(root, backend) {
   function litBackground(traced = false) {
     if (view.background === 'gradient') return (gradientBg = gradientTexture(view.bgTop, view.bgBottom, gradientBg));
     if (view.background === 'environment') return traced ? traceEnvironment(view.environment) : environmentMap(view.environment);
+    // On the Studio stage the plain backdrop is Witness Studio's own dark grey, which its floor fades into.
+    if (view.stage === 'studio' && (view.renderLevel === 'rendered' || view.renderLevel === 'traced')) return studioBackdrop;
     return plainBackground;
   }
+  const studioBackdrop = new THREE.Color(0x25272d);
   // Your own matcaps (kept for next time in this browser or app), each a swatch after the built-in
   // shaders as in Plasticity's list; the shader 'custom:<n>' shows the n-th. And the HDR environment
   // (this session).
@@ -4116,7 +4159,7 @@ export async function mount(root, backend) {
     const mode = shadingOf(view);
     const out = $('shade-samples');
     if (mode !== 'traced' && out && !out.hidden) out.hidden = true;
-    if (mode === 'rendered') return viewRender.renderRendered(camera);
+    if (mode === 'rendered') return viewRender.renderRendered(camera, { dof: dofNow() });
     if (mode !== 'traced') return false;
     const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness, dof: dofNow() });
     if (out) {
@@ -4159,6 +4202,7 @@ export async function mount(root, backend) {
     composer.render();
   }
 
+  let syncInstruments = null;
   function applyView() {
     const mine = matcapAt(view.shader);
     if ((view.shader.startsWith('custom') || view.shader.startsWith('matcap:')) && !mine) view.shader = 'ceramic-dark';
@@ -4191,6 +4235,8 @@ export async function mount(root, backend) {
     syncGrid?.();
     showDecals();
     if (viewRender && viewRender.stage !== view.stage) { viewRender.stage = view.stage; viewRender.restart(); }
+    if (viewRender && viewRender.bounceStrength !== (view.bounce ?? 0.5)) { viewRender.bounceStrength = view.bounce ?? 0.5; viewRender.kept.key = ''; }
+    if (viewRender && Object.keys(view.key).some(k => viewRender.key[k] !== view.key[k])) { viewRender.key = { ...view.key }; viewRender.kept.key = ''; }
     for (const m of faceMats()) {
       // Transparent materials show at half strength outside render mode, as Plasticity does.
       const own = m.userData.opacity ?? 1, opacity = view.xray ? 0.25 : own < 1 ? (view.render ? own : 0.5) : 1;
@@ -4222,7 +4268,9 @@ export async function mount(root, backend) {
       $('hdr-custom').setAttribute('aria-pressed', String(view.environment === 'hdr'));
       if (envMaps.hdr) $('hdr-custom').title = `Your HDR environment: ${hdrName}`;
     }
-    for (const el of $$('[data-shade-for]')) el.hidden = !el.dataset.shadeFor.split(' ').includes(shading);
+    for (const el of $$('[data-shade-for]')) el.hidden = !el.dataset.shadeFor.split(' ').includes(shading) || (!!el.dataset.stageFor && el.dataset.stageFor !== view.stage);
+    root.dataset.shading = shading;
+    syncInstruments?.();
     $('render-options').hidden = !view.render;
     const opt = !view.render && sh.option ? SHADER_OPTIONS[sh.option] : null;
     if (composer) composer.passes[1].enabled = view.ao;
@@ -5066,6 +5114,8 @@ export async function mount(root, backend) {
       ['NEW SUBGROUP WITH SELECTION', () => { const { ids, groups } = picked(); orgOp(`SUBGROUP IN ${g.name}`, () => { const n = org.makeGroup(ids, undefined, groups); if (n) { n.parent = g.id; g.open = true; } }); renderOutliner(); }, none],
       ['MOVE SELECTED ITEMS TO ROOT', () => { orgOp('MOVE TO TOP', () => org.removeFromGroup(some.ids, some.groups)); renderOutliner(); }, none],
       ['SELECT ALL', () => selectKeys(all())],
+      ['ADD MATERIAL', () => { selectKeys(all()); startTool('material'); }, !all().length],
+      ['REMOVE MATERIAL', () => { selectKeys(all()); removeMaterial(); }, !all().some(k => materialOf.has(k))],
       null,
       ['EXPAND ALL', () => { for (const x of org.groups) x.open = true; renderOutliner(); }],
       ['COLLAPSE ALL', () => { for (const x of org.groups) x.open = false; renderOutliner(); }],
@@ -5084,6 +5134,7 @@ export async function mount(root, backend) {
       null,
       // The material entries: the row's object is selected, then Set Material opens on it.
       ['SET MATERIAL', () => { selectKeys([key]); startTool('material'); }],
+      ['FORK MATERIAL', async () => { selectKeys([key]); await startTool('material'); if (cmd?.id === 'material') cmd.fork(); }, !materialOf.has(key)],
       ['REMOVE MATERIAL', () => { selectKeys([key]); removeMaterial(); }, !materialOf.has(key)],
       ['REMOVE FROM GROUP', () => { orgOp('REMOVE FROM GROUP', () => org.removeFromGroup([key])); renderOutliner(); }, !org.groupOf.has(key)],
       ['SELECT', () => selectKeys([key])],
@@ -5574,8 +5625,8 @@ export async function mount(root, backend) {
       const row = document.createElement('div');
       row.className = 'row-item curve measurement' + (m.hidden ? ' off' : '');
       row.setAttribute('aria-current', pickedMeasure === m.id);
-      const name = m.kind === 'radius' ? 'RADIUS' : m.axis ? 'DISTANCE' : 'STRAIGHT';
-      row.innerHTML = `${icon('measure')}<span class="name" title="${m.kind === 'radius' ? 'Measure Radius' : m.axis ? 'Measure Distance along an axis' : 'Measure Distance, straight'}">${measureText(m)}</span><span class="tag" title="${name}">M-${String(m.id).padStart(2, '0')}</span><button class="eye" aria-pressed="${!m.hidden}" aria-label="Show or hide">${icon('eye')}</button><button class="drop" aria-label="Remove" title="Remove this measurement">${icon('delete')}</button>`;
+      const name = m.kind === 'continuity' ? 'CONTINUITY' : m.kind === 'radius' ? 'RADIUS' : m.axis ? 'DISTANCE' : 'STRAIGHT';
+      row.innerHTML = `${icon('measure')}<span class="name" title="${m.kind === 'continuity' ? 'Measure Continuity' : m.kind === 'radius' ? 'Measure Radius' : m.axis ? 'Measure Distance along an axis' : 'Measure Distance, straight'}">${measureText(m)}</span><span class="tag" title="${name}">M-${String(m.id).padStart(2, '0')}</span><button class="eye" aria-pressed="${!m.hidden}" aria-label="Show or hide">${icon('eye')}</button><button class="drop" aria-label="Remove" title="Remove this measurement">${icon('delete')}</button>`;
       row.onclick = e => {
         if (e.target.closest('.eye')) { m.hidden = !m.hidden; return measuresChanged(); }
         if (e.target.closest('.drop')) { measures = measures.filter(x => x !== m); return measuresChanged(); }
@@ -5791,7 +5842,10 @@ export async function mount(root, backend) {
   const measureGroup = new THREE.Group();
   const measureMat = new THREE.LineBasicMaterial({ color: 0x6cbf5f, depthTest: false });
   scene.add(measureGroup);
-  const measureText = (m, s = measureShape(m)) => `${m.kind === 'radius' ? 'R ' : ''}${len(s.value.toFixed(3))} ${U()}`;
+  const continuityValue = (m, v) => m.level === 'G0' ? `${len(v.toFixed(4))} ${U()}` : m.level === 'G1' ? `${v.toFixed(3)}°` : `${v.toFixed(1)} %`;
+  const measureText = (m, s = measureShape(m)) => m.kind === 'continuity'
+    ? `${m.level} ${seamResult(m.samples, m.level).ok ? 'OK' : 'NOT OK'} · ${continuityValue(m, s.value)}`
+    : `${m.kind === 'radius' ? 'R ' : ''}${len(s.value.toFixed(3))} ${U()}`;
   /** The measurements, with `extra` (one being placed) drawn too. */
   function drawMeasures(extra = null) {
     for (const o of [...measureGroup.children]) { o.geometry.dispose(); o.removeFromParent(); }
@@ -5809,6 +5863,27 @@ export async function mount(root, backend) {
       el.textContent = measureText(m, s);
       host?.append(el);
       measureLabels.push({ el, at: new THREE.Vector3(...s.label) });
+      if (m.kind === 'continuity') {
+        // Plasticity's marks along the seam: green check (holds), yellow check (G2 on flat
+        // surfaces), yellow warning (only the level below holds), red cross (fails).
+        el.classList.add('cont');
+        m.samples.forEach((smp, i) => {
+          const state = sampleState(smp, m.level);
+          const mark = document.createElement('span');
+          mark.className = `measure-mark ${state}`;
+          mark.innerHTML = icon(state === 'fail' ? 'close' : state === 'near' ? 'warning' : 'check');
+          mark.title = `${m.level}: ${continuityValue(m, m.level === 'G0' ? smp.gap : m.level === 'G1' ? smp.angle : smp.bend)}`;
+          host?.append(mark);
+          measureLabels.push({ el: mark, at: new THREE.Vector3(...smp.at) });
+        });
+        if (m.maxes && s.value > 0) {
+          const top = document.createElement('span');
+          top.className = 'measure-tag max';
+          top.textContent = `MAX ${continuityValue(m, s.value)}`;
+          host?.append(top);
+          measureLabels.push({ el: top, at: new THREE.Vector3(...s.tips[s.max]) });
+        }
+      }
     }
     placeMeasureLabels();
   }
@@ -5856,6 +5931,7 @@ export async function mount(root, backend) {
   function startMoveMeasure() {
     const m = measures.find(x => x.id === pickedMeasure);
     if (!m) return toast('PICK A MEASUREMENT IN THE OUTLINER');
+    if (m.kind === 'continuity') return toast('A CONTINUITY MEASUREMENT STAYS ON ITS EDGE');
     const c = cmd = { id: 'move-measure', from: null, orig: m };
     lastTool = 'move-measure';
     showTool('move-measure');
@@ -6460,8 +6536,10 @@ export async function mount(root, backend) {
       row.className = 'saved-plane';
       const use = document.createElement('button');
       use.textContent = q.name;
-      use.title = `Use the saved construction plane ${q.name}`;
+      use.title = `Click: use the plane ${q.name}. Double-click: also look at it.`;
       use.onclick = () => setPlane({ origin: new THREE.Vector3(...q.origin), normal: new THREE.Vector3(...q.normal), name: q.name });
+      // Plasticity's Added Planes: "Double-clicking also aligns the view to it."
+      use.ondblclick = () => faceThePlane(new THREE.Vector3(...q.origin), new THREE.Vector3(...q.normal));
       const del = document.createElement('button');
       del.className = 'icon-btn';
       del.innerHTML = icon('close');
@@ -7266,6 +7344,7 @@ export async function mount(root, backend) {
   }
   function showTool(id) {
     toolbar.setActive(id);
+    queueMicrotask(() => syncInstruments?.());
     for (const b of $$('.fdock [data-fdrun]')) b.setAttribute('aria-pressed', String(!!id && [`tool:${id}`, `start:${id}`, id].includes(b.dataset.fdrun)));
     focusToolId = id;
     renderFpath();
@@ -7538,7 +7617,7 @@ export async function mount(root, backend) {
     $('blend-tension-row').hidden = false;
     $('blend-tension').value = 0.5;
     $('blend-kind').textContent = 'ROUND';
-    $('blend-limits').textContent = 0;
+    blendCount('limits', 0);
     $('blend-tangent').setAttribute('aria-pressed', 'true');
     $('blend-yblend').setAttribute('aria-pressed', 'false');
     for (const o of [...limitMarks.children]) dispose(o);
@@ -7555,20 +7634,20 @@ export async function mount(root, backend) {
         for (const v of [...c.vars]) dropVariable(v);
         c.limits = [];
         for (const o of [...limitMarks.children]) dispose(o);
-        $('blend-limits').textContent = 0;
+        blendCount('limits', 0);
         c.body = null; c.edges = []; c.others = [];
         c.gizmo?.dispose(); c.gizmo = null;
         clearPreview();
         setTarget(null);
         $('blend-count').textContent = 0;
-        $('blend-hint').textContent = 'CTRL+CLICK EDGES TO ROUND';
+        $('blend-hint').textContent = 'SELECT EDGES.';
         return setHud('SELECT EDGES');
       }
       const edges = groups[0].edges;
       const moved = c.body !== body || String(edges) !== String(c.edges);
       for (const v of c.vars.filter(v => c.body !== body || !edges.includes(v.edge))) dropVariable(v);
       c.body = body; c.edges = edges; c.others = groups.slice(1);
-      if (chainCut(c) && !runEnds(c).length) toast('WITH EDGES TAKEN OUT OF A TANGENT CHAIN, THE ROUND KEEPS TO ONE STRETCH: TAKE THEM OUT AT ONE END');
+      if (chainCut(c) && !runEnds(c).length) toast('REMOVE EDGES FROM ONE END OF THE CHAIN ONLY.');
       c.good = c.bad = null;
       failedEdges = [];
       const all = groups.reduce((k, g) => k + g.edges.length, 0);
@@ -7588,22 +7667,22 @@ export async function mount(root, backend) {
         return true;
       }
       if (action === 'variable') {
-        if (!(c.value > 0)) { toast('DRAG THE DOT OUT TO A ROUND FIRST'); return true; }
+        if (!(c.value > 0)) { toast('MAKE A FILLET FIRST.'); return true; }
         c.auto = false;
         c.placing = 'variable';
-        setHud('CLICK A ROUNDED EDGE · VARIABLE POINT');
+        setHud('CLICK A FILLET EDGE');
         return true;
       }
       if (action === 'limit') {
-        if (!(c.value > 0)) { toast('DRAG THE DOT OUT TO A ROUND FIRST'); return true; }
+        if (!(c.value > 0)) { toast('MAKE A FILLET FIRST.'); return true; }
         c.auto = false;
         c.placing = 'limit';
-        setHud(`CLICK A ROUNDED EDGE · LIMIT POINT ${Math.min(c.limits.length, 1) + 1} OF 2`);
+        setHud(`CLICK A FILLET EDGE · ${Math.min(c.limits.length, 1) + 1} OF 2`);
         return true;
       }
       if (action === 'tangent') { setFilletTangent(!c.tangent); return true; }
       if (action === 'angle') {
-        c.entry = { label: 'ANGLE °', text: '', parse: parseAngle, apply: v => { if (v > 0 && v < 90) setChamferAngle(v); else toast('THE ANGLE MUST BE BETWEEN 0 AND 90'); } };
+        c.entry = { label: 'ANGLE °', text: '', parse: parseAngle, apply: v => { if (v > 0 && v < 90) setChamferAngle(v); else toast('USE AN ANGLE BETWEEN 0 AND 90.'); } };
         setHud('ANGLE ° _');
         return true;
       }
@@ -7614,7 +7693,7 @@ export async function mount(root, backend) {
       if (c.placing) {
         const what = c.placing;
         c.placing = null;
-        if (hit?.kind !== 'edge' || hit.body !== c.body || !c.edges.includes(hit.n)) { toast('CLICK ONE OF THE ROUNDED EDGES'); previewFillet(); return true; }
+        if (hit?.kind !== 'edge' || hit.body !== c.body || !c.edges.includes(hit.n)) { toast('CLICK A FILLET EDGE.'); previewFillet(); return true; }
         if (what === 'limit') addLimit(hit.n, hit.point);
         else addVariable(hit.n, hit.point);
         return true;
@@ -7633,7 +7712,7 @@ export async function mount(root, backend) {
           toast(`RADIUS ${+f.radius.toFixed(3)} COPIED`);
           return true;
         }
-        if (h && !c.auto) { toast('CLICK A ROUND FACE TO COPY ITS RADIUS'); return true; }
+        if (h && !c.auto) { toast('CLICK A ROUND FACE.'); return true; }
       }
       // Ctrl+click (or Shift) adds or removes an edge; with nothing picked yet a plain click picks.
       if (hit?.kind !== 'edge') return !c.auto;
@@ -7704,14 +7783,14 @@ export async function mount(root, backend) {
       r = Math.max(Math.abs(r), 1e-3);
       v.scale = r / Math.abs(c.value);
       c.dragVar = v;
-      $('blend-vars').textContent = c.vars.length;
+      blendCount('vars', c.vars.length);
       previewFillet();
     });
     v.gizmo.onStart = () => { controls.enabled = false; };
     v.gizmo.render(Math.abs(c.value));
     c.vars.push(v);
-    $('blend-vars').textContent = c.vars.length;
-    setHud(`VARIABLE POINT ${c.vars.length} · DRAG ITS DOT`);
+    blendCount('vars', c.vars.length);
+    setHud('MOVE THE DOT');
   }
   /**
    * A limit point on edge `n` nearest `near` (Plasticity's L). With two, the round runs only between
@@ -7730,16 +7809,16 @@ export async function mount(root, backend) {
     c.limits.push({ edge: n, point: at });
     for (const o of [...limitMarks.children]) dispose(o);
     limitMarks.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(c.limits.map(l => l.point)), hullDots));
-    $('blend-limits').textContent = c.limits.length;
+    blendCount('limits', c.limits.length);
     c.good = c.bad = null;
-    if (c.limits.length < 2) setHud('L AGAIN FOR THE OTHER END');
+    if (c.limits.length < 2) setHud('PRESS L FOR THE SECOND POINT');
     previewFillet();
   }
   function dropVariable(v) {
     const c = cmd;
     v.gizmo.dispose();
     c.vars.splice(c.vars.indexOf(v), 1);
-    $('blend-vars').textContent = c.vars.length;
+    blendCount('vars', c.vars.length);
   }
 
   /** Out of the solid between the faces meeting at an edge, square to the edge at `at`. */
@@ -7800,7 +7879,7 @@ export async function mount(root, backend) {
     if (c?.id !== 'fillet') return;
     c.tangent = on;
     $('blend-tangent').setAttribute('aria-pressed', String(on));
-    if (!on && c.edges.length && !runEnds(c).length && c.limits.length !== 2) toast('THE PICKED EDGES CLOSE INTO A LOOP; THE ROUND RUNS ALL ROUND IT');
+    if (!on && c.edges.length && !runEnds(c).length && c.limits.length !== 2) toast('THE EDGES MAKE A LOOP. THE FILLET FOLLOWS THE FULL LOOP.');
     c.good = c.bad = null;
     previewFillet();
   }
@@ -7938,7 +8017,7 @@ export async function mount(root, backend) {
     if (c.body === null || v === 0) {
       clearPreview();
       setState('none');
-      return setHud(c.body === null ? 'SELECT EDGES' : 'DRAG THE DOT · D C A');
+      return setHud(c.body === null ? 'SELECT EDGES' : 'MOVE THE DOT');
     }
     // Past the size that failed (same sign), show the largest that worked; refined when the drag ends.
     if (c.good !== null && c.bad !== null && Math.sign(v) === Math.sign(c.bad) && Math.abs(v) >= Math.abs(c.bad)) {
@@ -7965,7 +8044,7 @@ export async function mount(root, backend) {
       clearPreview();
       drawOverlays();
       setState('failed');
-      setHud(`${v < 0 ? 'CHAMFER' : 'ROUND'} FAILED`);
+      setHud(`${v < 0 ? 'CHAMFER' : 'FILLET'} FAILED`);
       $('blend-hint').textContent = say(e);
       return;
     }
@@ -7980,7 +8059,7 @@ export async function mount(root, backend) {
     for (const b of more) if (b) showPreviewBody(b);
     const at = c.vars.includes(c.dragVar) ? ` · POINT ${c.vars.indexOf(c.dragVar) + 1} ${v < 0 ? 'D' : 'R'} ${(Math.abs(v) * c.dragVar.scale).toFixed(2)}` : '';
     // Plasticity's tag is the plain value with its unit ("7.76 mm"), negative for a chamfer.
-    setHud(c.turning ? `${+c.angle.toFixed(1)}°` : v > 0 && c.shape === 'full' ? 'FULL ROUND' : `${len(v)} ${U()}${at}`);
+    setHud(c.turning ? `${+c.angle.toFixed(1)}°` : v > 0 && c.shape === 'full' ? 'FULL' : `${len(v)} ${U()}${at}`);
     if (n === c.sent) setState('updated');
     // The fillet seam readout (live system, beyond Plasticity): once the preview rests, what the
     // round reaches where it meets its neighbours.
@@ -8995,9 +9074,9 @@ export async function mount(root, backend) {
     placeOutline(origin, normal);
     showSnap(null);
     $('distance').disabled = false;
-    $('pp-hint').textContent = 'DRAG THE DOT · Q JOIN · W CUT · B NEW';
+    $('pp-hint').textContent = 'MOVE THE DOT.';
     setTarget(target ? label(target) : cplane.name);
-    setHud('+0.00');
+    setHud(`${len(0)} ${U()}`);
     renderOutliner();
   }
   function setOps(outcome) { for (const b of $$('[data-op]')) b.setAttribute('aria-pressed', b.dataset.op === outcome); }
@@ -9036,7 +9115,7 @@ export async function mount(root, backend) {
       previewGroup.add(m);
     }
     setOps(p.outcome);
-    setHud(p.outcome === 'none' ? fmt(c.distance) : `${fmt(c.distance)} ${p.outcome.toUpperCase()}`);
+    setHud(`${len(c.distance)} ${U()}`);
     if (n === c.sent) setState('updated');
   }
   function setOperation(op) {
@@ -9232,14 +9311,23 @@ export async function mount(root, backend) {
       const x = frameFor(h.normal);
       return { plane: { o: h.origin.clone(), n: h.normal.clone(), x, y: new THREE.Vector3().crossVectors(h.normal, x), target: h.target, face: h.face }, uv: FREE3D[c.id] ? new THREE.Vector3() : new THREE.Vector2(), snap: h.snap };
     }
-    if (FREE3D[c.id]) return drawPoint3d(e);
+    // Plasticity's 2D Snapping (Planes menu): "picked points are projected onto the active CPlane
+    // instead of free 3D space". The tools that draw in 3D then draw in their plane, as the others do.
+    const flat = !!FREE3D[c.id] && view.snap2d;
+    if (FREE3D[c.id] && !flat) return drawPoint3d(e);
+    if (flat) { const p = drawPointFlat(e); return p && { ...p, uv: new THREE.Vector3(p.uv.x, p.uv.y, 0) }; }
+    return drawPointFlat(e);
+  }
+  function drawPointFlat(e) {
+    const c = cmd;
     ray(e);
     const { o, n, x, y } = c.plane;
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, o);
     const at = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
     if (!at) return null;
-    const from = c.pts?.length && c.pts.at(-1)?.isVector2 ? o.clone().addScaledVector(x, c.pts.at(-1).x).addScaledVector(y, c.pts.at(-1).y) : null;
-    let s = e.altKey ? null : snapNear(e, shownMeshes(), plane, from);
+    const from = c.pts?.length && (c.pts.at(-1)?.isVector2 || c.pts.at(-1)?.isVector3) ? o.clone().addScaledVector(x, c.pts.at(-1).x).addScaledVector(y, c.pts.at(-1).y) : null;
+    // 2D Snapping: a snap off the plane counts too, and drops onto the plane (below).
+    let s = e.altKey ? null : view.snap2d ? snapNear(e, shownMeshes(), null, from, n) : snapNear(e, shownMeshes(), plane, from);
     // Tan/Tan: a line begun on a circle or arc may end touching another one, its start sliding
     // round the first so the line touches both.
     if (c.id === 'line' && c.pts.length === 1) {
@@ -9247,7 +9335,7 @@ export async function mount(root, backend) {
       if (t) {
         c.tanOrig ??= c.pts[0].clone();
         const ds = new THREE.Vector3(...t.start).sub(o);
-        c.pts[0] = new THREE.Vector2(ds.dot(x), ds.dot(y));
+        c.pts[0] = c.pts[0].isVector3 ? new THREE.Vector3(ds.dot(x), ds.dot(y), 0) : new THREE.Vector2(ds.dot(x), ds.dot(y));
         s = t;
       } else if (c.tanOrig) { c.pts[0] = c.tanOrig; c.tanOrig = null; }
     }
@@ -9954,7 +10042,7 @@ export async function mount(root, backend) {
       if (c.step < 3) return toast('CLICK THE AXIS AND THE RADIUS FIRST');
       // The angle is the climb: keeping the length and radius, it sets the turns.
       if (k === 'angle') {
-        if (!(v > 0 && v < 90)) return toast('THE ANGLE MUST BE BETWEEN 0 AND 90');
+        if (!(v > 0 && v < 90)) return toast('USE AN ANGLE BETWEEN 0 AND 90.');
         return set('turns', c.length / (2 * Math.PI * c.radius * Math.tan(v * DEG)));
       }
       set(k, v);
@@ -10107,23 +10195,15 @@ export async function mount(root, backend) {
     c.gizmo.lead = 48; // Plasticity's Extrude shaft runs on past the distance (its minShaft; length inferred)
     c.gizmo.parseInput = parseDistanceEntry;
     c.gizmo.onStart = () => { controls.enabled = false; c.auto = false; c.dragVar = null; };
-    // The angle (race) dot on the tip and the thickness dot at the base, both across the extrude
-    // direction. The angle dot's offset is how far the side leans over the distance; typed digits
-    // while it follows (A) are degrees.
+    // Plasticity's angle (race) handle: a white ring on the distance dot, dragged round it (Ctrl
+    // snaps to 5 degrees). The thickness handle stands at the base, across the extrude direction.
     const snapTo = (v, s) => (snapping(lastPointer) ? Math.round(v / s) * s : v);
-    c.angleDot = dot(src.at, src.normal, v => {
-      const d = Math.abs(c.distance);
-      if (!(d > 1e-9)) return;
-      const typedDeg = c.angleDot.text && v !== c.angleDot.original;
-      const deg = typedDeg ? v : Math.atan2(v, d) / DEG;
-      setExtrudeShape({ angle: +Math.max(-89, Math.min(89, snapTo(deg, 1))).toFixed(2) });
-    }, null, 'ring');
-    c.angleDot.onText = t => setHud(`ANGLE ° ${t}_`);
+    c.gizmo.enableAngle(c.angle, a => { setExtrudeShape({ angle: +a.toFixed(2) }); setHud(`${+a.toFixed(1)}°`); }, [-89, 89]);
     // Plasticity's thickness handle: a yellow square on a short shaft in the face's plane.
     c.thickDot = dot(src.at, src.normal, v => setExtrudeShape({ thickness: Math.abs(snapTo(v, gridStep())) }), null, 'square');
     c.thickDot.onText = t => setHud(`THICKNESS ${t}_`);
-    for (const g of [c.angleDot, c.thickDot]) g.onStart = () => { controls.enabled = false; c.auto = false; };
-    c.extraGizmos = () => [c.angleDot, c.thickDot];
+    c.thickDot.onStart = () => { controls.enabled = false; c.auto = false; };
+    c.extraGizmos = () => [c.thickDot];
     c.placeShapeDots = () => {
       const dir = (c.direction ?? c.src.normal).clone().normalize();
       const pick = c.src.x ?? (Math.abs(dir.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0));
@@ -10131,16 +10211,10 @@ export async function mount(root, backend) {
       if (side.lengthSq() < 1e-12) side.set(1, 0, 0).addScaledVector(dir, -dir.x);
       side.normalize();
       const across = new THREE.Vector3().crossVectors(dir, side).normalize();
-      const tip = c.pivot.clone().addScaledVector(dir, c.distance);
-      c.angleDot.visible = c.distance !== 0;
-      if (!c.angleDot.busy) { c.angleDot.setFrame(tip, side); c.angleDot.render(Math.abs(c.distance) * Math.tan(c.angle * DEG)); }
-      else c.angleDot.position.copy(tip);
+      if (c.gizmo.state !== 'angle') c.gizmo.angle = c.angle;
       if (!c.thickDot.busy) { c.thickDot.setFrame(c.pivot, across); c.thickDot.render(c.thickness); }
     };
     c.placeShapeDots();
-    // Plasticity hangs the angle (race) handle on the distance knob, which stands a fixed stretch
-    // past the tip: it follows the knob as the view zooms.
-    c.frameStep = () => { if (c.angleDot.visible) c.gizmo.knob.getWorldPosition(c.angleDot.position); };
     c.onSelection = () => {
       drawOverlays();
       // The default command goes when the selection changes; a new region brings its own.
@@ -10150,9 +10224,8 @@ export async function mount(root, backend) {
     };
     c.key = action => {
       if (action === 'distance') { c.auto = false; c.gizmo.activate(lastPointer); return true; }
-      // A and Shift+T: the angle or thickness dot follows the cursor until a click; typing sets it
-      // exactly (degrees for the angle). Before any distance the angle is typed only.
-      if (action === 'angle' && c.distance !== 0) { c.auto = false; c.angleDot.activate(lastPointer); setHud('MOVE FOR THE ANGLE · CLICK TO SET, OR TYPE IT'); return true; }
+      // Shift+T: the thickness dot follows the cursor until a click; typing sets it exactly. A: the
+      // angle is typed (or drag the ring on the dot).
       if (action === 'thickness') { c.auto = false; c.thickDot.activate(lastPointer); setHud('MOVE FOR THE THICKNESS · CLICK TO SET, OR TYPE IT'); return true; }
       if (action === 'angle') {
         c.auto = false;
@@ -10234,8 +10307,8 @@ export async function mount(root, backend) {
     };
     c.finish = () => commitExtrude();
     c.abort = () => endCmd('cancelled');
-    c.cleanup = () => { c.gizmo?.dispose(); c.angleDot?.dispose(); c.thickDot?.dispose(); clearPreview(); };
-    setHud(auto ? 'DRAG THE DOT · E EXTRUDE' : 'DRAG THE DOT · D · A ⇧T S · Q W ⇧E ⇧Q B');
+    c.cleanup = () => { c.gizmo?.dispose(); c.thickDot?.dispose(); clearPreview(); };
+    setHud('MOVE THE DOT');
   }
   function setExtrudeOps() {
     for (const b of $$('[data-xop]')) b.setAttribute('aria-pressed', cmd?.id === 'extrude' && cmd.op === b.dataset.xop);
@@ -10287,7 +10360,7 @@ export async function mount(root, backend) {
   async function previewExtrude() {
     const c = cmd;
     const n = ++c.sent;
-    if (!c.distance) { clearPreview(); setState('none'); return setHud('+0.00'); }
+    if (!c.distance) { clearPreview(); setState('none'); return setHud(`${len(0)} ${U()}`); }
     setState('updating');
     const t0 = performance.now();
     let p;
@@ -10319,7 +10392,7 @@ export async function mount(root, backend) {
     // An extrude of several curves: a sheet for each.
     for (const more of p.more ?? []) { const m = meshOf(more, phantom.add.face, phantom.add.edge); m.renderOrder = 5; previewGroup.add(m); }
     $('ex-outcome').textContent = p.outcome.toUpperCase();
-    setHud(`${fmt(c.distance)} ${p.outcome === 'none' ? '' : p.outcome.toUpperCase()}`.trim());
+    setHud(`${len(c.distance)} ${U()}`);
     if (n === c.sent) setState('updated');
   }
   async function commitExtrude() {
@@ -10594,7 +10667,7 @@ export async function mount(root, backend) {
     $('off-angle').value = 0;
     renderGrow();
     c.onSelection();
-    setHud(auto ? 'DRAG THE DOT · D' : 'DRAG THE DOT, OR D AND TYPE');
+    setHud('MOVE THE DOT');
   }
   function setOffsetDistance(d, fromGizmo = true) {
     const c = cmd;
@@ -10626,7 +10699,7 @@ export async function mount(root, backend) {
   function renderGrow() {
     for (const b of root.querySelectorAll('[data-grow]')) b.setAttribute('aria-pressed', String(b.dataset.grow === (cmd?.grow ?? 'moving')));
   }
-  const offsetText = c => `${fmt(c.distance)}${c.angle ? ` · ${c.angle}°` : ''}${c.grow !== 'moving' ? ` · ${c.grow.toUpperCase()}` : ''}`;
+  const offsetText = c => `${len(c.distance)} ${U()}${c.angle ? ` · ${c.angle}°` : ''}`;
   async function previewOffsetCmd() {
     const c = cmd;
     if (c?.id !== 'offset') return;
@@ -10716,10 +10789,14 @@ export async function mount(root, backend) {
     if (!ids.length) return toast(`SELECT A CURVE TO ${offset ? 'OFFSET' : 'FILLET'}`);
     if (!backend.addCurves || (!offset && !backend.replaceCurves)) return toast(`${toolInfo(id).label} IS NOT IN THIS BUILD YET`);
     const field = offset ? 'oc-d' : 'fc-r', hint = offset ? 'oc-hint' : 'fc-hint';
+    // Slot (manual): the field is the slot's Width, twice the offset to each side.
+    const wide = () => offset && cmd?.slot ? 2 : 1;
     // Offset Curve's S (lock distances: both sides) and F (freestyle: a click sets the distance).
     const c = cmd = { id, ids, out: null, both: false, placing: false, slot: false, combined: false, gizmo: null };
     lastTool = id;
     showTool(id);
+    // Fillet Curve starts with nothing rounded, as Plasticity's: the dot (or D, C, Radius) sets it.
+    if (!offset) $(field).value = 0;
     setState('none');
     setTarget(ids.length === 1 ? curveLabel(ids[0]) : `${ids.length} CURVES`);
     const corner = () => OFFSET_CORNERS.find(k => $(`oc-${k}`).getAttribute('aria-pressed') === 'true') ?? 'linear';
@@ -10731,7 +10808,7 @@ export async function mount(root, backend) {
       return closed.length > 1 ? [...list.filter(x => !isClosed(x)), ...unionLoops(closed)] : list;
     };
     c.each = () => ids.flatMap(cid => {
-      const src = curveById(cid), d = num(field);
+      const src = curveById(cid), d = num(field) / wide();
       // Fillet Curve: a negative distance (the dot dragged out of the corner, or C) chamfers.
       if (!offset) return [filletCurve(src, Math.abs(d), null, d < 0)];
       // Offset Region O: an open curve becomes a slot round it, closed by half circles.
@@ -10740,14 +10817,15 @@ export async function mount(root, backend) {
     });
     c.preview = () => {
       clearPreview();
-      c.gizmo?.render(num(field));
+      c.gizmo?.render(num(field) / wide());
       for (const [k, on] of [['oc-lock', c.both], ['oc-free', c.placing], ['oc-slot', c.slot], ['oc-combine', c.combined]]) if (offset) $(k).setAttribute('aria-pressed', String(on));
+      if (!offset && !num(field)) { c.out = null; $(hint).textContent = `${ids.length} CURVE${ids.length > 1 ? 'S' : ''}`; setState('none'); return setHud('MOVE THE DOT'); }
       try {
         c.out = c.compute();
         showCurvePreview(c.out);
         $(hint).textContent = `${ids.length} CURVE${ids.length > 1 ? 'S' : ''}`;
         if (!offset) $('fc-shape').textContent = num(field) < 0 ? 'CHAMFER' : 'ROUND';
-        setHud(c.placing ? 'CLICK WHERE THE OFFSET GOES' : !offset ? `${num(field) < 0 ? 'CHAMFER' : 'FILLET'} ${len(Math.abs(num(field)))} ${U()}` : `${toolInfo(id).label} ${len(num(field))} ${U()}${offset ? ` · ${corner().toUpperCase()}${c.both ? ' · BOTH SIDES' : ''}${c.slot ? ' · SLOT' : ''}${c.combined ? ' · COMBINED' : ''}` : ''}`);
+        setHud(c.placing ? 'CLICK WHERE THE OFFSET GOES' : !offset ? (num(field) ? `${len(num(field))} ${U()}` : 'MOVE THE DOT') : `${toolInfo(id).label} ${len(num(field))} ${U()}${offset ? ` · ${corner().toUpperCase()}${c.both ? ' · BOTH SIDES' : ''}${c.slot ? ' · SLOT' : ''}${c.combined ? ' · COMBINED' : ''}` : ''}`);
         setState('updated');
       } catch (e) { c.out = null; $(hint).textContent = say(e); setHud(`${toolInfo(id).label} FAILED`); setState('failed'); }
     };
@@ -10758,7 +10836,7 @@ export async function mount(root, backend) {
         const mid = pts[Math.floor(pts.length / 2)], ahead = curve2d(offsetCurve(src, 1, corner()));
         const near = ahead.reduce((a, b) => (b.distanceTo(mid) < a.distanceTo(mid) ? b : a));
         const dir = lift(f, near).sub(lift(f, mid)).normalize();
-        c.gizmo = dot(lift(f, mid), dir, v => { $(field).value = +v.toFixed(3); c.preview(); });
+        c.gizmo = dot(lift(f, mid), dir, v => { $(field).value = +(v * wide()).toFixed(3); c.preview(); });
       } catch { c.gizmo = null; }
     } else {
       // Plasticity's yellow dot on the first corner, pointing into it along the bisector:
@@ -10770,7 +10848,7 @@ export async function mount(root, backend) {
         const u = lift(f, { x: prev[0], y: prev[1] }).sub(at), w = lift(f, { x: next[0], y: next[1] }).sub(at);
         if (u.length() < 1e-9 || w.length() < 1e-9) continue;
         const dir = u.normalize().add(w.normalize());
-        if (dir.length() > 1e-6) c.gizmo = dot(at, dir.normalize(), v => { $(field).value = +v.toFixed(3); c.preview(); });
+        if (dir.length() > 1e-6) c.gizmo = dot(at, dir.normalize(), v => { $(field).value = +((c.sign ? c.sign * Math.abs(v) : v) * wide()).toFixed(3); c.preview(); }, () => { c.sign = 0; });
       }
     }
     c.click = e => {
@@ -10780,7 +10858,7 @@ export async function mount(root, backend) {
       const p = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(f.n, f.o), new THREE.Vector3());
       if (!p) return true;
       const d = p.sub(f.o);
-      try { $(field).value = +offsetThrough(src, [d.dot(f.x), d.dot(f.y)], corner()).toFixed(3); }
+      try { $(field).value = +(offsetThrough(src, [d.dot(f.x), d.dot(f.y)], corner()) * wide()).toFixed(3); }
       catch (err) { toast(say(err)); return true; }
       c.placing = false;
       c.preview();
@@ -10795,11 +10873,13 @@ export async function mount(root, backend) {
       }
       if (offset && action === 'lock') { c.both = !c.both; c.preview(); return true; }
       if (offset && action === 'combine') { c.combined = !c.combined; c.preview(); return true; }
-      if (offset && action === 'slot') { c.slot = !c.slot; c.preview(); return true; }
+      if (offset && action === 'slot') { c.slot = !c.slot; $(field).value = +(num(field) * (c.slot ? 2 : 0.5)).toFixed(3); slotLabel(); c.preview(); return true; }
       if (offset && action === 'freestyle') { c.placing = !c.placing; c.preview(); return true; }
       if (!offset && (action === 'radius' || action === 'chamfer')) {
-        // D types the fillet distance, C the chamfer distance (manual: Fillet Curve).
+        // D sets the fillet distance, C the chamfer distance, by moving the cursor (manual: Fillet
+        // Curve); a number typed meanwhile enters it exactly.
         const chamfer = action === 'chamfer';
+        if (c.gizmo) { c.sign = chamfer ? -1 : 1; c.gizmo.activate(lastPointer); return true; }
         c.entry = { label: chamfer ? 'CHAMFER DISTANCE' : 'FILLET DISTANCE', text: '', apply: v => { $(field).value = chamfer ? -Math.abs(v) : Math.abs(v); c.preview(); } };
         setHud(`${chamfer ? 'CHAMFER' : 'FILLET'} DISTANCE _`);
         return true;
@@ -10810,6 +10890,7 @@ export async function mount(root, backend) {
       return true;
     };
     c.finish = async () => {
+      if (!c.out && !offset && !num(field)) return endCmd('cancelled');
       if (!c.out) return toast($(hint).textContent);
       try {
         const { ids: made } = offset ? await backend.addCurves(c.out) : await backend.replaceCurves(ids, c.out);
@@ -10819,7 +10900,8 @@ export async function mount(root, backend) {
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
-    c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); };
+    const slotLabel = () => { if (offset) $(field).previousElementSibling.textContent = c.slot ? 'WIDTH' : 'DISTANCE'; };
+    c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); if (offset && c.slot) { $(field).value = +(num(field) / 2).toFixed(3); c.slot = false; slotLabel(); } };
     c.preview();
   }
 
@@ -10846,7 +10928,7 @@ export async function mount(root, backend) {
         c.out = c.compute();
         showCurvePreview(c.out);
         $('ov-hint').textContent = `${picked.length} VERT${picked.length > 1 ? 'ICES' : 'EX'} ON ${curves.length} CURVE${curves.length > 1 ? 'S' : ''}`;
-        setHud(`OFFSET VERTEX ${len(num('ov-d'))} ${U()}`);
+        setHud(`${len(num('ov-d'))} ${U()}`);
         setState('updated');
       } catch (e) { c.out = null; $('ov-hint').textContent = say(e); setHud('OFFSET VERTEX FAILED'); setState('failed'); }
     };
@@ -11053,12 +11135,12 @@ export async function mount(root, backend) {
       c.gizmo?.render(value());
       const v = value(), shape = v < 0 ? 'CHAMFER' : 'ROUND';
       $('fv-shape').textContent = shape;
-      if (!v) { c.out = null; setState('none'); return setHud('DRAG THE DOT · D C'); }
+      if (!v) { c.out = null; setState('none'); return setHud('MOVE THE DOT'); }
       try {
         c.out = c.compute();
         showCurvePreview(c.out);
         $('fv-hint').textContent = `${picked.length} VERT${picked.length > 1 ? 'ICES' : 'EX'} ON ${curves.length} CURVE${curves.length > 1 ? 'S' : ''}`;
-        setHud(`${shape} ${len(Math.abs(v))} ${U()}`);
+        setHud(`${len(v)} ${U()}`);
         setState('updated');
       } catch (e) { c.out = null; $('fv-hint').textContent = say(e); setHud(`${shape} FAILED`); setState('failed'); }
     };
@@ -11071,12 +11153,14 @@ export async function mount(root, backend) {
         const at = lift(f, { x: here[0], y: here[1] });
         const u = lift(f, { x: prev[0], y: prev[1] }).sub(at).normalize(), w = lift(f, { x: next[0], y: next[1] }).sub(at).normalize();
         const dir = u.add(w);
-        if (dir.length() > 1e-9) c.gizmo = dot(at, dir.normalize(), v => { $('fv-r').value = +v.toFixed(3); c.preview(); });
+        if (dir.length() > 1e-9) c.gizmo = dot(at, dir.normalize(), v => { $('fv-r').value = +(c.sign ? c.sign * Math.abs(v) : v).toFixed(3); c.preview(); }, () => { c.sign = 0; });
       }
     }
     c.key = action => {
       if (action !== 'distance' && action !== 'chamfer') return false;
       const chamfer = action === 'chamfer';
+      // By moving the cursor, as the manual has it; a number typed meanwhile enters it exactly.
+      if (c.gizmo) { c.sign = chamfer ? -1 : 1; c.gizmo.activate(lastPointer); return true; }
       c.entry = { label: chamfer ? 'CHAMFER DISTANCE' : 'FILLET DISTANCE', text: '', apply: v => { $('fv-r').value = chamfer ? -Math.abs(v) : Math.abs(v); c.preview(); } };
       setHud(`${chamfer ? 'CHAMFER' : 'FILLET'} DISTANCE _`);
       return true;
@@ -12020,7 +12104,7 @@ export async function mount(root, backend) {
           const [first, ...more] = rims.map(run), count = rims.reduce((k, r) => k + r.length, 0);
           c.any = { body: c.body, edges: first.edges, distance: d, side: 0, away: first.away, ...(more.length && { more }) };
           $('oe-hint').textContent = `${count} EDGE${count > 1 ? 'S' : ''} ROUND ${picked.length > 1 ? `${picked.length} FACES` : `CURVED FACE ${picked[0]}`} · ROUND CORNERS`;
-          livePreview(c, () => backend.previewOffsetEdges(c.any), b => { showPreviewBody(b); setHud(`OFFSET FACE LOOP ${len(d)} ${U()} · CURVED FACE`); }, 'oe-hint');
+          livePreview(c, () => backend.previewOffsetEdges(c.any), b => { showPreviewBody(b); setHud(`${len(d)} ${U()}`); }, 'oe-hint');
           return;
         }
         if (!loop && (!sides.length || (sides.length === 1 && (d < 0 || c.both)))) {
@@ -12030,7 +12114,7 @@ export async function mount(root, backend) {
           c.any = { body: c.body, edges: picked, distance: Math.abs(d), side: c.both ? 2 : !sides.length && d < 0 ? 1 : 0, away: !c.both && sides.length ? sides[0] : null };
           const how = c.both ? 'BOTH SIDES' : sides.length ? 'THE CURVED SIDE' : d < 0 ? 'THE OTHER SIDE' : 'ONE SIDE';
           $('oe-hint').textContent = `${picked.length} EDGE${picked.length > 1 ? 'S' : ''} ON ${how} · ROUND CORNERS${c.both ? '' : ' · − FOR THE OTHER SIDE, S FOR BOTH'}`;
-          livePreview(c, () => backend.previewOffsetEdges(c.any), b => { showPreviewBody(b); setHud(`OFFSET EDGE ${len(d)} ${U()} · ${how}`); }, 'oe-hint');
+          livePreview(c, () => backend.previewOffsetEdges(c.any), b => { showPreviewBody(b); setHud(`${len(d)} ${U()}`); }, 'oe-hint');
           return;
         }
         if (c.both) {
@@ -12048,7 +12132,7 @@ export async function mount(root, backend) {
       } catch (e) { c.shapes = null; $('oe-hint').textContent = say(e); setState('failed'); return; }
       showCurvePreview(c.shapes);
       $('oe-hint').textContent = `${c.shapes.length} ${loop ? 'LOOP' : 'OFFSET'}${c.shapes.length > 1 ? 'S' : ''} ON FACE${c.faces.length > 1 ? 'S' : ''} ${c.faces.join(' AND ')}${loop ? (picked.length > 1 ? ` · I FOR ${c.individual ? 'COMBINED' : 'INDIVIDUAL'}` : '') : (sides.length > 1 || backend.previewOffsetEdges) && !c.both ? ' · − FOR THE OTHER FACE, S FOR BOTH' : ''}`;
-      livePreview(c, () => backend.previewImprint(c.request()), b => { showPreviewBody(b); showCurvePreview(c.shapes); setHud(`${loop ? 'OFFSET FACE LOOP' : 'OFFSET EDGE'} ${len(d)} ${U()} · ${c.both ? 'BOTH SIDES' : c.corner.toUpperCase()}`); }, 'oe-hint');
+      livePreview(c, () => backend.previewImprint(c.request()), b => { showPreviewBody(b); showCurvePreview(c.shapes); setHud(`${len(d)} ${U()}`); }, 'oe-hint');
     };
     c.request = () => ({ body: c.body, faces: c.faces, curves: [], tools: { shapes: c.shapes } });
     // As in Plasticity, the pointer sets the distance until one is typed: how far the point under it
@@ -15228,15 +15312,14 @@ export async function mount(root, backend) {
       const row = document.createElement('div');
       row.className = 'row-item mat-row';
       row.draggable = true;
-      row.title = 'Hover to light the bodies using it, double-click to edit it, drag onto a body to give it this material';
+      row.title = 'Hover: show the bodies that use it. Double-click: edit it. Right-click: select all with this material. Drag: give it to a body.';
       row.innerHTML = `<span class="sw"></span><span class="name"></span><span class="tag">${users.length}</span>`;
       paintSwatch(row.firstChild, m);
       row.children[1].textContent = m.name;
       const bodiesOf = () => users.filter(k => typeof k === 'number' && bodyOf(k));
       row.onpointerenter = () => { boxHover = bodiesOf().map(body => ({ kind: 'solid', body })); drawOverlays(); };
       row.onpointerleave = () => { boxHover = []; drawOverlays(); };
-      row.ondblclick = () => {
-        if (cmd) return toast('FINISH THE COMMAND FIRST');
+      const selectUsers = () => {
         boxHover = [];
         sel.clear();
         for (const k of users) {
@@ -15244,8 +15327,14 @@ export async function mount(root, backend) {
           else { const c = curveKeyId(k); if (curveById(c)) sel.add({ kind: 'curve', id: c }); }
         }
         selectionChanged();
+      };
+      row.ondblclick = () => {
+        if (cmd) return toast('FINISH THE COMMAND FIRST');
+        selectUsers();
         startMaterial();
       };
+      // Plasticity's Materials: "Right-clicking a material opens 'Select All with This Material'".
+      row.oncontextmenu = e => { e.preventDefault(); openOMenu(e, [['SELECT ALL WITH THIS MATERIAL', () => { if (cmd) return toast('FINISH THE COMMAND FIRST'); selectUsers(); }]]); };
       row.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-material', JSON.stringify({ used: m.id })); e.dataTransfer.effectAllowed = 'copy'; };
       out.append(row);
     }
@@ -15268,6 +15357,75 @@ export async function mount(root, backend) {
     catch (err) { toast(say(err)); }
   };
   for (const t of $$('[data-libdrag]')) t.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-material', JSON.stringify({ library: Number(t.dataset.libdrag) })); e.dataTransfer.effectAllowed = 'copy'; };
+  // ONLINE: ambientCG's materials, from the list kept in the app; nothing is fetched until it is opened.
+  let onlineRows = null, onlineShown = 40;
+  const drawOnline = () => {
+    if (!onlineRows) return;
+    const { total, items } = searchOnline(onlineRows, { query: $('online-search').value, kind: $('online-kind').value, limit: onlineShown });
+    $('online-count').textContent = total ? `${items.length} OF ${total}` : 'NO RESULTS';
+    $('online-more').hidden = items.length >= total;
+    $('online-grid').replaceChildren(...items.map(e => {
+      const t = document.createElement('div');
+      t.className = 'mat-tile online-tile';
+      t.dataset.online = e.id;
+      if (scanOf(onlineSetId(e.id))) t.classList.add('have');
+      t.title = `${e.title}. ambientCG ${e.id}. CC0. Size: ${e.size} mm${e.measured ? '' : ' (not measured)'}. Click to download. The selected bodies get this material.`;
+      const img = document.createElement('img');
+      img.className = 'sw'; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.src = thumbUrl(e.id);
+      const nm = document.createElement('span');
+      nm.className = 'nm'; nm.textContent = e.label;
+      t.append(img, nm);
+      t.onclick = () => takeOnline(e, t).catch(err => { t.classList.remove('busy'); toast('DOWNLOAD FAILED. TRY AGAIN.'); });
+      return t;
+    }));
+  };
+  $('online-open').onclick = async () => {
+    const open = $('online-body').hidden;
+    $('online-body').hidden = !open;
+    $('online-open').setAttribute('aria-pressed', String(open));
+    if (!open || onlineRows) return;
+    onlineRows = (await import('./materials/ambientcgIndex.js')).AMBIENTCG;
+    for (const k of kindsOf(onlineRows)) { const o = document.createElement('option'); o.value = k; o.textContent = k; $('online-kind').append(o); }
+    drawOnline();
+  };
+  $('online-kind').onchange = () => { onlineShown = 40; drawOnline(); };
+  $('online-search').oninput = () => { onlineShown = 40; drawOnline(); };
+  $('online-more').onclick = () => { onlineShown += 40; drawOnline(); };
+  /** An online material: its maps are fetched once and kept as a set of this file; the selected bodies take it. */
+  async function takeOnline(entry, tile) {
+    if (cmd) return toast('FINISH THE COMMAND FIRST');
+    if (tile.classList.contains('busy')) return;
+    let set = scanOf(onlineSetId(entry.id));
+    if (!set) {
+      tile.classList.add('busy');
+      toast(`DOWNLOADING ${entry.title}`);
+      const files = await Promise.all(mapUrls(entry).map(async m => {
+        const r = await fetch(m.url, { referrerPolicy: 'no-referrer', credentials: 'omit' });
+        if (!r.ok) throw new Error(`ambientCG answered ${r.status} for ${entry.id}`);
+        return new File([await r.blob()], m.name, { type: 'image/jpeg' });
+      }));
+      const got = await importTextureSet(files);
+      set = registerScan({ id: onlineSetId(entry.id), name: entry.title, source: 'ambientCG', asset: entry.id, size: entry.size, holes: got.holes, color: got.color, normal: got.normal, arm: got.arm });
+      fillScanMenu();
+      tile.classList.remove('busy');
+      tile.classList.add('have');
+    }
+    const ids = [...new Set(sel.solids)].filter(id => !org.locked.has(id));
+    if (cmd) return toast(`${set.name} DOWNLOADED. FIND IT IN SURFACE.`);
+    if (!ids.length) return toast(`${set.name} DOWNLOADED. SELECT A BODY, THEN CLICK AGAIN.`);
+    // The bodies share one material on the set: white under the scan's own colour, its maps deciding the rest.
+    let mat = [...materials.values()].find(m => m.scan === set.id && m.online === entry.id && !m.edited && [...materialOf.values()].includes(m.id));
+    if (!mat) {
+      mat = newMaterial(nextMaterial++, { name: set.name, color: '#ffffff', metalness: entry.maps.includes('m') ? 1 : 0, scan: set.id, textureScale: set.size, roughness: 1 });
+      mat.id ??= nextMaterial - 1;
+      mat.online = entry.id;
+      materials.set(mat.id, mat);
+    }
+    for (const id of ids) materialOf.set(id, mat.id);
+    for (const k of [...materials.keys()]) if (![...materialOf.values()].includes(k)) materials.delete(k);
+    materialsChanged();
+    toast(`${set.name} ON ${ids.length === 1 ? label(ids[0]) : `${ids.length} BODIES`}`);
+  }
   /**
    * A library material given to one body, as a drop from the Materials tab does: bodies given the same
    * untouched library entry share one material; one with its own changes (Studio's editor) gets its own.
@@ -15614,11 +15772,83 @@ export async function mount(root, backend) {
     sync();
   }
 
+  /**
+   * Measure Continuity on surfaces: the faces on the selected edges (two edges that touch, or one
+   * edge between two faces) compared along the edge. Continuity G0 / G1 / G2 (Tab) sets what the
+   * comb and the marks show; OK keeps the result under Measurements in the Outliner. The scales'
+   * starting values and the marks' exact rules are inferred (the manual names them only).
+   */
+  function startSeamContinuity(edges) {
+    if (!backend.edgeFaces) return toast('MEASURE CONTINUITY ON SURFACES IS NOT IN THIS BUILD YET');
+    const c = cmd = { id: 'measure-continuity', seam: true, level: 'G1', maxes: true, samples: null };
+    lastTool = 'measure-continuity';
+    showTool('measure-continuity');
+    $('mc-seam').hidden = false;
+    setState('none');
+    const scale = () => ({ G0: Math.max(0, num('mc-s0')), G1: Math.max(0, num('mc-s1')), G2: Math.max(0, num('mc-s2')) });
+    const pending = () => ({ id: 0, kind: 'continuity', level: c.level, scale: scale(), maxes: c.maxes, samples: c.samples });
+    const say2 = text => { $('mc-hint').textContent = text; setHud(text); };
+    c.show = () => {
+      for (const b of $$('[data-mclevel]')) b.setAttribute('aria-pressed', String(b.dataset.mclevel === c.level));
+      $('mc-max').setAttribute('aria-pressed', String(c.maxes));
+      if (!c.samples) return;
+      const r = seamResult(c.samples, c.level);
+      drawMeasures(pending());
+      say2(`${c.level} ${r.ok ? 'OK' : 'NOT OK'} · GAP ${len(r.gap.toFixed(4))} ${U()} · ANGLE ${r.angle.toFixed(3)}° · CURVATURE ${r.bend.toFixed(1)} %`);
+      setState(r.ok ? 'updated' : 'failed');
+    };
+    c.setLevel = g => { c.level = g; c.show(); };
+    c.key = action => {
+      if (action !== 'continuity') return false;
+      c.setLevel(CONTINUITY_LEVELS[(CONTINUITY_LEVELS.indexOf(c.level) + 1) % CONTINUITY_LEVELS.length]);
+      return true;
+    };
+    c.finish = () => {
+      if (!c.samples) return toast($('mc-hint').textContent);
+      const m = { ...pending(), id: nextMeasure++ };
+      measures.push(m);
+      endCmd('committed');
+      measuresChanged();
+      toast(`${measureText(m)} · IN THE OUTLINER, MEASUREMENTS`);
+    };
+    c.abort = () => endCmd('cancelled');
+    c.cleanup = () => drawMeasures();
+    say2('MEASURING');
+    (async () => {
+      const [A, B] = edges.length === 2 ? edges.map(e => ({ body: e.body, edge: e.n })) : [{ body: edges[0].body, edge: edges[0].n }, null];
+      const pts = alongEdge(bodyOf(A.body)?.edges?.[A.edge] ?? [], 12);
+      if (!pts.length) throw new Error('that edge has no length');
+      const at = pts.map(p => p.at), far = (list, away) => list.reduce((b, f) => Math.hypot(...f.middle.map((v, i) => v - away[i])) > Math.hypot(...b.middle.map((v, i) => v - away[i])) ? f : b);
+      const fa = readEdgeFaces(await backend.edgeFaces({ body: A.body, edge: A.edge, points: at }), at.length);
+      let framesA, framesB;
+      if (!B) {
+        if (fa.length < 2) throw new Error('this edge has one surface: select the edge of the other surface also');
+        [framesA, framesB] = [fa[0].frames, fa[1].frames];
+      } else {
+        const fb = readEdgeFaces(await backend.edgeFaces({ body: B.body, edge: B.edge, points: at }), at.length);
+        if (!fa.length || !fb.length) throw new Error('an edge has no surface');
+        // Each edge's own surface: the one that lies away from the other edge.
+        const midB = alongEdge(bodyOf(B.body)?.edges?.[B.edge] ?? [], 1)[0]?.at ?? at[0];
+        framesA = far(fa, midB).frames;
+        framesB = far(fb, at[Math.floor(at.length / 2)]).frames;
+      }
+      if (cmd !== c) return;
+      c.samples = seamSamples(framesA, framesB, pts.map(p => p.tangent)).map(({ at, normal, gap, angle, bend, flat }) => ({ at, normal, gap, angle, bend, flat }));
+      c.show();
+    })().catch(e => { if (cmd === c) { say2(say(e)); setState('failed'); } });
+  }
+
   /** Plasticity's Measure Continuity: click near where two curves meet; G0, G1 or G2 with the numbers. */
   function startMeasureContinuity() {
+    // Plasticity's Measure Continuity: "Select two adjacent, touching surface edges". With one or
+    // two edges selected the surfaces are measured along the edge; with none, two curve ends.
+    const picked = sel.list('edge');
+    if (picked.length === 1 || picked.length === 2) return startSeamContinuity(picked);
     const c = cmd = { id: 'measure-continuity', first: null };
     lastTool = 'measure-continuity';
     showTool('measure-continuity');
+    $('mc-seam').hidden = true;
+    $('mc-hint').textContent = 'SELECT TWO TOUCHING SURFACE EDGES FIRST, OR CLICK TWO CURVE ENDS';
     setState('none');
     setHud('CLICK THE FIRST CURVE NEAR ITS END');
     const endPick = e => {
@@ -17580,7 +17810,7 @@ export async function mount(root, backend) {
     c.preview = () => livePreview(c, async () => {
       try { const b = await backend.previewShell(c.request()); showFailed([]); return b; }
       catch (e) { if (cmd === c) shellCulprits(c.body, num('shell-t')).then(parts => { if (cmd === c) showFailed(parts, `Hollow failed. ${say(e)}`); }); throw e; }
-    }, b => { showPreviewBody(b); setHud(`HOLLOW ${len(num('shell-t'))} ${U()}`); }, 'shell-hint');
+    }, b => { showPreviewBody(b); setHud(`${len(num('shell-t'))} ${U()}`); }, 'shell-hint');
     // Plasticity's yellow dot for the wall: on the first open face (or the solid's first face),
     // dragged inward, D grabbing it from the cursor.
     const setThickness = v => {
@@ -18937,6 +19167,28 @@ export async function mount(root, backend) {
    * Plasticity's Unjoin: the selected body taken apart into its faces (as sheets) or its separate
    * pieces. With faces selected (Unjoin Faces), only those faces come away from their body.
    */
+  /** Plasticity's Unjoin Shells (Alt+J on bodies): every face of each selected solid or sheet becomes a sheet of its own. */
+  async function unjoinShells() {
+    if (cmd) await finish();
+    const ids = targetBodies().filter(id => org.shows(id));
+    if (!ids.length) return toast('SELECT A BODY TO UNJOIN');
+    if (!backend.commitUnjoin) return toast('UNJOIN IS NOT IN THIS BUILD YET');
+    const made = [];
+    try {
+      for (const id of ids) {
+        const tag = label(id);
+        const { ids: pieces, scene: list } = await backend.commitUnjoin({ body: id, faces: true });
+        record(`UNJOIN SHELLS ${tag} ×${pieces.length}`, pieces[0]);
+        await showScene(list);
+        made.push(...pieces);
+      }
+    } catch (e) { toast(say(e)); }
+    if (!made.length) return;
+    sel.clear();
+    for (const id of made) sel.add({ kind: 'solid', body: id });
+    selectionChanged({ quiet: true });
+  }
+
   async function unjoinSelected(faces) {
     if (cmd) await finish();
     const picked = faces ? sel.list('face') : [];
@@ -19631,10 +19883,11 @@ export async function mount(root, backend) {
       // curves they were joined from (as Explode does here: a contour's pieces, a polyline's lines).
       case 'unjoin':
         // Alt+J: Unjoin Faces with faces selected, else Unjoin Curve.
-        // With a whole solid or sheet selected it is Unjoin Shells (each face a sheet when the body is one piece).
+        // With whole solids or sheets selected it is Unjoin Shells: every face its own sheet (manual:
+        // "Separate all Faces from selected Solids or Sheets into individual Faces").
         if (arg === 'key') {
           if (sel.list('face').length && !sel.curves.length) await unjoinSelected(true);
-          else if (!sel.curves.some(curveById) && targetBodies().length) await unjoinSelected(false);
+          else if (!sel.curves.some(curveById) && targetBodies().length) await unjoinShells();
           else await explodeSelected('UNJOIN');
           return true;
         }
@@ -19796,7 +20049,20 @@ export async function mount(root, backend) {
 
   // P-Menu: the file menu under the app's name (Plasticity's P at the top left).
   let recent = store.get('w3d-recent', []);
-  const remember = path => { if (!path) return; recent = [path, ...recent.filter(p => p !== path)].slice(0, 8); store.set('w3d-recent', recent); };
+  // Plasticity's Recent Files: "Hovering shows a preview with thumbnails". A small picture of the
+  // model is kept for each recent file when it is opened or saved here.
+  let recentThumbs = store.get('w3d-recent-thumbs', {});
+  const remember = path => {
+    if (!path) return;
+    recent = [path, ...recent.filter(p => p !== path)].slice(0, 8);
+    store.set('w3d-recent', recent);
+    try {
+      const shot = assetThumb(current.map(b => b.id).filter(id => org.shows(id)), 160);
+      if (shot) recentThumbs[path] = shot;
+      recentThumbs = Object.fromEntries(Object.entries(recentThumbs).filter(([k]) => recent.includes(k)));
+      store.set('w3d-recent-thumbs', recentThumbs);
+    } catch { /* no picture: the name still lists */ }
+  };
   const P_NEEDS = { 'file:new': 'newDocument', 'file:open': 'open', 'import:step': 'importStep', 'file:save': 'save', 'file:save-as': 'saveAs', 'file:save-version': 'saveVersion', 'file:save-startup': 'saveStartupScene', 'asset:insert': 'listAssets', 'app:quit': 'quit' };
   function openPMenu() {
     const menu = $('pmenu');
@@ -19812,7 +20078,22 @@ export async function mount(root, backend) {
     menu.hidden = false;
     $('pmenu-open').setAttribute('aria-expanded', 'true');
     for (const b of menu.querySelectorAll('[data-pm]')) b.onclick = () => { closePMenu(); doAction(b.dataset.pm); };
-    for (const b of menu.querySelectorAll('[data-recent]')) b.onclick = () => { closePMenu(); openFile(decodeURIComponent(b.dataset.recent)); };
+    for (const b of menu.querySelectorAll('[data-recent]')) {
+      const path = decodeURIComponent(b.dataset.recent);
+      b.onclick = () => { closePMenu(); openFile(path); };
+      // The preview: the file's picture and where it is, beside the menu while the pointer is on its name.
+      b.onpointerenter = b.onfocus = () => {
+        let pv = menu.querySelector('.pm-preview');
+        if (!pv) { pv = document.createElement('div'); pv.className = 'pm-preview'; menu.append(pv); }
+        pv.replaceChildren();
+        if (recentThumbs[path]) { const img = document.createElement('img'); img.src = recentThumbs[path]; img.alt = ''; pv.append(img); }
+        else { const none = document.createElement('div'); none.className = 'pm-noshot'; none.textContent = 'NO PREVIEW'; pv.append(none); }
+        const where = document.createElement('span'); where.textContent = path; pv.append(where);
+        pv.style.top = `${b.offsetTop}px`;
+        pv.hidden = false;
+      };
+      b.onpointerleave = b.onblur = () => { const pv = menu.querySelector('.pm-preview'); if (pv) pv.hidden = true; };
+    }
     const v = backend.version ? backend.version() : Promise.resolve(null);
     v.then(n => { const el = $('pm-version'); if (el) el.textContent = `WITNESS 3D ${n ? `V${n}` : '· BROWSER'}`; }, () => {});
   }
@@ -20881,7 +21162,7 @@ export async function mount(root, backend) {
   function fillScanMenu() {
     const group = $('mat-set-list'), sets = customScans();
     group.hidden = !sets.length;
-    group.replaceChildren(...sets.map(sc => { const o = document.createElement('option'); o.value = sc.id; o.textContent = sc.name; o.title = `Imported · ${sc.asset.toUpperCase()}`; return o; }));
+    group.replaceChildren(...sets.map(sc => { const o = document.createElement('option'); o.value = sc.id; o.textContent = sc.name; o.title = sc.source === 'ambientCG' ? `ambientCG ${sc.asset} · CC0 · ${pageUrl(sc.asset)}` : `Imported · ${sc.asset.toUpperCase()}`; return o; }));
   }
   async function restoreAppState() {
     const st = backend.appState ? await backend.appState() : null;
@@ -20991,6 +21272,17 @@ export async function mount(root, backend) {
   // The top bar only shows the brand (P-Menu), context strip, ASK button, and file name.
   // Backend capability checks are done in openPMenu() via P_NEEDS and doAction() handles them directly.
   /** A DXF drawing's curves added on the XY plane as one undo step, then selected. */
+  /** Import an SVG drawing (Plasticity's Import table lists SVG): its shapes as curves on the XY plane. */
+  async function importSvg(text, name) {
+    const { curves, skipped, units } = readSvg(text);
+    if (!curves.length) return toast(`NO CURVES IN ${name.toUpperCase()}`);
+    const { ids } = await backend.addCurves(curves);
+    if (cmd) abort();
+    record(`IMPORT SVG ${name.toUpperCase()}`, ids[0], curveLabel(ids[0]));
+    await curvesChanged(ids);
+    const left = Object.entries(skipped).map(([t, n]) => `${n} ${t}`).join(', ');
+    toast(`${ids.length} CURVE${ids.length > 1 ? 'S' : ''} FROM ${name.toUpperCase()} (${units.toUpperCase()})${left ? ` · NOT READ: ${left}` : ''}`);
+  }
   async function importDxf(text, name) {
     // Text comes in drawn in the Text tool's sans font (its letters as curves).
     const font = await loadFont(0).catch(() => null);
@@ -21022,7 +21314,7 @@ export async function mount(root, backend) {
     await showScene(r.scene);
     toast(`IMPORTED ${file.name.toUpperCase()}`);
   }
-  if (backend.igesSupported === false) $('import-file').accept = '.step,.stp,.dxf,.obj,.png,.jpg,.jpeg';
+  if (backend.igesSupported === false) $('import-file').accept = '.step,.stp,.dxf,.svg,.obj,.png,.jpg,.jpeg';
   $('import-file').onchange = e => fileAction(async () => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -21031,6 +21323,7 @@ export async function mount(root, backend) {
     if (/\.(step|stp)$/i.test(file.name)) return importStepData(file);
     if (/\.(igs|iges)$/i.test(file.name)) return importIGESData(file);
     if (/\.obj$/i.test(file.name)) { if (cmd) await finish(); return startPolySplines({ mesh: parseObj(await file.text()), name: file.name }); }
+    if (/\.svg$/i.test(file.name)) return importSvg(await file.text(), file.name);
     await importDxf(await file.text(), file.name);
   });
 
@@ -21306,6 +21599,7 @@ export async function mount(root, backend) {
   const turntable = { on: false, last: 0 };
   function setTurntable(on) {
     turntable.on = on; turntable.last = 0;
+    syncInstruments?.();
     $('nav')?.classList.toggle('f-spinning', on);
     navMore.querySelector('[data-fnav="turntable"]')?.setAttribute('aria-pressed', String(on));
   }
@@ -21582,6 +21876,7 @@ export async function mount(root, backend) {
   };
   $('stage').onchange = e => { view.stage = e.target.value; applyView(); };
   $('render-edges').onclick = () => { view.renderEdges = !view.renderEdges; applyView(); };
+  $('bounce').addEventListener('input', e => { view.bounce = parseFloat(e.target.value); applyView(); });
   $('denoise').onclick = () => {
     if (!viewRender) return;
     viewRender.denoise = !viewRender.denoise;
@@ -21822,6 +22117,8 @@ export async function mount(root, backend) {
     view.finish[input.dataset.fin] = input.tagName === 'SELECT' ? input.value : parseFloat(input.value);
     applyView();
   });
+  // The controls start on the view's own values (the tone curve is ACES, not the list's first entry).
+  for (const input of $$('[data-fin]')) input.value = view.finish[input.dataset.fin];
   $('bg-select').addEventListener('change', e => { view.background = e.target.value; applyView(); viewRender?.restart(); });
   $('bg-top').addEventListener('input', e => { view.bgTop = e.target.value; applyView(); viewRender?.restart(); });
   $('bg-bottom').addEventListener('input', e => { view.bgBottom = e.target.value; applyView(); viewRender?.restart(); });
@@ -21973,6 +22270,9 @@ export async function mount(root, backend) {
   for (const b of $$('[data-pacont]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setContinuity(b.dataset.pacont);
   for (const b of $$('[data-padir]')) b.onclick = () => cmd?.id === 'project-align' && cmd.setDirection(b.dataset.padir);
   $('pa-vector').onclick = () => cmd?.id === 'project-align' && cmd.key('vector');
+  for (const b of $$('[data-mclevel]')) b.onclick = () => cmd?.id === 'measure-continuity' && cmd.seam && cmd.setLevel(b.dataset.mclevel);
+  for (const id of ['mc-s0', 'mc-s1', 'mc-s2']) $(id).addEventListener('input', () => cmd?.id === 'measure-continuity' && cmd.seam && cmd.show());
+  $('mc-max').onclick = () => { if (cmd?.id === 'measure-continuity' && cmd.seam) { cmd.maxes = !cmd.maxes; cmd.show(); } };
   $('pa-constrain').onclick = () => cmd?.id === 'project-align' && cmd.key('constrain');
   for (const id of ['pa-t', 'pa-blend']) $(id).addEventListener('input', () => cmd?.id === 'project-align' && num('pa-t') > 0 && cmd.preview());
   for (const b of $$('[data-ascont]')) b.onclick = () => cmd?.id === 'align-surface' && cmd.setContinuity(b.dataset.ascont);
@@ -22238,6 +22538,7 @@ export async function mount(root, backend) {
   }
   unitFields();
   applyPrefs();
+  const aoClock = { last: 0, ms: 16, slow: false };
   const modelFrame = () => {
     resize();
     // Squish compresses depth about the orbit target, so it follows the camera's distance to it.
@@ -22259,7 +22560,19 @@ export async function mount(root, backend) {
     placeLoftCallouts();
     placeConstraintBadges();
     placeViewChips();
-    if (!drawShading()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
+    if (!drawShading()) {
+      if (!view.ao) renderer.render(scene, camera);
+      else {
+        // Ambient occlusion in the shader modes: on a GPU that keeps up it is drawn every frame; on
+        // one that doesn't (frames past 36 ms), it waits while the view moves and comes back when
+        // the view is still, so orbiting stays quick.
+        const now = performance.now(), moving = !!viewRender?.moving(camera, false);
+        if (aoClock.last) aoClock.ms += ((now - aoClock.last) - aoClock.ms) * 0.2;
+        aoClock.last = now;
+        if (moving && (aoClock.slow || aoClock.ms > 36)) { aoClock.slow = true; aoClock.last = 0; renderer.render(scene, camera); }
+        else { if (!moving) aoClock.slow = false; renderAO(); }
+      }
+    }
     if (imageWanted) saveFrame();
     // Waiters read the frame now, while the canvas still holds it (render_shot).
     if (frameWaiters.length) { const w = frameWaiters; frameWaiters = []; for (const f of w) f(); }
@@ -22570,6 +22883,7 @@ export async function mount(root, backend) {
         $(id === 'offset-curve' ? 'oc-d' : 'fc-r').value = id === 'offset-curve' ? p.distance : p.radius;
         if (id === 'offset-curve') for (const k of OFFSET_CORNERS) $(`oc-${k}`).setAttribute('aria-pressed', k === (p.corner ?? 'linear'));
         await startTool(id);
+        if (id === 'fillet-curve' && cmd?.id === id) { $('fc-r').value = p.radius; cmd.preview(); }
       } else if (PRIMS[id]) {
         const b = face !== undefined && current.find(x => x.faceRefs?.includes(face));
         const n = b ? b.faceRefs.indexOf(face) : -1, plane = b ? b.facePlanes[n] : null;
@@ -22823,6 +23137,66 @@ export async function mount(root, backend) {
     const b = e.currentTarget; b.disabled = true;
     try { await openWorkspace('studio'); } catch (err) { toast(String(err.message ?? err)); } finally { b.disabled = false; }
   };
+  // Instruments in the viewport (Rendered and Path traced): the light ball aims, dims and tints the
+  // Studio stage's key light, the lens dial sets the focal length, exposure and turntable, and the
+  // material card turns Set Material's values, as in Witness Studio. They are the first controls
+  // for light and camera (the user's ask, 2026-12-11); each drives a row of the right panel, so
+  // every value is there as a number too.
+  const keyInputs = { 'key-az': 'azimuth', 'key-el': 'elevation', 'key-int': 'intensity', 'key-k': 'kelvin' };
+  for (const [id, k] of Object.entries(keyInputs)) {
+    $(id).value = view.key[k];
+    $(id).addEventListener('input', e => { view.key[k] = parseFloat(e.target.value); applyView(); });
+  }
+  $('key-reset').onclick = () => {
+    view.key = { ...KEY_DEFAULTS };
+    for (const [id, k] of Object.entries(keyInputs)) $(id).value = view.key[k];
+    applyView();
+    instruments.light.draw();
+  };
+  const turnBox = document.createElement('input');
+  turnBox.type = 'checkbox';
+  turnBox.addEventListener('change', () => setTurntable(turnBox.checked));
+  const instInputs = {
+    fov: $('fov'), exposure: root.querySelector('[data-fin="exposure"]'), rotate: turnBox,
+    'key-az': $('key-az'), 'key-el': $('key-el'), 'key-int': $('key-int'), 'key-k': $('key-k'),
+    'mat-color': root.querySelector('[data-mat="color"]'), 'mat-rough': root.querySelector('[data-mat="roughness"]'), 'mat-metal': root.querySelector('[data-mat="metalness"]'),
+    'mat-coat': root.querySelector('[data-mat="clearcoat"]'), 'mat-trans': root.querySelector('[data-mat="transmission"]'),
+  };
+  const instruments = mountInstruments($('inst-zone'), id => instInputs[id], {
+    nameOf: () => (cmd?.id === 'material' ? cmd.mat.name : ''),
+    picked: () => cmd?.id === 'material',
+    // Icon buttons only, each with a short tooltip in Simplified Technical English.
+    icons: { lens: icon('inst-lens'), light: icon('inst-light'), orbit: icon('nav-turntable'), lensTitle: 'Lens dial. Set the focal length and the exposure.', lightTitle: 'Light ball. Aim the key light. Set its power and colour.' },
+  });
+  for (const b of Object.values(instruments.toggles)) b.className = 'inst-toggle';
+  // Which instruments stand open is kept for next time; the first time, both do.
+  let instOpen = { lens: true, light: true };
+  try { instOpen = { ...instOpen, ...JSON.parse(localStorage.getItem('w3d-instruments') ?? '{}') }; } catch {}
+  for (const key of ['lens', 'light']) {
+    const b = instruments.toggles[key], box = instruments[key].box;
+    box.hidden = !instOpen[key];
+    b.setAttribute('aria-pressed', String(!!instOpen[key]));
+    b.addEventListener('click', () => { instOpen[key] = !box.hidden; try { localStorage.setItem('w3d-instruments', JSON.stringify(instOpen)); } catch {} });
+  }
+  // Material: starts Set Material on the selection (its card rises with the command) or keeps it.
+  const matToggle = document.createElement('button');
+  matToggle.className = 'inst-toggle';
+  matToggle.dataset.inst = 'material';
+  matToggle.title = 'Material card. Set the material of the selected solids (M).';
+  matToggle.setAttribute('aria-label', 'Material card');
+  matToggle.setAttribute('aria-pressed', 'false');
+  matToggle.innerHTML = icon('inst-material');
+  matToggle.onclick = () => { if (cmd?.id === 'material') cmd.finish(); else startMaterial(); };
+  $('inst-bar').append(matToggle);
+  syncInstruments = () => {
+    turnBox.checked = turntable.on;
+    matToggle.setAttribute('aria-pressed', String(cmd?.id === 'material'));
+    instruments.sync();
+    if (!instruments.lens.box.hidden) instruments.lens.draw();
+    if (!instruments.light.box.hidden) instruments.light.draw();
+  };
+  api.instruments = instruments;
+  syncInstruments();
   mcpReady = true;
   syncMcp();
   return api;

@@ -297,8 +297,33 @@ export function turnFlatFace(shape, faceNo, { pivot = [0, 0, 0], axis = [0, 0, 1
     const edges = numberedEdges(face);
     const touch = g => numberedEdges(g).some(e => edges.some(x => x.IsSame(e)));
     let cell = new o.BRepPrimAPI_MakeBox(new o.gp_Pnt(...lo), new o.gp_Pnt(...hi)).Shape();
+    // Walls standing square to the face (flat ones, and round ones about an axis along its normal:
+    // fillets between walls, bored holes) carry on as the face's own outline swept along its
+    // normal, whatever that outline's shape: inside corners, rounds and holes included.
+    const T = o.GeomAbs_SurfaceType;
+    const square = g => {
+        const gs = new o.BRepAdaptor_Surface(g, true), t = gs.GetType();
+        if (t === T.GeomAbs_Plane) return Math.abs(dot(v(gs.Plane().Axis().Direction()), n0)) < 1e-9;
+        if (t === T.GeomAbs_Cylinder) return Math.abs(Math.abs(dot(v(gs.Cylinder().Axis().Direction()), n0)) - 1) < 1e-9;
+        return false;
+    };
+    const beside = all.filter(g => g !== face && touch(g));
+    const swept = beside.length > 0 && beside.every(square);
+    if (swept) {
+        const back = new o.gp_Trsf();
+        back.SetTranslation(new o.gp_Vec(...n0.map(x => -x * reach)));
+        const low = new o.BRepBuilderAPI_Transform(face, back, true, false).Shape();
+        cell = new o.BRepPrimAPI_MakePrism(low, new o.gp_Vec(...n0.map(x => 2 * x * reach)), false, true).Shape();
+        // A hole bored right round is cut by its own cylinder instead, so its wall stays one face.
+        for (const g of beside) {
+            const gs = new o.BRepAdaptor_Surface(g, true), rim = numberedEdges(g).filter(e => edges.some(x => x.IsSame(e)));
+            if (gs.GetType() !== T.GeomAbs_Cylinder || rim.length !== 1 || !o.BRep_Tool.IsClosed(rim[0]) || sideOfFace(g, gs, p0) <= tol) continue;
+            const hole = behind(gs, g, centre, reach);
+            cell = run_(new o.BRepAlgoAPI_Cut(run_(new o.BRepAlgoAPI_Fuse(cell, hole, new o.Message_ProgressRange())), hole, new o.Message_ProgressRange()));
+        }
+    }
     for (const g of all) {
-        if (g === face || !touch(g)) continue;
+        if (swept || g === face || !touch(g)) continue;
         const gs = new o.BRepAdaptor_Surface(g, true), side = sideOfFace(g, gs, p0);
         if (Math.abs(side) <= tol) continue;
         cell = run_(side > 0 ? new o.BRepAlgoAPI_Cut(cell, behind(gs, g, centre, reach), new o.Message_ProgressRange())
@@ -318,7 +343,7 @@ export function turnFlatFace(shape, faceNo, { pivot = [0, 0, 0], axis = [0, 0, 1
     for (const piece of [grow, shrink]) {
         if (!numbered(piece, 'TopAbs_SOLID').length) continue;
         const b = bounds(piece);
-        if ([0, 1, 2].some(k => b.min.getComponent(k) < inner[0][k] || b.max.getComponent(k) > inner[1][k])) throw new Error('the faces beside it do not close round it there; turn it less, or use the desktop app');
+        if (!swept && [0, 1, 2].some(k => b.min.getComponent(k) < inner[0][k] || b.max.getComponent(k) > inner[1][k])) throw new Error('the faces beside it do not close round it there; turn it less, or use the desktop app');
     }
     let result = shape;
     if (numbered(grow, 'TopAbs_SOLID').length) result = run_(new o.BRepAlgoAPI_Fuse(result, grow, new o.Message_ProgressRange()));

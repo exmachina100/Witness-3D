@@ -19,6 +19,9 @@ const ICONS = {
     'heal-slivers': `<path d="M4 6h6v12H4z"/><path d="M14 6h6v12h-6z"/><path ${A} d="M12 4v16"/><path ${A} d="M10.5 10l1.5 2-1.5 2M13.5 10l-1.5 2 1.5 2"/>`,
     // LABS Quality Gate: a part outline passing a gate with a tick.
     'quality-gate': `<path d="M4 20V8l8-4 8 4v12"/><path d="M4 20h16"/><path ${A} d="M8 13l3 3 5-6"/>`,
+    // LABS Rib: a thin wall standing on a plate. LABS Boss: a tube with its hole standing on a plate.
+    rib: `<path d="M3 18h18v3H3z"/><path ${A} d="M11 18l.5-12h1l.5 12"/>`,
+    boss: `<path d="M3 18h18v3H3z"/><path ${A} d="M8 18l1-11h6l1 11"/><path ${A} d="M11 18V9h2v9" stroke-dasharray="2 1.5"/>`,
     'class-a-fit': `<path d="M4 16c2-1 3 1 5 0s3-2 5-1 3 1 6 0" stroke-dasharray="2 1.5"/><path ${A} d="M4 13c5-6 11-6 16 0"/><path ${A} d="M4 13h0M20 13h0M9 9h0M15 9h0" stroke-width="3"/>`,
     // LABS Patch Layout: a panel split into four-sided patches along a curved feature line.
     'patch-layout': `<path d="M4 5h16v14H4z"/><path ${A} d="M11 5c2 4 2 10 0 14"/><path d="M4 12h16" stroke-dasharray="2 1.5"/>`,
@@ -201,6 +204,8 @@ const ICONS = {
     'view-edges': `<path ${A} d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/><circle cx="4" cy="8" r="1.3"/><circle cx="20" cy="8" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="21" r="1.3"/>`,
     'view-faces': `<path d="M4 8l8-4 8 4v9l-8 4-8-4z" fill="currentColor" fill-opacity="0.25"/><path ${A} d="M12 12l8-4v9l-8 4z" fill="currentColor" fill-opacity="0.6"/>`,
     'view-xray': `<path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path ${A} d="M4 17l8-4 8 4M12 4v9" stroke-dasharray="2 2"/>`,
+    // 2D Snapping: a snapped point dropped onto the construction plane.
+    'view-snap2d': `<path d="M2 17l10-4 10 4-10 4z"/><path ${A} d="M12 3v10" stroke-dasharray="2 2"/><circle ${A} cx="12" cy="3.5" r="1.5"/><circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none"/>`,
     'view-snap': `<path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 4h4M14 4h4"/><path ${A} d="M6 8h4M14 8h4"/>`,
     'view-images': `<rect x="3" y="5" width="18" height="14" rx="1"/><path ${A} d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/>`,
     'view-constraints': `<path d="M4 18c3-8 6-10 8-10"/><path d="M12 8c2 0 5 2 8 10"/><circle ${A} cx="12" cy="8" r="2.2"/><path ${A} d="M9 4l3 2 3-2"/>`,
@@ -334,6 +339,14 @@ const ICONS = {
     'env-sunset': `<path d="M3 17h18M7 21h10"/><path ${A} d="M7 17a5 5 0 0 1 10 0"/><path ${A} d="M12 6v3M5 9.5l2 2M19 9.5l-2 2"/>`,
     // Decal: a label laid on a surface, one corner peeling up, an image mark on it.
     decal: `<path d="M3 17l4-12h14l-4 12z"/><path ${A} d="M8 13l2-3 2 2 2-3 2 4"/><path d="M17 17l1.5 3.5L21 17"/>`,
+    // Instruments (viewport, Rendered and Path traced). Lens: the dial's rings round the glass, a tick at the set focal length.
+    'inst-lens': `<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path ${A} d="M12 3.5a8.5 8.5 0 0 1 7.4 4.3M18 6l1.6 1.9"/>`,
+    // Light: the ball with the sun dragged over it.
+    'inst-light': `<circle cx="12" cy="13" r="7"/><path d="M7.5 16.5a6 6 0 0 0 9 0"/><circle ${A} cx="15.5" cy="8.5" r="2.2"/><path ${A} d="M15.5 3.5v1.2M20 8.5h-1.2M18.7 5.3l-.9.9"/>`,
+    // Material: the swatch with its value arcs.
+    'inst-material': `<circle cx="12" cy="14" r="4.5"/><path ${A} d="M4.5 12a7.5 7.5 0 0 1 15 0"/><path d="M7.5 11a4.5 4.5 0 0 1 9-1"/>`,
+    // Reset: an arrow turning back to the start.
+    'reset': `<path d="M5 12a7 7 0 1 0 2.2-5.1"/><path class="ac" d="M4 4v4.5h4.5"/>`,
     'cam-save': `<path d="M3 8h4l2-3h5l2 3h1v11H3z"/><circle cx="10" cy="13" r="3"/><path ${A} d="M17 2v6l2-1.5L21 8V2z"/>`,
     'cam-delete': `<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><path ${A} d="M4 20L20 4"/>`,
     'dof': `<circle cx="12" cy="12" r="3"/><circle ${A} cx="5" cy="12" r="2.5" stroke-dasharray="1.5 1.5"/><circle ${A} cx="19" cy="12" r="2.5" stroke-dasharray="1.5 1.5"/>`,
@@ -455,6 +468,9 @@ const ICONS = {
     'texset-load': `<path d="M4 14l8 4 8-4"/><path d="M4 17.5l8 4 8-4"/><path d="M4 10.5l8-4 8 4-8 4z"/><path ${A} d="M12 2v6M9.5 5.5L12 8l2.5-2.5"/>`,
     // Flip normal green: a surface arrow pointing up and its mirror pointing down.
     'normal-flip': `<path d="M4 12h16"/><path ${A} d="M8 9V4M6 6l2-2 2 2"/><path d="M16 15v5M14 18l2 2 2-2"/>`,
+    // Online library: a globe with a material sheet coming down from it; more: a chevron down under a row of dots.
+    'online-library': `<circle cx="12" cy="10" r="7"/><path d="M5 10h14M12 3c-3 2-3 12 0 14M12 3c3 2 3 12 0 14"/><path ${A} d="M12 15v6M9.5 18.5L12 21l2.5-2.5"/>`,
+    'online-more': `<path d="M6 7h.01M12 7h.01M18 7h.01"/><path ${A} d="M7 13l5 5 5-5"/>`,
     'pack-load': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 3v8M9 8l3 3 3-3"/>`,
     'pack-export': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 12V3M9 6l3-3 3 3"/>`,
     // Favourites: a star.
@@ -554,6 +570,8 @@ const ICONS = {
     reset: `<path d="M5 12a7 7 0 1 0 2-5"/><path ${A} d="M4 4v4h4"/>`,
     cancel: `<path ${A} d="M6 6l12 12M18 6L6 18"/>`,
     check: `<path ${A} d="M5 12l5 5 9-10"/>`,
+    // A caution mark: a triangle with a stroke and a dot (Measure Continuity, a level that nearly holds).
+    warning: `<path ${A} d="M12 4l9 16H3z"/><path ${A} d="M12 10v5"/><circle cx="12" cy="17.6" r="0.6" fill="currentColor" stroke="none"/>`,
     preferences: `<circle cx="12" cy="12" r="3"/><path ${A} d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>`,
     'guide-pick': `<path d="M4 20c2-8 6-12 16-14"/><path ${A} d="M13 13l7 2.5-3 1.2-1.2 3z"/>`,
     clear: `<path d="M4 20c2-8 6-12 16-14" stroke-dasharray="2 2"/><path ${A} d="M14 14l5 5M19 14l-5 5"/>`,

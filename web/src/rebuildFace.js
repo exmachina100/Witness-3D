@@ -97,6 +97,41 @@ export function refit(at, [u0, u1, v0, v1], [du, dv], [su, sv]) {
         arr(ms(su, du), o.NCollection_Array1_int), arr(ms(sv, dv), o.NCollection_Array1_int), du, dv, false, false);
 }
 
+/**
+ * A cylinder's or cone's face (round in u, straight in v) as the exact rational B-spline: quarter
+ * turns at most, each a rational quadratic arc, by a straight line. `at(u, v)` is the face's
+ * surface; a point half a turn on gives the axis point of each ring. Plasticity's kernel converts
+ * these exactly (inferred), where a fitted spline would carry more control points.
+ */
+export function exactRound(at, [u0, u1, v0, v1], arcV = false) {
+    const o = oc();
+    const split = (a, b) => { const n = Math.max(1, Math.ceil((b - a) / (Math.PI / 2) - 1e-9)); return { n, h: (b - a) / n / 2, count: 2 * n + 1 }; };
+    const U = split(u0, u1), V = arcV ? split(v0, v1) : null, wu = Math.cos(U.h), wv = V ? Math.cos(V.h) : 1;
+    const nv = V ? V.count : 2;
+    // Between two arc ends the pole stands off the circle, where their tangents cross: out from
+    // the circle's centre (the middle of the point and the one half a turn on) by 1 / cos(half).
+    const off = (q, far, w) => q.map((c, k) => { const m = (c + far[k]) / 2; return m + (c - m) / w; });
+    // The profile's pole j at turn u: a line's two ends, or an arc's poles (a sphere's meridian, a torus's tube).
+    const profile = (u, j) => {
+        if (!V) return at(u, j ? v1 : v0);
+        const v = v0 + j * V.h, q = at(u, v);
+        return j % 2 ? off(q, at(u, v + Math.PI), wv) : q;
+    };
+    const poles = new o.NCollection_Array2_gp_Pnt(1, U.count, 1, nv), weights = new o.NCollection_Array2_double(1, U.count, 1, nv);
+    for (let j = 0; j < nv; j++) for (let i = 0; i < U.count; i++) {
+        const u = u0 + i * U.h;
+        let q = profile(u, j);
+        if (i % 2) q = off(q, profile(u + Math.PI, j), wu);
+        poles.SetValue(i + 1, j + 1, new o.gp_Pnt(q[0], q[1], q[2]));
+        weights.SetValue(i + 1, j + 1, (i % 2 ? wu : 1) * (j % 2 ? wv : 1));
+    }
+    const arr = (vals, Type) => { const a = new Type(1, vals.length); vals.forEach((x, i) => a.SetValue(i + 1, x)); return a; };
+    const knots = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n), mults = n => Array.from({ length: n + 1 }, (_, i) => (i === 0 || i === n ? 3 : 2));
+    const uk = knots(u0, u1, U.n), vk = V ? knots(v0, v1, V.n) : [v0, v1];
+    return new o.Geom_BSplineSurface(poles, weights, arr(uk, o.NCollection_Array1_double), arr(vk, o.NCollection_Array1_double),
+        arr(mults(U.n), o.NCollection_Array1_int), arr(V ? mults(V.n) : [2, 2], o.NCollection_Array1_int), 2, V ? 2 : 1, false, false);
+}
+
 const STEPS = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48];
 const xyz = p => [p.X(), p.Y(), p.Z()];
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -246,6 +281,23 @@ export function rebuildFaces(shape, faces, how = {}) {
     return { shape: assemble(shape, all, replaced, gap, 'the rebuilt face', '; try more spans or a higher degree'), rebuilt: out };
 }
 
+const round = ad => { const t = oc().GeomAbs_SurfaceType, k = ad.GetType(); return k === t.GeomAbs_Cylinder || k === t.GeomAbs_Cone ? 1 : k === t.GeomAbs_Sphere || k === t.GeomAbs_Torus ? 2 : 0; };
+
+/** How far `s` strays from a round face: each sampled point's distance from the ring's axis point against the ring's radius. */
+function offRound(at, s, [u0, u1, v0, v1], arcV = false, n = 32) {
+    let worst = 0;
+    for (let j = 0; j <= 4; j++) {
+        const v = v0 + (v1 - v0) * j / 4, a = at(u0, v), b = at(u0 + Math.PI, v), c = [0, 1, 2].map(k => (a[k] + b[k]) / 2), r = far(a, c);
+        for (let i = 0; i <= n; i++) worst = Math.max(worst, Math.abs(far(xyz(s.Value(u0 + (u1 - u0) * i / n, v)), c) - r));
+    }
+    // A sphere's meridians and a torus's tube are circles too: the same check along V.
+    if (arcV) for (let i = 0; i <= 4; i++) {
+        const u = u0 + (u1 - u0) * i / 4, a = at(u, v0), b = at(u, v0 + Math.PI), c = [0, 1, 2].map(k => (a[k] + b[k]) / 2), r = far(a, c);
+        for (let j = 0; j <= n; j++) worst = Math.max(worst, Math.abs(far(xyz(s.Value(u, v0 + (v1 - v0) * j / n)), c) - r));
+    }
+    return worst;
+}
+
 /**
  * Plasticity's Raise Surface Degree, as w3d_raise_faces: each of `faces` (all of them when empty)
  * with its U and V degree raised by one, which adds control points without changing its shape. A
@@ -266,13 +318,17 @@ export function raiseFaces(shape, faces = [], by = 1) {
         const at = (u, v) => xyz(ad.Value(u, v));
         const { UMin, UMax, VMin, VMax } = o.BRepTools.UVBounds(face, 0, 0, 0, 0);
         const own = [UMin, UMax, VMin, VMax];
-        let made;
+        let made, exact = false;
         const isSpline = ad.GetType() === o.GeomAbs_SurfaceType.GeomAbs_BSplineSurface;
         if (isSpline && by === 0) throw new Error('that face is already a B-spline with its control points');
         if (isSpline) made = new o.Geom_BSplineSurface(ad.BSpline());
         // A flat face is exactly the simplest spline, 2 x 2 points of degree 1 (as Plasticity's
         // kernel converts a plane, inferred), so the first raise gives 3 x 3.
         else if (ad.GetType() === o.GeomAbs_SurfaceType.GeomAbs_Plane) made = refit(at, own, [1, 1], [1, 1]);
+        // A cylinder or cone is exactly a rational spline, quadratic round by linear along: 3 x 2
+        // points a quarter turn, so the first raise gives 4 x 3 there. A sphere or torus is
+        // quadratic both ways (3 x 3 a quarter turn each way).
+        else if (round(ad)) { made = exactRound(at, own, round(ad) === 2); exact = true; }
         else for (const k of STEPS) {
             made = refit(at, own, [3, 3], [k, k]);
             if (deviation(at, made, own) <= 1e-3) break;
@@ -281,7 +337,8 @@ export function raiseFaces(shape, faces = [], by = 1) {
             if (made.UDegree() >= 25 && made.VDegree() >= 25) throw new Error('that face is already at the highest degree');
             made.IncreaseDegree(Math.min(made.UDegree() + by, 25), Math.min(made.VDegree() + by, 25));
         }
-        const dev = deviation(at, made, own, 48);
+        // An exact arc isn't spaced by angle, so it is measured from the axis, not point for point.
+        const dev = exact ? offRound(at, made, own, round(ad) === 2) : deviation(at, made, own, 48);
         gap = Math.max(gap, dev * 1.5 + 1e-4);
         replaced.set(n, remade(face, made, own));
         out.push({ face: n, degree: [made.UDegree(), made.VDegree()], poles: [made.NbUPoles(), made.NbVPoles()], deviation: dev });
