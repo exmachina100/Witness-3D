@@ -13631,7 +13631,7 @@ export async function mount(root, backend) {
     return null;
   };
   // Live Trim: the sheet taken back to its whole surface and cut again by its cutters where they
-  // are now, the piece that was kept kept (commitRetrim; the browser build has it).
+  // are now, the piece that was kept kept (commitRetrim, in both builds).
   LINK_NAMES.trim = 'TRIM';
   linkRecipes.trim = async l => {
     if (!backend.commitRetrim) throw new Error('live trim is not in this build yet');
