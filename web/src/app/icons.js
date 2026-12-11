@@ -18,6 +18,10 @@ const ICONS = {
     'patch-layout': `<path d="M4 5h16v14H4z"/><path ${A} d="M11 5c2 4 2 10 0 14"/><path d="M4 12h16" stroke-dasharray="2 1.5"/>`,
     // LABS Surfacing Agent: a speech bubble with a surface curve inside it, the measured point marked.
     'labs-agent': `<path d="M4 5h16v11H10l-4 3v-3H4z"/><path ${A} d="M7 13c3-5 7-5 10 0"/><path ${A} d="M12 9.3h0" stroke-width="3"/>`,
+    // Apply a node (bake): a tick landing on a settled surface line.
+    apply: `<path d="M4 19h16"/><path ${A} d="M6 11l4 4 8-9"/>`,
+    // Nodes: a body's stack of live operations, the newest marked.
+    nodes: `<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h0M4.5 12h0" stroke-width="3"/><path ${A} d="M4.5 18h0" stroke-width="3"/>`,
     close: `<path d="M6 6l12 12M18 6L6 18"/>`,
     // Copy text to the clipboard: a sheet behind, the copy in front.
     copy: `<rect x="8" y="8" width="12" height="13"/><path d="M5 16V4h11"/><path ${A} d="M11 12h6M11 16h4"/>`,

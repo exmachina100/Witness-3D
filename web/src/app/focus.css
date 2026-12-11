@@ -368,3 +368,10 @@ html[data-layout="focus"] .cmd-dialog [data-id="blend-fillet-row"] button { min-
 /* Tighter hint line, so long ones (Fillet's seven Plasticity hints and ours) still fit. */
 html[data-layout="focus"] .view > .keys { letter-spacing: 0.05em; max-width: calc(100% - 300px); }
 html[data-layout="focus"] .view > .keys span:not(:last-child)::after { margin: 0 6px; }
+
+/* Node list in Focus: a chip in the dock by the selection opens the drawer on the list; soft rows. */
+html[data-layout="focus"] .fd-nodes:not([hidden]) { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px 0 6px; border: 1px solid var(--rule); border-radius: 10px; background: none; color: var(--ink); font: inherit; font-size: 9px; letter-spacing: 0.12em; cursor: pointer; transition: border-color 0.2s, color 0.2s; }
+html[data-layout="focus"] .fd-nodes .ico { width: 12px; height: 12px; }
+html[data-layout="focus"] .fd-nodes:hover { border-color: var(--accent); color: var(--accent); }
+html[data-layout="focus"] .node { border-radius: 8px; padding: 1px 4px 1px 8px; }
+html[data-layout="focus"] .nbtn { border-radius: 6px; }

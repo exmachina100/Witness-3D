@@ -39,13 +39,15 @@ export class LinkGraph {
      * output, or the output among its own inputs. A link with the same output replaces the old one
      * (one recipe makes one result). Returns the link.
      */
-    add({ kind, out, ins, options = {} }, exists = () => true) {
+    add({ kind, out, ins, options = {} }, exists = () => true, beside = null) {
         const o = keyOf(out, exists), down = this.downstream(o, exists);
         for (const r of ins) {
             const k = keyOf(r, exists);
             if (k === o || down.has(k)) throw new Error('that link would go round in a loop: the result already feeds one of its inputs');
         }
-        this.links = this.links.filter(l => keyOf(l.out, exists) !== o);
+        // `beside(l)`: an older link with the same output that stays (another edge of the same
+        // sheet kept meeting another sheet: one sheet can hold several seams).
+        this.links = this.links.filter(l => keyOf(l.out, exists) !== o || !!beside?.(l));
         const link = { id: this.nextId++, kind, out: clone(out), ins: ins.map(clone), options: clone(options) };
         this.links.push(link);
         return link;
@@ -64,6 +66,17 @@ export class LinkGraph {
     touching(ref, exists = () => true) {
         const k = keyOf(ref, exists);
         return this.links.filter(l => keyOf(l.out, exists) === k || l.ins.some(r => keyOf(r, exists) === k));
+    }
+
+    /**
+     * The nodes of `ref` (a body's node list): the links that make or hold it ('out'), oldest
+     * first, then the links that read it ('in'). [{ link, role }].
+     */
+    nodesOf(ref, exists = () => true) {
+        const k = keyOf(ref, exists);
+        const out = this.links.filter(l => keyOf(l.out, exists) === k).map(link => ({ link, role: 'out' }));
+        const ins = this.links.filter(l => keyOf(l.out, exists) !== k && l.ins.some(r => keyOf(r, exists) === k)).map(link => ({ link, role: 'in' }));
+        return [...out, ...ins];
     }
 
     /** Curves `oldIds` were replaced by `newIds` (one for one): chains that end in an old id go on to the new. */

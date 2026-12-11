@@ -345,7 +345,7 @@ const FOCUS_TOOLS = {
 function focusDockHTML() {
   const tab = ([id, name, ico, tip], i) => `<button role="tab" class="fd-tab" data-fdtab="${id}" aria-selected="${i === 1}" title="${tip}">${icon(ico)}<span>${name}</span></button>`;
   return `<section class="fdock" data-id="fdock" aria-label="Dock">
-      <div class="fd-part fd-ctx"><div class="fd-what"><span class="fd-ico" data-id="fd-ico">${icon('mode-solid')}</span><span data-id="fd-what">NOTHING SELECTED</span></div><div class="fd-cmd" data-id="fd-cmd"></div></div>
+      <div class="fd-part fd-ctx"><div class="fd-what"><span class="fd-ico" data-id="fd-ico">${icon('mode-solid')}</span><span data-id="fd-what">NOTHING SELECTED</span><button class="fd-nodes" data-id="fd-nodes" hidden title="Nodes: the live links that make or follow this body (apply, delete, options)" aria-label="Nodes">${icon('nodes')}<span>NODES</span></button></div><div class="fd-cmd" data-id="fd-cmd"></div></div>
       <div class="fd-part fd-verbs"><div class="fd-tabs" role="tablist" aria-label="Tools by verb">${FOCUS_TABS.map(tab).join('')}</div>
         <div class="fd-panes">${FOCUS_TABS.map(([id], i) => `<div class="fd-pane" role="tabpanel" data-fdpane="${id}"${i === 1 ? '' : ' hidden'}></div>`).join('')}</div></div>
       <div class="fd-part fd-snap"><div class="fd-snaps">
@@ -550,6 +550,10 @@ const SHELL = `
           <dt>MASS</dt><dd data-id="mass">—</dd>
           <dt data-sel-row="xyz" hidden>XYZ</dt><dd data-id="sel-xyz" data-sel-row="xyz" hidden>—</dd>
         </dl>
+        <div class="nodes" data-id="nodes" hidden>
+          <div class="nodes-head"><span>NODES</span><span class="nodes-n" data-id="nodes-n"></span><span class="nodes-all"><button class="nbtn" data-id="nodes-apply" title="Apply all: keep the shape as it is now and stop following (every node of this body is unlinked)" aria-label="Apply all nodes">${icon('apply')}</button><button class="nbtn" data-id="nodes-delete" title="Delete all: unlink every node of this body and delete what the nodes made" aria-label="Delete all nodes">${icon('delete')}</button></span></div>
+          <ul class="nodes-list" data-id="nodes-list" role="list"></ul>
+        </div>
       </div>
     </details>
     <details class="inspector-section" data-id="tool-properties" hidden>
@@ -2140,9 +2144,109 @@ export async function mount(root, backend) {
       ...kinds.map(g => [`${g === l.options.continuity ? '✓ ' : ''}CONTINUITY ${g}`, () => { l.options.continuity = g; relink(l.ins.map(r => linkKey(r, curveExists))); }, g === l.options.continuity]),
       ...(kinds.length ? [null] : []),
       ['UPDATE NOW', () => relink(l.ins.map(r => linkKey(r, curveExists)))],
-      ['UNLINK', () => { links.drop(l); toast('UNLINKED · THE RESULT STAYS AS IT IS'); drawConstraintMarks(); }],
+      ['UNLINK', () => { links.drop(l); toast('UNLINKED · THE RESULT STAYS AS IT IS'); drawConstraintMarks(); renderNodes(); }],
     ]);
   }
+  // --- node list (beyond Plasticity, which has no history; after Skeema's Nodes panel) ------
+  // With one body picked, SELECTION lists the live links that make or hold it (its nodes) and the
+  // ones that read it (FEEDS), each with a dot in its kind's colour. Hovering a row lights the
+  // edges it reads; a click opens its options (the badge menu); the tick applies it (the shape
+  // stays, the link goes) and the bin deletes what it made. APPLY ALL and DELETE ALL act on the
+  // body's own nodes. Shown in both layouts (Focus opens it from the dock's NODES chip).
+  const NODE_TONE = { 'edge-match': 'seam', 'edge-align': 'seam', 'match-face': 'seam', 'edge-blend': 'make', 'bridge-surface': 'make', square: 'make', form: 'make', trim: 'cut', intersect: 'cut' };
+  /** Links that reshape a body that was already there (no result of their own to delete). */
+  const holdsOnly = l => SEAM_KINDS.has(l.kind) || l.kind === 'match-face';
+  const nodeMarks = new THREE.Group();
+  nodeMarks.renderOrder = 9;
+  /** The one body the selection is on (solids, faces or edges of it), or null. */
+  function nodeBody() {
+    const ids = [...new Set(sel.list().map(it => it.kind === 'solid' || it.kind === 'face' || it.kind === 'edge' ? it.body : undefined))];
+    return ids.length === 1 && ids[0] != null && bodyOf(ids[0]) ? ids[0] : null;
+  }
+  const nodesNow = () => { const b = nodeBody(); return b == null ? [] : links.nodesOf({ body: b }, curveExists); };
+  const refName = r => r.body != null ? label(r.body) : curveLabel(headOf(r.curve, curveExists) ?? r.curve.at(-1));
+  function nodeText(l, role) {
+    const g = l.options?.continuity, name = `${LINK_NAMES[l.kind] ?? l.kind.toUpperCase()}${typeof g === 'string' ? ` ${g}` : ''}`;
+    const from = [...new Set(l.ins.map(refName))].join(' ');
+    return role === 'out' ? `${name} · ${from}` : `${name} · → ${label(l.out.body)}`;
+  }
+  /** Light the edges link `l` reads (and the edge it holds), or none. */
+  function lightNode(l) {
+    for (const o of [...nodeMarks.children]) dispose(o);
+    if (!nodeMarks.parent) scene.add(nodeMarks);
+    if (l) {
+      const add = (body, n) => { const b = bodyOf(body); if (b && n >= 0) nodeMarks.add(edgeLines(b, [n], overlayMat.hover)); };
+      for (const r of l.ins) if (r.body != null && r.mark) add(r.body, linkedEdge(r));
+      if (l.options?.tMark && l.out.body != null) add(l.out.body, findEdge(bodyOf(l.out.body)?.edges ?? [], l.options.tMark));
+      for (const r of l.ins) if (r.body != null && !r.mark) { const b = bodyOf(r.body); if (b && r.body !== nodeBody()) nodeMarks.add(edgeLines(b, b.edges.map((_, n) => n), overlayMat.hover)); }
+    }
+  }
+  /** Apply a node: the result stays as it is and no longer follows. */
+  function applyNodes(list) {
+    if (!list.length) return;
+    for (const l of list) links.drop(l);
+    toast(list.length > 1 ? `${list.length} NODES APPLIED · THE SHAPE STAYS AS IT IS` : 'NODE APPLIED · THE SHAPE STAYS AS IT IS');
+    lightNode(null); drawConstraintMarks(); seamBar(); renderNodes();
+  }
+  /** Delete nodes: unlinked, and the bodies they made deleted (one undo step). */
+  async function deleteNodes(list) {
+    if (!list.length) return;
+    const made = [...new Set(list.filter(l => !holdsOnly(l) && l.out.body != null && bodyOf(l.out.body)).map(l => l.out.body))];
+    for (const l of list) links.drop(l);
+    lightNode(null);
+    try {
+      if (made.length) {
+        const list = backend.deleteItems ? await backend.deleteItems(made, []) : await backend.deleteBodies(made);
+        record(`DELETE ${made.map(label).join(' ')}`, made[0], label(made[0]));
+        if (made.some(id => sel.list().some(it => it.body === id))) sel.clear();
+        await showScene(list);
+      }
+      toast(made.length ? `NODE${list.length > 1 ? 'S' : ''} DELETED WITH ${made.map(label).join(' ')}` : `NODE${list.length > 1 ? 'S' : ''} REMOVED · A SEAM RESHAPES ITS OWN SHEET, SO THE SHEET STAYS (UNDO TAKES IT BACK)`);
+    } catch (e) { toast(say(e)); }
+    drawConstraintMarks(); seamBar(); renderNodes(); selectionChanged({ quiet: true });
+  }
+  function renderNodes() {
+    const box = $('nodes');
+    if (!box) return;
+    const nodes = nodesNow(), mine = nodes.filter(n => n.role === 'out');
+    box.hidden = !nodes.length;
+    const chip = $('fd-nodes');
+    if (chip) { chip.hidden = !nodes.length; chip.querySelector('span').textContent = `NODES ${nodes.length}`; }
+    if (!nodes.length) { lightNode(null); $('nodes-list').replaceChildren(); return; }
+    $('nodes-n').textContent = String(nodes.length);
+    $('nodes-apply').disabled = $('nodes-delete').disabled = !mine.length;
+    const row = ({ link: l, role }) => {
+      const li = document.createElement('li');
+      li.className = 'node';
+      li.dataset.node = String(l.id);
+      li.dataset.role = role;
+      li.dataset.tone = NODE_TONE[l.kind] ?? 'make';
+      const text = nodeText(l, role), only = holdsOnly(l);
+      li.innerHTML = `<i class="ndot" aria-hidden="true"></i><button class="nname" title="${text}: click for its options${role === 'in' ? ' (this body feeds it)' : ''}">${text}</button>`
+        + `<button class="nbtn" data-nact="apply" title="Apply: keep the shape as it is now and stop following" aria-label="Apply node">${icon('apply')}</button>`
+        + `<button class="nbtn" data-nact="delete" title="${only ? 'Remove the node: a seam reshapes its own sheet, so the sheet stays as it is (Undo takes the seam back)' : `Delete the node and ${label(l.out.body)}, which it made`}" aria-label="Delete node">${icon('delete')}</button>`;
+      li.onpointerenter = () => lightNode(l);
+      li.onpointerleave = () => lightNode(null);
+      li.querySelector('.nname').onclick = e => { e.stopPropagation(); linkMenu(e, l); };
+      li.querySelector('[data-nact="apply"]').onclick = e => { e.stopPropagation(); applyNodes([l]); };
+      li.querySelector('[data-nact="delete"]').onclick = e => { e.stopPropagation(); deleteNodes([l]); };
+      return li;
+    };
+    const feeds = nodes.filter(n => n.role === 'in'), items = mine.map(row);
+    if (feeds.length) { const h = document.createElement('li'); h.className = 'node-sub'; h.textContent = 'FEEDS'; items.push(h, ...feeds.map(row)); }
+    $('nodes-list').replaceChildren(...items);
+  }
+  $('nodes-apply').onclick = () => applyNodes(nodesNow().filter(n => n.role === 'out').map(n => n.link));
+  $('nodes-delete').onclick = () => deleteNodes(nodesNow().filter(n => n.role === 'out').map(n => n.link));
+  // Focus: the dock's NODES chip opens the right drawer on the list.
+  if ($('fd-nodes')) $('fd-nodes').onclick = e => {
+    e.stopPropagation();
+    const shell = root.querySelector('.w3d');
+    if (document.documentElement.dataset.layout === 'focus') { shell.classList.add('f-right'); syncDrawers(); }
+    else if (shell.classList.contains('no-right')) { shell.classList.remove('no-right'); syncDrawers(); }
+    const d = $('nodes').closest('details'); if (d) d.open = true;
+    $('nodes').scrollIntoView({ block: 'nearest' });
+  };
   /** EDIT SURFACE CONSTRAINT (Plasticity 2026.2, 10:52): the continuity it holds, or let it go. */
   function editConstraintMenu(e, j) {
     const k = j.k, kinds = k.kind === 'bridge' ? ['G0', 'G1', 'G2', 'G3'] : k.kind === 'square' ? ['FREE', 'G0', 'G1', 'G2'] : ['G0', 'G1', 'G2'];
@@ -2207,15 +2311,22 @@ export async function mount(root, backend) {
         try {
           const text = await linkRecipes[l.kind](l);
           const out = l.out.body ?? null;
+          if (text === null) continue;   // nothing changed
           if (out != null) pushStep({ text: `${text ?? LINK_NAMES[l.kind] ?? l.kind.toUpperCase()} (LIVE)`, id: out, tag: label(out), sources: [], constrained: true, live: true });
         } catch (e) { links.drop(l); toast(`${LINK_NAMES[l.kind] ?? 'THE LINKED RESULT'} NO LONGER FOLLOWS: ${say(e)} · UNLINKED`); }
       }
       drawConstraintMarks();
+      renderNodes();
     }).catch(e => console.warn('relink failed', e));
   }
   /** Add a link (refused loops are reported, not thrown); null when it was not made. */
   function addLink(spec) {
-    try { const l = links.add(spec, curveExists); setTimeout(drawConstraintMarks, 0); return l; }
+    // One sheet can hold several seams: a seam link on another edge of the same sheet stays.
+    const edges = spec.out.body != null ? bodyOf(spec.out.body)?.edges ?? [] : [];
+    const beside = SEAM_KINDS.has(spec.kind) && spec.options?.tMark
+      ? l => SEAM_KINDS.has(l.kind) && !!l.options?.tMark && findEdge(edges, l.options.tMark) !== findEdge(edges, spec.options.tMark)
+      : null;
+    try { const l = links.add(spec, curveExists, beside); setTimeout(() => { drawConstraintMarks(); renderNodes(); }, 0); return l; }
     catch (e) { toast(say(e)); return null; }
   }
   /** Whether new results of commands with a LIVE chip start linked (Preferences › Commands). */
@@ -2358,6 +2469,8 @@ export async function mount(root, backend) {
     if (te < 0 || re < 0) throw new Error('the linked edges can no longer be found');
     const { tMark: _, ...opts } = l.options;
     const req = await seamSolveRequest(backend, { target: { body: tb, edge: te }, reference: { body: ref.body, edge: re }, tension: 1, ...opts });
+    // A seam that already holds has nothing to move: it stays linked, with no undo step.
+    if (!req.moves?.length) return null;
     const { scene: list } = await backend.commitMoveFacePoles(req);
     await showScene(list);
     const nt = findEdge(bodyOf(tb)?.edges ?? [], l.options.tMark);
@@ -6457,6 +6570,7 @@ export async function mount(root, backend) {
     renderMass();
     renderTotals();
     renderSelectionInfo();
+    renderNodes();
     seamBar();
     if (cmd?.onSelection) return cmd.onSelection();
     if (quiet) return;
@@ -21843,6 +21957,8 @@ export async function mount(root, backend) {
     get decals() { return decals.map(d => ({ ...d, image: undefined })); },
     removeDecal(id) { removeDecal(id); },
     get bodies() { return current },
+    /** The live links (tests). */
+    get links() { return links.links },
     get curves() { return curveList },
     get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve })) },
     get measures() { return measures.map(m => ({ ...m, value: measureShape(m).value })) },

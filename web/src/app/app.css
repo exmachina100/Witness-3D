@@ -968,3 +968,28 @@ input.scrubbing { border-color: var(--accent); }
 .seam-readout[data-level="held"] { border-color: #3ecf6b; color: #3ecf6b; }
 .seam-readout[data-level="broken"] { border-color: #ff4d4d; color: #ff4d4d; }
 .nav-ring { display: none; }
+
+/* Node list (SELECTION): a picked body's live links, beyond Plasticity. */
+.nodes { border-top: 1px solid var(--rule-soft); padding: 8px 14px 10px; font-size: 10px; }
+.nodes[hidden] { display: none; }
+.nodes-head { display: flex; align-items: center; gap: 6px; color: var(--muted); letter-spacing: 0.08em; }
+.nodes-n { color: var(--ink); font-variant-numeric: tabular-nums; }
+.nodes-all { margin-left: auto; display: flex; gap: 2px; }
+.nodes-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
+.node { display: flex; align-items: center; gap: 6px; min-height: 22px; padding: 0 2px 0 4px; border: 1px solid transparent; }
+.node:hover, .node:focus-within { border-color: var(--rule); background: var(--panel-2, rgba(255, 255, 255, 0.04)); }
+.node-sub { color: var(--muted); letter-spacing: 0.08em; padding: 6px 4px 2px; }
+.ndot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.node[data-tone="seam"] .ndot { background: #4aa3ff; }
+.node[data-tone="make"] .ndot { background: #2fd35a; }
+.node[data-tone="cut"] .ndot { background: #ff5a4a; }
+.node[data-role="in"] .ndot { opacity: 0.55; }
+.nname { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: var(--ink); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nname:hover { color: var(--accent); }
+.nbtn { flex: none; width: 20px; height: 20px; display: grid; place-items: center; background: none; border: 1px solid transparent; padding: 0; color: var(--muted); cursor: pointer; }
+.nbtn .ico { width: 14px; height: 14px; }
+.nbtn:hover:not(:disabled) { color: var(--ink); border-color: var(--rule); }
+.nbtn:disabled { opacity: 0.35; cursor: default; }
+.node .nbtn { visibility: hidden; }
+.node:hover .nbtn, .node:focus-within .nbtn { visibility: visible; }
+.fd-nodes { display: none; }
