@@ -21,6 +21,29 @@ function cone(axis, sign, at) {
 /** A handle's colour lit: its own colour, lighter, fully opaque (Plasticity: [400] over [600]). */
 const lit = color => color.clone().lerp(new THREE.Color(0xffffff), 0.4);
 const ring = new THREE.TorusGeometry(0.19, 0.009, 6, 64);
+/** The Focus layout's centre handle (mockup l4): a dashed ring in the accent round a solid pivot
+ *  dot, one geometry so it billboards and picks as the ring does. */
+function dashedRing(r = 0.19, dashes = 28) {
+    const parts = [], step = Math.PI * 2 / dashes;
+    for (let i = 0; i < dashes; i++) parts.push(new THREE.TorusGeometry(r, 0.006, 4, 4, step * 0.5).rotateZ(i * step));
+    parts.push(new THREE.SphereGeometry(0.03, 16, 12));
+    // Merge by hand (positions and normals; index offsets), so no extra import is needed.
+    let count = 0;
+    for (const g of parts) count += g.attributes.position.count;
+    const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), idx = [];
+    let at = 0;
+    for (const g of parts) {
+        pos.set(g.attributes.position.array, at * 3);
+        nor.set(g.attributes.normal.array, at * 3);
+        for (const i of g.index.array) idx.push(i + at);
+        at += g.attributes.position.count;
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    out.setIndex(idx);
+    return out;
+}
 /** Plane handle side and how far along each of its two axes it sits (the axes are 0.5 long). */
 const PLANE_SIDE = 0.085, PLANE_AT = 0.3;
 const none = new THREE.BufferGeometry();
@@ -38,7 +61,7 @@ function planeSquare(axis, side, thick = 0) {
 }
 
 /** Restyle `tc` (a TransformControls) in place; returns it. */
-export function plasticityGizmo(tc, { size = 0.75 } = {}) {
+export function plasticityGizmo(tc, { size = 0.75, focus = null } = {}) {
     tc.size = size;
     // The model is y-up and the user's Z is up: the model's Y axis is the user's Z (blue) and its
     // Z the user's Y (green), as Plasticity colours them.
@@ -73,9 +96,9 @@ export function plasticityGizmo(tc, { size = 0.75 } = {}) {
                 m.material.color.set(PLANE_COLORS[axis]);
                 m.material._color = m.material.color.clone();
             } else if (axis === 'XYZ') {
-                m.geometry = ring;
+                m.geometry = focus ? dashedRing() : ring;
                 m.material = m.material.clone();
-                m.material.color.set(0xffffff);
+                m.material.color.set(focus ? focus.accent : 0xffffff);
                 m.material.opacity = m.material._opacity = 1;
                 m.userData.billboard = true;
             }

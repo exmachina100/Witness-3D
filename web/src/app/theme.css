@@ -209,3 +209,137 @@ html[data-theme="soft"] .ws-tabs button { border: 0; height: 28px; border-radius
 html[data-theme="soft"] .ws-tabs button[aria-selected="true"] { background: var(--acc-soft); color: var(--accent); box-shadow: none; }
 html[data-theme="soft"] .right > .vhead.panel-bar .panel-shading { gap: 2px; padding-top: 6px; border-top: 1px solid var(--rule); }
 html[data-theme="soft"] .right > .vhead.panel-bar .panel-shading button { width: 32px; }
+
+/* Technical (Preferences > Appearance > Theme, or the top bar's sun/moon): the Soft layout as it is,
+   in the light technical look of the layout mockups (l1-l5) and its dark twin. A warm grey ground,
+   thin dark hairlines, small monospace capitals, frosted panels, the accent kept for what is picked
+   and the main mark, and pressed buttons solid in ink. Only colours, type and lines change here:
+   every size and position is Soft's. html carries data-theme="soft" plus data-tone="light"|"dark".
+   JetBrains Mono: OFL, fonts/JetBrainsMono-latin.woff2 (see fonts/JetBrainsMono-OFL.txt). */
+@font-face { font-family: 'JetBrains Mono W3D'; src: url('./fonts/JetBrainsMono-latin.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+html[data-theme="soft"][data-tone] {
+  --font-ui: "JetBrains Mono W3D", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 9px;
+  --r-xl: 11px;
+}
+html[data-theme="soft"][data-tone="light"] {
+  color-scheme: light;
+  --bg: #e8e7e2;
+  --sf: #efeeea;
+  --sf-2: #f7f6f3;
+  --sf-3: #e0dfd9;
+  --bd: rgba(28, 28, 26, 0.12);
+  --bd-2: rgba(28, 28, 26, 0.22);
+  --tx: #1c1c1a;
+  --tx-2: #55534e;
+  --tx-3: #8b8982;
+  --hover: rgba(28, 28, 26, 0.05);
+  --press: rgba(28, 28, 26, 0.08);
+  --on-press: #1c1c1a;
+  --float: rgba(246, 245, 241, 0.86);
+  --kbd: rgba(255, 255, 255, 0.7);
+  --sh-float: 0 0 0 1px rgba(28, 28, 26, 0.13), 0 8px 22px -14px rgba(28, 28, 26, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --on-accent: #fff;
+  --ink: var(--tx);
+  --muted: var(--tx-2);
+  --dim: var(--tx-3);
+  --rule: var(--bd-2);
+  --rule-soft: var(--bd);
+  --rule-dash: var(--bd-2);
+}
+html[data-theme="soft"][data-tone="dark"] {
+  color-scheme: dark;
+  --bg: #121211;
+  --sf: #171716;
+  --sf-2: #1e1e1c;
+  --sf-3: #292927;
+  --bd: rgba(236, 234, 226, 0.09);
+  --bd-2: rgba(236, 234, 226, 0.17);
+  --tx: #ecebe5;
+  --tx-2: #a4a29b;
+  --tx-3: #6f6d67;
+  --hover: rgba(236, 234, 226, 0.05);
+  --press: rgba(236, 235, 229, 0.12);
+  --on-press: #ecebe5;
+  --float: rgba(25, 25, 24, 0.86);
+  --kbd: rgba(255, 255, 255, 0.06);
+  --sh-float: 0 0 0 1px rgba(236, 234, 226, 0.1), 0 10px 26px -12px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  --on-accent: #fff;
+  --ink: var(--tx);
+  --muted: var(--tx-2);
+  --dim: var(--tx-3);
+  --rule: var(--bd-2);
+  --rule-soft: var(--bd);
+  --rule-dash: var(--bd-2);
+}
+/* type: small monospace capitals, lightly tracked */
+html[data-theme="soft"][data-tone] body { font: 400 11px/1.5 var(--font-ui); font-feature-settings: "zero" 0, "tnum"; color: var(--tx); }
+html[data-theme="soft"][data-tone] * { letter-spacing: 0.03em !important; }
+html[data-theme="soft"][data-tone] input, html[data-theme="soft"][data-tone] select, html[data-theme="soft"][data-tone] textarea, html[data-theme="soft"][data-tone] .field input, html[data-theme="soft"][data-tone] .palette input { font-family: var(--font-ui); font-size: 11.5px; letter-spacing: 0.02em !important; }
+html[data-theme="soft"][data-tone] .brand { font: 600 13px var(--font-ui); }
+html[data-theme="soft"][data-tone] .tabs button, html[data-theme="soft"][data-tone] .chips button, html[data-theme="soft"][data-tone] .seg, html[data-theme="soft"][data-tone] .ws-tabs button, html[data-theme="soft"][data-tone] .field label,
+html[data-theme="soft"][data-tone] .pmenu button, html[data-theme="soft"][data-tone] .bar-more button.bm-item, html[data-theme="soft"][data-tone] .sec > .hint, html[data-theme="soft"][data-tone] .cmd-dialog .cd-help, html[data-theme="soft"][data-tone] .empty { font-size: 10.5px; }
+html[data-theme="soft"][data-tone] .group-title, html[data-theme="soft"][data-tone] .sec > .label, html[data-theme="soft"][data-tone] .vpop > .label, html[data-theme="soft"][data-tone] .status, html[data-theme="soft"][data-tone] .keys { font-size: 10px; font-weight: 400; }
+html[data-theme="soft"][data-tone] .group-title, html[data-theme="soft"][data-tone] .sec > .label { color: var(--tx-3); }
+html[data-theme="soft"][data-tone] .cmd-dialog .cd-head, html[data-theme="soft"][data-tone] .right header, html[data-theme="soft"][data-tone] .prefs .pf-head span { font-size: 11.5px; font-weight: 600; }
+/* thin, crisp icons */
+html[data-theme="soft"][data-tone] .ico { stroke-width: 1.35; }
+/* the shell: the ground and the panels a step lighter (darker in dark), hairlines between */
+html[data-theme="soft"][data-tone] .bar, html[data-theme="soft"][data-tone] .status { background: var(--bg); color: var(--tx-2); }
+html[data-theme="soft"][data-tone] .bar { box-shadow: inset 0 -1px 0 var(--bd); }
+html[data-theme="soft"][data-tone] .status { box-shadow: inset 0 1px 0 var(--bd); color: var(--tx-3); }
+html[data-theme="soft"][data-tone] .left, html[data-theme="soft"][data-tone] .right, html[data-theme="soft"][data-tone] .right > .vhead.panel-bar, html[data-theme="soft"][data-tone] .list > .group-title, html[data-theme="soft"][data-tone] .studio-back { background: var(--sf); }
+html[data-theme="soft"][data-tone] .left { box-shadow: inset -1px 0 0 var(--bd); }
+html[data-theme="soft"][data-tone] .right { box-shadow: inset 1px 0 0 var(--bd); }
+html[data-theme="soft"][data-tone] .bar .file { background: var(--sf-2); box-shadow: inset 0 0 0 1px var(--bd-2); }
+/* floating chrome: frosted, a hairline instead of a heavy shadow */
+html[data-theme="soft"][data-tone] .rail, html[data-theme="soft"][data-tone] .modes, html[data-theme="soft"][data-tone] .nav-buttons, html[data-theme="soft"][data-tone] .vhead:not(.panel-bar), html[data-theme="soft"][data-tone] .cmdbar, html[data-theme="soft"][data-tone] .cmd-dialog, html[data-theme="soft"][data-tone] .palette, html[data-theme="soft"][data-tone] .flyout, html[data-theme="soft"][data-tone] .pmenu, html[data-theme="soft"][data-tone] .bar-more, html[data-theme="soft"][data-tone] .vpop, html[data-theme="soft"][data-tone] .prefs, html[data-theme="soft"][data-tone] .pickmenu, html[data-theme="soft"][data-tone] .recover, html[data-theme="soft"][data-tone] .sec.xdialog, html[data-theme="soft"][data-tone] .vtitle, html[data-theme="soft"][data-tone] .vshade, html[data-theme="soft"][data-tone] .radial-item { background: var(--float); color: var(--tx); box-shadow: var(--sh-float); backdrop-filter: blur(14px) saturate(1.1); }
+html[data-theme="soft"][data-tone] .ws-tabs, html[data-theme="soft"][data-tone] .tabs, html[data-theme="soft"][data-tone] .seg { background: var(--sf-2); box-shadow: inset 0 0 0 1px var(--bd); }
+/* pressed and chosen: solid ink with the icon reversed (the accent strokes stay accent) */
+html[data-theme="soft"][data-tone] .rail .family .tool[aria-pressed="true"], html[data-theme="soft"][data-tone] .modes button[aria-pressed="true"], html[data-theme="soft"][data-tone] .vhead button[aria-pressed="true"], html[data-theme="soft"][data-tone] .vhead button[aria-expanded="true"], html[data-theme="soft"][data-tone] .vshade button[aria-pressed="true"], html[data-theme="soft"][data-tone] .vshade button[aria-expanded="true"], html[data-theme="soft"][data-tone] .ws-tabs button[aria-selected="true"], html[data-theme="soft"][data-tone] .cmd-dialog .seg.icons button[aria-pressed="true"], html[data-theme="soft"][data-tone] .cmd-dialog .field .link[aria-pressed="true"], html[data-theme="soft"][data-tone] .side-toggle[aria-pressed="true"]:hover { background: var(--press); color: var(--on-press); border-color: transparent; box-shadow: inset 0 -2px 0 var(--accent); }
+html[data-theme="soft"][data-tone] [aria-pressed="true"] > .ico { stroke: currentColor; }
+html[data-theme="soft"][data-tone] [aria-pressed="true"] > .ico .ac { stroke: var(--accent); }
+html[data-theme="soft"][data-tone] .tabs button[aria-selected="true"], html[data-theme="soft"][data-tone] .seg button[aria-pressed="true"], html[data-theme="soft"][data-tone] .palette li[aria-selected="true"], html[data-theme="soft"][data-tone] .prefs .pf-tabs button[aria-selected="true"] { background: var(--sf); color: var(--tx); box-shadow: 0 0 0 1px var(--bd-2), 0 1px 2px rgba(0, 0, 0, 0.08); }
+html[data-theme="soft"][data-tone] .seg button[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--bd-2), inset 0 -2px 0 var(--accent); }
+html[data-theme="soft"][data-tone] .rail .family .tool, html[data-theme="soft"][data-tone] .modes button, html[data-theme="soft"][data-tone] .vhead button, html[data-theme="soft"][data-tone] .nav-buttons button, html[data-theme="soft"][data-tone] .cmdbar button, html[data-theme="soft"][data-tone] .ctx button, html[data-theme="soft"][data-tone] .side-toggle { color: var(--tx); }
+html[data-theme="soft"][data-tone] .rail .family .tool:hover, html[data-theme="soft"][data-tone] .nav-buttons button:hover, html[data-theme="soft"][data-tone] .cmdbar button:hover, html[data-theme="soft"][data-tone] .pmenu button:hover:not(:disabled), html[data-theme="soft"][data-tone] .bar-more button:hover, html[data-theme="soft"][data-tone] .prefs .pf-head button:hover, html[data-theme="soft"][data-tone] .vshade button:hover:not([aria-pressed="true"]), html[data-theme="soft"][data-tone] .vhead button:hover:not([aria-pressed="true"]) { background: var(--sf-3); color: var(--tx); }
+html[data-theme="soft"][data-tone] .cmdbar button:first-child { background: var(--sf-2); box-shadow: inset 0 0 0 1px var(--bd-2); }
+/* option chips that are on: an ink outline, the icon in the accent (many are on at once, so no fill) */
+html[data-theme="soft"][data-tone] .chips button[aria-pressed="true"], html[data-theme="soft"][data-tone] .inspector-section .view-icons button[aria-pressed="true"] { background: var(--sf-2); color: var(--tx); border-color: var(--tx); box-shadow: inset 0 0 0 1px var(--tx); }
+/* the outliner: the current row marked by an accent tick on a quiet tint */
+html[data-theme="soft"][data-tone] .row-item[aria-current="true"] { background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: inset 2px 0 0 var(--accent); }
+html[data-theme="soft"][data-tone] .row-item .tag { background: transparent; box-shadow: inset 0 0 0 1px var(--bd-2); color: var(--tx-2); font-size: 9.5px; }
+/* fields and buttons */
+html[data-theme="soft"][data-tone] .field input, html[data-theme="soft"][data-tone] [data-panel="text"] textarea, html[data-theme="soft"][data-tone] [data-panel="text"] select, html[data-theme="soft"][data-tone] .prefs select, html[data-theme="soft"][data-tone] .prefs input[type=number], html[data-theme="soft"][data-tone] .outliner-search, html[data-theme="soft"][data-tone] .cmd-dialog .field input { background: var(--sf-2); border-color: var(--bd-2); color: var(--tx); }
+html[data-theme="soft"][data-tone] .pair button, html[data-theme="soft"][data-tone] .chips button, html[data-theme="soft"][data-tone] .cmd-dialog .cd-foot button { background: var(--sf-2); color: var(--tx); box-shadow: inset 0 0 0 1px var(--bd-2); border-color: var(--bd-2); }
+html[data-theme="soft"][data-tone] .right .pair button:last-child, html[data-theme="soft"][data-tone] .cmd-dialog .cd-foot button:last-child, html[data-theme="soft"][data-tone] .xdialog .xd-foot button.primary { background: var(--press); color: var(--on-press); border-color: var(--press); box-shadow: inset 0 -2px 0 var(--accent); }
+html[data-theme="soft"][data-tone] .cmd-dialog .cd-foot kbd, html[data-theme="soft"][data-tone] .keys kbd { background: var(--kbd); color: var(--tx-2); box-shadow: 0 0 0 1px var(--bd-2); border: 0; font-size: 10px; }
+html[data-theme="soft"][data-tone] .cmd-dialog .cd-foot button:last-child kbd { background: rgba(127, 127, 127, 0.25); color: inherit; box-shadow: none; }
+html[data-theme="soft"][data-tone] .keys { color: var(--tx-2); }
+html[data-theme="soft"][data-tone] .sec { border-bottom-color: var(--bd); }
+html[data-theme="soft"][data-tone] .swatches button { border-color: var(--bd-2); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+/* tags and chips over the view */
+html[data-theme="soft"][data-tone] .gizmo-tag, html[data-theme="soft"][data-tone] .hud, html[data-theme="soft"][data-tone] .snap-tag, html[data-theme="soft"][data-tone] .toast, html[data-theme="soft"][data-tone] .plane-pill, html[data-theme="soft"][data-tone] .isolated { background: var(--float); color: var(--tx); border: 1px solid var(--tx); backdrop-filter: blur(10px); }
+html[data-theme="soft"][data-tone] .measure-tag { background: var(--float); }
+html[data-theme="soft"][data-tone="light"] .pdots button, html[data-theme="soft"][data-tone="light"] .vchip { background: #f7f6f3; color: #1c1c1a; border-color: #1c1c1a; }
+html[data-theme="soft"][data-tone="light"] .asset-tile img.sw, html[data-theme="soft"][data-tone="light"] .asset-tile .asset-none { background: #f7f6f3; }
+html[data-theme="soft"][data-tone="light"] .fail-banner { background: #fbe9e9; color: #7a1d24; }
+html[data-theme="soft"][data-tone="light"] .fail-banner button { color: #7a1d24; }
+/* the viewport: registration corners like a drawing sheet, and a soft lift of light in the middle */
+html[data-theme="soft"][data-tone] .corner { display: block; width: 14px; height: 14px; border-color: var(--tx-2); }
+html[data-theme="soft"][data-tone="light"] .view::before { background: radial-gradient(70% 60% at 50% 50%, rgba(255, 255, 255, 0.10), transparent 70%); }
+html[data-theme="soft"][data-tone="dark"] .view::before { background: radial-gradient(60% 55% at 50% 52%, rgba(255, 255, 255, 0.04), transparent 70%), linear-gradient(to bottom, transparent 75%, rgba(0, 0, 0, 0.2)); }
+html[data-theme="soft"][data-tone] .theme-toggle[aria-pressed="true"] { background: transparent; color: var(--tx); }
+html[data-theme="soft"][data-tone] button:focus-visible, html[data-theme="soft"][data-tone] input:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+
+/* Selection modes (every theme, both layouts): a mode that is on is a plain icon, one that is off is
+   faded, and only the kind that is selected right now is marked, with a quiet tint and an accent
+   tick. All four modes can be on at once (Plasticity's default), so "on" must not shout. */
+.modes button[data-mode], .fbar .fb[data-mode] { background: transparent !important; color: var(--tx, var(--ink)) !important; box-shadow: none !important; transition: background-color 0.2s, opacity 0.2s, box-shadow 0.25s; }
+.modes button[data-mode][aria-pressed="false"], .fbar .fb[data-mode][aria-pressed="false"] { opacity: 0.38; }
+.modes button[data-mode][aria-pressed="true"] > .ico .ac, .fbar .fb[data-mode][aria-pressed="true"] .ico .ac { stroke: currentColor; }
+.modes button[data-mode][data-live], .fbar .fb[data-mode][data-live] { background: color-mix(in srgb, var(--tx, var(--ink)) 8%, transparent) !important; box-shadow: inset 0 -2px 0 var(--accent) !important; opacity: 1; }
+.modes button[data-mode][data-live] > .ico .ac, .fbar .fb[data-mode][data-live] .ico .ac { stroke: var(--accent); }
+.fbar .fb-slide[aria-label="Selection mode"] .fb-pill { display: none; }

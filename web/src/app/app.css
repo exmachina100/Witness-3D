@@ -177,6 +177,13 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .loading[hidden], .toast[hidden], .snap-tag[hidden], .isolated[hidden] { display: none; }
 .isolated { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--accent); color: var(--on-accent); background: var(--accent); font-weight: 700; white-space: nowrap; }
 .isolated .ico { width: 14px; height: 14px; }
+.np-chip[hidden] { display: none; }
+.np-chip { position: absolute; left: 50%; top: 66px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--tx, currentColor); border-radius: 999px; font: 11px/1.4 var(--mono, monospace); letter-spacing: .04em; white-space: nowrap; pointer-events: none; background: var(--float, rgba(0,0,0,.5)); }
+.np-chip .ico { width: 14px; height: 14px; }
+.np-chip.np-kick { animation: np-kick .32s cubic-bezier(.3,1.6,.5,1); }
+@keyframes np-kick { 0% { transform: translateX(-50%) scale(1, 1.18); } 100% { transform: translateX(-50%) scale(1); } }
+.view.np-dragging, .view.np-dragging canvas { cursor: ns-resize; }
+@media (prefers-reduced-motion: reduce) { .np-chip.np-kick { animation: none; } }
 .row-item .lk { color: var(--dim); padding: 0 2px; display: grid; place-items: center; }
 .row-item .lk[aria-pressed="true"] { color: var(--accent); }
 .row-item .lk .ico { width: 13px; height: 13px; }
@@ -419,6 +426,7 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .nav-buttons .ico { width: 16px; height: 16px; }
 .nav-buttons [data-nav="zoom"], .nav-buttons [data-nav="pan"] { cursor: ns-resize; }
 .nav-buttons [data-nav="pan"] { cursor: move; }
+.nav-buttons .nav-x { display: none; }
 .nav-menu { width: 230px; z-index: 30; }
 .nav-pad { display: grid; grid-template-columns: repeat(3, 34px); gap: 2px; justify-content: center; padding: 6px 0 4px; }
 .nav-menu .nav-pad button { width: 34px; height: 30px; padding: 0; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--rule-soft); }
@@ -915,6 +923,7 @@ input.scrubbing { border-color: var(--accent); }
 .asset-tile .asset-none .ico { width: 28px; height: 28px; }
 .assets-tab .pm-none { color: var(--muted); font-size: 10px; }
 .assets-tab { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.assets-tab[hidden] { display: none; }
 /* Command palette tabs and the per-row "…" (Plasticity 2026.2). */
 .palette-tabs { display: flex; gap: 2px; padding: 4px 8px 0; }
 .palette-tabs button { flex: 1; display: grid; place-items: center; height: 26px; color: var(--muted); border-bottom: 2px solid transparent; }
@@ -940,3 +949,4 @@ input.scrubbing { border-color: var(--accent); }
 /* Seam bar: a live seam link's readout, held (green) or broken (red). */
 .seam-readout[data-level="held"] { border-color: #3ecf6b; color: #3ecf6b; }
 .seam-readout[data-level="broken"] { border-color: #ff4d4d; color: #ff4d4d; }
+.nav-ring { display: none; }

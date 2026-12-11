@@ -57,12 +57,13 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
 import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
-import { PROJECTIONS, projectionIndex } from '../texturePlacement.js';
+import { PROJECTIONS, placeTriangle, projectionIndex, textureTurn } from '../texturePlacement.js';
+import { SCANS, loadScanBytes, scanOf, scanGain } from './scans.js';
 import { wearGeometry } from '../wearMask.js';
 import { checkDecal, decalBox, decalSize, facingTriangles } from '../decals.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { paintSwatch } from './materialSwatch.js';
-import { PROC_TEXTURES, procKind, procPixels } from './materialTextures.js';
+import { PROC_HOLES, PROC_TEXTURES, procKind, procPixels } from './materialTextures.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -139,7 +140,7 @@ import { planeFrom } from '../cplaneFrom.js';
 import { stepSources } from './sources.js';
 import { parallelCylinders, parallelFlatFaces, relatedFaces, samePlane } from './faceGroups.js';
 import { circleTangents, closestOnScreen, commonTangents, curvePointSnaps, intersections, perpendicularFeet, tangentPoints } from '../curveSnaps.js';
-import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, setPref, viewColors, wheelSpeed, withTheme } from './prefs.js';
+import { PREF_FIELDS, changedPrefs, controlSettings, defaultPrefs, readPrefs, setPref, themeAttrs, toggledLayout, toggledTheme, viewColors, wheelSpeed, withTheme } from './prefs.js';
 import { drawnCurve3d, isFlat as flat3d, cv3d, spline3d } from '../draw3d.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
@@ -153,6 +154,8 @@ import { g3Blend } from '../g3Blend.js';
 import { falloff as poleFalloff } from '../poleFalloff.js';
 import { surfacePoint } from '../splineEval.js';
 import { scrubFields } from './scrub.js';
+import { ViewHistory } from './viewHistory.js';
+import { NonProp } from './nonProp.js';
 import { checkMeasure, circleOf3, measureAxis, measureShape, radiusMeasure } from './measures.js';
 import { arcPoints, circleThrough, curveFromNurbs, cvPoints, ellipsePoints, endTangent, helixPoints, loops, nurbsLoop, nurbsPoints, polygonCorners, spiralAngle, tangentArc, tangentArcEnds } from '../curves.js';
 
@@ -282,6 +285,76 @@ const keysHtml = id => KEYS[id].map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span
 // The Command Bar, exactly the manual's list (Plasticity Essentials › Command Bar).
 const BAR = [['palette', 'F', 'SEARCH'], ['tool:move', 'G', 'MOVE'], ['tool:rotate', 'R', 'ROTATE'], ['tool:scale', 'S', 'SCALE'], ['duplicate', '⇧D', 'DUPLICATE'], ['tool:boolean', 'Q', 'BOOLEAN'], ['tool:rect-array', '', 'RECTANGULAR ARRAY'], ['tool:radial-array', '', 'RADIAL ARRAY'], ['suggest', '⇧F', 'SUGGESTED COMMANDS']];
 
+/**
+ * The Focus layout's one top bar (focus.css): every control here is a control that already exists
+ * elsewhere in the window, in the order the Focus plan gives (outliner | selection modes | undo, redo
+ * | view switches | shading | workspaces | Ask). Selection modes, shading and workspaces carry the
+ * same data attributes as their Classic buttons, so the same handlers run them and mark them; the
+ * rest name the Classic control they press (data-fproxy) or the action they run (data-action).
+ * Each button's data-m names its motion (focus.css): it moves the way its command acts.
+ */
+function focusBarHTML() {
+  const b = (ico, label, key, attrs, m) => `<button class="fb" ${attrs} data-m="${m}" aria-label="${label}" title="${label}${key ? ` (${key})` : ''}">${icon(ico)}</button>`;
+  const sep = '<span class="fb-sep" aria-hidden="true"></span>';
+  const modes = [['point', 'Points', '1'], ['edge', 'Edges', '2'], ['face', 'Faces', '3'], ['solid', 'Solids', '4']]
+    .map(([m, name, k]) => b(`mode-${m}`, `Select ${name.toLowerCase()}`, `${k} · Shift+${k} adds or removes`, `data-mode="${m}" aria-pressed="true"`, 'mode')).join('');
+  const shades = SHADING_MODES.map(m => b(`shade-${m.id}`, m.name, m.key ?? '', `data-shading="${m.id}" aria-pressed="${m.id === 'solid'}"`, 'shade')).join('');
+  const ws = [['model', 'Model: build and edit the geometry'], ['studio', 'Studio: the visible solids under studio lighting, with the material library'], ['render', 'Render: path-traced images of the visible solids']]
+    .map(([id, label]) => `<button class="fb" role="tab" data-ws="${id}" data-m="view" aria-selected="${id === 'model'}" aria-label="${label}" title="${label}">${icon(`ws-${id}`)}</button>`).join('');
+  return `<nav class="fbar" data-id="fbar" role="toolbar" aria-label="Focus bar">
+      <div class="fb-group">${b('tab-outliner', 'Outliner, history, materials and assets', 'Ctrl+B', 'data-action="sidebar:left" aria-pressed="false"', 'view')}</div>${sep}
+      <div class="fb-group fb-slide" role="group" aria-label="Selection mode">${modes}</div>${sep}
+      <div class="fb-group">${b('undo', 'Undo', 'Ctrl+Z', 'data-fproxy="[data-id=&quot;undo&quot;]"', 'history')}${b('redo', 'Redo', 'Ctrl+Shift+Z', 'data-fproxy="[data-id=&quot;redo&quot;]" data-k="redo"', 'history')}</div>${sep}
+      <div class="fb-group">${b('nav-ortho', 'Orthographic', 'Numpad 5 · right-click for the field of view', 'data-fproxy="[data-id=&quot;vh-ortho&quot;]"', 'view')}${b('view-xray', 'X-ray', 'Alt+Z', 'data-fproxy="[data-toggle=&quot;xray&quot;]"', 'view')}${b('view-edges', 'Show edges', '', 'data-fproxy="[data-toggle=&quot;edges&quot;]"', 'view')}<button class="fb fb-chev" data-fpop="show" data-m="view" aria-haspopup="dialog" aria-expanded="false" aria-label="Show: faces, curves, images, curvature and more" title="Show: faces, curves, images, curvature and more">${icon('nav-more')}</button></div>${sep}
+      <div class="fb-group fb-slide" role="group" aria-label="Shading mode">${shades}</div><button class="fb fb-chev" data-fpop="shade" data-m="view" aria-haspopup="dialog" aria-expanded="false" aria-label="Shader mode, matcaps and render options" title="Shader mode, matcaps and render options">${icon('nav-more')}</button>${sep}
+      <div class="fb-group fb-slide fb-ws" role="tablist" aria-label="Workspace" data-fhide="ws-tabs">${ws}</div><span class="fb-sep fb-ws-sep" aria-hidden="true"></span>
+      <div class="fb-group">${b('panel-right', 'View settings: shader, matcaps, show, camera, grid and snapping', 'Ctrl+Shift+B', 'data-action="sidebar:right" aria-pressed="false"', 'view')}${b('theme-tone', 'Light or dark', '', 'data-fproxy="[data-id=&quot;theme-toggle&quot;]"', 'shade')}${b('layout-focus', 'Back to the Classic layout', '', 'data-action="layout:toggle" aria-pressed="true"', 'view')}</div>${sep}
+      <div class="fb-group">${b('ask', 'Ask for a command in words', 'Ctrl+K', 'data-action="ask"', 'ask')}</div>
+    </nav>
+    <button class="fbrand" data-id="fbrand" aria-haspopup="menu" aria-label="Witness 3D: File menu" title="Witness 3D: File menu"><span class="logo f3" aria-hidden="true">W</span><span class="logo fd" aria-hidden="true">D</span></button>
+    <div class="fpath" data-id="fpath" hidden></div>
+    <div class="fcrumb" data-id="fcrumb"><button class="fc-file" data-id="fc-file" aria-haspopup="menu" title="File menu">/ <span data-id="fc-name">UNTITLED.W3D</span></button><span class="fc-sel" data-id="fc-sel"></span></div>`;
+}
+
+/**
+ * The Focus layout's one bottom dock (focus.css), three parts as one: what is selected with the
+ * Command Bar under it | verb tabs with their tools | snapping and the pointer's XYZ. The DRAW tab
+ * holds the tool rail itself (its families and their variant strips, moved here in Focus), and the
+ * Command Bar is moved into the left part, so both keep everything they do. The other tabs are
+ * filled at mount from the palette's commands (FOCUS_TABS).
+ */
+const FOCUS_TABS = [
+  ['draw', 'DRAW', 'line', 'Draw: the tool rail’s curves, shapes, primitives and measures'],
+  ['solid', 'SOLID', 'extrude', 'Solid: make and shape solids'],
+  ['surface', 'SURFACE', 'patch', 'Surface: make and fit sheets'],
+  ['edit', 'EDIT', 'offset-curve', 'Edit: change curves, faces and edges'],
+  ['transform', 'TRANSFORM', 'move', 'Transform: move, copy and arrange'],
+  ['analyze', 'ANALYZE', 'measure', 'Analyze: measure and check the shape'],
+  ['labs', 'LABS', 'labs-agent', 'Labs: the AI surfacing tools and Ask'],
+];
+/** Each tab's commands, by palette action ('|' a gap); 'start:<id>' starts a command by its id. */
+const FOCUS_TOOLS = {
+  solid: ['tool:extrude', 'tool:revolve', 'tool:loft', 'tool:sweep', 'tool:pipe', '|', 'tool:fillet', 'tool:shell', 'tool:hole', 'tool:draft', 'tool:offset', '|', 'tool:boolean', 'tool:cut', 'tool:imprint', 'tool:project'],
+  surface: ['tool:patch', 'tool:bridge-surface', 'square', 'xnurbs', 'constrained-surface', '|', 'tool:extend-sheet', 'tool:thicken', 'untrim', 'reverse-sheet', '|', 'match-face', 'align-surface', 'project-align', 'polysplines'],
+  edit: ['tool:offset-curve', 'tool:fillet-curve', 'tool:bridge', 'bridge-edge', 'extend', 'cut-curve', 'trim', '|', 'align-curve', 'rebuild', 'deform-curve', 'slide', 'insert-knot', '|', 'join', 'explode', 'unjoin:faces', 'tool:remove-face', 'remove-fillets', 'dissolve'],
+  transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', '|', 'create-instance', 'realize-instance'],
+  analyze: ['measure:distance', 'measure:radius', 'measure:continuity', 'dimension', '|', 'view:curvature', 'view:surface-curvature', 'view:zebra', 'view:draft', 'view:reflection-zebra', 'section'],
+  labs: ['start:seam-check', 'start:seam-solver', 'start:g3-blend', 'start:class-a-fit', 'start:patch-layout', 'start:labs-agent', '|', 'ask'],
+};
+function focusDockHTML() {
+  const tab = ([id, name, ico, tip], i) => `<button role="tab" class="fd-tab" data-fdtab="${id}" aria-selected="${i === 1}" title="${tip}">${icon(ico)}<span>${name}</span></button>`;
+  return `<section class="fdock" data-id="fdock" aria-label="Dock">
+      <div class="fd-part fd-ctx"><div class="fd-what"><span class="fd-ico" data-id="fd-ico">${icon('mode-solid')}</span><span data-id="fd-what">NOTHING SELECTED</span></div><div class="fd-cmd" data-id="fd-cmd"></div></div>
+      <div class="fd-part fd-verbs"><div class="fd-tabs" role="tablist" aria-label="Tools by verb">${FOCUS_TABS.map(tab).join('')}</div>
+        <div class="fd-panes">${FOCUS_TABS.map(([id], i) => `<div class="fd-pane" role="tabpanel" data-fdpane="${id}"${i === 1 ? '' : ' hidden'}></div>`).join('')}</div></div>
+      <div class="fd-part fd-snap"><div class="fd-snaps">
+        <button class="fb" data-fproxy="[data-id=&quot;snap-object&quot;]" data-m="view" aria-label="Object snapping" title="Object snapping: points on solids, sheets and curves (Ctrl while drawing)">${icon('snap-object')}</button>
+        <button class="fb" data-fproxy="[data-toggle=&quot;snap&quot;]" data-m="view" aria-label="Grid snapping" title="Grid snapping without holding Ctrl">${icon('view-snap')}</button>
+        <button class="fb" data-fpop="snap" data-m="view" aria-haspopup="dialog" aria-expanded="false" aria-label="Snapping, grid, planes and units" title="Snapping, grid, planes and units">${icon('panel-right')}</button>
+      </div><output class="fd-xyz" data-id="fd-xyz">X 0.00 Y 0.00 Z 0.00</output></div>
+    </section>`;
+}
+
 const SHELL = `
 <div class="w3d">
   <header class="bar">
@@ -293,6 +366,8 @@ const SHELL = `
     </nav>
     <nav class="ctx" data-id="ctx" aria-label="Suggested commands for the selection"></nav>
     <span class="spacer"></span>
+    <button class="side-toggle theme-toggle" data-id="theme-toggle" data-action="theme:toggle" aria-label="Light or dark" title="Light or dark: flip the Technical theme between its light and dark tone (Preferences › Appearance › Theme has every theme)">${icon('theme-tone')}</button>
+    <button class="side-toggle layout-toggle" data-id="layout-toggle" data-action="layout:toggle" aria-pressed="false" aria-label="Focus layout" title="Focus layout: the model in front, one floating bar at the top and the panels as drawers (Preferences › Appearance › Layout; the same button goes back to Classic)">${icon('layout-focus')}</button>
     <button class="export" data-action="ask" title="Ask for a command in words (Ctrl+K)">${icon('ask')}ASK</button>
     <span class="file" data-id="file-name">UNTITLED.W3D</span>
     <button class="side-toggle" data-id="side-right" data-action="sidebar:right" aria-pressed="true" aria-label="Right panel" title="Show or hide the right panel: view, shader, camera, grid and snapping (Ctrl+Shift+B)">${icon('panel-right')}</button>
@@ -324,7 +399,7 @@ const SHELL = `
       <span class="label">USED MATERIALS</span>
       <div data-id="mats-used"></div>
       <div class="mats-filter"><select data-id="mats-category" aria-label="Material category" title="Show one category of the library"><option value="">ALL MATERIALS</option>${MATERIAL_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('')}</select><input type="search" data-id="mats-search" placeholder="SEARCH" aria-label="Search materials" title="Show only materials whose name has this"></div>
-      <div class="mats-grid" data-id="mats-all">${MATERIAL_LIBRARY.map((m, i) => `<div class="mat-tile" draggable="true" data-libdrag="${i}" data-cat="${m.category}" data-name="${m.name}" title="Click to give the selected bodies ${m.name}, or drag it onto a body · ${m.density} G/CM³"><span class="sw" style="background: ${m.color}"></span><span class="nm">${m.name}</span></div>`).join('')}</div>
+      <div class="mats-grid" data-id="mats-all">${MATERIAL_LIBRARY.map((m, i) => `<div class="mat-tile" draggable="true" data-libdrag="${i}" data-cat="${m.category}" data-name="${m.name}" title="Click to give the selected bodies ${m.name}, or drag it onto a body · ${m.density} G/CM³${m.measured ? ` · measured values: ${m.measured} (physicallybased.info)` : ''}"><span class="sw" style="background: ${m.color}"></span><span class="nm">${m.name}</span></div>`).join('')}</div>
     </div>
     <div class="pair">
       <button data-id="undo" title="Undo (Ctrl+Z)">${icon('undo')}UNDO</button>
@@ -344,6 +419,8 @@ const SHELL = `
       <div class="cd-body" data-id="cd-body"></div>
       <div class="cd-foot"><button data-id="cd-cancel" title="Cancel the command (Esc)"><kbd>ESC</kbd>CANCEL</button><button data-id="cd-ok" title="Finish the command (Enter or right-click)">OK<kbd>↵</kbd></button></div>
     </section>
+    ${focusBarHTML()}
+    ${focusDockHTML()}
     <div class="vtl">
       <span class="hud" data-id="hud" data-idle>SELECT · F SEARCH</span>
     </div>
@@ -432,6 +509,7 @@ const SHELL = `
     <span class="gizmo-tag" data-id="gizmo-tag" hidden></span>
     <span class="dim-hover" data-id="dim-hover" hidden title="Its size: press = to type a new one"></span>
     <div class="radial" data-id="radial" hidden><div class="radial-hub" data-id="radial-hub"></div></div>
+    <output class="np-chip" data-id="np-chip" hidden title="Non-proportional view: Ctrl+Alt+drag stretches it, Ctrl+Alt+0 back to 1:1, Ctrl+Alt+N toggles">${icon('nav-np')}<span>H 1 : V 1</span></output>
     <button class="isolated" data-id="isolated" hidden title="Unisolate (Alt+.)">${icon('isolate')}<span>0 ISOLATED</span></button>
     <div class="boxsel" data-id="boxsel" hidden></div>
     <div class="pickmenu" data-id="pickmenu" role="menu" aria-label="Pick from what is under the pointer" hidden></div>
@@ -1099,7 +1177,7 @@ const SHELL = `
       <span class="hint" data-id="mat-hint">—</span>
       <div class="mat-preview" data-id="mat-preview" title="The material on a sphere, lit as in Render mode"></div>
       <span class="label">LIBRARY</span>
-      <div class="swatches" role="group" aria-label="Material library" data-id="mat-library">${MATERIAL_LIBRARY.map((m, i) => `<button data-matlib="${i}" aria-label="${m.name}" title="${m.name} · ${m.density} G/CM³" style="background: ${m.color}"></button>`).join('')}</div>
+      <div class="swatches" role="group" aria-label="Material library" data-id="mat-library">${MATERIAL_LIBRARY.map((m, i) => `<button data-matlib="${i}" aria-label="${m.name}" title="${m.name} · ${m.density} G/CM³${m.measured ? ` · measured: ${m.measured}` : ''}" style="background: ${m.color}"></button>`).join('')}</div>
       <div class="field"><label for="w3d-mat-color">COLOR</label><input id="w3d-mat-color" data-mat="color" type="color" value="#9a968c"></div>
       <div class="field"><label for="w3d-mat-rough">ROUGHNESS</label><input id="w3d-mat-rough" data-mat="roughness" type="number" step="0.05" min="0" max="1" value="0.5"></div>
       <div class="field"><label for="w3d-mat-metal">METALNESS</label><input id="w3d-mat-metal" data-mat="metalness" type="number" step="0.05" min="0" max="1" value="0"></div>
@@ -1115,7 +1193,8 @@ const SHELL = `
       </details>
       <details class="advanced" data-id="mat-texture">
         <summary title="An image laid on the body from three sides (Plasticity's Texture)">TEXTURE</summary>
-        ${MAP_SLOTS.map(([k, label]) => `<div class="field mat-map"><label>${label}</label><select data-mapname="${k}" aria-label="${label} map" title="One of our own textures, or an image you load"><option value="">NONE</option>${PROC_TEXTURES.map(([p, name]) => `<option value="proc:${p}">${name}</option>`).join('')}<option value="image" disabled>IMAGE</option></select><button data-mapload="${k}" title="Load an image (PNG, JPEG) as the ${label.toLowerCase()} map">${icon('matcap-load')}</button><button data-mapclear="${k}" title="Take the ${label.toLowerCase()} map off">${icon('delete')}</button></div>`).join('')}
+        <div class="field"><label for="w3d-mat-scan">SURFACE</label><select id="w3d-mat-scan" data-mat="scan" title="A scanned surface (CC0, Poly Haven and ambientCG): colour, normal, ambient occlusion, roughness and metalness at its real size"><option value="">NONE</option>${SCANS.map(sc => `<option value="${sc.id}" title="${sc.source} ${sc.asset} · ${sc.size} MM">${sc.name}</option>`).join('')}</select></div>
+        ${MAP_SLOTS.map(([k, label]) => `<div class="field mat-map"><label>${label}</label><select data-mapname="${k}" aria-label="${label} map" title="An image you load, or one of the older generated textures (Legacy procedural)"><option value="">NONE</option><optgroup label="LEGACY PROCEDURAL">${PROC_TEXTURES.map(([p, name]) => `<option value="proc:${p}">${name}</option>`).join('')}</optgroup><option value="image" disabled>IMAGE</option></select><button data-mapload="${k}" title="Load an image (PNG, JPEG) as the ${label.toLowerCase()} map">${icon('matcap-load')}</button><button data-mapclear="${k}" title="Take the ${label.toLowerCase()} map off">${icon('delete')}</button></div>`).join('')}
         <input data-id="mat-tex-file" type="file" accept="image/*" hidden>
         ${TEXTURE_FIELDS.map(([k, label, lo, hi, step]) => `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="number" step="${step}" min="${lo}" max="${hi}" value="0"></div>`).join('')}
         <div class="field"><label for="w3d-mat-proj">PROJECTION</label><select id="w3d-mat-proj" data-mat="textureProjection" title="How the maps are laid on: Box (tri-planar), Planar, Cylindrical or Spherical, along the turned axes">${PROJECTIONS.map(p => `<option value="${p.id}" title="${p.use}">${p.name.toUpperCase()}</option>`).join('')}</select></div>
@@ -1809,6 +1888,7 @@ export function closestViewDir(name, offset) {
   const along = Math.abs(x) > Math.abs(z) ? [Math.sign(x), 0] : [0, Math.sign(z)];
   return [along[0] * 0.0001, v.dir[1], along[1] * 0.0001];
 }
+const SCAN_UNIFORMS = ['scanOn', 'scanColor', 'scanNormal', 'scanArm', 'scanGain', 'normalStrength'];
 const WEAR_UNIFORMS = ['wearAmt', 'wearWidth', 'wearColor', 'dirtAmt', 'dirtWidth', 'dirtColor'];
 const VIEWS = {
   top: { dir: [0, 1, 0.0001], plane: 'XY' }, bottom: { dir: [0, -1, 0.0001], plane: 'XY' },
@@ -2166,6 +2246,21 @@ export async function mount(root, backend) {
   // The live seam readout: one chip on the seam nearest the edited sheet, coloured by the G level
   // it reaches (Analysis's tolerances).
   let readout = null;
+  // Physical feel in the Focus layout (step 9): the chip settles when the seam reaches a better
+  // level, clicks in when a detent or magnet catches, and wobbles free when it lets go.
+  const feelOn = () => document.documentElement.dataset.layout === 'focus' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function feelPulse(el, cls) {
+    if (!el || !feelOn()) return;
+    el.classList.remove('f-settle', 'f-catch', 'f-release');
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+  const LEVEL_RANK = { open: 0, broken: 0, G0: 1, G1: 2, G2: 3, G3: 3, held: 3 };
+  function setReadoutLevel(level) {
+    const was = readout.el.dataset.level;
+    readout.el.dataset.level = level;
+    if (was && was !== level && (LEVEL_RANK[level] ?? 0) > (LEVEL_RANK[was] ?? 0)) feelPulse(readout.el, 'f-settle');
+  }
   function hideReadout() { readout?.el.remove(); readout = null; }
   function showReadout(r) {
     if (!readout) {
@@ -2178,7 +2273,7 @@ export async function mount(root, backend) {
     }
     readout.el.textContent = readoutText(r);
     readout.el.title = `Seam: gap ${r.gap.toFixed(4)} mm, angle ${r.angle.toFixed(3)}°, curvature difference ${r.bend.toFixed(1)} % (G0 ≤ 0.01 mm, G1 ≤ 0.5°, G2 ≤ 5 %)`;
-    readout.el.dataset.level = r.level ?? 'open';
+    setReadoutLevel(r.level ?? 'open');
     readout.at.set(...r.at);
     placeViewChips();
   }
@@ -2224,7 +2319,7 @@ export async function mount(root, backend) {
     const rank = g => ['G0', 'G1', 'G2', 'G3'].indexOf(g);
     r.ok = rank(have) >= Math.min(2, rank(want));
     showReadout(r);
-    readout.el.dataset.level = r.ok ? 'held' : 'broken';
+    setReadoutLevel(r.ok ? 'held' : 'broken');
     readout.el.textContent = `${LINK_NAMES[l.kind]} ${want} ${r.ok ? '✓' : '✗'} · ${readoutText(r)}`;
   }
 
@@ -2406,6 +2501,7 @@ export async function mount(root, backend) {
       const world = h => h && { ...h, edge: { ...h.edge, points: h.edge.world } };
       r.held = world(r.held); r.near = world(r.near);
       if (r.changed) c.solved = null;
+      if (!!r.held !== !!c.held) feelPulse(readout?.el, r.held ? 'f-catch' : 'f-release');
       c.held = r.held; c.near = r.near;
       drawGlow();
       let moves = free, fast = fast0;
@@ -2523,9 +2619,59 @@ export async function mount(root, backend) {
   Object.assign(COLORS, viewColors(prefs.appearance));
   root.style.setProperty('--accent', prefs.appearance.accent);
   // The theme (theme.css) is on the page itself, with the accent, so dialogs outside the app take both.
-  document.documentElement.dataset.theme = prefs.appearance.theme;
+  putTheme(prefs.appearance.theme);
+  putLayout(prefs.appearance.layout);
   document.documentElement.style.setProperty('--accent', prefs.appearance.accent);
-  setCasing(prefs.appearance.theme === 'soft');
+  /** The layout on the page (focus.css): Classic, or Focus with its drawers shut. */
+  function putLayout(name) {
+    try { closeFpop(); } catch { /* not set up yet */ }
+    document.documentElement.dataset.layout = name;
+    MagnitudeGizmo.feel = name === 'focus' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const b of $$('[data-action="layout:toggle"]')) b.setAttribute('aria-pressed', String(name === 'focus'));
+    root.querySelector('.w3d')?.classList.toggle('f-left', false);
+    root.querySelector('.w3d')?.classList.toggle('f-right', false);
+    syncDrawers();
+    homeFocusParts(name === 'focus');
+  }
+  /**
+   * Focus moves two Classic toolbars into its dock and Classic takes them back: the tool rail into
+   * the DRAW tab and the Command Bar under the selection. The elements move with their handlers.
+   */
+  function homeFocusParts(focus) {
+    const view = root.querySelector('main.view'), rail = $('tools'), bar = root.querySelector('.cmdbar');
+    if (!view || !rail || !bar) return;
+    // The optional context strip (Preferences) leaves the hidden top bar for the dock, where it
+    // stands in for the command bar's row while it shows.
+    const ctx = $('ctx');
+    if (ctx && !homeFocusParts.ctxMark) { homeFocusParts.ctxMark = document.createComment('ctx'); ctx.before(homeFocusParts.ctxMark); }
+    if (focus) {
+      root.querySelector('[data-fdpane="draw"]')?.append(rail);
+      $('fd-cmd')?.append(bar);
+      if (ctx) $('fd-cmd')?.append(ctx);
+    } else {
+      if (rail.parentElement !== view) view.querySelector('.fail-banner')?.before(rail);
+      if (bar.parentElement !== view) $('bar-more')?.before(bar);
+      if (ctx && homeFocusParts.ctxMark) homeFocusParts.ctxMark.after(ctx);
+    }
+  }
+  /** Whether a side panel is showing: Classic hides it with no-left/no-right, Focus opens it as a drawer. */
+  function sideShown(side) {
+    const shell = root.querySelector('.w3d');
+    if (!shell) return false;
+    return document.documentElement.dataset.layout === 'focus' ? shell.classList.contains(`f-${side}`) : !shell.classList.contains(`no-${side}`);
+  }
+  function syncDrawers() {
+    for (const side of ['left', 'right']) for (const b of $$(`[data-action="sidebar:${side}"]`)) b.setAttribute('aria-pressed', String(sideShown(side)));
+  }
+  /** The theme on the page (theme.css): its base rules, its tone, and the casing it shows words in. */
+  function putTheme(name) {
+    const { theme: base, tone } = themeAttrs(name), html = document.documentElement;
+    html.dataset.theme = base;
+    if (tone) html.dataset.tone = tone; else delete html.dataset.tone;
+    // Soft shows sentence case; the Technical tones keep the small monospace capitals.
+    setCasing(base === 'soft' && !tone);
+    $('theme-toggle')?.setAttribute('aria-pressed', String(name === 'tech-dark'));
+  }
   const scene = new THREE.Scene();
   const plainBackground = new THREE.Color(COLORS.ground);
   scene.background = plainBackground;
@@ -2549,6 +2695,18 @@ export async function mount(root, backend) {
     };
   }
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -4000, 4000);
+  // Non-proportional view (Alias): a screen-space stretch after the projection, H and V on their own.
+  // Picking unprojects through the same matrix, so clicks stay true; the model never changes.
+  const np = new NonProp();
+  for (const cam of [persp, ortho]) {
+    const base = cam.updateProjectionMatrix.bind(cam);
+    cam.updateProjectionMatrix = () => {
+      base();
+      if (!np.on) return;
+      cam.projectionMatrix.premultiply(new THREE.Matrix4().makeScale(np.h, np.v, 1));
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    };
+  }
   // Layer 2: locked curves and regions, drawn but out of the default raycast layer so clicks pass them.
   persp.layers.enable(2);
   ortho.layers.enable(2);
@@ -2560,6 +2718,81 @@ export async function mount(root, backend) {
   // Rotate around cursor (Preferences): a middle-drag over a body turns the view about the point
   // under the cursor; over empty space it orbits the view's centre as before.
   let pivotDrag = null, navPress = null;
+  // Non-proportional view keys. Ctrl+Alt + middle/right drag is taken at once; Ctrl+Alt + left drag
+  // only once it moves, so Ctrl+Alt+click still picks an edge ring.
+  let npDrag = null, npAnim = 0;
+  function applyNp(kick = false) {
+    persp.updateProjectionMatrix();
+    ortho.updateProjectionMatrix();
+    const chip = $('np-chip');
+    if (!chip) return;
+    chip.hidden = !np.on;
+    chip.querySelector('span').textContent = np.label();
+    if (kick && !matchMedia('(prefers-reduced-motion: reduce)').matches) { chip.classList.remove('np-kick'); void chip.offsetWidth; chip.classList.add('np-kick'); }
+  }
+  /** Eases to a ratio, like letting a stretched sheet spring back (instant with reduced motion). */
+  function npTo(t) {
+    cancelAnimationFrame(npAnim);
+    const h0 = np.h, v0 = np.v, t0 = performance.now(), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260;
+    const step = now => {
+      const u = ms ? Math.min(1, (now - t0) / ms) : 1, k = 1 - (1 - u) ** 3;
+      np.set(h0 * (t.h / h0) ** k, v0 * (t.v / v0) ** k);
+      applyNp(u === 1);
+      if (u < 1) npAnim = requestAnimationFrame(step);
+    };
+    if (!ms) { np.set(t.h, t.v); return applyNp(true); }
+    npAnim = requestAnimationFrame(step);
+  }
+  viewEl.addEventListener('pointerdown', e => {
+    if (!(e.ctrlKey && e.altKey) || e.button > 2) return;
+    npDrag = { x: e.clientX, y: e.clientY, mode: ['both', 'h', 'v'][e.button], live: e.button !== 0, id: e.pointerId };
+    if (!npDrag.live) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    controls.enabled = false;
+    viewEl.classList.add('np-dragging');
+  }, true);
+  addEventListener('pointermove', e => {
+    if (!npDrag || e.pointerId !== npDrag.id) return;
+    const dx = e.clientX - npDrag.x, dy = e.clientY - npDrag.y;
+    if (!npDrag.live) {
+      if (Math.hypot(dx, dy) < 4) return;
+      npDrag.live = true;
+      controls.enabled = false;
+      viewEl.classList.add('np-dragging');
+      if (down) { down.consumed = true; down.nav = true; down.box = null; }
+      $('boxsel').hidden = true;
+    }
+    e.stopImmediatePropagation();
+    cancelAnimationFrame(npAnim);
+    np.drag(dx, dy, npDrag.mode);
+    npDrag.x = e.clientX; npDrag.y = e.clientY;
+    applyNp();
+  }, true);
+  addEventListener('pointerup', e => {
+    if (!npDrag || e.pointerId !== npDrag.id) return;
+    const was = npDrag.live;
+    npDrag = null;
+    if (!was) return;
+    controls.enabled = true;
+    viewEl.classList.remove('np-dragging');
+    if (down) { down.consumed = true; down.nav = true; }
+  }, true);
+  viewEl.addEventListener('wheel', e => {
+    if (!(e.ctrlKey && e.altKey)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    cancelAnimationFrame(npAnim);
+    np.wheel(e.deltaY);
+    applyNp();
+  }, { capture: true, passive: false });
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey && e.altKey) || e.shiftKey || e.metaKey || (e.code !== 'Digit0' && e.code !== 'Numpad0' && e.code !== 'KeyN')) return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    npTo(e.code === 'KeyN' ? np.toggle() : np.reset());
+  }, true);
   viewEl.addEventListener('pointerdown', e => {
     // Navigation presets: which button and modifier orbit, pan and zoom (Preferences › Navigation).
     const mods = { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey }, key = ['LEFT', 'MIDDLE', 'RIGHT'][e.button];
@@ -2717,6 +2950,14 @@ export async function mount(root, backend) {
     if (reducedMotion.matches) { turning = t; stepTurn(t.t0 + t.ms); return; }
     turning = t;
   }
+  /** Twist (the Focus nav's more menu, after Alias's twist): roll the view `deg` about the line of sight. */
+  function rollBy(deg) {
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+    const back = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 2);
+    const t = { axis: back.normalize(), angle: deg * DEG, offset: camera.position.clone().sub(controls.target), up: up.clone(), t0: performance.now(), ms: VIEW_MS };
+    turning = t;
+    if (reducedMotion.matches) stepTurn(t.t0 + t.ms);
+  }
   function setView(name, { animate = true, closest = false } = {}) {
     const v = VIEWS[name];
     // A named view stands upright again after arcball turns rolled it.
@@ -2812,6 +3053,8 @@ export async function mount(root, backend) {
     draftSin: { value: Math.sin(SHADER_OPTIONS.draft.value * DEG) }, spacing: { value: SHADER_OPTIONS.spacing.value }, bend: { value: 1 / SHADER_OPTIONS.radius.value },
     // A matcap image of your own (Load Matcap): looked up by the view-space normal, shown as it is.
     matcap: { value: new THREE.DataTexture(new Uint8Array([160, 156, 148, 255]), 1, 1) },
+    // The Technical themes' soft clay in the default shader: 0 Ceramic dark as drawn, 1 light clay.
+    clay: { value: 0 },
   };
   shadeU.matcap.value.needsUpdate = true;
   const shaderOpts = Object.fromEntries(Object.entries(SHADER_OPTIONS).map(([k, o]) => [k, o.value]));
@@ -2826,7 +3069,7 @@ export async function mount(root, backend) {
   // break where faces only touch (G0). In render mode the faces keep the lit physical material.
   const shade = (own = false) => shader => {
     if (own) {
-      shader.fragmentShader = 'uniform bool texOn;\nuniform sampler2D texMap;\nuniform bool roughOn;\nuniform sampler2D roughMap;\nuniform bool bumpOn;\nuniform sampler2D bumpMap2;\nuniform float bumpStrength;\nuniform float texScale;\nuniform float texBlend;\nuniform mat3 texRot;\nuniform vec3 texOff;\nuniform int texProj;\nuniform float wearAmt;\nuniform float wearWidth;\nuniform vec3 wearColor;\nuniform float dirtAmt;\nuniform float dirtWidth;\nuniform vec3 dirtColor;\nvarying vec3 vCrease;\nvarying vec3 vCavity;\nvarying vec2 vBend;\n' + shader.fragmentShader
+      shader.fragmentShader = 'uniform bool texOn;\nuniform sampler2D texMap;\nuniform bool roughOn;\nuniform sampler2D roughMap;\nuniform bool bumpOn;\nuniform sampler2D bumpMap2;\nuniform float bumpStrength;\nuniform float texScale;\nuniform float texBlend;\nuniform mat3 texRot;\nuniform vec3 texOff;\nuniform int texProj;\nuniform float wearAmt;\nuniform float wearWidth;\nuniform vec3 wearColor;\nuniform float dirtAmt;\nuniform float dirtWidth;\nuniform vec3 dirtColor;\nuniform bool scanOn;\nuniform sampler2D scanColor;\nuniform sampler2D scanNormal;\nuniform sampler2D scanArm;\nuniform float scanGain;\nuniform float normalStrength;\nvarying vec3 vCrease;\nvarying vec3 vCavity;\nvarying vec2 vBend;\n' + shader.fragmentShader
         .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>
       // Box mapping: each map projected along each world axis of the turned frame, mixed by how
       // squarely the face looks along it.
@@ -2857,6 +3100,36 @@ export async function mount(root, backend) {
         vec3 grad = sign(det) * (dH.x * r1 + dH.y * r2);
         return normalize(abs(det) * n - grad);
       }
+      // Scanned surfaces (scans.js): their AO, roughness and metalness, read once per pixel.
+      vec4 armS = vec4(1.0);
+      // A scanned normal map laid on with the same mapping. Box: each side's tangent-space normal
+      // put on the world axes it was projected along and joined with the face normal (whiteout
+      // blend), then mixed by the box weights. Other projections: a tangent frame from how the
+      // position and the map's coordinates change across the pixel.
+      vec3 scanNormalView(vec3 nView) {
+        vec3 tw = boxAt();
+        vec3 N = texRot * normalize((vec4(nView, 0.0) * viewMatrix).xyz);
+        vec3 n;
+        if (texProj == 0) {
+          vec3 wt = boxWeights();
+          vec3 tx = texture2D(scanNormal, tw.zy).xyz * 2.0 - 1.0, ty = texture2D(scanNormal, tw.xz).xyz * 2.0 - 1.0, tz = texture2D(scanNormal, tw.xy).xyz * 2.0 - 1.0;
+          tx.xy *= normalStrength; ty.xy *= normalStrength; tz.xy *= normalStrength;
+          vec3 nx = vec3(tx.xy + N.zy, abs(tx.z) * N.x), ny = vec3(ty.xy + N.xz, abs(ty.z) * N.y), nz = vec3(tz.xy + N.xy, abs(tz.z) * N.z);
+          n = normalize(nx.zyx * wt.x + ny.xzy * wt.y + nz * wt.z);
+        } else {
+          float r = texProj == 2 ? length(tw.xy) : max(length(tw), 1e-5);
+          vec2 uv = texProj == 1 ? tw.xy : texProj == 2 ? vec2(atan(tw.y, tw.x) * r, tw.z) : vec2(atan(tw.y, tw.x) * r, asin(clamp(tw.z / r, -1.0, 1.0)) * r);
+          vec3 t = boxSample(scanNormal, tw, vec3(1.0)).xyz * 2.0 - 1.0;
+          t.xy *= normalStrength;
+          vec3 dp1 = dFdx(tw), dp2 = dFdy(tw);
+          vec2 du1 = dFdx(uv), du2 = dFdy(uv);
+          vec3 p2 = cross(dp2, N), p1 = cross(N, dp1);
+          vec3 T = p2 * du1.x + p1 * du2.x, B = p2 * du1.y + p1 * du2.y;
+          float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+          n = normalize(mat3(T * k, B * k, N) * t);
+        }
+        return normalize((viewMatrix * vec4(transpose(texRot) * n, 0.0)).xyz);
+      }
       // Edge wear and dirt (wearMask.js): distance in mm to the nearest crease side, or the bend,
       // broken up by value noise in model space.
       float wearMix = 0.0, dirtMix = 0.0;
@@ -2878,6 +3151,11 @@ export async function mount(root, backend) {
         // Grilles and meshes: their holes are cut out.
         if (tc.a < 0.5) discard;
       }
+      if (scanOn) {
+        vec3 tw = boxAt(), wt = boxWeights();
+        diffuseColor.rgb *= boxSample(scanColor, tw, wt).rgb * scanGain;
+        armS = boxSample(scanArm, tw, wt);
+      }
       if (wearAmt > 0.0 || dirtAmt > 0.0) {
         vec3 wp = (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz;
         if (wearAmt > 0.0) {
@@ -2897,21 +3175,27 @@ export async function mount(root, backend) {
       }`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       if (roughOn) roughnessFactor *= boxSample(roughMap, boxAt(), boxWeights()).g;
+      if (scanOn) roughnessFactor *= armS.g;
       roughnessFactor = mix(mix(roughnessFactor, 1.0, dirtMix), 0.42, wearMix);`)
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
       // Worn through the coat to bare metal.
+      if (scanOn) metalnessFactor *= armS.b;
       metalnessFactor = mix(metalnessFactor, 0.85, wearMix);`)
+        .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      // The scan's ambient occlusion darkens light from the surroundings in its crevices.
+      if (scanOn) { reflectedLight.indirectDiffuse *= armS.r; reflectedLight.indirectSpecular *= mix(1.0, armS.r, 0.7); }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (scanOn && normalStrength > 0.0) normal = scanNormalView(normal);
       if (bumpOn) {
         float h = boxSample(bumpMap2, boxAt(), boxWeights()).r * bumpStrength;
         normal = bumpNormal(-vViewPosition, normal, vec2(dFdx(h), dFdy(h)), faceDirection);
       }`);
       shader.vertexShader = 'attribute vec3 crease;\nattribute vec3 cavity;\nattribute vec2 bend;\nvarying vec3 vCrease;\nvarying vec3 vCavity;\nvarying vec2 vBend;\n' + shader.vertexShader
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n      vCrease = crease; vCavity = cavity; vBend = bend;');
-      for (const k of ['texOn', 'texMap', 'roughOn', 'roughMap', 'bumpOn', 'bumpMap2', 'bumpStrength', 'texScale', 'texBlend', 'texRot', 'texOff', 'texProj', ...WEAR_UNIFORMS]) shader.uniforms[k] = { value: null };
+      for (const k of ['texOn', 'texMap', 'roughOn', 'roughMap', 'bumpOn', 'bumpMap2', 'bumpStrength', 'texScale', 'texBlend', 'texRot', 'texOff', 'texProj', ...SCAN_UNIFORMS, ...WEAR_UNIFORMS]) shader.uniforms[k] = { value: null };
     }
-    Object.assign(shader.uniforms, { ownColor: { value: own }, sectioned: shadeU.sectioned, shadeMode: shadeU.mode, pull: shadeU.pull, stripes: shadeU.stripes, draftSin: shadeU.draftSin, spacing: shadeU.spacing, bend: shadeU.bend, matcap: shadeU.matcap });
-    shader.fragmentShader = 'uniform bool ownColor;\nuniform bool sectioned;\nuniform int shadeMode;\nuniform vec3 pull;\nuniform float stripes;\nuniform float draftSin;\nuniform float spacing;\nuniform float bend;\nuniform sampler2D matcap;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `
+    Object.assign(shader.uniforms, { ownColor: { value: own }, sectioned: shadeU.sectioned, shadeMode: shadeU.mode, pull: shadeU.pull, stripes: shadeU.stripes, draftSin: shadeU.draftSin, spacing: shadeU.spacing, bend: shadeU.bend, matcap: shadeU.matcap, clay: shadeU.clay });
+    shader.fragmentShader = 'uniform bool ownColor;\nuniform bool sectioned;\nuniform int shadeMode;\nuniform vec3 pull;\nuniform float stripes;\nuniform float draftSin;\nuniform float spacing;\nuniform float bend;\nuniform sampler2D matcap;\nuniform float clay;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `
       // In a block of its own, so its names can't clash with the physical material's (clearcoat,
       // sheen and the rest declare their own in main).
       {
@@ -2950,7 +3234,8 @@ export async function mount(root, backend) {
       }
       #endif
       if (shadeMode == 0) gl_FragColor.rgb = ownColor ? matLit
-        : vec3(0.10, 0.10, 0.11) + vec3(0.33, 0.335, 0.345) * lam + vec3(0.22 * spec) + 0.10 * fres;
+        : mix(vec3(0.10, 0.10, 0.11) + vec3(0.33, 0.335, 0.345) * lam + vec3(0.22 * spec) + 0.10 * fres,
+          vec3(0.93, 0.925, 0.91) * (0.64 + 0.4 * lam) + vec3(0.05 * spec) - vec3(0.05 * fres), clay);
       else if (shadeMode == 1) gl_FragColor.rgb = mix(vec3(0.07, 0.10, 0.16), vec3(0.42, 0.52, 0.64), lam) + vec3(spec) + 0.35 * fres * vec3(0.6, 0.75, 1.0);
       else if (shadeMode == 2) gl_FragColor.rgb = vec3(0.03 + 0.17 * lam) + vec3(spec) * 1.2 + 0.25 * fres;
       else if (shadeMode == 3) gl_FragColor.rgb = mix(vec3(0.24, 0.23, 0.21), vec3(0.86, 0.84, 0.79), 0.5 + 0.5 * n.y);
@@ -3056,6 +3341,7 @@ export async function mount(root, backend) {
       const own = shade(true);
       // Its texture's uniforms are the material's own; the program is shared.
       mat.userData.tex = { texOn: { value: false }, texMap: { value: null }, roughOn: { value: false }, roughMap: { value: null }, bumpOn: { value: false }, bumpMap2: { value: null }, bumpStrength: { value: 1 }, texScale: { value: 100 }, texBlend: { value: 0.5 }, texRot: { value: new THREE.Matrix3() }, texOff: { value: new THREE.Vector3() }, texProj: { value: 0 },
+        scanOn: { value: false }, scanColor: { value: null }, scanNormal: { value: null }, scanArm: { value: null }, scanGain: { value: 1 }, normalStrength: { value: 1 },
         wearAmt: { value: 0 }, wearWidth: { value: 1 }, wearColor: { value: new THREE.Color() }, dirtAmt: { value: 0 }, dirtWidth: { value: 1 }, dirtColor: { value: new THREE.Color() } };
       mat.onBeforeCompile = shader => { own(shader); Object.assign(shader.uniforms, mat.userData.tex); };
       mat.customProgramCacheKey = () => 'own';
@@ -3079,6 +3365,15 @@ export async function mount(root, backend) {
     t.texRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((m.textureRotX ?? 0) * DEG, (m.textureRotY ?? 0) * DEG, (m.textureRotZ ?? 0) * DEG)));
     t.texOff.value.set(m.textureOffsetX ?? 0, m.textureOffsetY ?? 0, m.textureOffsetZ ?? 0);
     t.texProj.value = projectionIndex(m.textureProjection);
+    const sc = scanOf(m.scan);
+    t.scanOn.value = !!sc;
+    // Its files, ready for a GLB export or a Studio snapshot that embeds them.
+    if (sc) loadScanBytes(sc.id).catch(() => {});
+    t.scanColor.value = sc ? textureOf(sc.color) : null;
+    t.scanNormal.value = sc ? textureOf(sc.normal, false) : null;
+    t.scanArm.value = sc ? textureOf(sc.arm, false) : null;
+    t.scanGain.value = scanGain(sc);
+    t.normalStrength.value = m.normalStrength ?? 1;
     const w = { ...WEAR_DEFAULTS, ...m };
     t.wearAmt.value = w.wear; t.wearWidth.value = w.wearWidth; t.wearColor.value.set(w.wearColor);
     t.dirtAmt.value = w.dirt; t.dirtWidth.value = w.dirtWidth; t.dirtColor.value.set(w.dirtColor);
@@ -3237,6 +3532,54 @@ export async function mount(root, backend) {
       matTextures.set(key, t);
     }
     return t;
+  }
+  // Path traced: the tracer reads standard three.js maps and UVs, not this app's own box-mapping
+  // shader, so a textured body is handed over as a copy with UVs laid on the way texturePlacement.js
+  // does for exports (from world mm) and its maps as map / normalMap / roughnessMap / metalnessMap
+  // (ARM packs roughness in green and metalness in blue, as three.js reads them).
+  const traceLooks = new Map();
+  function traceLook(mesh) {
+    const t = mesh.material?.userData?.tex;
+    if (!t || !(t.scanOn.value || t.texOn.value || t.roughOn.value)) return null;
+    const id = [...bodyMats].find(([, mt]) => mt === mesh.material)?.[0];
+    const m = materials.get(materialOf.get(id));
+    if (!m) return null;
+    mesh.updateWorldMatrix(true, false);
+    const fields = ['scan', 'texture', 'roughnessTexture', 'normalStrength', 'textureScale', 'textureProjection', 'textureRotX', 'textureRotY', 'textureRotZ', 'textureOffsetX', 'textureOffsetY', 'textureOffsetZ', 'color', 'roughness', 'metalness', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'ior', 'transmission', 'thickness', 'iridescence', 'opacity'];
+    const key = `${mesh.geometry.uuid}:${mesh.geometry.attributes.position.version}:${mesh.matrixWorld.elements.map(v => v.toFixed(3))}:${fields.map(f => m[f]).join(',')}`;
+    const had = traceLooks.get(mesh.uuid);
+    if (had?.key === key) return had;
+    had?.geometry.dispose(); had?.material.dispose();
+    const g0 = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    const pos = g0.attributes.position, nor = g0.attributes.normal, n = pos.count;
+    const uv = new Float32Array(2 * n), R = textureTurn(m), w = mesh.matrixWorld, nm = new THREE.Matrix3().getNormalMatrix(w);
+    const a = new THREE.Vector3(), fn = new THREE.Vector3();
+    for (let i = 0; i + 2 < n; i += 3) {
+      const corners = [0, 1, 2].map(k => a.fromBufferAttribute(pos, i + k).applyMatrix4(w).toArray());
+      fn.set(0, 0, 0);
+      for (let k = 0; k < 3; k++) fn.add(a.fromBufferAttribute(nor, i + k));
+      fn.applyMatrix3(nm).normalize();
+      const tri = placeTriangle(corners, fn.toArray(), m, R);
+      for (let k = 0; k < 3; k++) { uv[2 * (i + k)] = tri[k][0]; uv[2 * (i + k) + 1] = tri[k][1]; }
+    }
+    g0.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    for (const k of Object.keys(g0.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g0.deleteAttribute(k);
+    const src = mesh.material, mat = new THREE.MeshPhysicalMaterial({ side: src.side });
+    for (const k of ['roughness', 'metalness', 'ior', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'iridescence', 'transmission', 'thickness', 'opacity', 'transparent']) mat[k] = src[k];
+    mat.color.copy(src.color); mat.sheenColor.copy(src.sheenColor);
+    const sc = scanOf(m.scan);
+    if (sc) {
+      mat.color.multiplyScalar(scanGain(sc));
+      mat.map = t.scanColor.value;
+      mat.normalMap = t.scanNormal.value; mat.normalScale.setScalar(m.normalStrength ?? 1);
+      mat.roughnessMap = mat.metalnessMap = mat.aoMap = t.scanArm.value;
+    } else {
+      if (t.texOn.value) { mat.map = t.texMap.value; if (PROC_HOLES.has(procKind(m.texture)?.kind)) mat.alphaTest = 0.5; }
+      if (t.roughOn.value) mat.roughnessMap = t.roughMap.value;
+    }
+    const look = { key, geometry: g0, material: mat };
+    traceLooks.set(mesh.uuid, look);
+    return look;
   }
   /** Every face material bodies use now. */
   const faceMats = () => [faceMat, ...bodyMats.values()];
@@ -4958,6 +5301,25 @@ export async function mount(root, backend) {
   const xfPrefs = { orient: 'world', pivot: 'bbox' };
   const grid = new THREE.GridHelper(400, 40, COLORS.gridMajor, COLORS.grid);
   scene.add(grid);
+  // A seamless grid: it fades out smoothly with distance from where the view looks, and again
+  // towards its own edge, so it melts into the background and never ends in a hard line.
+  const gridFade = { center: { value: new THREE.Vector3() }, radius: { value: 200 }, edge: { value: 200 } };
+  grid.material.transparent = true;
+  grid.material.depthWrite = false;
+  grid.material.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { fadeCenter: gridFade.center, fadeRadius: gridFade.radius, fadeEdge: gridFade.edge });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGridW;\nvarying vec3 vGridL;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGridL = position;\nvGridW = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGridW;\nvarying vec3 vGridL;\nuniform vec3 fadeCenter;\nuniform float fadeRadius;\nuniform float fadeEdge;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= (1.0 - smoothstep(0.2 * fadeRadius, fadeRadius, distance(vGridW, fadeCenter)))\n    * (1.0 - smoothstep(0.6 * fadeEdge, fadeEdge, max(abs(vGridL.x), abs(vGridL.z))));');
+  };
+  function stepGridFade() {
+    const span = camera.isOrthographicCamera ? (camera.top - camera.bottom) / camera.zoom : camera.position.distanceTo(controls.target);
+    gridFade.center.value.copy(controls.target);
+    gridFade.radius.value = THREE.MathUtils.clamp(span * 1.1, 20, gridFade.edge.value);
+  }
   syncGrid = () => { grid.visible = !overlaysOff && !studioLook; };
   // Lines at every snap step with a major line every "Line every" steps (Plasticity: Grid and Units).
   let gridShape = '';
@@ -4970,9 +5332,14 @@ export async function mount(root, backend) {
     grid.geometry.dispose();
     grid.geometry = geo;
     grid.userData.major = g.major;
+    gridFade.edge.value = extent / 2;
     // The Z axis through the origin, blue, standing up from the grid as in Plasticity's viewport.
     if (grid.userData.zAxis) { grid.remove(grid.userData.zAxis); grid.userData.zAxis.geometry.dispose(); }
-    const z = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -extent / 2, 0), new THREE.Vector3(0, extent / 2, 0)]), new THREE.LineBasicMaterial({ color: AXIS_COLORS.z, transparent: true, opacity: 0.8 }));
+    // It shares the grid's material, so it fades into the background the same way.
+    const zGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -extent / 2, 0), new THREE.Vector3(0, extent / 2, 0)]);
+    const zc = new THREE.Color(AXIS_COLORS.z);
+    zGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array([...zc.toArray(), ...zc.toArray()]), 3));
+    const z = new THREE.Line(zGeo, grid.material);
     grid.add(grid.userData.zAxis = z);
     return true;
   }
@@ -5044,6 +5411,32 @@ export async function mount(root, backend) {
     placeMeasureLabels();
   }
   /** Each measurement's value sits at its middle (a radius's at its leader's end), kept there as the view moves. */
+  // Focus: Loft's sections numbered 01, 02, 03 at the frame's right, each on a dotted leader from
+  // the section's right-most point (mockup l2); the section picked last is in accent.
+  const loftCallouts = document.createElement('div');
+  loftCallouts.className = 'fcallouts';
+  loftCallouts.setAttribute('aria-hidden', 'true');
+  root.querySelector('main.view')?.appendChild(loftCallouts);
+  function placeLoftCallouts() {
+    const regions = cmd?.id !== 'loft' ? [] : cmd.curves ? cmd.curves.map(x => typeof x === 'number' ? curveById(x) : null).filter(Boolean) : cmd.regions ?? [];
+    if (document.documentElement.dataset.layout !== 'focus' || regions.length < 2) {
+      if (loftCallouts.childElementCount) loftCallouts.replaceChildren();
+      return;
+    }
+    const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
+    const card = $('cmd-dialog'), cr = card && !card.hidden ? card.getBoundingClientRect() : null;
+    const endX = Math.min(r.left - v.left + r.width * 0.8, cr ? cr.left - v.left - 44 : Infinity);
+    const rows = [];
+    regions.forEach((c, i) => {
+      let best = null;
+      try { const f = curveFrame(c); for (const q of curve2d(c)) { const p = screenOf(lift(f, q)); if (!p.behind && (!best || p.x > best.x)) best = p; } } catch { /* not a planar profile */ }
+      if (!best) return;
+      const x = best.x + r.left - v.left + 8, y = best.y + r.top - v.top;
+      rows.push(`<div class="fco${i === regions.length - 1 ? ' last' : ''}" style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;width:${Math.max(24, endX - x).toFixed(0)}px"><i></i><b>${String(i + 1).padStart(2, '0')}</b></div>`);
+    });
+    const html = rows.join('');
+    if (loftCallouts.dataset.html !== html) { loftCallouts.dataset.html = html; loftCallouts.innerHTML = html; }
+  }
   function placeMeasureLabels() {
     if (!measureLabels.length) return;
     const v = root.querySelector('main.view').getBoundingClientRect(), r = canvas.getBoundingClientRect();
@@ -5178,7 +5571,7 @@ export async function mount(root, backend) {
     };
     place();
     scene.add(handle);
-    const tc = plasticityGizmo(new TransformControls(camera, canvas));
+    const tc = plasticityGizmo(new TransformControls(camera, canvas), { focus: focusGizmo() });
     tc.setSpace('world');
     tc.attach(handle);
     tc.addEventListener('dragging-changed', e => { controls.enabled = !e.value; if (!e.value) place(); });
@@ -5399,7 +5792,7 @@ export async function mount(root, backend) {
     };
     place();
     scene.add(handle);
-    const tc = plasticityGizmo(new TransformControls(camera, canvas));
+    const tc = plasticityGizmo(new TransformControls(camera, canvas), { focus: focusGizmo() });
     tc.setSpace('world');
     tc.attach(handle);
     tc.addEventListener('dragging-changed', e => { controls.enabled = !e.value; });
@@ -6428,8 +6821,18 @@ export async function mount(root, backend) {
     t.style.left = `${lastPointer.clientX - v.left + 18}px`;
     t.style.top = `${lastPointer.clientY - v.top + 14}px`;
   }
+  let focusToolId = null; // the running tool, for Focus's path line
+  /** The Focus layout's gizmo look (dashed accent ring round the pivot dot), or null in Classic. */
+  function focusGizmo() {
+    if (document.documentElement.dataset.layout !== 'focus') return null;
+    const c = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+    return { accent: new THREE.Color(c || '#ff5a1f') };
+  }
   function showTool(id) {
     toolbar.setActive(id);
+    for (const b of $$('.fdock [data-fdrun]')) b.setAttribute('aria-pressed', String(!!id && [`tool:${id}`, `start:${id}`, id].includes(b.dataset.fdrun)));
+    focusToolId = id;
+    renderFpath();
     for (const el of $$('[data-panel]')) el.hidden = el.dataset.panel !== (id === 'spiral' ? 'spiral' : DRAW[id] ? 'draw' : FORMS[id] ? 'form' : PRIMS[id] ? 'primitive' : id);
     // Plasticity's command dialog: the running command's options float at the viewport's bottom
     // left, beside the toolbar, and leave the viewport working (its handles, snaps and keys).
@@ -7243,7 +7646,7 @@ export async function mount(root, backend) {
     const handle = new THREE.Object3D();
     handle.position.copy(pivot);
     scene.add(handle);
-    const tc = plasticityGizmo(new TransformControls(camera, canvas));
+    const tc = plasticityGizmo(new TransformControls(camera, canvas), { focus: focusGizmo() });
     tc.setMode({ move: 'translate', rotate: 'rotate', scale: 'scale' }[kind]);
     tc.setSpace('local');
     tc.attach(handle);
@@ -7581,7 +7984,7 @@ export async function mount(root, backend) {
         const snapped = [...sum.values()], f2 = fastBody(bodyOf(body), splines, snapped);
         if (f2) { c.poleMoves = snapped; shownFast = f2; c.poleRows = movedNets(body, snapped); paintShownPoints(); }
       }
-      if (!!hold !== !!c.detent) { c.detent = !!hold; if (hold) toast('G1 DETENT · PULL FURTHER TO LET GO'); }
+      if (!!hold !== !!c.detent) { c.detent = !!hold; feelPulse(readout?.el, hold ? 'f-catch' : 'f-release'); if (hold) toast('G1 DETENT · PULL FURTHER TO LET GO'); }
     }
     clearPreview();
     showPreviewBody(shownFast.body);
@@ -12856,7 +13259,7 @@ export async function mount(root, backend) {
     if (!best || best.d > size) return hideReadout();
     showReadout({ gap: best.d, angle: 0, bend: 0, at: best.at, level: best.d <= 0.01 ? 'G0' : null });
     readout.el.textContent = best.d <= 0.01 ? `MEETS ${label(best.body)}` : `GAP ${len(best.d, 2)} ${U()} TO ${label(best.body)}`;
-    readout.el.dataset.level = best.d <= 0.01 ? 'held' : 'open';
+    setReadoutLevel(best.d <= 0.01 ? 'held' : 'open');
   }
   function startExtendSheet({ auto = false } = {}) {
     if (!backend.previewExtendSheet) return toast('EXTEND SHEET IS NOT IN THIS BUILD YET');
@@ -14247,14 +14650,16 @@ export async function mount(root, backend) {
         pick.value = !c.mat[k] ? '' : procKind(c.mat[k]) ? c.mat[k] : 'image';
         root.querySelector(`[data-mapclear="${k}"]`).disabled = !c.mat[k];
       }
-      for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat] ?? TEXTURE_DEFAULTS[input.dataset.mat] ?? WEAR_DEFAULTS[input.dataset.mat];
+      for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat] ?? TEXTURE_DEFAULTS[input.dataset.mat] ?? WEAR_DEFAULTS[input.dataset.mat] ?? '';
       const g = ids.reduce((sum, id) => sum + massOf(bodyOf(id)?.volume ?? 0, c.mat.density), 0);
       $('mat-mass').textContent = showMass(g, prefs.units.mass);
       drawDecalList();
       materialsChanged();
     };
     c.edit = (key, value) => {
-      const next = { ...c.mat, [key]: isColorKey(key) || key === 'textureProjection' ? value : parseFloat(value) };
+      const next = { ...c.mat, [key]: isColorKey(key) || key === 'textureProjection' ? value : key === 'scan' ? value || null : parseFloat(value) };
+      // A scanned surface is laid on at its real size, as scanned (roughness as a multiplier of its own).
+      if (key === 'scan' && scanOf(value)) Object.assign(next, { textureScale: scanOf(value).size, roughness: 1 });
       if (checkMaterial(next).length) return false;
       Object.assign(c.mat, next);
       sync();
@@ -14417,6 +14822,7 @@ export async function mount(root, backend) {
         const triangles = meshes.reduce((n, m) => n + m.indices.length / 3, 0), polygons = meshes.reduce((n, m) => n + (m.polygons?.length ?? m.indices.length / 3), 0);
         const name = `witness3d-${ids.length === 1 ? label(ids[0]).toLowerCase() : 'model'}.${c.format}`;
         const write = { obj: toObj, stl: toStl, glb: toGlb, '3mf': to3mf }[c.format];
+        if (c.format === 'glb') await Promise.all(meshes.map(m => loadScanBytes(m.mat?.scan)));
         const msg = await backend.saveExport(name, c.format === 'obj' ? toObj(meshes, undefined, { scale: num('mx-scale') || 1, up: c.up }) : write(meshes));
         endCmd(msg ? 'committed' : 'cancelled');
         if (msg) toast(`${msg} · ${c.format === 'obj' && c.topology !== 'tris' ? `${polygons} POLYGONS` : `${triangles} TRIANGLES`}`);
@@ -18201,7 +18607,7 @@ export async function mount(root, backend) {
   /** Run a named action (keymap.js); returns false for names it doesn't know. */
   async function doAction(a) {
     const [kind, arg] = a.split(':');
-    if (!['select', 'view', 'plane', 'sources', 'sidebar', 'grid', 'snap', 'constraints', 'overlays', 'undo', 'redo', 'app', 'radial'].includes(kind)) keepSources();
+    if (!['select', 'view', 'plane', 'sources', 'sidebar', 'layout', 'grid', 'snap', 'constraints', 'overlays', 'undo', 'redo', 'app', 'radial'].includes(kind)) keepSources();
     switch (kind) {
       case 'sources': selectSources(arg === 'forward' ? 1 : -1); return true;
       case 'constraints':
@@ -18229,11 +18635,27 @@ export async function mount(root, backend) {
         for (const id of ['nav', 'keys']) $(id).style.visibility = off ? 'hidden' : '';
         return true;
       }
+      case 'theme': {
+        // The top bar's sun/moon: the Technical theme's light and dark tones (from any other theme, light).
+        prefs = withTheme(prefs, toggledTheme(prefs.appearance.theme));
+        keepPrefs('appearance');
+        if (!$('prefs').hidden) openPrefs();
+        return true;
+      }
+      case 'layout': {
+        // Classic or Focus (Preferences › Appearance › Layout): where the controls sit, nothing else.
+        prefs = setPref(prefs, 'appearance', 'layout', arg === 'toggle' ? toggledLayout(prefs.appearance.layout) : arg);
+        keepPrefs('appearance');
+        if (!$('prefs').hidden) openPrefs();
+        return true;
+      }
       case 'sidebar': {
         // Plasticity: Ctrl+B shows or hides the left sidebar, Ctrl+Shift+B the right one.
-        const shell = root.querySelector('.w3d'), cls = arg === 'right' ? 'no-right' : 'no-left';
-        const hidden = shell.classList.toggle(cls);
-        $(arg === 'right' ? 'side-right' : 'side-left')?.setAttribute('aria-pressed', String(!hidden));
+        // Focus: the same keys and buttons open and shut the panel as a drawer over the view.
+        const shell = root.querySelector('.w3d'), focusLayout = document.documentElement.dataset.layout === 'focus';
+        const cls = focusLayout ? `f-${arg === 'right' ? 'right' : 'left'}` : arg === 'right' ? 'no-right' : 'no-left';
+        shell.classList.toggle(cls);
+        syncDrawers();
         return true;
       }
       case 'view':
@@ -18643,6 +19065,7 @@ export async function mount(root, backend) {
     COLORS.accent = next;
   }
   let language = 'en', theme = null;
+  const lightGround = hex => { const n = parseInt(hex.slice(1), 16); return 0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255) > 140; };
   function applyPrefs() {
     if (prefs.units.length !== lengthUnit) {
       lengthUnit = prefs.units.length;
@@ -18670,7 +19093,8 @@ export async function mount(root, backend) {
     if (!prefs.navigation.arcball && camera.up.y !== 1) { camera.up.set(0, 1, 0); camera.lookAt(controls.target); }
     const look = prefs.appearance, c = viewColors(look);
     // Soft shows the words in sentence case (i18n.js), laid over the page like a language.
-    if (theme !== look.theme) { theme = document.documentElement.dataset.theme = look.theme; setCasing(theme === 'soft'); setLanguage(document.body, language); }
+    if (theme !== look.theme) { theme = look.theme; putTheme(theme); setLanguage(document.body, language); }
+    if (document.documentElement.dataset.layout !== look.layout) { putLayout(look.layout); resize(true); }
     if (look.language !== language) { language = look.language; setLanguage(document.body, language); }
     // Grid and Units: the snap step and the major lines.
     const gs = prefs.units.gridSize;
@@ -18686,7 +19110,17 @@ export async function mount(root, backend) {
     edgeMat.color.set(look.edge);
     // Lines drawn in the edge colour's family: a new body's outline, and curves a step dimmer.
     phantom.add.edge.color.set(look.edge);
-    curveMat.normal.color.set(look.theme === 'soft' ? 0xaab0ba : 0x9a968c);
+    // On a light ground (Technical light, or any light background) the marks that were drawn light
+    // on dark turn dark: hovered edges, curves and points, combs, the face hover tint and the hull net.
+    const light = lightGround(look.background), ink = light ? 0x1c1c1a : COLORS.ink;
+    curveMat.normal.color.set(light ? 0x55534e : look.theme === 'soft' ? 0xaab0ba : look.theme === 'tech-dark' ? 0xa9a79f : 0x9a968c);
+    for (const m of [curveMat.hover, overlayMat.hover, vertexMat.hover, cpMat.hover, alignHandleMat.dot]) m.color.set(light ? 0x111111 : 0xffffff);
+    vertexMat.normal.color.set(light ? 0x55534e : 0x9a968c); cpMat.normal.color.set(light ? 0x3a3936 : 0x9a968c);
+    netLine.color.set(light ? 0x6f6d66 : 0x9a968c);
+    combMat.color.set(light ? 0x2a2a28 : 0xffffff); combMat.opacity = light ? 0.55 : 0.7;
+    for (const m of [overlayMat.hoverFace, phantom.add.face, regionMat.normal, regionMat.hover]) m.color.set(ink);
+    // Technical shades bodies as soft clay in the default shader (full on light, half on dark).
+    shadeU.clay.value = look.theme === 'tech-light' ? 1 : look.theme === 'tech-dark' ? 0.5 : 0;
     cpMat.normal.size = look.pointSize;
     cpMat.hover.size = cpMat.selected.size = look.pointSize + 3;
     vertexMat.normal.size = look.vertexSize;
@@ -19095,6 +19529,35 @@ export async function mount(root, backend) {
       + groups.get(g).map(e => { const k = keyLabel(e.action); return `<button data-ctx="${e.action}" aria-label="${e.label}" title="${e.label}${k ? ` (${k})` : ''}">${iconFor(e.action)}</button>`; }).join('')
       + '</div>').join('');
     for (const b of el.querySelectorAll('[data-ctx]')) b.onclick = () => doAction(b.dataset.ctx);
+    renderDockContext();
+  }
+  /** The Focus dock's left part: what is selected, by kind and count, with the kind's icon. */
+  function renderDockContext() {
+    markLiveModes();
+    if (!$('fd-what')) return;
+    const list = sel.list(), counts = new Map();
+    for (const it of list) counts.set(it.kind, (counts.get(it.kind) ?? 0) + 1);
+    const words = { solid: ['SOLID', 'SOLIDS'], face: ['FACE', 'FACES'], edge: ['EDGE', 'EDGES'], curve: ['CURVE', 'CURVES'], point: ['POINT', 'POINTS'], pole: ['POINT', 'POINTS'], vertex: ['VERTEX', 'VERTICES'], region: ['REGION', 'REGIONS'], group: ['GROUP', 'GROUPS'], image: ['IMAGE', 'IMAGES'] };
+    const text = [...counts].map(([k, n]) => `${n} ${(words[k] ?? [k.toUpperCase(), `${k.toUpperCase()}S`])[n === 1 ? 0 : 1]}`).join(' · ');
+    $('fd-what').textContent = text || 'NOTHING SELECTED';
+    const first = list[0]?.kind, ico = { face: 'mode-face', edge: 'mode-edge', point: 'mode-point', pole: 'mode-point', vertex: 'mode-point', curve: 'spline' }[first] ?? 'mode-solid';
+    $('fd-ico').innerHTML = icon(ico);
+    $('fd-ico').classList.toggle('on', !!list.length);
+    renderFpath();
+  }
+  /** Focus's path in the frame's top left: "/ LOFT / 3 CURVES", or the selection alone. */
+  function renderFpath() {
+    const el = $('fpath');
+    if (!el) return;
+    const what = $('fd-what')?.textContent ?? '', tool = focusToolId ? (toolbar.meta(focusToolId)?.name ?? focusToolId) : '';
+    const parts = [tool, what === 'NOTHING SELECTED' ? '' : what].filter(Boolean).map(t => String(t).toUpperCase());
+    el.hidden = !parts.length;
+    el.innerHTML = parts.map(t => `<span>/ ${t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}</span>`).join(' ');
+  }
+  /** Mark the selection-mode buttons for the kinds selected right now (and only those). */
+  function markLiveModes() {
+    const live = new Set(sel.list().map(it => ({ pole: 'point', vertex: 'point', point: 'point', edge: 'edge', face: 'face', region: 'face', solid: 'solid' })[it.kind]).filter(Boolean));
+    for (const b of $$('[data-mode]')) b.toggleAttribute('data-live', live.has(b.dataset.mode));
   }
   /**
    * The Command Bar's ••• (Shift+F): Plasticity's Suggested Commands window, the bar extended
@@ -19942,9 +20405,254 @@ export async function mount(root, backend) {
     ortho: () => setOrtho(!camera.isOrthographicCamera),
     focus: () => focus(),
     home: () => setView('iso'),
+    prev: () => goBackView(),
+    more: b => toggleNavMore(b),
   });
+  // The Focus layout's nav extras (hidden in Classic): previous view, turntable, and the "more"
+  // dropdown with twist, saved views, plane from view and squish.
+  const viewHist = new ViewHistory();
+  const viewNow = () => ({ position: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(), zoom: camera.zoom });
+  function goBackView() {
+    const v = viewHist.back();
+    if (!v) return;
+    if (turntable.on) setTurntable(false);
+    camera.up.fromArray(v.up);
+    if (camera.isOrthographicCamera && Math.abs(camera.zoom - v.zoom) > 1e-6) { camera.zoom = v.zoom; camera.updateProjectionMatrix(); }
+    turnTo(new THREE.Vector3(...v.target), new THREE.Vector3(...v.position));
+  }
+  const turntable = { on: false, last: 0 };
+  function setTurntable(on) {
+    turntable.on = on; turntable.last = 0;
+    $('nav')?.classList.toggle('f-spinning', on);
+    navMore.querySelector('[data-fnav="turntable"]')?.setAttribute('aria-pressed', String(on));
+  }
+  function stepTurntable(now) {
+    if (!turntable.on || turning) { turntable.last = 0; return; }
+    const dt = turntable.last ? Math.min(0.05, (now - turntable.last) / 1000) : 0;
+    turntable.last = now;
+    if (dt) orbitBy(dt * 0.45, 0);
+  }
+  // Any hand on the view stops the turntable, as a hand on a real one would.
+  canvas.addEventListener('pointerdown', () => { if (turntable.on) setTurntable(false); }, true);
+  canvas.addEventListener('wheel', () => { if (turntable.on) setTurntable(false); }, { capture: true, passive: true });
+  const navMore = document.createElement('div');
+  navMore.className = 'pmenu fnav-more';
+  navMore.dataset.id = 'fnav-more';
+  navMore.setAttribute('role', 'menu');
+  navMore.hidden = true;
+  document.body.appendChild(navMore);
+  let navMoreBtn = null;
+  const escHtml = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  function drawNavMore() {
+    const views = savedCameras.map((c, i) => `<button role="menuitem" data-fnav="cam" data-i="${i}">${icon('nav-focus')}<span>${escHtml(c.name)}</span></button>`).join('');
+    navMore.innerHTML = `
+      <button role="menuitemcheckbox" data-fnav="turntable" aria-pressed="${turntable.on}" title="Turntable: the view turns slowly about the vertical; touch the view to stop">${icon('nav-turntable')}<span>TURNTABLE</span></button>
+      <div class="fnav-row" role="group" aria-label="Twist"><span class="fnav-lab">${icon('nav-flip')}<span>TWIST</span></span><button data-fnav="twist" data-deg="-15" title="Twist the view 15° anticlockwise">${icon('nav-roll-ccw')}</button><button data-fnav="twist" data-deg="15" title="Twist the view 15° clockwise">${icon('nav-roll-cw')}</button></div>
+      <hr>
+      <div class="fnav-head">SAVED VIEWS</div>
+      ${views || '<div class="fnav-none">NONE SAVED</div>'}
+      <button role="menuitem" data-fnav="save" title="Save camera: this view, field of view and depth of field, kept in the file">${icon('cam-save')}<span>SAVE THIS VIEW</span></button>
+      <hr>
+      <button role="menuitem" data-fnav="camera" title="Camera: field of view, squish, saved views and depth of field">${icon('cam-save')}<span>CAMERA…</span></button>
+      <button role="menuitem" data-fnav="plane" title="Construction plane facing the view">${icon('plane-view')}<span>PLANE FROM VIEW</span><kbd>Ctrl+Space</kbd></button>
+      <hr>
+      <div class="fnav-head">NON-PROPORTIONAL ${np.on ? `<b>${np.label()}</b>` : ''}</div>
+      <button role="menuitem" data-fnav="np-reset" title="Back to 1:1 (Ctrl+Alt+drag stretches: left both, middle H, right V; Ctrl+Alt+wheel V)" ${np.on ? '' : 'disabled'}>${icon('nav-np')}<span>BACK TO 1:1</span><kbd>Ctrl+Alt+0</kbd></button>
+      <button role="menuitem" data-fnav="np-toggle" title="Toggle between 1:1 and the last ratio">${icon('nav-np')}<span>${np.on ? '1:1' : 'LAST RATIO'}</span><kbd>Ctrl+Alt+N</kbd></button>
+      <div class="fnav-row"><label class="fnav-lab" for="w3d-fnav-squish" title="Squish: compresses the perspective view along the depth (1 is none)">${icon('nav-squish')}<span>SQUISH</span></label><input id="w3d-fnav-squish" data-fnav="squish" type="range" min="0.25" max="4" step="0.05" value="${squish}"><output>${Number(squish).toFixed(2)}</output></div>`;
+  }
+  function closeNavMore() {
+    navMore.hidden = true;
+    navMoreBtn?.setAttribute('aria-expanded', 'false');
+  }
+  function toggleNavMore(b) {
+    if (!navMore.hidden) return closeNavMore();
+    navMoreBtn = b;
+    drawNavMore();
+    navMore.hidden = false;
+    b.setAttribute('aria-expanded', 'true');
+    const r = b.getBoundingClientRect(), w = navMore.offsetWidth, h = navMore.offsetHeight;
+    navMore.style.left = `${Math.max(4, r.left - w - 10)}px`;
+    navMore.style.top = `${Math.max(4, Math.min(r.top - 8, innerHeight - h - 4))}px`;
+  }
+  navMore.addEventListener('mousedown', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+  navMore.addEventListener('click', e => {
+    const b = e.target.closest('button[data-fnav]');
+    if (!b) return;
+    const what = b.dataset.fnav;
+    if (what === 'turntable') { setTurntable(!turntable.on); return closeNavMore(); }
+    if (what === 'twist') return rollBy(Number(b.dataset.deg));
+    if (what === 'cam') { closeNavMore(); return useCamera(Number(b.dataset.i)); }
+    if (what === 'save') { saveCamera(); return drawNavMore(); }
+    if (what === 'plane') { closeNavMore(); return doAction('plane:view'); }
+    if (what === 'np-reset') { closeNavMore(); return npTo(np.reset()); }
+    if (what === 'np-toggle') { closeNavMore(); return npTo(np.toggle()); }
+    if (what === 'camera') { const at = navMoreBtn; closeNavMore(); return openFpop('camera', at); }
+  });
+  navMore.addEventListener('input', e => {
+    if (e.target.dataset.fnav !== 'squish') return;
+    $('squish').value = e.target.value;
+    $('squish').dispatchEvent(new Event('input'));
+    e.target.nextElementSibling.textContent = Number(e.target.value).toFixed(2);
+  });
+  document.addEventListener('pointerdown', e => { if (!navMore.hidden && !navMore.contains(e.target) && !navMoreBtn?.contains(e.target)) closeNavMore(); }, true);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!navMore.hidden) { e.stopPropagation(); closeNavMore(); }
+    else if (turntable.on) { e.stopPropagation(); setTurntable(false); }
+  }, true);
   for (const b of $$('[data-mode]')) b.onclick = e => doAction(b.dataset.mode === 'all' ? 'mode:all' : `${e.shiftKey ? 'mode-toggle' : 'mode'}:${b.dataset.mode}`);
   for (const b of $$('[data-action]')) b.onclick = () => doAction(b.dataset.action);
+  // Focus: the right panel's sections open as popovers from the controls they belong to (mockups
+  // g7/g8): Show from the view toggles, Shader from the shading modes, Snapping, Grid, Planes and
+  // Units from the dock's snaps, Camera from the nav bar's "more". The sections themselves move in
+  // and back, so every control keeps its handlers; the right drawer still holds them all.
+  const FPOPS = { show: ['SHOW', 'CURVATURE'], shade: ['SHADER MODE', 'MORE MATCAPS'], snap: ['SNAPPING', 'GRID', 'PLANES', 'UNITS'], camera: ['CAMERA'] };
+  const fpop = document.createElement('div');
+  fpop.className = 'fpop';
+  fpop.dataset.id = 'fpop';
+  fpop.setAttribute('role', 'dialog');
+  fpop.hidden = true;
+  root.append(fpop);
+  let fpopKind = null, fpopBtn = null, fpopHome = [];
+  const sectionTitled = t => [...root.querySelectorAll('aside.right details')].find(d => d.querySelector(':scope > summary')?.textContent.trim().toUpperCase() === t);
+  function closeFpop() {
+    for (const [el, mark] of fpopHome) mark.replaceWith(el);
+    fpopHome = [];
+    fpop.hidden = true;
+    fpopKind = null;
+    fpopBtn?.setAttribute('aria-expanded', 'false');
+    fpopBtn = null;
+  }
+  function openFpop(kind, btn) {
+    const again = fpopKind === kind;
+    closeFpop();
+    if (again || !btn) return;
+    const secs = FPOPS[kind].map(sectionTitled).filter(Boolean);
+    if (!secs.length) return;
+    for (const el of secs) { const mark = document.createComment('fpop'); el.replaceWith(mark); fpopHome.push([el, mark]); el.open = true; }
+    fpop.replaceChildren(...secs);
+    fpop.hidden = false;
+    fpopKind = kind;
+    fpopBtn = btn;
+    btn.setAttribute('aria-expanded', 'true');
+    const r = btn.getBoundingClientRect(), w = fpop.offsetWidth, h = fpop.offsetHeight;
+    // Down from the top bar, up from the dock, to the left of the nav bar.
+    const inDock = !!btn.closest('.fdock'), inNav = !!btn.closest('.nav');
+    const left = inNav ? r.left - w - 12 : Math.min(innerWidth - w - 12, Math.max(12, inDock ? r.right - w : r.left + r.width / 2 - w / 2));
+    const top = inDock ? r.top - h - 12 : inNav ? Math.max(12, Math.min(r.top - 8, innerHeight - h - 12)) : r.bottom + 12;
+    fpop.style.left = `${Math.round(left)}px`;
+    fpop.style.top = `${Math.round(Math.max(12, top))}px`;
+    fpop.dataset.from = inDock ? 'below' : inNav ? 'right' : 'above';
+  }
+  for (const b of $$('[data-fpop]')) b.onclick = e => { e.stopPropagation(); openFpop(b.dataset.fpop, b); };
+  document.addEventListener('pointerdown', e => { if (!fpop.hidden && !fpop.contains(e.target) && !fpopBtn?.contains(e.target) && !e.target.closest?.('select, option')) closeFpop(); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !fpop.hidden) { e.stopPropagation(); closeFpop(); } }, true);
+  // The Focus dock's verb tabs: one pane each, the choice kept on this browser.
+  {
+    const show = id => {
+      for (const t of $$('[data-fdtab]')) t.setAttribute('aria-selected', String(t.dataset.fdtab === id));
+      for (const p of $$('[data-fdpane]')) p.hidden = p.dataset.fdpane !== id;
+      store.set('w3d-focus-tab', id);
+    };
+    for (const [id, list] of Object.entries(FOCUS_TOOLS)) {
+      const pane = root.querySelector(`[data-fdpane="${id}"]`);
+      pane.innerHTML = list.map(a => {
+        if (a === '|') return '<span class="fb-sep" aria-hidden="true"></span>';
+        const start = a.startsWith('start:') ? a.slice(6) : null;
+        const e = start ? { label: toolbar.meta(start).name } : ENTRIES.find(x => x.action === a);
+        if (!e) return '';
+        const key = start ? toolbar.meta(start).key : keyLabel(a), ico = start ? toolbar.meta(start).icon : iconFor(a);
+        const m = /^tool:(move)$/.test(a) ? 'move' : /rotate/.test(a) ? 'rotate' : /scale/.test(a) ? 'scale' : id === 'transform' ? (/array/.test(a) ? 'array' : 'copy') : id === 'analyze' ? 'analyze' : id === 'labs' ? 'ask' : id;
+        return `<button class="fb" data-fdrun="${a}" data-m="${m}" aria-pressed="false" aria-label="${e.label}" title="${e.label.charAt(0)}${e.label.slice(1).toLowerCase()}${key ? ` (${key})` : ''}">${ico}</button>`;
+      }).join('');
+    }
+    for (const b of $$('[data-fdrun]')) b.onclick = () => { const a = b.dataset.fdrun; if (a.startsWith('start:')) startTool(a.slice(6)); else doAction(a); };
+    for (const t of $$('[data-fdtab]')) t.onclick = () => show(t.dataset.fdtab);
+    const kept = store.get('w3d-focus-tab', 'solid');
+    show(FOCUS_TABS.some(([id]) => id === kept) ? kept : 'solid');
+  }
+  // The Focus dock's left part follows the selection; its XYZ follows the status line's.
+  {
+    const cur = $('cursor'), copy = () => { $('fd-xyz').textContent = cur.textContent; };
+    copy();
+    new MutationObserver(copy).observe(cur, { childList: true, characterData: true, subtree: true });
+  }
+  // The Focus bar's buttons that press a Classic control: the click (and right-click) goes to that
+  // control, and its on/off and enabled state is copied back, so both always agree.
+  for (const b of $$('.fbar [data-fproxy]')) {
+    const src = $$(b.dataset.fproxy).find(x => !x.closest('.fbar'));
+    if (!src) { b.hidden = true; continue; }
+    b.onclick = e => src.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey }));
+    b.oncontextmenu = e => { if (src.oncontextmenu) src.oncontextmenu(e); };
+    const copy = () => { b.setAttribute('aria-pressed', src.getAttribute('aria-pressed') ?? 'false'); b.disabled = src.disabled; };
+    copy();
+    new MutationObserver(copy).observe(src, { attributes: true, attributeFilter: ['aria-pressed', 'disabled'] });
+  }
+  // A Focus bar group shown only while its Classic control is (the workspaces, when Studio is there).
+  for (const g of $$('.fbar [data-fhide]')) {
+    const src = $(g.dataset.fhide), sep = g.nextElementSibling;
+    const copy = () => { g.hidden = !!src?.hidden; if (sep?.classList.contains('fb-ws-sep')) sep.hidden = g.hidden; };
+    copy();
+    if (src) new MutationObserver(copy).observe(src, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  // Focus bar motion (focus.css): the one-of-a-kind groups carry a pill that glides to the choice;
+  // a selection mode switched on sends out one ring; undo and redo swing their arrow as they step.
+  for (const g of $$('.fbar .fb-slide')) {
+    const buttons = [...g.querySelectorAll('.fb')], single = g.getAttribute('aria-label') !== 'Selection mode';
+    let pill = null;
+    if (single) { pill = document.createElement('span'); pill.className = 'fb-pill'; pill.setAttribute('aria-hidden', 'true'); g.prepend(pill); }
+    const on = b => b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-selected') === 'true';
+    let was = buttons.map(on);
+    const place = () => {
+      const now = buttons.map(on);
+      if (pill) { const b = buttons[now.indexOf(true)]; pill.style.opacity = b ? '1' : '0'; if (b) pill.style.transform = `translate(${b.offsetLeft}px, ${b.offsetTop}px)`; }
+      else now.forEach((v, i) => { if (v && !was[i]) { buttons[i].classList.remove('f-ping'); void buttons[i].offsetWidth; buttons[i].classList.add('f-ping'); } });
+      was = now;
+    };
+    for (const b of buttons) new MutationObserver(place).observe(b, { attributes: true, attributeFilter: ['aria-pressed', 'aria-selected', 'hidden'] });
+    addEventListener('resize', place);
+    requestAnimationFrame(place);
+  }
+  for (const b of $$('.fbar .fb')) b.addEventListener('animationend', () => b.classList.remove('f-ping', 'f-kick'));
+  for (const b of $$('.fbar [data-m="history"]')) b.addEventListener('click', () => { b.classList.remove('f-kick'); void b.offsetWidth; b.classList.add('f-kick'); });
+  // Focus bar tooltips: the name, and the key in the accent, after a short pause (the title is held
+  // back while it shows, so the browser's own does not appear over it).
+  {
+    const tip = document.createElement('div');
+    tip.className = 'ftip'; tip.setAttribute('role', 'tooltip');
+    root.append(tip);
+    let timer = 0, held = null;
+    const hide = () => { clearTimeout(timer); tip.classList.remove('show'); if (held) { held.title = held.dataset.ftitle; held = null; } };
+    $('fbar').addEventListener('pointerover', e => {
+      const b = e.target.closest('.fb');
+      if (!b || b === held) return;
+      hide();
+      held = b; b.dataset.ftitle = b.title; b.title = '';
+      timer = setTimeout(() => {
+        const [, name, key] = /^(.*?)(?: \(([^()]*)\))?$/.exec(b.dataset.ftitle) ?? [];
+        tip.replaceChildren(name ?? '');
+        if (key) { const k = document.createElement('b'); k.textContent = key; tip.append(k); }
+        const r = b.getBoundingClientRect();
+        tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2))}px`;
+        tip.style.top = `${r.bottom + 8}px`;
+        tip.classList.add('show');
+      }, 380);
+    });
+    $('fbar').addEventListener('pointerleave', hide);
+    $('fbar').addEventListener('pointerdown', hide);
+  }
+  // The Focus top-left line: the file's name (the File menu opens from it) and what is selected.
+  {
+    const name = $('file-name'), copyName = () => { $('fc-name').textContent = name.textContent; };
+    copyName();
+    new MutationObserver(copyName).observe(name, { childList: true, characterData: true, subtree: true });
+    $('fc-file').onclick = e => { e.stopPropagation(); $('pmenu-open').click(); };
+    $('fbrand').onclick = e => { e.stopPropagation(); $('pmenu-open').click(); };
+    const count = $('sel-count'), copySel = () => { const t = count?.textContent.trim() ?? ''; $('fc-sel').textContent = t && t !== '—' ? `/ ${t}` : ''; renderDockContext(); };
+    copySel();
+    if (count) new MutationObserver(copySel).observe(count, { childList: true, characterData: true, subtree: true });
+  }
   for (const el of $$('[data-spiral-field]')) el.addEventListener('change', e => { const v = parseFloat(e.target.value); if (!isNaN(v) && cmd?.id === 'spiral') cmd.set(e.target.dataset.spiralField, v); });
   for (const b of $$('[data-spiral]')) b.onclick = () => cmd?.id === 'spiral' && cmd.key(b.dataset.spiral);
   $('off-angle').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v) && cmd?.id === 'offset') { cmd.auto = false; setOffsetAngle(v); } });
@@ -20297,7 +21005,7 @@ export async function mount(root, backend) {
   // panel's Camera section, so it opens there with the slider focused.
   $('vh-ortho').oncontextmenu = e => {
     e.preventDefault();
-    if (root.querySelector('.w3d')?.classList.contains('no-right')) doAction('sidebar:right');
+    if (!sideShown('right')) doAction('sidebar:right');
     const fov = $('fov'), section = fov?.closest('details');
     if (!fov) return;
     if (section) section.open = true;
@@ -20635,14 +21343,19 @@ export async function mount(root, backend) {
     if (squish !== 1) { const f = persp.position.distanceTo(controls.target); if (Math.abs(f - (persp.userData.focus ?? 0)) > 1e-3 * f) { persp.userData.focus = f; persp.updateProjectionMatrix(); } }
     stepTurn(performance.now());
     stepSpaceMouse(performance.now());
+    stepTurntable(performance.now());
+    stepGridFade();
     if (!turning) controls.update();
     nav.update(camera, camera.isOrthographicCamera);
+    viewHist.note(viewNow(), performance.now());
+    if (nav.prevBtn.disabled === viewHist.canGoBack) nav.prevBtn.disabled = !viewHist.canGoBack;
     cmd?.guide?.userData.step();
     if (cmd?.gizmo) cmd.gizmo.render(cmd.gizmo.value);
     for (const g of [...Object.values(cmd?.dots ?? {}), ...(cmd?.extraGizmos?.() ?? [])]) if (g?.visible !== false) g.render(g.value);
     cmd?.frameStep?.();
     thickLines();
     placeMeasureLabels();
+    placeLoftCallouts();
     placeConstraintBadges();
     placeViewChips();
     if (!drawShading()) { if (view.ao) renderAO(); else renderer.render(scene, camera); }
@@ -21035,7 +21748,7 @@ export async function mount(root, backend) {
       const c = cmd;
       if (!c) return null;
       // Not every command's handle is a dot with a direction (Place carries the move gizmo).
-      const out = { id: c.id, auto: !!c.auto, cascade: c.cascadeShown?.length ?? null, dot: c.gizmo?.direction ? { at: c.gizmo.position.toArray(), dir: c.gizmo.direction.toArray(), state: c.gizmo.state } : null };
+      const out = { id: c.id, auto: !!c.auto, cascade: c.cascadeShown?.length ?? null, dot: c.gizmo?.direction ? { at: c.gizmo.position.toArray(), dir: c.gizmo.direction.toArray(), state: c.gizmo.state, feel: c.gizmo._s, knob: (() => { const p = screenOf(c.gizmo.knob.getWorldPosition(new THREE.Vector3())); return [p.x, p.y]; })() } : null };
       if (c.id === 'fillet') Object.assign(out, { body: c.body, edges: c.edges, value: c.value, angle: c.angle, max: c.bad !== null ? c.good : null });
       // Place carries the move gizmo without a transform of its own, so its offset may be unset.
       if (c.tc) Object.assign(out, { bodies: c.ids, offset: c.offset ? toUser(c.offset.toArray()) : null, angle: c.quat ? angleAbout(c.quat, c.axis) : 0, axis: c.axis, scale: c.scale, follow: c.follow?.name ?? null });
@@ -21120,7 +21833,7 @@ export async function mount(root, backend) {
   // Viewport shading in the top strip: Wireframe, Solid, Material preview, Rendered and Path traced,
   // plus Save image, Studio snapshot (GLB) and Open Studio. The Render toggle and the shader
   // swatches keep working: they set the same switches (shadingOf reads the mode back from them).
-  viewRender = new ViewportRender({ renderer, scene, solids: [bodies, instanceGroup], say: msg => { const now = performance.now(); if (msg !== lastSay.text || now - lastSay.at > 4000) { lastSay.text = msg; lastSay.at = now; toast(msg); } } });
+  viewRender = new ViewportRender({ renderer, scene, solids: [bodies, instanceGroup], traceLook, say: msg => { const now = performance.now(); if (msg !== lastSay.text || now - lastSay.at > 4000) { lastSay.text = msg; lastSay.at = now; toast(msg); } } });
   for (const b of $$('[data-shading]')) b.onclick = () => { setShading(view, b.dataset.shading); applyView(); };
   const shadePop = $('shade-pop'), shadeMore = $('shade-more');
   const placeShadePop = () => {

@@ -87,6 +87,8 @@ const ICONS = {
     // The side panels' show/hide switches in the top bar (Plasticity's sidebar buttons).
     'panel-left': `<path d="M4 5h16v14H4z"/><path ${A} d="M9 5v14"/><path d="M6 9h1M6 12h1"/>`,
     'panel-right': `<path d="M4 5h16v14H4z"/><path ${A} d="M15 5v14"/><path d="M17 9h1M17 12h1"/>`,
+    // The Focus layout: a full-bleed view with one floating bar on top and one dock below.
+    'layout-focus': `<path d="M3 4h18v16H3z"/><path ${A} d="M8 7h8"/><path d="M6 17h12"/><path d="M10 12.5h4" stroke-dasharray="1 1.5"/>`,
     'nav-ortho': `<path d="M5 6h14v12H5z"/><path ${A} d="M12 6v12"/>`,
     'nav-focus': `<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path ${A} d="M9 9h6v6H9z"/>`,
     // The view cube's right-click pad (Plasticity 2026.2): a cube outline and the turn in accent.
@@ -99,6 +101,14 @@ const ICONS = {
     'nav-flip': `<path d="M9 9h6v6H9z"/><path ${A} d="M4 12a8 8 0 0 0 16 0M20 17v-5h-5"/>`,
     // Failure banner: a no-entry sign.
     fail: `<circle cx="12" cy="12" r="8"/><path ${A} d="M6.5 17.5l11-11"/>`,
+    // The Focus nav bar: previous view (a frame with a back arrow), its "more" dropdown, turntable
+    // (a plinth with a ring round it) and squish (a box pressed between two arrows).
+    'nav-prev': `<path d="M18 8.5A7 7 0 1 0 19 12"/><path ${A} d="M19 4v4.5h-4.5"/>`,
+    'nav-more': `<path ${A} d="M7 14.5l5-5 5 5"/>`,
+    'nav-turntable': `<path d="M9 9h6v7H9z"/><path d="M4 18h16"/><path ${A} d="M3.5 13a8.5 3 0 0 0 17 0M18 10.5l2.5 2.5-3 1"/>`,
+    'nav-squish': `<path d="M7 10h10v4H7z"/><path ${A} d="M12 2v5M9.5 4.5L12 7l2.5-2.5M12 22v-5M9.5 19.5L12 17l2.5 2.5"/>`,
+    // Non-proportional view: a gentle curve (ink) and the same curve stretched up (accent).
+    'nav-np': `<path d="M3 18c4 0 6-2 9-2s5 2 9 2"/><path ${A} d="M3 18c4 0 6-9 9-9s5 9 9 9"/><path d="M12 2v4M10.5 3.5L12 2l1.5 1.5"/>`,
     'nav-home': `<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path ${A} d="M10 20v-6h4v6"/>`,
     // Round 7 curve editing: the accent is the curve made, or the piece cut away.
     'offset-curve': `<path d="M4 18V9a5 5 0 0 1 5-5h11"/><path ${A} d="M8 20v-9a3 3 0 0 1 3-3h9"/>`,
@@ -155,6 +165,8 @@ const ICONS = {
     'mode-all': `<path d="M4 8l8-4 8 4v9l-8 4-8-4z M4 8l8 4 8-4M12 12v9"/><path ${A} d="M4 8l8-4 8 4-8 4zM12 12v9"/><circle ${A} cx="12" cy="21" r="1.4"/>`,
     undo: `<path d="M9 5L4 10l5 5"/><path ${A} d="M4 10h10a6 6 0 0 1 0 12h-3"/>`,
     redo: `<path d="M15 5l5 5-5 5"/><path ${A} d="M20 10H10a6 6 0 0 0 0 12h3"/>`,
+    // The Technical theme's light/dark flip: a disc half lit, half in shade (hatched).
+    'theme-tone': `<circle cx="12" cy="12" r="7.5"/><path ${A} d="M12 4.5v15M12 8h5.5M12 12h7.5M12 16h5.5"/>`,
     ask: `<path ${A} d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>`,
     import: `<path d="M4 15v5h16v-5"/><path ${A} d="M12 3v12M8 11l4 4 4-4"/>`,
     export: `<path d="M4 15v5h16v-5"/><path ${A} d="M12 15V3M8 7l4-4 4 4"/>`,

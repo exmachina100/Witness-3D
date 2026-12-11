@@ -158,8 +158,10 @@ export class Toolbar {
         this.strip.hidden = false;
         const w = this.strip.offsetWidth;
         const h = this.strip.offsetHeight;
-        this.strip.style.left = `${Math.max(8, Math.min(r.right + 4, innerWidth - w - 8))}px`;
-        this.strip.style.top = `${Math.max(8, Math.min(r.top, innerHeight - h - 8))}px`;
+        // In the Focus layout's dock the rail lies flat along the bottom: the strip opens above it.
+        const flat = !!this.nav.closest('.fdock');
+        this.strip.style.left = `${Math.max(8, Math.min(flat ? r.left : r.right + 4, innerWidth - w - 8))}px`;
+        this.strip.style.top = `${Math.max(8, flat ? r.top - h - 8 : Math.min(r.top, innerHeight - h - 8))}px`;
         el.querySelector('[data-more]')?.setAttribute('aria-expanded', 'true');
         this.strip.querySelector('[aria-current="true"]')?.focus();
     }

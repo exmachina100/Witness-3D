@@ -70,15 +70,20 @@ export function lightingScene(id) {
         // Product photography: soft boxes against a dim room. Metals and clear coats need dark areas
         // to reflect as much as bright ones, or they read as flat grey.
         const room = new THREE.Scene();
-        // A light sweep below (what metal sees when looked at from above), a bright band at the
-        // horizon, a darker ceiling: the contrast chrome and clear coats need.
-        dome(room, [[-1, 0x75787d, 1], [-0.12, 0x8e9196, 1.1], [0.02, 0xb4b7bc, 1.3], [0.2, 0x46484c, 1], [1, 0x2a2b2e, 1]]);
-        panel(room, { w: 6, h: 7, x: -7, y: 4, z: 6, k: 16 });          // key, front left
-        panel(room, { w: 10, h: 10, x: 0, y: 12, z: 0, k: 6 });          // overhead
-        panel(room, { w: 2, h: 12, x: 8, y: 2, z: -1, k: 18 });         // strip, right
-        panel(room, { w: 2, h: 12, x: -8, y: 2, z: -3, k: 10 });        // strip, left back
-        panel(room, { w: 12, h: 1.6, x: 0, y: 3, z: -9, k: 14 });       // rim, behind
-        panel(room, { w: 7, h: 4, x: 4, y: 2, z: 9, k: 4 });            // fill, front right
+        // Calibrated (2026-12) so an 18% grey card facing the key reads as photographic mid grey
+        // (about 120-165 in sRGB under ACES) instead of near white, while chrome still has a bright
+        // surround to reflect: most of the light is a soft, fairly bright room (what metal mirrors),
+        // the panels add shape and highlights. The earlier rig lit mostly with very bright panels,
+        // which washed every material's colour out. S is the panels' exposure.
+        const S = 0.2;
+        // A mid-grey sweep below, a bright band at the horizon, a soft light ceiling.
+        dome(room, [[-1, 0x75787d, 0.75], [-0.12, 0x8e9196, 0.85], [0.02, 0xb4b7bc, 1.05], [0.25, 0x9a9da2, 0.95], [1, 0xa4a7ab, 0.9]]);
+        panel(room, { w: 6, h: 7, x: -7, y: 4, z: 6, k: 16 * S });          // key, front left
+        panel(room, { w: 10, h: 10, x: 0, y: 12, z: 0, k: 6 * S });          // overhead
+        panel(room, { w: 2, h: 12, x: 8, y: 2, z: -1, k: 18 * S });         // strip, right
+        panel(room, { w: 2, h: 12, x: -8, y: 2, z: -3, k: 10 * S });        // strip, left back
+        panel(room, { w: 12, h: 1.6, x: 0, y: 3, z: -9, k: 14 * S });       // rim, behind
+        panel(room, { w: 7, h: 4, x: 4, y: 2, z: 9, k: 4 * S });            // fill, front right
         return room;
     }
     if (id === 'softbox' || id === 'strip') {

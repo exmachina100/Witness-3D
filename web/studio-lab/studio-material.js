@@ -1,12 +1,21 @@
 import {newMaterial} from '../src/app/shading.js';
 import {procKind,procPixels,PROC_HOLES} from '../src/app/materialTextures.js';
 import {heightToNormal} from './normal-map.js';
+import {scanOf,scanGain} from '../src/app/scans.js';
 import {forgedCarbon,packRoughMetal} from './studio-material-data.js';
 export function materialFor(THREE,preset,overrides={}, {bakedUV=false}={}){
  const p=newMaterial(1,{...preset,...overrides});
  const brushed=/BRUSHED/.test(p.name), carbon=p.name==='FORGED CARBON';
  const mat=new THREE.MeshPhysicalMaterial({color:p.color,metalness:p.metalness,roughness:p.roughness,ior:p.ior,opacity:p.opacity,transparent:p.opacity<1,depthWrite:p.opacity>=1,clearcoat:p.clearcoat,clearcoatRoughness:p.clearcoatRoughness,sheen:p.sheen,sheenColor:p.sheenColor,sheenRoughness:p.sheenRoughness,iridescence:p.iridescence,transmission:p.transmission,thickness:p.thickness/1000,side:THREE.DoubleSide,anisotropy:brushed?.7:0});
  const maps=[];
+ // A scanned surface (scans.js): its colour, normal and ARM (AO, roughness, metalness) pictures.
+ const sc=scanOf(p.scan);
+ if(sc){
+  const load=(url,color)=>{const t=new THREE.TextureLoader().load(url);t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.setScalar(bakedUV?1:Math.min(80,100/p.textureScale));maps.push(t);return t;};
+  mat.color.multiplyScalar(scanGain(sc));mat.map=load(sc.color,true);mat.normalMap=load(sc.normal,false);mat.normalScale.setScalar(p.normalStrength??1);
+  mat.roughnessMap=mat.metalnessMap=mat.aoMap=load(sc.arm,false);
+  return {mat,maps};
+ }
  for(const [field,slot,role] of [['texture','map','color'],['roughnessTexture','roughnessMap','data'],['bumpTexture','normalMap','data']]){
   const spec=procKind(p[field]);if(!spec&&!carbon){if(p[field]&&/^data:image\//.test(p[field])){const tex=new THREE.TextureLoader().load(p[field]);tex.colorSpace=role==='color'?THREE.SRGBColorSpace:THREE.NoColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.setScalar(bakedUV?1:Math.max(1,Math.min(80,100/p.textureScale)));if(slot==='normalMap'){mat.bumpMap=tex;mat.bumpScale=p.bumpStrength*.01;}else mat[slot]=tex;maps.push(tex);}continue;}
   const pixels=carbon?forgedCarbon(256,role):procPixels(spec.kind,{size:256,seed:spec.seed,role});

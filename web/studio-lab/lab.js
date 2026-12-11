@@ -20,6 +20,8 @@ import { boxProject } from './studio-material-data.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from '../src/app/hdrImage.js';
+import { mountInstruments } from './instruments.js';
+import { kelvinToHex, sunPosition } from './instrument-math.js';
 
 const $=id=>document.getElementById(id);
 const status = $('status');
@@ -68,6 +70,10 @@ try {
   key.castShadow = true;
   key.shadow.mapSize.set(1024,1024);
   scene.add(key);
+  // The key light from the panel (and the light ball): direction round and above the model, intensity, colour temperature.
+  function keyLight(){key.position.set(...sunPosition(Number($('key-az').value),Number($('key-el').value),8));key.intensity=Number($('key-int').value);key.color.set(kelvinToHex(Number($('key-k').value)));}
+  for(const id of ['key-az','key-el','key-int','key-k'])$(id).addEventListener('input',keyLight);
+  keyLight();
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1,96,64));
   document.querySelector('#shape').onchange = e => {
     const next = e.target.value === 'torus' ? new THREE.TorusKnotGeometry(.68,.26,180,32) : new THREE.SphereGeometry(1,96,64);
@@ -86,7 +92,7 @@ try {
   function editedOverrides(){const p=newMaterial(1,preset()),o=overrides(),out={};if(o.color.toLowerCase()!==String(p.color).toLowerCase())out.color=o.color;for(const k of ['roughness','metalness','clearcoat','transmission'])if(Math.abs(o[k]-(p[k]??0))>1e-6)out[k]=o[k];return Object.keys(out).length?out:null;}
   function syncEditor(){const p=newMaterial(1,preset());$('mat-color').value=p.color;$('mat-rough').value=p.roughness;$('mat-metal').value=p.metalness;$('mat-coat').value=p.clearcoat;$('mat-trans').value=p.transmission;}
   function apply(){if(!preset())return;const chosen=$('body').value,all=[...liveBodies.values()],items=(link||embedded)?(chosen?[liveBodies.get(embedded?chosen:Number(chosen))].filter(Boolean):all.length===1?all:[]):[];if((link||embedded)&&!items.length&&all.length){status.textContent='Click a body in the view (or choose it under Body) to give it '+preset().name+'; each body keeps its own material';return;}if(embedded)for(const item of items){const target=item.body?.master;if(target==null)continue;const edited=editedOverrides();try{parent.__w3d.setBodyMaterial(target,Number(select.value),edited);}catch(e){status.textContent='Could not set the CAD material: '+(e.message??e);return;}}if(items.length){for(const item of items){const q=boxProject(item.body.positions,item.body.indices,item.body.normals,preset().textureScale??100),g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(q.positions,3));g.setAttribute('uv',new THREE.BufferAttribute(q.uv,2));if(q.normals)g.setAttribute('normal',new THREE.BufferAttribute(q.normals,3));else g.computeVertexNormals();const next=materialFor(THREE,preset(),overrides(),{bakedUV:true});item.mesh.geometry.dispose();item.mesh.geometry=g;if(item.bundle)disposeMaterial(item.bundle);else item.mesh.material.dispose();item.mesh.material=next.mat;item.bundle=next;item.appearance={preset:preset(),overrides:overrides()};}status.textContent=preset().name+' on '+(items.length===1?items[0].mesh.name:items.length+' bodies')+(embedded?' · also its material in Model':' (Studio only)');return;}if(imported){let n=0;imported.traverse(o=>{if(!o.isMesh)return;const next=materialFor(THREE,preset(),overrides());o.material.dispose?.();o.material=next.mat;n++;});status.textContent=preset().name+' assigned to '+n+' imported mesh'+(n===1?'':'es');return;}if(link||embedded){status.textContent='No live bodies yet';return;}const next=materialFor(THREE,preset(),overrides());if(sampleBundle)disposeMaterial(sampleBundle);else mesh.material.dispose();mesh.material=next.mat;sampleBundle=next;status.textContent=preset().name+' | Studio material';}
-  select.onchange=()=>{try{syncEditor();apply()}catch(e){status.textContent=String(e)}};
+  select.onchange=()=>{try{syncEditor();apply();instruments?.sync()}catch(e){status.textContent=String(e)}};
   $('apply-material').onclick=()=>{try{apply()}catch(e){status.textContent=String(e)}};
   let imported=null,serial=0,composer=null,effect='none';
   function disposeModel(o){const geometries=new Set(),materials=new Set(),maps=new Set();o.traverse(n=>{if(n.geometry)geometries.add(n.geometry);for(const m of (Array.isArray(n.material)?n.material:[n.material]))if(m){materials.add(m);for(const v of Object.values(m))if(v?.isTexture)maps.add(v);}});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());maps.forEach(t=>t.dispose());}
@@ -111,7 +117,9 @@ try {
   // The editor applies as a value is set (no Apply step); the swatches, search and category are the list.
   for(const id of ['mat-color','mat-rough','mat-metal','mat-coat','mat-trans'])$(id).addEventListener('change',()=>{try{apply()}catch(e){status.textContent=String(e)}});
   select.style.display='none';$('apply-material').style.display='none';
-  function markPicked(){const id=$('body').value;for(const [k,item] of liveBodies){const on=String(k)===id&&!!id;const m=item.mesh.material;if(m?.emissive){m.emissive.set(on?0x331100:0x000000);}}}
+  // Focus layout: the lens dial, light ball and material card (instruments.js) drive the panel's inputs.
+  const instruments=mountInstruments(canvas.parentElement,$,{nameOf:()=>preset()?.name??'',picked:()=>liveRoot&&liveBodies.size?!!$('body').value:true});
+  function markPicked(){instruments.sync();const id=$('body').value;for(const [k,item] of liveBodies){const on=String(k)===id&&!!id;const m=item.mesh.material;if(m?.emissive){m.emissive.set(on?0x331100:0x000000);}}}
   $('body').addEventListener('change',markPicked);
   let shownCount=-1;
   function syncEmbedded(){
@@ -165,7 +173,7 @@ try {
     controls.update();
     try{if(composer)composer.render();else renderer.render(scene,camera);}catch(e){clearComposer();$('effect').value='none';status.textContent='Effect fallback: '+String(e);renderer.render(scene,camera);}
   }
-  syncEditor();apply();
+  syncEditor();apply();instruments.sync();
   $('hdri').accept=HDR_ACCEPT;$('hdri').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const tex=await loadEnvironmentImage(file,{HDRLoader,EXRLoader});tex.mapping=THREE.EquirectangularReflectionMapping;const next=pmrem.fromEquirectangular(tex);tex.dispose();environment?.dispose();environment=next;scene.environment=next.texture;studioBackground();status.textContent='HDRI: '+file.name;}catch(err){status.textContent='HDRI load failed: '+(err.message??err);}finally{e.target.value='';}};
   async function receiveCAD(){if(new URLSearchParams(location.search).get('embedded')==='1'&&startEmbedded()){const k=new URLSearchParams(location.search).get('scene');if(k)await takeScene(k);return;}const key=new URLSearchParams(location.search).get('scene');if(!key)return;const data=await takeScene(key);if(!data)throw Error('CAD snapshot missing or expired');const {scene:model}=await new GLTFLoader().parseAsync(data.glb,'');const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z);if(!(max>0))throw Error('Empty CAD snapshot');const wrapper=new THREE.Group();wrapper.add(model);model.position.sub(bounds.getCenter(new THREE.Vector3()));wrapper.scale.setScalar(2/max);wrapper.position.y=size.y/max+.02;wrapper.traverse(n=>{if(n.isMesh){n.castShadow=n.receiveShadow=true;}});scene.add(wrapper);imported=wrapper;mesh.visible=false;frameView();status.textContent='CAD snapshot · existing materials preserved';}
   receiveCAD().catch(e=>{status.textContent=String(e);});
