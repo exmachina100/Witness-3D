@@ -124,3 +124,33 @@ test('bounce light: the sample pattern turns every still frame', async () => {
     const pass = new BouncePass(new THREE.PerspectiveCamera(), { depthTexture: null, normalTexture: null });
     assert.equal(pass.strength, BOUNCE_DEFAULT);
 });
+
+test('Path traced is prepared while the view is still: loaded first, then scene and compile once per scene', async () => {
+    const { ViewportRender } = await import('../src/app/viewportRender.js');
+    const warm = ViewportRender.prototype.warmTracer;
+    let started = 0, prepared = 0, compiles = 0, key = 'a';
+    const material = { onBeforeRender() {}, set needsUpdate(v) { if (v) compiles++; } };
+    const self = {
+        tracerState: 'none', scene: new THREE.Scene(), camKey: 'c',
+        startTracer() { started++; this.tracerState = 'loading'; },
+        meshes: () => [new THREE.Mesh()],
+        tracedCamera: c => c,
+        prepareTrace() { prepared++; return key; },
+    };
+    const cam = new THREE.PerspectiveCamera();
+    assert.equal(warm.call(self, cam), false);
+    assert.equal(started, 1);
+    assert.equal(warm.call(self, cam), false); // still loading
+    self.tracerState = 'ready';
+    self.tracer = { isCompiling: false, _pathTracer: { material } };
+    assert.equal(warm.call(self, cam), true);
+    assert.equal(warm.call(self, cam), false); // same scene: no second compile
+    assert.equal(compiles, 1);
+    key = 'b';
+    assert.equal(warm.call(self, cam), true);
+    assert.equal(compiles, 2);
+    self.tracer.isCompiling = true;
+    key = 'c';
+    assert.equal(warm.call(self, cam), false); // waits for the compile in progress
+    assert.equal(prepared, 3);
+});
