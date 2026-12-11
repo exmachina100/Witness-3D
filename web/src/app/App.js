@@ -4729,7 +4729,7 @@ export async function mount(root, backend) {
     // end before they record).
     const src = cmd?.startSel ? { c: cmd } : endedRecipe && performance.now() - endedRecipe.t < 3000 ? endedRecipe : null;
     if (src && !entry.recipe && !entry.local && typeof entry.id === 'number') {
-      entry.recipe = src.recipe ?? { tool: src.c.toolId, sel: src.c.startSel, fields: captureFields() };
+      entry.recipe = src.recipe ?? { tool: src.c.toolId, sel: src.c.startSel, fields: captureFields(), ...(src.c.recipeExtra?.() ?? {}) };
       if (src === endedRecipe) endedRecipe = null;
       const ed = src.c.editing;
       if (ed && !ed.done) { ed.idMap[ed.oldId] = entry.id; ed.done = true; if (ed.later.length) setTimeout(() => replaySteps(ed.later, ed.idMap), 300); }
@@ -5729,7 +5729,7 @@ export async function mount(root, backend) {
   // recipes. A later step that can't be redone stops there and says so.
   // var: renderHistory can run before this line during mount.
   var endedRecipe = null;
-  var REPLAYABLE = new Set(['fillet', 'extrude', 'offset', 'thicken', 'shell', 'boolean', 'move', 'rotate', 'scale', 'loft', 'sweep', 'revolve', 'pipe', 'rect-array', 'radial-array']);
+  var REPLAYABLE = new Set(['box', 'center-box', 'box3', 'cylinder', 'sphere', 'fillet', 'extrude', 'offset', 'thicken', 'shell', 'boolean', 'move', 'rotate', 'scale', 'loft', 'sweep', 'revolve', 'pipe', 'rect-array', 'radial-array']);
   const pressKey = b => {
     if (b.dataset.id) return `[data-id="${b.dataset.id}"]`;
     const [k, v] = Object.entries(b.dataset)[0] ?? [];
@@ -5780,6 +5780,11 @@ export async function mount(root, backend) {
     selectionChanged({ quiet: true });
     await startTool(r.tool);
     if (!cmd) throw new Error('it did not start');
+    if (r.prim) {
+      if (!cmd.restorePrim) throw new Error('it has no place to start from');
+      const at = b => b !== null && b !== undefined && idMap[b] !== undefined ? idMap[b] : b;
+      cmd.restorePrim({ ...r.prim, chosen: at(r.prim.chosen), target: at(r.prim.target) });
+    }
     restoreFields(r.fields);
     // Some commands set their fields once their first preview is in: set them again after it.
     await new Promise(res => setTimeout(res, 400));
@@ -7699,7 +7704,7 @@ export async function mount(root, backend) {
     const c = cmd;
     cmd = null;
     if (c) c.bound = boundFields();
-    if (c?.startSel) endedRecipe = { c, recipe: { tool: c.toolId, sel: c.startSel, fields: captureFields() }, t: performance.now() };
+    if (c?.startSel) endedRecipe = { c, recipe: { tool: c.toolId, sel: c.startSel, fields: captureFields(), ...(c.recipeExtra?.() ?? {}) }, t: performance.now() };
     for (const f of root.querySelectorAll('input[data-expr]')) unbindField(f);
     exprBox?.close(null);
     c?.cleanup?.();
@@ -17572,7 +17577,7 @@ export async function mount(root, backend) {
       // D and F type a box's width and length (Plasticity's Box keys, inferred from its open-source build).
       if ((action === 'width' || action === 'length') && box) {
         const field = action === 'width' ? 'prim-w' : 'prim-d', name = action.toUpperCase();
-        c.entry = { label: name, text: '', apply: v => { $(field).value = v; fromFields(field); } };
+        c.entry = { label: name, text: '', field, apply: v => { $(field).value = v; fromFields(field); } };
         setHud(`${name} _`);
         return true;
       }
@@ -17580,7 +17585,7 @@ export async function mount(root, backend) {
         // Tab types the size of the step in hand, in the order the manual's dialog lists them.
         const field = c.stage !== 'base' ? (id === 'sphere' ? 'prim-r' : 'prim-h') : box ? 'prim-w' : 'prim-r';
         const name = { 'prim-w': 'WIDTH', 'prim-d': 'LENGTH', 'prim-r': 'DIAMETER', 'prim-h': 'HEIGHT' }[field];
-        c.entry = { label: name, text: '', apply: v => { $(field).value = v; fromFields(field); } };
+        c.entry = { label: name, text: '', field, apply: v => { $(field).value = v; fromFields(field); } };
         setHud(`${name} _`);
         return true;
       }
@@ -17608,6 +17613,27 @@ export async function mount(root, backend) {
       solidPreview();
     }
     c.fromFields = fromFields;
+    // Its recipe: the plane and clicks it was drawn from, so History and variables can redo it with
+    // new sizes (the sizes themselves are the panel's fields, kept like any command's).
+    c.recipeExtra = () => c.plane && {
+      prim: {
+        plane: { o: c.plane.o.toArray(), n: c.plane.n.toArray(), x: c.plane.x.toArray(), y: c.plane.y.toArray() },
+        target: c.plane.target ?? null, chosen: c.chosen, pts: c.pts.map(q => [q.x, q.y]),
+        centre: c.centre, square: c.square, vertical: c.vertical, op: c.op, keep: c.keep, height: c.height,
+      },
+    };
+    c.restorePrim = r => {
+      const V = a => new THREE.Vector3(...a);
+      c.plane = { o: V(r.plane.o), n: V(r.plane.n), x: V(r.plane.x), y: V(r.plane.y), target: r.target ?? null };
+      c.chosen = r.chosen ?? null;
+      c.pts = r.pts.map(([x, y]) => new THREE.Vector2(x, y));
+      Object.assign(c, { centre: !!r.centre, square: !!r.square, vertical: !!r.vertical, op: r.op ?? 'new', keep: !!r.keep, height: r.height ?? null });
+      c.stage = 'adjust';
+      syncOpts();
+      setTarget(targetOf() !== null ? label(targetOf()) : cplane.name);
+      syncFields();
+      solidPreview();
+    };
     c.finish = async () => {
       const req = request();
       if (!req || (req.kind !== 'sphere' && !req.height)) return endCmd('cancelled');
@@ -22704,6 +22730,16 @@ export async function mount(root, backend) {
       e.preventDefault();
       if (e.key === 'Escape') { cmd.entry = null; setHud(null); return cmd.entryDone?.(); }
       if (e.key === 'Enter' || (e.key === 'Tab' && entry.next)) {
+        // = starts an expression of variables (=w*2), as in the number fields; where the value
+        // lands in a panel field, that field stays bound so the step follows its variables.
+        if (entry.text.startsWith('=')) {
+          let v;
+          try { v = evalExpr(entry.text, varValues); } catch (err) { return toast(`${entry.text.toUpperCase()}: ${say(err)}`); }
+          cmd.entry = null;
+          entry.apply(v); commandUsed(cmd);
+          if (entry.field && $(entry.field)) bindField($(entry.field), entry.text);
+          return e.key === 'Tab' ? entry.next() : cmd?.entryDone?.();
+        }
         const v = (entry.parse ?? typed)(entry.text);
         if (entry.parse && entry.text && v === undefined) return toast('ENTER A VALID ANGLE');
         cmd.entry = null;
@@ -22712,7 +22748,7 @@ export async function mount(root, backend) {
       }
       // Tab takes the value and moves to the next one, where a command has several (Dimension).
 
-      if ((entry.parse ? /^[0-9a-z.°+*/() −×÷,-]$/i : /^[0-9.\-]$/).test(e.key)) entry.text += e.key;
+      if (entry.text.startsWith('=') ? /^[0-9A-Za-z_.+*/^%() -]$/.test(e.key) : (e.key === '=' && !entry.text) || (entry.parse ? /^[0-9a-z.°+*/() −×÷,-]$/i : /^[0-9.\-]$/).test(e.key)) entry.text += e.key;
       else if (e.key === 'Backspace') entry.text = entry.text.slice(0, -1);
       return setHud(`${entry.label} ${entry.text}_`);
     }
