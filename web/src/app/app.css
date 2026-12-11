@@ -968,3 +968,7 @@ input.scrubbing { border-color: var(--accent); }
 .seam-readout[data-level="held"] { border-color: #3ecf6b; color: #3ecf6b; }
 .seam-readout[data-level="broken"] { border-color: #ff4d4d; color: #ff4d4d; }
 .nav-ring { display: none; }
+
+/* Studio Lab (the earlier stand-alone Studio) covers the app; this button leaves it. */
+.studio-overlay .lab-close { position: absolute; top: 8px; right: 12px; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--rule); background: var(--ground); color: var(--ink); font-size: 10px; letter-spacing: 0.5px; }
+.studio-overlay .lab-close .ico { width: 14px; height: 14px; margin: 0; color: var(--accent); }
