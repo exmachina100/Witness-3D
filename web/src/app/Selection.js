@@ -1,3 +1,4 @@
+import { edgeSig, faceSig, matchEdge, matchFace } from './refGeometry.js';
 // What is selected, following Plasticity's selection model (manual: Selection Mode, Selecting
 // Objects). Modes say which kinds a click can pick: 'point', 'edge', 'face', 'solid'. Edges and
 // faces are held by number on a body and also as refs, so a selection survives edits that renumber
@@ -109,7 +110,9 @@ export class Selection {
             const b = scene.find(x => x.id === it.body);
             if (it.kind === 'pole') return { ...it, ref: b?.faceRefs?.[it.face] };
             const refs = it.kind === 'edge' ? b?.edgeRefs : b?.faceRefs;
-            return { ...it, ref: refs?.[it.n] };
+            // Where it is too, to find it again when the kernel's numbers are new (refGeometry.js).
+            const geo = !b ? null : it.kind === 'edge' ? edgeSig(b.edges?.[it.n]) : it.kind === 'face' ? faceSig(b, it.n) : null;
+            return { ...it, ref: refs?.[it.n], ...(geo && { geo }) };
         });
     }
 
@@ -127,8 +130,11 @@ export class Selection {
                 continue;
             }
             const refs = it.kind === 'edge' ? b.edgeRefs : b.faceRefs;
-            if (!refs?.length || it.ref === undefined) continue;
-            refs.forEach((r, n) => { if (r === it.ref) this.add({ kind: it.kind, body: b.id, n }); });
+            let found = false;
+            if (refs?.length && it.ref !== undefined) refs.forEach((r, n) => { if (r === it.ref) { this.add({ kind: it.kind, body: b.id, n }); found = true; } });
+            if (found || !it.geo) continue;
+            const n = it.kind === 'edge' ? matchEdge(b, it.geo) : it.kind === 'face' ? matchFace(b, it.geo) : -1;
+            if (n >= 0) this.add({ kind: it.kind, body: b.id, n });
         }
     }
 }

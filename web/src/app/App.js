@@ -5027,7 +5027,7 @@ export async function mount(root, backend) {
     const grid = $('asset-grid'), packs = $('asset-packs');
     if (!backend.listAssets) { grid.innerHTML = '<span class="pm-none">ASSETS ARE NOT IN THIS BUILD YET</span>'; return; }
     let names = [];
-    try { names = await backend.listAssets(); } catch (err) { toast(say(err)); }
+    try { names = (await backend.listAssets()).filter(n => !n.startsWith('__')); } catch (err) { toast(say(err)); }
     const thumbs = assetThumbs(), have = new Set(names), groups = assetGroups();
     names = [...names.filter(n => !ASSET_PART.test(n)), ...Object.keys(groups).filter(g => groups[g].length && groups[g].every(part => have.has(part)))].sort();
     for (const g of Object.keys(groups)) have.add(g);
@@ -5048,7 +5048,7 @@ export async function mount(root, backend) {
   async function exportAssetPack() {
     if (!backend.assetData) return toast('ASSET PACKS ARE NOT IN THIS BUILD YET');
     try {
-      const names = await backend.listAssets();
+      const names = (await backend.listAssets()).filter(n => !n.startsWith('__'));
       if (!names.length) return toast('NO ASSETS TO PACK: RIGHT-CLICK A SOLID IN THE OUTLINER › MARK AS ASSET');
       const thumbs = assetThumbs();
       const assets = [];
@@ -5092,7 +5092,7 @@ export async function mount(root, backend) {
   async function insertAssetMenu(e) {
     if (!backend.listAssets) return toast('ASSETS ARE NOT IN THIS BUILD YET');
     let names;
-    try { names = await backend.listAssets(); } catch (err) { return toast(say(err)); }
+    try { names = (await backend.listAssets()).filter(n => !n.startsWith('__')); } catch (err) { return toast(say(err)); }
     if (!names.length) return toast('NO ASSETS YET: RIGHT-CLICK A SOLID IN THE OUTLINER › MARK AS ASSET');
     const at = e ?? { clientX: innerWidth / 2, clientY: innerHeight / 3 };
     const insert = name => { if (cmd) abort(); insertAsset(name); };
@@ -5530,7 +5530,8 @@ export async function mount(root, backend) {
     history.forEach((h, i) => {
       parkedHere(i);
       const row = document.createElement('div');
-      row.className = 'row-item hist' + (i >= live ? ' undone' : '') + (stale.has(i) ? ' stale' : '') + (undone && i === live - 1 ? ' marker' : '');
+      row.className = 'row-item hist' + (i >= live ? ' undone' : '') + (stale.has(i) ? ' stale' : '') + (undone && i === live - 1 ? ' marker' : '') + (h.loaded ? ' loaded' : '');
+      if (h.loaded && !stale.has(i)) row.title = 'Read from the file: changing a variable, editing, suppressing or rolling back rebuilds the model from its starting bodies';
       if (stale.has(i)) row.title = 'Out of date: a variable it uses has changed (UPDATE MODEL in Variables redoes it)';
       row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${h.text}</span><span class="tag">${h.tag}</span>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-edit" aria-label="Edit" title="Edit this step: reopen its dialog with its values; later steps are redone after it (or double-click the row)">${icon('step-edit')}</button>` : ''}<button class="hist-roll" aria-label="Roll back to here" title="Roll the model back to just after this step (the rollback marker). A step made there is inserted, and the later steps are redone after it">${icon('step-roll')}</button>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-off" aria-label="Suppress" title="Suppress this step: leave it out and redo the later steps without it (its recipe is kept to bring it back)">${icon('step-off')}</button>` : ''}${h.recipe ? `<span class="recipe" title="The step's recipe: what it started from and its values (= marks a field bound to variables)">${escv(recipeText(h.recipe))}</span>` : ''}`;
       if (h.recipe && i < live) {
@@ -5792,6 +5793,7 @@ export async function mount(root, backend) {
     await new Promise(res => setTimeout(res, 300));
   }
   async function editStep(i) {
+    if (loadedSteps && !(await rebuildLoaded())) return;
     const live = history.length - undone;
     if (i >= live) return toast('REDO TO THAT STEP FIRST');
     const steps = history.slice(i, live);
@@ -5841,6 +5843,7 @@ export async function mount(root, backend) {
   var failedTail = null, quietReplay = false, rolledBack = false, parked = [];
   /** Move the rollback marker: undo or redo until `n` steps are live. */
   async function rollTo(n) {
+    if (loadedSteps && !(await rebuildLoaded())) return;
     if (cmd) abort();
     while (history.length - undone > n) await doAction('undo');
     while (history.length - undone < n && undone) await doAction('redo');
@@ -5850,6 +5853,7 @@ export async function mount(root, backend) {
   }
   /** Leave step i out: undo back to it and redo the later steps without it (Fusion's Suppress). */
   async function suppressStep(i) {
+    if (loadedSteps && !(await rebuildLoaded())) return;
     const live = history.length - undone;
     const later = history.slice(i + 1, live);
     const bad = later.find(h => !h.recipe || !REPLAYABLE.has(h.recipe.tool));
@@ -5867,6 +5871,7 @@ export async function mount(root, backend) {
   }
   /** Bring suppressed step k back where it was, redoing the steps after it. */
   async function unsuppressStep(k) {
+    if (loadedSteps && !(await rebuildLoaded())) return;
     const p = parked[k];
     if (!p) return;
     const live = history.length - undone, at = Math.min(p.at, live);
@@ -5947,6 +5952,7 @@ export async function mount(root, backend) {
     updating = (async () => {
       if (cmd) abort();
       showSync();
+      if (loadedSteps) return rebuildFromBase();
       for (let k = 0; k < live - from; k++) await doAction('undo');
       failedTail = null;
       quietReplay = true;
@@ -5958,6 +5964,75 @@ export async function mount(root, backend) {
       if (ok) toast(`MODEL UPDATED · ${steps.length} STEP${steps.length === 1 ? '' : 'S'} REDONE FROM STEP ${from + 1}`);
       return ok;
     } finally { updating = null; showSync(); renderHistory(); }
+  }
+  // --- the timeline in the file ------------------------------------------------------------
+  // The file keeps the steps' recipes and the bodies as they were before the first step (the
+  // base, as STEP text through the asset store: both builds have it). Steps read from a file can't
+  // be undone one by one, so changing one rebuilds the model from the base: the base bodies are put
+  // back and every step is redone.
+  var timelineBase = null, loadedSteps = false;
+  /** Steps read from a file become live ones (rebuilt once) before they are edited or undone. */
+  async function rebuildLoaded() {
+    toast('REDOING THE FILE\'S STEPS SO THEY CAN BE EDITED…');
+    const ok = await rebuildFromBase();
+    if (ok) toast('THE FILE\'S STEPS ARE LIVE AGAIN');
+    return ok;
+  }
+  const TL_TMP = '__w3d-timeline';
+  async function captureBase() {
+    if (!backend.markAsset || !backend.assetData || !backend.deleteAsset) return;
+    const base = [];
+    try {
+      for (const b of current) {
+        await backend.markAsset({ id: b.id, name: TL_TMP });
+        base.push({ id: b.id, text: await backend.assetData({ name: TL_TMP }) });
+      }
+      timelineBase = base;
+    } catch { timelineBase = null; }
+    finally { try { await backend.deleteAsset({ name: TL_TMP }); } catch { /* not kept */ } }
+  }
+  function timelineJSON() {
+    const live = history.length - undone;
+    if (!timelineBase || !live) return null;
+    return { base: timelineBase, steps: history.slice(0, live).map(h => ({ text: h.text, tag: h.tag, id: typeof h.id === 'number' ? h.id : null, ...(h.recipe && { recipe: h.recipe }) })) };
+  }
+  function loadTimeline(tl) {
+    timelineBase = null; loadedSteps = false;
+    const ok = tl && Array.isArray(tl.base) && tl.base.every(b => Number.isInteger(b?.id) && typeof b.text === 'string') && Array.isArray(tl.steps) && tl.steps.length;
+    if (!ok) return;
+    timelineBase = tl.base;
+    history.length = 0; undone = 0;
+    for (const h of tl.steps) history.push({ text: String(h.text ?? ''), tag: String(h.tag ?? ''), id: h.id, loaded: true, sources: [], ...(h.recipe?.tool && Array.isArray(h.recipe.fields) && Array.isArray(h.recipe.sel) && { recipe: h.recipe }) });
+    loadedSteps = true;
+    renderHistory();
+  }
+  /** Rebuild from the base: the base bodies back, every step redone (for steps read from a file). */
+  async function rebuildFromBase() {
+    const steps = [...history.slice(0, history.length - undone), ...(failedTail?.steps ?? [])];
+    const bad = steps.find(h => !h.recipe || !REPLAYABLE.has(h.recipe.tool));
+    if (bad) { toast(`${bad.text} CAN'T BE REDONE BY ITSELF, SO THE MODEL CAN'T BE REBUILT FROM THE FILE'S STEPS`); return false; }
+    if (!timelineBase || !backend.putAssetData || !backend.insertAsset) { toast('THIS FILE KEEPS NO STARTING BODIES, SO ITS STEPS CAN\'T BE REDONE'); return false; }
+    if (cmd) abort();
+    const idMap = {};
+    try {
+      const ids = current.map(b => b.id);
+      if (ids.length) await showScene(backend.deleteItems ? await backend.deleteItems(ids, []) : await backend.deleteBodies(ids));
+      for (const b of timelineBase) {
+        await backend.putAssetData({ name: TL_TMP, text: b.text });
+        const r = await backend.insertAsset({ name: TL_TMP });
+        idMap[b.id] = r.id;
+        await showScene(r.scene);
+      }
+    } catch (err) { toast(`THE STARTING BODIES COULD NOT BE PUT BACK: ${say(err)}`); return false; }
+    finally { try { await backend.deleteAsset({ name: TL_TMP }); } catch { /* not kept */ } }
+    // The rebuilt base is the new base; its steps are live ones that undo as usual.
+    const base = timelineBase.map(b => ({ ...b, id: idMap[b.id] }));
+    history.length = 0; undone = 0; failedTail = null; loadedSteps = false;
+    timelineBase = base;
+    renderHistory();
+    quietReplay = true;
+    try { return await replaySteps(steps, idMap); }
+    finally { quietReplay = false; }
   }
   $('vars-update').onclick = () => { clearTimeout(syncTimer); updateModel(); };
   $('vars-auto').onclick = () => { autoUpdate = !autoUpdate; backupDue = unsaved = true; modelSync(); };
@@ -7749,6 +7824,7 @@ export async function mount(root, backend) {
 
   /** Start a tool; the selection it started from is kept on the command for its history recipe. */
   async function startTool(id, opts = {}) {
+    if (!history.length && !timelineBase && !updating) await captureBase();
     const refs = sel.toRefs(current);
     const r = await startToolNow(id, opts);
     if (cmd && !cmd.startSel) { cmd.startSel = refs; cmd.toolId = id; }
@@ -19428,6 +19504,7 @@ export async function mount(root, backend) {
     if (dir === 'undo' && undone >= history.length) return;
     if (dir === 'redo' && undone === 0) return;
     const h = history[dir === 'undo' ? history.length - undone - 1 : history.length - undone];
+    if (h.loaded) return toast('STEPS READ FROM THE FILE CAN\'T BE UNDONE ONE BY ONE · EDIT, SUPPRESS OR ROLL BACK IN HISTORY REDOES THEM FIRST');
     if (!h.local) { let list; for (let i = 0; i < (h.steps ?? 1); i++) list = await backend[dir](); await showScene(list); }
     if (h.org) restoreOrg(dir === 'undo' ? h.org.before : h.org.after);
     if (h.cage) cages.set(h.cage.body, dir === 'undo' ? h.cage.before : h.cage.after);
@@ -21390,6 +21467,7 @@ export async function mount(root, backend) {
     sel.clear();
     history.length = 0;
     undone = 0;
+    timelineBase = null; loadedSteps = false;
     renderHistory();
     showScene(list);
     $('file-name').textContent = name;
@@ -21400,7 +21478,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, clouds, nextCloud, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), variables, variableSets: varSets, variablesAuto: autoUpdate, ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, clouds, nextCloud, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), variables, variableSets: varSets, variablesAuto: autoUpdate, timeline: timelineJSON(), ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -21459,7 +21537,8 @@ export async function mount(root, backend) {
     variables = cleanVariables(st?.variables);
     autoUpdate = st?.variablesAuto !== false;
     varSets = cleanSets(st?.variableSets); pickedSet = -1; openVar = -1;
-    failedTail = null;
+    failedTail = null; parked = [];
+    loadTimeline(st?.timeline);
     ({ values: varValues, errors: varErrors } = resolveVars(variables));
     if (!$('variables-tab').hidden) renderVariables();
     org.prune(current.map(b => b.id));
@@ -22932,6 +23011,8 @@ export async function mount(root, backend) {
     commit: () => finish(), cancel: () => abort(), finish: () => finish(), abort: () => abort(), step,
     doAction, startTool, setView, setOrtho,
     /** The live links (links.js), copied (tests). */
+    /** Test hook: keep the app state as a save does, then read it back as opening the file does. */
+    async reopenState() { await keepAppState(); const st = backend.appState ? await backend.appState() : null; newScene(current.map(b => b), $('file-name').textContent); await restoreAppState(); return !!st?.timeline; },
     get links() { return JSON.parse(JSON.stringify(links.links)); },
     /** Select edges by number on one body, as clicks would. */
     selectEdges(body, edges) {

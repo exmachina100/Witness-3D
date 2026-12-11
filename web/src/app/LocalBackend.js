@@ -119,6 +119,9 @@ export class LocalBackend {
     }
 
     /** Preferences › Performance › CPU facet quality: finer (above 1) or coarser facets; the scene redrawn. */
+    /** The app state (outliner, materials, variables, timeline...) kept with the document, in memory here. */
+    async appState() { return this.kept ?? null; }
+    async setAppState(state) { this.kept = JSON.parse(JSON.stringify(state)); }
     async setMeshQuality(q) {
         if (!(q >= 0.25 && q <= 4)) throw new Error('the facet quality runs from 0.25 to 4');
         this.meshQuality = q;
