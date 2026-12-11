@@ -44,11 +44,11 @@ export const LABS_PANELS = `
     <div class="sec" data-panel="seam-check" hidden>
       <span class="hint" data-id="sc-hint">SELECT SEAM EDGES</span>
       <span class="label">TARGETS</span>
-      <span class="hint" data-id="sc-targets" title="Class-A targets. The limits for the gap, the angle, G2, G3 and the highlight lines across the seam.">GAP ${CLASS_A.g0} mm · ${CLASS_A.g1}° · G2 ${CLASS_A.g2}% · G3 ${CLASS_A.g3}% · HIGHLIGHT ${HIGHLIGHT_KINK}°</span>
+      <span class="hint" data-id="sc-targets" title="Class-A targets. The limits for the seam.">GAP ${CLASS_A.g0} mm · ${CLASS_A.g1}° · G2 ${CLASS_A.g2}% · G3 ${CLASS_A.g3}% · HIGHLIGHT ${HIGHLIGHT_KINK}°</span>
       <ol class="sc-list" data-id="sc-list"></ol>
     </div>
     <div class="sec" data-panel="seam-solver" hidden>
-      <span class="hint" data-id="ss-hint">SELECT THE SHEET EDGE TO MOVE, THEN THE EDGE TO MEET</span>
+      <span class="hint" data-id="ss-hint">SELECT THE EDGE TO MOVE. THEN THE EDGE TO MEET.</span>
       <span class="label">CONTINUITY</span>
       <div class="seg" role="group" aria-label="Continuity">${SOLVER_CONTINUITY.map(c => `<button data-sscont="${c}" aria-pressed="${c === 'G3'}" title="Meet the other face in ${c} (Tab cycles)">${c}</button>`).join('')}</div>
       <span class="hint" data-id="ss-result" title="Seam Check's numbers after the last solve was kept">—</span>
@@ -108,7 +108,7 @@ export const LABS_PANELS = `
     <div class="sec" data-panel="patch-layout" hidden>
       <span class="hint" data-id="pl-hint">SELECT A FACE TO LAY OUT IN PATCHES</span>
       <div class="field" title="The furthest any patch may stand off the face"><label for="w3d-pl-tol">TOLERANCE</label><input id="w3d-pl-tol" data-id="pl-tol" type="number" step="0.01" min="0.001" value="0.05"></div>
-      <div class="field" title="Cuts across the face's first direction, in % of the way along it (edit to move, add or remove cuts)"><label for="w3d-pl-s">CUTS U %</label><input id="w3d-pl-s" data-id="pl-s" type="text" value=""></div>
+      <div class="field" title="Cuts along the first direction of the face, in percent."><label for="w3d-pl-s">CUTS U %</label><input id="w3d-pl-s" data-id="pl-s" type="text" value=""></div>
       <div class="field" title="Cuts across the face's second direction, in % of the way along it"><label for="w3d-pl-t">CUTS V %</label><input id="w3d-pl-t" data-id="pl-t" type="text" value=""></div>
       <button data-id="pl-auto" title="Plan the cuts again from the face's feature lines">PROPOSE AGAIN</button>
       <span class="hint" data-id="pl-result" title="Each patch: furthest distance from the face, inflections">—</span>
@@ -117,7 +117,7 @@ export const LABS_PANELS = `
       <span class="hint" data-id="ag-hint">SAY WHAT TO DO WITH THE SURFACES</span>
       <div class="ag-key" data-id="ag-keyrow" hidden>
         <span class="hint" data-id="ag-keynote">YOUR ANTHROPIC API KEY</span>
-        <input data-id="ag-key" type="password" autocomplete="off" spellcheck="false" placeholder="PASTE YOUR ANTHROPIC API KEY" title="Your own key: kept on this computer (desktop) or in this tab only (browser), never in the file">
+        <input data-id="ag-key" type="password" autocomplete="off" spellcheck="false" placeholder="PASTE YOUR ANTHROPIC API KEY" title="Your key. The app keeps it on this computer, not in the file.">
         <button data-id="ag-savekey" title="Keep the key and go on">SAVE KEY</button>
       </div>
       <textarea data-id="ag-prompt" rows="3" spellcheck="false" placeholder="E.G. MAKE THE SEAM BETWEEN THE TWO SHEETS G3 AND REPORT THE NUMBERS" title="What the agent should do; it measures with Seam Check before and after (Ctrl+Enter runs)"></textarea>
@@ -258,7 +258,7 @@ export function createLabs(ctx) {
      * measures the seam with Seam Check.
      */
     function startSeamSolver(edges) {
-        if (edges.length !== 2) return ctx.toast('SELECT THE SHEET EDGE TO MOVE, THEN THE EDGE TO MEET');
+        if (edges.length !== 2) return ctx.toast('SELECT THE EDGE TO MOVE. THEN THE EDGE TO MEET.');
         const [target, reference] = edges.map(e => ({ body: e.body, edge: e.n }));
         const c = { id: 'seam-solver', continuity: 'G3', req: null, sent: 0, shown: 0 };
         ctx.begin(c);
@@ -382,7 +382,7 @@ export function createLabs(ctx) {
                     + row('INFLECTIONS', String(r.inflections), null, 'How often the bend changes sign along the face')
                     + (r.deviation ? row('OFF REFERENCE', `${r.deviation.max.toFixed(4)} mm`, null, `Furthest distance to the reference body; mean ${r.deviation.mean.toFixed(4)} mm`) : '');
                 $('sf-ref').textContent = reference ? `REFERENCE: ${ctx.label(c.reference)}` : 'NO REFERENCE · CLICK ANOTHER BODY TO MEASURE AGAINST';
-                $('sf-hint').textContent = 'CLICK ANOTHER FACE TO MEASURE IT · ENTER WHEN DONE';
+                $('sf-hint').textContent = 'CLICK ANOTHER FACE · ENTER TO STOP';
                 ctx.setState('updated');
                 ctx.setHud(`SURFACE CHECK · HIGHLIGHT ${r.highlight.worst.toFixed(2)}° · INFLECTIONS ${r.inflections}`);
             } catch (e) { if (ctx.current() === c) { $('sf-rows').innerHTML = ''; ctx.setState('failed'); ctx.toast(ctx.say(e)); } }
