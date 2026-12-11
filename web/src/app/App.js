@@ -19088,7 +19088,34 @@ export async function mount(root, backend) {
   // The bridge settings live with the desktop app and take effect the next time it starts.
   const PREF_SECTIONS = { navigation: 'NAVIGATION', spaceMouse: 'SPACEMOUSE', appearance: 'APPEARANCE', commands: 'COMMANDS', units: 'UNITS', performance: 'PERFORMANCE', backup: 'BACKUP', network: 'NETWORK', mcp: 'MCP' };
   // Performance: the facets the bodies are drawn with, as last asked of the backend.
-  let facetQuality = 1, aoShader = false;
+  let facetQuality = 1, aoShader = false, zoomBoost = 1, zoomTimer = 0, zoomBusy = false;
+  /**
+   * Finer facets when zoomed in (Preferences › Performance; ours, Plasticity's own refinement is
+   * not documented): once the view has been still a moment, the facet quality steps up (2x, 4x)
+   * while the view spans a small part of the model, so round faces keep a smooth outline close
+   * up, and steps back down when the view takes in the whole of it. Only between commands.
+   */
+  function zoomFacetsSoon() {
+    clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(async () => {
+      if (!prefs.performance.zoomFacets && zoomBoost === 1) return;
+      if (zoomBusy || cmd || !backend.setMeshQuality || !current.length) return;
+      const box = new THREE.Box3();
+      for (const m of bodies.children) if (m.visible) box.expandByObject(m);
+      if (box.isEmpty()) return;
+      const size = box.getSize(new THREE.Vector3()).length();
+      // How much of the scene the view spans across its height at the orbit centre.
+      const span = camera.isOrthographicCamera ? (camera.top - camera.bottom) / camera.zoom
+        : 2 * camera.position.distanceTo(controls.target) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const ratio = size / Math.max(1e-6, span);
+      const want = !prefs.performance.zoomFacets ? 1 : ratio > 8 ? 4 : ratio > 3 ? 2 : 1;
+      if (want === zoomBoost) return;
+      zoomBusy = true;
+      try { const list = await backend.setMeshQuality(Math.min(4, facetQuality * want)); zoomBoost = want; if (!cmd) showScene(list); }
+      catch { /* keep the facets as they are */ }
+      zoomBusy = false;
+    }, 600);
+  }
   // Plasticity's Units: the model stays in millimetres; length fields show and take the chosen
   // unit (with arithmetic and unit suffixes, units.js), so code reading and writing them still
   // sees millimetres.
@@ -19167,6 +19194,7 @@ export async function mount(root, backend) {
     if (perf.aoShader !== aoShader) { aoShader = perf.aoShader; view.ao = aoShader; applyView(); }
     if (perf.facetQuality !== facetQuality && backend.setMeshQuality) {
       facetQuality = perf.facetQuality;
+      zoomBoost = 1;
       backend.setMeshQuality(facetQuality).then(list => showScene(list)).catch(e => toast(say(e)));
     }
     // With Arcball off the view stands upright again.
@@ -21100,6 +21128,7 @@ export async function mount(root, backend) {
   };
   $('vtitle-x').onclick = () => { if ($('vtitle').dataset.kind === 'plane') doAction('plane:world'); else setOrtho(false); };
   controls.addEventListener('change', viewTitle);
+  controls.addEventListener('change', zoomFacetsSoon);
   $('fov').value = prefs.navigation.fov; $('fov-value').textContent = `${prefs.navigation.fov}°`;
   $('fov').oninput = () => { prefs = setPref(prefs, 'navigation', 'fov', $('fov').value); keepPrefs('navigation'); $('fov-value').textContent = `${prefs.navigation.fov}°`; };
   $('vh-overlays').onclick = () => doAction('overlays:toggle');
@@ -21900,6 +21929,7 @@ export async function mount(root, backend) {
     },
     /** The viewport shading mode (wire, solid, material, rendered, traced), and setting it. */
     get shading() { return shadingOf(view) },
+    get zoomBoost() { return zoomBoost },
     setShading(id) { setShading(view, id); applyView(); return shadingOf(view); },
     get viewRender() { return viewRender },
     /** Give body `id` the library material `library` (an index into MATERIAL_LIBRARY), with optional changes. */

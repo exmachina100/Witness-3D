@@ -188,6 +188,14 @@ a categorised library of about 40 presets, materials in GLB/3MF). Plan: `docs/ma
   edges and shaded surfaces smooth (its anti-aliasing, tessellation density and how it refines
   facets with zoom, silhouette and edge-line quality), compare with ours (renderer antialias, the
   Performance prefs' render and facet quality, MESH_QUALITY), and plan how to match it.
+  **Done 2026-12-11.** What Plasticity documents: Preferences › Performance has GPU render quality,
+  CPU facet quality and AO in shader mode; nothing public says its facets refine with zoom
+  (*inferred*: fixed per body). Ours now: MSAA on the viewport (4 samples in the composer too),
+  pixel ratio up to 2 (GPU rendering quality), round anti-aliased points and fat smooth edges
+  (#577), a jittered 16-frame still in the lit modes (#568), facet angle 0.15 rad, and **Finer
+  facets when zoomed in** (Preferences › Performance, on by default, ours): once the view is still
+  the facet quality steps to 2x or 4x while the view spans a small part of the model, and back
+  when it takes in the whole of it. Both builds, both layouts.
 - **MCP server for AI modelling** (asked 2026-11-29): let any MCP-capable model (Claude, GPT and
   others) build and edit models in Witness 3D, not only the LABS surfacing tools. Start from what
   exists: the LABS MCP server (`web/mcp/server.mjs`, `docs/labs-mcp.md`; headless on the browser
