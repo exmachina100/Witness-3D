@@ -167,7 +167,7 @@ const KEYS = {
   material: [['FORK', 'OWN COPY'], ['⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   idle: [['CLICK', 'SELECT'], ['⇧ CLICK', 'ADD'], ['CTRL CLICK', 'REMOVE'], ['CTRL ⇧ CLICK', 'PICK FROM LIST'], ['DRAG', 'BOX'], ['MMB', 'ORBIT'], ['RMB', 'PAN'], ['F', 'SEARCH']],
   // Plasticity's Fillet hints, in its words and order; then ours (the dot, loops, copying a radius).
-  fillet: [['A', 'CHAMFER ANGLE'], ['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['CTRL', 'MODIFY SELECTION'], ['V', 'ADD VARIABLE POINT'], ['L', 'ADD LIMIT POINT'], ['T', 'TOGGLE TANGENT EDGES'], ['DRAG DOT', 'ROUND OR CHAMFER'], ['⌥ CLICK', 'LOOP'], ['CLICK ROUND', 'COPY RADIUS'], ['⏎ / RMB', 'OK']],
+  fillet: [['D', 'FILLET'], ['C', 'CHAMFER'], ['A', 'ANGLE'], ['V', 'VARIABLE POINT'], ['L', 'LIMIT POINT'], ['T', 'TANGENT EDGES'], ['⌥ CLICK', 'LOOP'], ['⏎ / RMB', 'OK']],
   move: [['X Y Z', 'AXIS'], ['⇧ X Y Z', 'PLANE'], ['G', 'SCREEN'], ['CTRL', 'SNAP'], ['⏎ / RMB', 'OK']],
   rotate: [['X Y Z', 'AXIS'], ['G', 'SCREEN'], ['F', 'FREESTYLE'], ['V', 'PIVOT'], ['CTRL', '5°'], ['⏎ / RMB', 'OK']],
   scale: [['S', 'UNIFORM'], ['X Y Z', 'ONE AXIS'], ['⇧ X Y Z', 'PLANE'], ['F', 'FREESTYLE'], ['CTRL', '0.1'], ['⏎ / RMB', 'OK']],
@@ -211,9 +211,9 @@ const KEYS = {
   text: [['TYPE', 'THE TEXT'], ['CTRL ⏎ / RMB', 'OK'], ['ESC', 'CANCEL']],
   place: [['CLICK', 'FROM, THEN TO'], ['S', 'SCALE'], ['A', 'ANGLE'], ['D', 'OFFSET'], ['F', 'FLIP'], ['I', 'INSTANCE'], ['X Y Z', 'AXIS'], ['Q W ⇧E ⇧Q B', 'BOOLEAN'], ['CLICK', 'PLACE ANOTHER'], ['⏎ / RMB', 'OK']],
   'rebuild-face': [['M', 'METHOD'], ['T', 'TOLERANCE'], ['D', 'DEGREE'], ['S', 'SPANS'], ['E', 'EXTEND'], ['H', 'SHRINK'], ['⇧ CLICK', 'FACES'], ['⏎ / RMB', 'OK']],
-  'fillet-vertex': [['DRAG DOT', 'IN ROUND · OUT CHAMFER'], ['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['⏎ / RMB', 'OK']],
+  'fillet-vertex': [['D', 'FILLET'], ['C', 'CHAMFER'], ['⏎ / RMB', 'OK']],
   'offset-curve': [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['V / C', 'GAP FILL'], ['S', 'LOCK DISTANCES'], ['F', 'FREESTYLE: CLICK'], ['O', 'SLOT'], ['I', 'COMBINED'], ['⏎ / RMB', 'OK']],
-  'fillet-curve': [['DRAG DOT', 'IN ROUND · OUT CHAMFER'], ['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['⏎ / RMB', 'OK']],
+  'fillet-curve': [['D', 'FILLET'], ['C', 'CHAMFER'], ['⏎ / RMB', 'OK']],
   'remove-face': [['⇧ CLICK', 'FACES'], ['⏎ / RMB', 'OK']],
   cut: [['CLICK', 'TARGETS, THEN CUTTERS'], ['⇧ CLICK', 'MORE TARGETS'], ['P', 'CONSTRUCTION PLANE'], ['S', 'SCREEN SPACE'], ['E', 'EXTEND'], ['C', 'CUT CURVE'], ['L', 'LIVE LINK (SHEETS)'], ['⏎ / RMB', 'OK']],
   draft: [['A', 'ANGLE'], ['D', 'OFFSET'], ['TAB', 'GROW'], ['⇧ CLICK', 'FACES'], ['CLICK LINE', 'CURVE TAPER'], ['⏎ / RMB', 'OK']],
@@ -590,19 +590,19 @@ const SHELL = `
     <details class="inspector-section" data-id="tool-properties" hidden>
       <summary>TOOL PROPERTIES</summary>
     <div class="sec" data-panel="fillet" hidden>
-      <span class="hint" data-id="blend-hint">SELECT EDGES TO ROUND</span>
-      <div class="field"><label for="w3d-blend-distance">DISTANCE</label><input id="w3d-blend-distance" data-id="blend-distance" type="number" step="0.5" value="0" title="Negative makes a chamfer"></div>
-      <div class="field"><label for="w3d-blend-distance2">DISTANCE 2</label><input id="w3d-blend-distance2" data-id="blend-distance2" type="number" step="0.5" min="0" value="0" disabled title="A chamfer's distance along its second face (sets the angle); unused by fillets"></div>
+      <span class="hint" data-id="blend-hint">SELECT EDGES.</span>
+      <div class="field"><label for="w3d-blend-distance">DISTANCE</label><input id="w3d-blend-distance" data-id="blend-distance" type="number" step="0.5" value="0" title="A negative value makes a chamfer."></div>
+      <div class="field"><label for="w3d-blend-distance2">DISTANCE 2</label><input id="w3d-blend-distance2" data-id="blend-distance2" type="number" step="0.5" min="0" value="0" disabled title="The chamfer distance on the second face."></div>
       <div class="chips"><button data-id="blend-link" aria-pressed="true">EQUAL DISTANCES</button></div>
-      <div class="field" data-id="blend-angle-row" hidden><label for="w3d-blend-angle">ANGLE °</label><input id="w3d-blend-angle" data-id="blend-angle" type="number" step="5" min="1" max="89" value="45" title="The chamfer's angle"></div>
-      <div class="field"><label>SHAPE</label><output data-id="blend-kind">ROUND</output></div>
-      <div class="seg" role="group" aria-label="Fillet shape" data-id="blend-fillet-row"><button data-flshape="conic" aria-pressed="true" title="Conic: a circular round at Tension 0.5; lower flattens it, higher pulls it into the corner">CONIC</button><button data-flshape="g2" aria-pressed="false" title="Curvature continuous with the faces it joins">G2</button><button data-flshape="chordal" aria-pressed="false" title="The distance is the width across the round">CHORDAL</button><button data-flshape="full" aria-pressed="false" title="Full: two edges of one face; the round touches that face and both beside it, so the size is not used">FULL</button></div>
-      <div class="seg" role="group" aria-label="Chamfer shape" data-id="blend-chamfer-row" hidden><button data-chshape="offset" aria-pressed="true" title="Offset: the distance is set back along each face (the default chamfer)">OFFSET</button><button data-chshape="apex" aria-pressed="false" title="Apex: the distance is measured from the sharp corner square to the chamfer face, so its borders move less">APEX</button></div>
-      <div class="field" data-id="blend-tension-row" hidden><label for="w3d-blend-tension">TENSION</label><input id="w3d-blend-tension" data-id="blend-tension" type="number" step="0.05" min="0.05" max="0.95" value="0.5" title="Conic: 0.5 a circular round, lower flatter, higher pulled into the corner. G2: how far toward the corner it reaches"></div>
-      <div class="field"><label>EDGES</label><output data-id="blend-count">0</output></div>
-      <div class="field"><label>VARIABLE POINTS</label><output data-id="blend-vars" title="V adds one on a rounded edge; drag its dot for the radius there">0</output></div>
-      <div class="field"><label>LIMIT POINTS</label><output data-id="blend-limits" title="L adds one on a rounded edge; with two the round runs only between them">0</output></div>
-      <div class="chips"><button data-id="blend-tangent" aria-pressed="true" title="Add tangent edges to selection: the round runs on along edges tangent to the picked ones. Off, it stops at the ends of the picked edges"><kbd>T</kbd>ADD TANGENT EDGES</button><button data-id="blend-yblend" aria-pressed="false" title="Attempt to create Y-Blend: where three or more rounds meet at a corner the kernel can't close, try corner patches instead of failing">Y-BLEND</button></div>
+      <div class="field" data-id="blend-angle-row" hidden><label for="w3d-blend-angle">ANGLE °</label><input id="w3d-blend-angle" data-id="blend-angle" type="number" step="5" min="1" max="89" value="45" title="The chamfer angle."></div>
+      <div class="field" hidden><label>SHAPE</label><output data-id="blend-kind">ROUND</output></div>
+      <div class="seg icons" role="group" aria-label="Fillet shape" data-id="blend-fillet-row"><button data-flshape="conic" aria-pressed="true" title="Conic. Tension 0.5 gives a circular fillet."><span class="sr-only">CONIC</span></button><button data-flshape="g2" aria-pressed="false" title="G2. The fillet has curvature continuity with the faces."><span class="sr-only">G2</span></button><button data-flshape="chordal" aria-pressed="false" title="Chordal. The distance is the width of the fillet."><span class="sr-only">CHORDAL</span></button><button data-flshape="full" aria-pressed="false" title="Full. Select two edges of one face."><span class="sr-only">FULL</span></button></div>
+      <div class="seg icons" role="group" aria-label="Chamfer shape" data-id="blend-chamfer-row" hidden><button data-chshape="offset" aria-pressed="true" title="Offset. The distance is measured along each face."><span class="sr-only">OFFSET</span></button><button data-chshape="apex" aria-pressed="false" title="Apex. The distance is measured from the corner."><span class="sr-only">APEX</span></button></div>
+      <div class="field" data-id="blend-tension-row" hidden><label for="w3d-blend-tension">TENSION</label><input id="w3d-blend-tension" data-id="blend-tension" type="number" step="0.05" min="0.05" max="0.95" value="0.5" title="0.5 is circular. A higher value moves the fillet into the corner."></div>
+      <div class="field" hidden><label>EDGES</label><output data-id="blend-count">0</output></div>
+      <div class="field" data-id="blend-vars-row" hidden><label>VARIABLE POINTS</label><output data-id="blend-vars" title="Press V on a fillet edge to add a point. Move its dot to set the radius.">0</output></div>
+      <div class="field" data-id="blend-limits-row" hidden><label>LIMIT POINTS</label><output data-id="blend-limits" title="Press L on a fillet edge to add a point. Two points limit the fillet.">0</output></div>
+      <div class="chips icons"><button data-id="blend-tangent" aria-pressed="true" aria-label="Add tangent edges" title="Add tangent edges (T)."><kbd class="sr-only">T</kbd><span class="sr-only">ADD TANGENT EDGES</span></button><button data-id="blend-yblend" aria-pressed="false" aria-label="Y-Blend" title="Y-Blend. Use corner patches where three or more fillets meet."><span class="sr-only">Y-BLEND</span></button></div>
     </div>
     <div class="sec" data-panel="spiral" hidden>
       <span class="hint" data-id="spiral-hint">CLICK THE START OF THE AXIS</span>
@@ -939,12 +939,12 @@ const SHELL = `
     <div class="sec" data-panel="fillet-vertex" hidden>
       <span class="hint" data-id="fv-hint">—</span>
       <div class="field"><label for="w3d-fv-r">RADIUS</label><input id="w3d-fv-r" data-id="fv-r" type="number" step="0.5" value="0"></div>
-      <div class="field"><label>SHAPE</label><output data-id="fv-shape">ROUND</output></div>
+      <div class="field" hidden><label>SHAPE</label><output data-id="fv-shape">ROUND</output></div>
     </div>
     <div class="sec" data-panel="fillet-curve" hidden>
       <span class="hint" data-id="fc-hint">—</span>
-      <div class="field"><label for="w3d-fc-r">RADIUS</label><input id="w3d-fc-r" data-id="fc-r" type="number" step="0.5" value="2" title="Below zero: a chamfer of that distance"></div>
-      <div class="field"><label>SHAPE</label><output data-id="fc-shape">ROUND</output></div>
+      <div class="field"><label for="w3d-fc-r">RADIUS</label><input id="w3d-fc-r" data-id="fc-r" type="number" step="0.5" value="0" title="A negative value makes a chamfer."></div>
+      <div class="field" hidden><label>SHAPE</label><output data-id="fc-shape">ROUND</output></div>
     </div>
     <div class="sec" data-panel="remove-fillets" hidden>
       <span class="hint" data-id="rfl-hint">—</span>
@@ -1903,6 +1903,15 @@ export function plasticityControls(body) {
 
 /** The model axis (y-up) of each user axis X, Y, Z (the user's Y runs along the model's z). */
 const USER_TO_MODEL = { 0: 0, 1: 2, 2: 1 };
+
+/** A Fillet count (variable or limit points); its row shows only when the count is above zero. */
+function blendCount(which, n) {
+  const out = document.querySelector(`.w3d [data-id="blend-${which}"]`);
+  if (!out) return;
+  out.textContent = n;
+  const row = document.querySelector(`.w3d [data-id="blend-${which}-row"]`);
+  if (row) row.hidden = !(n > 0);
+}
 
 /** Lock buttons shown as a link at the right of a pair of fields: [button, first field]. */
 const PAIR_LOCKS = [['ex-lock', 'ex-distance'], ['blend-link', 'blend-distance']];
@@ -7543,7 +7552,7 @@ export async function mount(root, backend) {
     $('blend-tension-row').hidden = false;
     $('blend-tension').value = 0.5;
     $('blend-kind').textContent = 'ROUND';
-    $('blend-limits').textContent = 0;
+    blendCount('limits', 0);
     $('blend-tangent').setAttribute('aria-pressed', 'true');
     $('blend-yblend').setAttribute('aria-pressed', 'false');
     for (const o of [...limitMarks.children]) dispose(o);
@@ -7560,20 +7569,20 @@ export async function mount(root, backend) {
         for (const v of [...c.vars]) dropVariable(v);
         c.limits = [];
         for (const o of [...limitMarks.children]) dispose(o);
-        $('blend-limits').textContent = 0;
+        blendCount('limits', 0);
         c.body = null; c.edges = []; c.others = [];
         c.gizmo?.dispose(); c.gizmo = null;
         clearPreview();
         setTarget(null);
         $('blend-count').textContent = 0;
-        $('blend-hint').textContent = 'CTRL+CLICK EDGES TO ROUND';
+        $('blend-hint').textContent = 'SELECT EDGES.';
         return setHud('SELECT EDGES');
       }
       const edges = groups[0].edges;
       const moved = c.body !== body || String(edges) !== String(c.edges);
       for (const v of c.vars.filter(v => c.body !== body || !edges.includes(v.edge))) dropVariable(v);
       c.body = body; c.edges = edges; c.others = groups.slice(1);
-      if (chainCut(c) && !runEnds(c).length) toast('WITH EDGES TAKEN OUT OF A TANGENT CHAIN, THE ROUND KEEPS TO ONE STRETCH: TAKE THEM OUT AT ONE END');
+      if (chainCut(c) && !runEnds(c).length) toast('REMOVE EDGES FROM ONE END OF THE CHAIN ONLY.');
       c.good = c.bad = null;
       failedEdges = [];
       const all = groups.reduce((k, g) => k + g.edges.length, 0);
@@ -7593,22 +7602,22 @@ export async function mount(root, backend) {
         return true;
       }
       if (action === 'variable') {
-        if (!(c.value > 0)) { toast('DRAG THE DOT OUT TO A ROUND FIRST'); return true; }
+        if (!(c.value > 0)) { toast('MAKE A FILLET FIRST.'); return true; }
         c.auto = false;
         c.placing = 'variable';
-        setHud('CLICK A ROUNDED EDGE · VARIABLE POINT');
+        setHud('CLICK A FILLET EDGE');
         return true;
       }
       if (action === 'limit') {
-        if (!(c.value > 0)) { toast('DRAG THE DOT OUT TO A ROUND FIRST'); return true; }
+        if (!(c.value > 0)) { toast('MAKE A FILLET FIRST.'); return true; }
         c.auto = false;
         c.placing = 'limit';
-        setHud(`CLICK A ROUNDED EDGE · LIMIT POINT ${Math.min(c.limits.length, 1) + 1} OF 2`);
+        setHud(`CLICK A FILLET EDGE · ${Math.min(c.limits.length, 1) + 1} OF 2`);
         return true;
       }
       if (action === 'tangent') { setFilletTangent(!c.tangent); return true; }
       if (action === 'angle') {
-        c.entry = { label: 'ANGLE °', text: '', parse: parseAngle, apply: v => { if (v > 0 && v < 90) setChamferAngle(v); else toast('THE ANGLE MUST BE BETWEEN 0 AND 90'); } };
+        c.entry = { label: 'ANGLE °', text: '', parse: parseAngle, apply: v => { if (v > 0 && v < 90) setChamferAngle(v); else toast('USE AN ANGLE BETWEEN 0 AND 90.'); } };
         setHud('ANGLE ° _');
         return true;
       }
@@ -7619,7 +7628,7 @@ export async function mount(root, backend) {
       if (c.placing) {
         const what = c.placing;
         c.placing = null;
-        if (hit?.kind !== 'edge' || hit.body !== c.body || !c.edges.includes(hit.n)) { toast('CLICK ONE OF THE ROUNDED EDGES'); previewFillet(); return true; }
+        if (hit?.kind !== 'edge' || hit.body !== c.body || !c.edges.includes(hit.n)) { toast('CLICK A FILLET EDGE.'); previewFillet(); return true; }
         if (what === 'limit') addLimit(hit.n, hit.point);
         else addVariable(hit.n, hit.point);
         return true;
@@ -7638,7 +7647,7 @@ export async function mount(root, backend) {
           toast(`RADIUS ${+f.radius.toFixed(3)} COPIED`);
           return true;
         }
-        if (h && !c.auto) { toast('CLICK A ROUND FACE TO COPY ITS RADIUS'); return true; }
+        if (h && !c.auto) { toast('CLICK A ROUND FACE.'); return true; }
       }
       // Ctrl+click (or Shift) adds or removes an edge; with nothing picked yet a plain click picks.
       if (hit?.kind !== 'edge') return !c.auto;
@@ -7709,14 +7718,14 @@ export async function mount(root, backend) {
       r = Math.max(Math.abs(r), 1e-3);
       v.scale = r / Math.abs(c.value);
       c.dragVar = v;
-      $('blend-vars').textContent = c.vars.length;
+      blendCount('vars', c.vars.length);
       previewFillet();
     });
     v.gizmo.onStart = () => { controls.enabled = false; };
     v.gizmo.render(Math.abs(c.value));
     c.vars.push(v);
-    $('blend-vars').textContent = c.vars.length;
-    setHud(`VARIABLE POINT ${c.vars.length} · DRAG ITS DOT`);
+    blendCount('vars', c.vars.length);
+    setHud('MOVE THE DOT');
   }
   /**
    * A limit point on edge `n` nearest `near` (Plasticity's L). With two, the round runs only between
@@ -7735,16 +7744,16 @@ export async function mount(root, backend) {
     c.limits.push({ edge: n, point: at });
     for (const o of [...limitMarks.children]) dispose(o);
     limitMarks.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(c.limits.map(l => l.point)), hullDots));
-    $('blend-limits').textContent = c.limits.length;
+    blendCount('limits', c.limits.length);
     c.good = c.bad = null;
-    if (c.limits.length < 2) setHud('L AGAIN FOR THE OTHER END');
+    if (c.limits.length < 2) setHud('PRESS L FOR THE SECOND POINT');
     previewFillet();
   }
   function dropVariable(v) {
     const c = cmd;
     v.gizmo.dispose();
     c.vars.splice(c.vars.indexOf(v), 1);
-    $('blend-vars').textContent = c.vars.length;
+    blendCount('vars', c.vars.length);
   }
 
   /** Out of the solid between the faces meeting at an edge, square to the edge at `at`. */
@@ -7805,7 +7814,7 @@ export async function mount(root, backend) {
     if (c?.id !== 'fillet') return;
     c.tangent = on;
     $('blend-tangent').setAttribute('aria-pressed', String(on));
-    if (!on && c.edges.length && !runEnds(c).length && c.limits.length !== 2) toast('THE PICKED EDGES CLOSE INTO A LOOP; THE ROUND RUNS ALL ROUND IT');
+    if (!on && c.edges.length && !runEnds(c).length && c.limits.length !== 2) toast('THE EDGES MAKE A LOOP. THE FILLET FOLLOWS THE FULL LOOP.');
     c.good = c.bad = null;
     previewFillet();
   }
@@ -7943,7 +7952,7 @@ export async function mount(root, backend) {
     if (c.body === null || v === 0) {
       clearPreview();
       setState('none');
-      return setHud(c.body === null ? 'SELECT EDGES' : 'DRAG THE DOT · D C A');
+      return setHud(c.body === null ? 'SELECT EDGES' : 'MOVE THE DOT');
     }
     // Past the size that failed (same sign), show the largest that worked; refined when the drag ends.
     if (c.good !== null && c.bad !== null && Math.sign(v) === Math.sign(c.bad) && Math.abs(v) >= Math.abs(c.bad)) {
@@ -7970,7 +7979,7 @@ export async function mount(root, backend) {
       clearPreview();
       drawOverlays();
       setState('failed');
-      setHud(`${v < 0 ? 'CHAMFER' : 'ROUND'} FAILED`);
+      setHud(`${v < 0 ? 'CHAMFER' : 'FILLET'} FAILED`);
       $('blend-hint').textContent = say(e);
       return;
     }
@@ -7985,7 +7994,7 @@ export async function mount(root, backend) {
     for (const b of more) if (b) showPreviewBody(b);
     const at = c.vars.includes(c.dragVar) ? ` · POINT ${c.vars.indexOf(c.dragVar) + 1} ${v < 0 ? 'D' : 'R'} ${(Math.abs(v) * c.dragVar.scale).toFixed(2)}` : '';
     // Plasticity's tag is the plain value with its unit ("7.76 mm"), negative for a chamfer.
-    setHud(c.turning ? `${+c.angle.toFixed(1)}°` : v > 0 && c.shape === 'full' ? 'FULL ROUND' : `${len(v)} ${U()}${at}`);
+    setHud(c.turning ? `${+c.angle.toFixed(1)}°` : v > 0 && c.shape === 'full' ? 'FULL' : `${len(v)} ${U()}${at}`);
     if (n === c.sent) setState('updated');
     // The fillet seam readout (live system, beyond Plasticity): once the preview rests, what the
     // round reaches where it meets its neighbours.
@@ -9959,7 +9968,7 @@ export async function mount(root, backend) {
       if (c.step < 3) return toast('CLICK THE AXIS AND THE RADIUS FIRST');
       // The angle is the climb: keeping the length and radius, it sets the turns.
       if (k === 'angle') {
-        if (!(v > 0 && v < 90)) return toast('THE ANGLE MUST BE BETWEEN 0 AND 90');
+        if (!(v > 0 && v < 90)) return toast('USE AN ANGLE BETWEEN 0 AND 90.');
         return set('turns', c.length / (2 * Math.PI * c.radius * Math.tan(v * DEG)));
       }
       set(k, v);
@@ -10712,6 +10721,8 @@ export async function mount(root, backend) {
     const c = cmd = { id, ids, out: null, both: false, placing: false, slot: false, combined: false, gizmo: null };
     lastTool = id;
     showTool(id);
+    // Fillet Curve starts with nothing rounded, as Plasticity's: the dot (or D, C, Radius) sets it.
+    if (!offset) $(field).value = 0;
     setState('none');
     setTarget(ids.length === 1 ? curveLabel(ids[0]) : `${ids.length} CURVES`);
     const corner = () => OFFSET_CORNERS.find(k => $(`oc-${k}`).getAttribute('aria-pressed') === 'true') ?? 'linear';
@@ -10734,12 +10745,13 @@ export async function mount(root, backend) {
       clearPreview();
       c.gizmo?.render(num(field) / wide());
       for (const [k, on] of [['oc-lock', c.both], ['oc-free', c.placing], ['oc-slot', c.slot], ['oc-combine', c.combined]]) if (offset) $(k).setAttribute('aria-pressed', String(on));
+      if (!offset && !num(field)) { c.out = null; $(hint).textContent = `${ids.length} CURVE${ids.length > 1 ? 'S' : ''}`; setState('none'); return setHud('MOVE THE DOT'); }
       try {
         c.out = c.compute();
         showCurvePreview(c.out);
         $(hint).textContent = `${ids.length} CURVE${ids.length > 1 ? 'S' : ''}`;
         if (!offset) $('fc-shape').textContent = num(field) < 0 ? 'CHAMFER' : 'ROUND';
-        setHud(c.placing ? 'CLICK WHERE THE OFFSET GOES' : !offset ? `${num(field) < 0 ? 'CHAMFER' : 'FILLET'} ${len(Math.abs(num(field)))} ${U()}` : `${toolInfo(id).label} ${len(num(field))} ${U()}${offset ? ` · ${corner().toUpperCase()}${c.both ? ' · BOTH SIDES' : ''}${c.slot ? ' · SLOT' : ''}${c.combined ? ' · COMBINED' : ''}` : ''}`);
+        setHud(c.placing ? 'CLICK WHERE THE OFFSET GOES' : !offset ? (num(field) ? `${len(num(field))} ${U()}` : 'MOVE THE DOT') : `${toolInfo(id).label} ${len(num(field))} ${U()}${offset ? ` · ${corner().toUpperCase()}${c.both ? ' · BOTH SIDES' : ''}${c.slot ? ' · SLOT' : ''}${c.combined ? ' · COMBINED' : ''}` : ''}`);
         setState('updated');
       } catch (e) { c.out = null; $(hint).textContent = say(e); setHud(`${toolInfo(id).label} FAILED`); setState('failed'); }
     };
@@ -10762,7 +10774,7 @@ export async function mount(root, backend) {
         const u = lift(f, { x: prev[0], y: prev[1] }).sub(at), w = lift(f, { x: next[0], y: next[1] }).sub(at);
         if (u.length() < 1e-9 || w.length() < 1e-9) continue;
         const dir = u.normalize().add(w.normalize());
-        if (dir.length() > 1e-6) c.gizmo = dot(at, dir.normalize(), v => { $(field).value = +(v * wide()).toFixed(3); c.preview(); });
+        if (dir.length() > 1e-6) c.gizmo = dot(at, dir.normalize(), v => { $(field).value = +((c.sign ? c.sign * Math.abs(v) : v) * wide()).toFixed(3); c.preview(); }, () => { c.sign = 0; });
       }
     }
     c.click = e => {
@@ -10790,8 +10802,10 @@ export async function mount(root, backend) {
       if (offset && action === 'slot') { c.slot = !c.slot; $(field).value = +(num(field) * (c.slot ? 2 : 0.5)).toFixed(3); slotLabel(); c.preview(); return true; }
       if (offset && action === 'freestyle') { c.placing = !c.placing; c.preview(); return true; }
       if (!offset && (action === 'radius' || action === 'chamfer')) {
-        // D types the fillet distance, C the chamfer distance (manual: Fillet Curve).
+        // D sets the fillet distance, C the chamfer distance, by moving the cursor (manual: Fillet
+        // Curve); a number typed meanwhile enters it exactly.
         const chamfer = action === 'chamfer';
+        if (c.gizmo) { c.sign = chamfer ? -1 : 1; c.gizmo.activate(lastPointer); return true; }
         c.entry = { label: chamfer ? 'CHAMFER DISTANCE' : 'FILLET DISTANCE', text: '', apply: v => { $(field).value = chamfer ? -Math.abs(v) : Math.abs(v); c.preview(); } };
         setHud(`${chamfer ? 'CHAMFER' : 'FILLET'} DISTANCE _`);
         return true;
@@ -10802,6 +10816,7 @@ export async function mount(root, backend) {
       return true;
     };
     c.finish = async () => {
+      if (!c.out && !offset && !num(field)) return endCmd('cancelled');
       if (!c.out) return toast($(hint).textContent);
       try {
         const { ids: made } = offset ? await backend.addCurves(c.out) : await backend.replaceCurves(ids, c.out);
@@ -11046,12 +11061,12 @@ export async function mount(root, backend) {
       c.gizmo?.render(value());
       const v = value(), shape = v < 0 ? 'CHAMFER' : 'ROUND';
       $('fv-shape').textContent = shape;
-      if (!v) { c.out = null; setState('none'); return setHud('DRAG THE DOT · D C'); }
+      if (!v) { c.out = null; setState('none'); return setHud('MOVE THE DOT'); }
       try {
         c.out = c.compute();
         showCurvePreview(c.out);
         $('fv-hint').textContent = `${picked.length} VERT${picked.length > 1 ? 'ICES' : 'EX'} ON ${curves.length} CURVE${curves.length > 1 ? 'S' : ''}`;
-        setHud(`${shape} ${len(Math.abs(v))} ${U()}`);
+        setHud(`${len(v)} ${U()}`);
         setState('updated');
       } catch (e) { c.out = null; $('fv-hint').textContent = say(e); setHud(`${shape} FAILED`); setState('failed'); }
     };
@@ -11064,12 +11079,14 @@ export async function mount(root, backend) {
         const at = lift(f, { x: here[0], y: here[1] });
         const u = lift(f, { x: prev[0], y: prev[1] }).sub(at).normalize(), w = lift(f, { x: next[0], y: next[1] }).sub(at).normalize();
         const dir = u.add(w);
-        if (dir.length() > 1e-9) c.gizmo = dot(at, dir.normalize(), v => { $('fv-r').value = +v.toFixed(3); c.preview(); });
+        if (dir.length() > 1e-9) c.gizmo = dot(at, dir.normalize(), v => { $('fv-r').value = +(c.sign ? c.sign * Math.abs(v) : v).toFixed(3); c.preview(); }, () => { c.sign = 0; });
       }
     }
     c.key = action => {
       if (action !== 'distance' && action !== 'chamfer') return false;
       const chamfer = action === 'chamfer';
+      // By moving the cursor, as the manual has it; a number typed meanwhile enters it exactly.
+      if (c.gizmo) { c.sign = chamfer ? -1 : 1; c.gizmo.activate(lastPointer); return true; }
       c.entry = { label: chamfer ? 'CHAMFER DISTANCE' : 'FILLET DISTANCE', text: '', apply: v => { $('fv-r').value = chamfer ? -Math.abs(v) : Math.abs(v); c.preview(); } };
       setHud(`${chamfer ? 'CHAMFER' : 'FILLET'} DISTANCE _`);
       return true;
@@ -22591,6 +22608,7 @@ export async function mount(root, backend) {
         $(id === 'offset-curve' ? 'oc-d' : 'fc-r').value = id === 'offset-curve' ? p.distance : p.radius;
         if (id === 'offset-curve') for (const k of OFFSET_CORNERS) $(`oc-${k}`).setAttribute('aria-pressed', k === (p.corner ?? 'linear'));
         await startTool(id);
+        if (id === 'fillet-curve' && cmd?.id === id) { $('fc-r').value = p.radius; cmd.preview(); }
       } else if (PRIMS[id]) {
         const b = face !== undefined && current.find(x => x.faceRefs?.includes(face));
         const n = b ? b.faceRefs.indexOf(face) : -1, plane = b ? b.facePlanes[n] : null;
