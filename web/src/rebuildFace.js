@@ -249,7 +249,8 @@ export function rebuildFaces(shape, faces, how = {}) {
 /**
  * Plasticity's Raise Surface Degree, as w3d_raise_faces: each of `faces` (all of them when empty)
  * with its U and V degree raised by one, which adds control points without changing its shape. A
- * face that isn't a B-spline is first fitted as one, degree 3, within 1e-3 mm. With `by` 0 it is
+ * flat face is first the exact 2 x 2 spline of degree 1; another face that isn't a B-spline is
+ * first fitted as one, degree 3, within 1e-3 mm. With `by` 0 it is
  * Remove Nominal Surface: the face only becomes that B-spline; one that already is one is refused.
  */
 export function raiseFaces(shape, faces = [], by = 1) {
@@ -269,6 +270,9 @@ export function raiseFaces(shape, faces = [], by = 1) {
         const isSpline = ad.GetType() === o.GeomAbs_SurfaceType.GeomAbs_BSplineSurface;
         if (isSpline && by === 0) throw new Error('that face is already a B-spline with its control points');
         if (isSpline) made = new o.Geom_BSplineSurface(ad.BSpline());
+        // A flat face is exactly the simplest spline, 2 x 2 points of degree 1 (as Plasticity's
+        // kernel converts a plane, inferred), so the first raise gives 3 x 3.
+        else if (ad.GetType() === o.GeomAbs_SurfaceType.GeomAbs_Plane) made = refit(at, own, [1, 1], [1, 1]);
         else for (const k of STEPS) {
             made = refit(at, own, [3, 3], [k, k]);
             if (deviation(at, made, own) <= 1e-3) break;
