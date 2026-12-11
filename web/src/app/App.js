@@ -129,6 +129,7 @@ import { claude, describe, localModel, MODEL, reply, request } from './ai.js';
 import { icon } from './icons.js';
 import { limitEdges, mergeShortEdges, polygonize, removeSmallParts, to3mf, toGlb, toObj, toStl } from '../meshExport.js';
 import { flatten, toDxf, toSvg } from '../drawingExport.js';
+import { SCALES, SHEETS, SHEET_VIEWS, layoutSheet, pageDxf, pagePdf, pageSvg, scaleText, viewPage } from '../drawingSheet.js';
 import { readDxf } from '../dxf.js';
 import { distanceToFace } from '../dependentOffset.js';
 import { pipePath, untrimmed } from '../pipePath.js';
@@ -232,7 +233,7 @@ const KEYS = {
   'measure-continuity': [['CLICK', 'NEAR TWO CURVE ENDS'], ['ESC', 'DONE']],
   export: [['CLICK', 'A FORMAT'], ['ESC', 'CANCEL']],
   'export-mesh': [['TYPE', 'OPTIONS IN THE DIALOG'], ['⏎ / RMB', 'SAVE'], ['ESC', 'CANCEL']],
-  'export-drawing': [['VIEW', 'AS THE CAMERA SEES IT'], ['H', 'HIDDEN LINES'], ['C', 'CURVES'], ['⏎ / RMB', 'SAVE'], ['ESC', 'CANCEL']],
+  'export-drawing': [['VIEW', 'AS THE CAMERA SEES IT'], ['L', 'SHEET OF 4 VIEWS'], ['H', 'HIDDEN LINES'], ['C', 'CURVES'], ['⏎ / RMB', 'SAVE'], ['ESC', 'CANCEL']],
   'tangent-circle': [['CLICK', 'FIRST · SECOND CURVE · SIZE OR THIRD CURVE'], ['F', 'FREEZE'], ['TAB', 'RADIUS'], ['ESC', 'CANCEL']],
   extend: [['CLICK', 'NEAR AN END'], ['D / DRAG DOT', 'LENGTH'], ['CLICK CURVE / SOLID', 'EXTEND TO IT'], ['S', 'SHAPE NATURAL · LINEAR · ARC · SOFT · REFL'], ['⏎', 'OK'], ['ESC', 'CANCEL']],
   bridge: [['T / D', 'TENSION'], ['TAB', 'CONTINUITY G0 G1 G2 G3'], ['X Y Z', 'AXIS'], ['Q', 'TRIM'], ['C', 'CREATE CONSTRAINTS'], ['⏎ / RMB', 'OK']],
@@ -708,8 +709,17 @@ const SHELL = `
     <dialog class="sec xdialog" data-panel="export-drawing" aria-label="Export drawing" hidden>
       <div class="xd-head"><span>EXPORT DRAWING</span><button data-xd="cancel" title="Cancel (Esc)" aria-label="Cancel">${icon('close')}</button></div>
       <span class="hint" data-id="dr-hint">—</span>
+      <span class="label">LAYOUT</span>
+      <div class="seg" role="group" aria-label="Drawing layout"><button data-drlayout="view" aria-pressed="true" title="View: the model as the camera sees it, at 1:1 (L)">${icon('drawing-view')}<span>VIEW</span></button><button data-drlayout="sheet" aria-pressed="false" title="Sheet: Front, Top, Right and Iso views on a paper sheet at a standard scale, with overall dimensions and a title block (L; beyond Plasticity)">${icon('drawing-sheet')}<span>SHEET</span></button></div>
+      <div class="dr-sheet" data-id="dr-sheet" hidden>
+        <div class="field"><label for="w3d-dr-paper">PAPER</label><select id="w3d-dr-paper" data-id="dr-paper">${Object.keys(SHEETS).map(k => `<option value="${k}"${k === 'A3' ? ' selected' : ''}>${k}</option>`).join('')}</select></div>
+        <div class="field"><label for="w3d-dr-scale">SCALE</label><select id="w3d-dr-scale" data-id="dr-scale"><option value="auto" selected>AUTO</option>${SCALES.map(v => `<option value="${v}">${scaleText(v)}</option>`).join('')}</select></div>
+        <div class="seg" role="group" aria-label="Projection"><button data-drproj="third" aria-pressed="true" title="Third angle projection: Top above Front, Right to its right (ANSI)">THIRD ANGLE</button><button data-drproj="first" aria-pressed="false" title="First angle projection: Top under Front, Right to its left (ISO)">FIRST ANGLE</button></div>
+        <div class="field"><label for="w3d-dr-title">TITLE</label><input id="w3d-dr-title" data-id="dr-title" type="text" maxlength="60" placeholder="FILE NAME"></div>
+        <div class="chips"><button data-id="dr-dims" aria-pressed="true" title="Overall dimensions on Front and Top (D)"><kbd>D</kbd>DIMENSIONS</button></div>
+      </div>
       <span class="label">FORMAT</span>
-      <div class="seg" role="group" aria-label="Drawing format"><button data-drf="svg" aria-pressed="true">SVG</button><button data-drf="dxf" aria-pressed="false">DXF</button></div>
+      <div class="seg" role="group" aria-label="Drawing format"><button data-drf="svg" aria-pressed="true">SVG</button><button data-drf="dxf" aria-pressed="false">DXF</button><button data-drf="pdf" aria-pressed="false" title="PDF: vector lines and text, page size as the sheet (beyond Plasticity)">PDF</button></div>
       <div class="chips"><button data-id="dr-hidden" aria-pressed="true" title="Hidden lines (H)">HIDDEN</button><button data-id="dr-curves" aria-pressed="true" title="Curves (C)">CURVES</button></div>
       <div class="field"><label for="w3d-dr-tol">TOLERANCE</label><input id="w3d-dr-tol" data-id="dr-tol" type="number" step="0.01" min="0.001" value="0.01"></div>
       <output class="hint" data-xd-status role="status" aria-live="polite"></output>
@@ -15445,7 +15455,7 @@ export async function mount(root, backend) {
     // With nothing selected, shown solid instances are drawn too, as their masters where they stand.
     const placed = sel.bodies.length || sel.curves.length ? [] : placedSolids().map(({ n }) => ({ body: n.master, motion: motionOf(n), mirror: n.mirror ?? null }));
     if (!ids.length && !curves.length && !placed.length) return toast('NOTHING TO EXPORT');
-    const c = cmd = { id: 'export-drawing', format: 'svg', hidden: true, curves: true };
+    const c = cmd = { id: 'export-drawing', format: 'svg', hidden: true, curves: true, layout: 'view', projection: 'third', dims: true };
     lastTool = 'export-drawing';
     showTool('export-drawing');
     setState('none');
@@ -15455,9 +15465,17 @@ export async function mount(root, backend) {
       for (const b of $$('[data-drf]')) b.setAttribute('aria-pressed', b.dataset.drf === c.format);
       $('dr-hidden').setAttribute('aria-pressed', c.hidden);
       $('dr-curves').setAttribute('aria-pressed', c.curves);
+      for (const b of $$('[data-drlayout]')) b.setAttribute('aria-pressed', b.dataset.drlayout === c.layout);
+      for (const b of $$('[data-drproj]')) b.setAttribute('aria-pressed', b.dataset.drproj === c.projection);
+      $('dr-dims').setAttribute('aria-pressed', c.dims);
+      $('dr-sheet').hidden = c.layout !== 'sheet';
     };
     c.key = action => {
-      if (action === 'svg' || action === 'dxf') c.format = action;
+      if (action === 'svg' || action === 'dxf' || action === 'pdf') c.format = action;
+      else if (action === 'layout') c.layout = c.layout === 'view' ? 'sheet' : 'view';
+      else if (action === 'sheet' || action === 'view') c.layout = action;
+      else if (action === 'third' || action === 'first') c.projection = action;
+      else if (action === 'dims') c.dims = !c.dims;
       else if (action === 'hidden') c.hidden = !c.hidden;
       else if (action === 'curves') c.curves = !c.curves;
       else return false;
@@ -15470,17 +15488,38 @@ export async function mount(root, backend) {
       const x = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
       const view = { origin: controls.target.toArray(), toward: toward.toArray(), x: x.toArray() };
       try {
-        const lines = ids.length || placed.length ? await backend.hiddenLines({ bodies: ids, placed, ...view, deflection: num('dr-tol') }) : [];
-        if (c.curves) for (const cv of curves) {
-          const f = curveFrame(cv), pts = curve2d(cv).map(p => lift(f, p));
-          if (isClosed(cv)) pts.push(pts[0]);
-          lines.push({ curve: true, points: flatten(pts, view) });
+        const draw = async view => {
+          const lines = ids.length || placed.length ? await backend.hiddenLines({ bodies: ids, placed, ...view, deflection: num('dr-tol') }) : [];
+          if (c.curves) for (const cv of curves) {
+            const f = curveFrame(cv), pts = curve2d(cv).map(p => lift(f, p));
+            if (isClosed(cv)) pts.push(pts[0]);
+            lines.push({ curve: true, points: flatten(pts, view) });
+          }
+          return lines;
+        };
+        const name = `witness3d-${ids.length === 1 && !curves.length ? label(ids[0]).toLowerCase() : c.layout === 'sheet' ? 'sheet' : 'drawing'}.${c.format}`;
+        let lines, text;
+        if (c.layout === 'sheet') {
+          // Every view about the centre of what is drawn, so Front, Top and Right line up.
+          const box = new THREE.Box3();
+          for (const id of ids) { const m = bodyMesh(id); if (m) box.expandByObject(m); }
+          for (const cv of curves) { const f = curveFrame(cv); for (const p of curve2d(cv)) box.expandByPoint(lift(f, p)); }
+          if (placed.length) for (const o of instanceGroup.children) if (o.visible) box.expandByObject(o);
+          const origin = (box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3())).toArray();
+          const views = {};
+          lines = [];
+          for (const [k, v] of Object.entries(SHEET_VIEWS)) { views[k] = await draw({ origin, toward: v.toward, x: v.x }); lines.push(...views[k]); }
+          const sc = $('dr-scale').value;
+          const page = layoutSheet(views, { sheet: $('dr-paper').value, scale: sc === 'auto' ? 'auto' : Number(sc), projection: c.projection, title: ($('dr-title').value.trim() || $('file-name').textContent.replace(/\.W3D$/i, '') || 'UNTITLED').toUpperCase(), units: U(), date: new Date().toISOString().slice(0, 10), hidden: c.hidden, dims: c.dims });
+          text = c.format === 'pdf' ? pagePdf(page) : c.format === 'svg' ? pageSvg(page) : pageDxf(page);
+          c.scale = scaleText(page.scale);
+        } else {
+          lines = await draw(view);
+          text = c.format === 'pdf' ? pagePdf(viewPage(lines, { hidden: c.hidden })) : c.format === 'svg' ? toSvg(lines, { hidden: c.hidden }) : toDxf(lines, { hidden: c.hidden });
         }
-        const name = `witness3d-${ids.length === 1 && !curves.length ? label(ids[0]).toLowerCase() : 'drawing'}.${c.format}`;
-        const text = c.format === 'svg' ? toSvg(lines, { hidden: c.hidden }) : toDxf(lines, { hidden: c.hidden });
         const msg = await backend.saveExport(name, text);
         endCmd(msg ? 'committed' : 'cancelled');
-        if (msg) toast(`${msg} · ${lines.filter(l => c.hidden || !l.hidden).length} LINES`);
+        if (msg) toast(`${msg} · ${lines.filter(l => c.hidden || !l.hidden).length} LINES${c.layout === 'sheet' ? ` · SCALE ${c.scale}` : ''}`);
       } catch (e) { reportDialogError(e); }
     };
     c.abort = () => endCmd('cancelled');
@@ -21687,6 +21726,9 @@ export async function mount(root, backend) {
   for (const b of $$('[data-grow]')) b.onclick = () => setOffsetGrow(b.dataset.grow);
   $('dr-hidden').onclick = () => cmd?.id === 'export-drawing' && cmd.key('hidden');
   $('dr-curves').onclick = () => cmd?.id === 'export-drawing' && cmd.key('curves');
+  $('dr-dims').onclick = () => cmd?.id === 'export-drawing' && cmd.key('dims');
+  for (const b of $$('[data-drlayout]')) b.onclick = () => cmd?.id === 'export-drawing' && cmd.key(b.dataset.drlayout);
+  for (const b of $$('[data-drproj]')) b.onclick = () => cmd?.id === 'export-drawing' && cmd.key(b.dataset.drproj);
   $('av-v').addEventListener('input', () => cmd?.id === 'align-vertex' && cmd.preview());
   $('patch-tol').addEventListener('input', () => cmd?.id === 'patch' && cmd.preview());
   for (const id of ['rb-n', 'rb-p']) $(id).addEventListener('input', () => cmd?.id === 'rebuild' && cmd.preview());

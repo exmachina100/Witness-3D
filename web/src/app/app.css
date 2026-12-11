@@ -611,6 +611,10 @@ input[type="range"] { accent-color: var(--accent); }
 /* Export options as a small dialog over the view rather than in the side panel. */
 .sec.xdialog { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 96px); overflow-y: auto; z-index: 22; background: var(--raised); border: 1px solid var(--rule); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35), 0 12px 40px rgba(0, 0, 0, 0.5); padding: 0 16px 0; }
 .sec.xdialog[hidden] { display: none; }
+.dr-sheet { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 6px; padding-left: 8px; border-left: 1px solid var(--rule-soft); }
+.dr-sheet[hidden] { display: none; }
+.seg [data-drlayout] { display: inline-flex; align-items: center; gap: 6px; }
+.seg [data-drlayout] svg { width: 16px; height: 16px; }
 /* Plasticity's command dialog: the running command's options, floating at the viewport's bottom
    left beside the toolbar; the viewport stays usable around it. */
 /* Plasticity's command dialog stays a compact box at the viewport's bottom left: a long one
