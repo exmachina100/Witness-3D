@@ -275,12 +275,66 @@ function turned(p, axis, angle) {
 }
 
 /**
+ * A flat face turned (see turnFlatFace) where fillets run smoothly into it: they can't follow a
+ * turn as they stand, so their chains come off (the faces meeting at sharp edges again), the face
+ * turns, and those edges are rounded again at the fillets' radius. Null when no fillet touches
+ * the face. Fillets of more than one radius, or whose radius can't be read, are refused.
+ * (What Plasticity does here is not documented; this is our reading, inferred.)
+ */
+export function turnFilletedFace(shape, faceNo, opts) {
+    const o = oc(), T = o.GeomAbs_SurfaceType;
+    const all = numbered(shape, 'TopAbs_FACE').map(f => o.TopoDS.Face(f));
+    const face = all[faceNo];
+    if (!face) return null;
+    const s = new o.BRepAdaptor_Surface(face, true);
+    if (s.GetType() !== T.GeomAbs_Plane) return null;
+    const mine = numberedEdges(face);
+    const touching = filletFaces(shape).filter(n => numberedEdges(all[n]).some(e => mine.some(x => x.IsSame(e)) && tangentAlong(e, face, all[n])));
+    if (!touching.length) return null;
+    const chain = filletFaces(shape, touching);
+    const radii = chain.map(n => { const a = new o.BRepAdaptor_Surface(all[n], true), t = a.GetType(); try { return t === T.GeomAbs_Cylinder ? a.Cylinder().Radius() : t === T.GeomAbs_Sphere ? a.Sphere().Radius() : t === T.GeomAbs_Torus ? a.Torus().MinorRadius() : -1; } catch { return -1 } });
+    const radius = radii[0];
+    if (!(radius > 0) || radii.some(r => Math.abs(r - radius) > 1e-6)) throw new Error('the fillets running into that face have different radii; take them off first (Remove Fillets), turn the face, then fillet again');
+    const flip = face.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED ? -1 : 1;
+    const n0 = v(s.Plane().Axis().Direction()).map(x => x * flip), at0 = v(s.Plane().Location());
+    const sharp = removeFaces(shape, chain);
+    const facesOf = body => numbered(body, 'TopAbs_FACE').map(f => o.TopoDS.Face(f));
+    const onPlane = (g, n, at) => {
+        const gs = new o.BRepAdaptor_Surface(g, true);
+        if (gs.GetType() !== T.GeomAbs_Plane) return false;
+        const gn = v(gs.Plane().Axis().Direction()).map(x => x * (g.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED ? -1 : 1));
+        return dot(gn, n) > 1 - 1e-9 && Math.abs(dot(sub(v(gs.Plane().Location()), at), n)) < 1e-6;
+    };
+    const sharpFaces = facesOf(sharp), whole = sharpFaces.findIndex(g => onPlane(g, n0, at0));
+    if (whole < 0) throw new Error('with its fillets off, that face could not be found again');
+    // The edges the fillets stood on: those not lying along an edge the body had, each known by
+    // the two faces it runs between.
+    const kept = numberedEdges(shape);
+    const pairOf = (list, e) => list.map((g, n) => n).filter(n => numberedEdges(list[n]).some(x => x.IsSame(e)));
+    const fresh = numberedEdges(sharp).filter(e => {
+        const c = new o.BRepAdaptor_Curve(e), p = new o.BRepBuilderAPI_MakeVertex(c.Value((c.FirstParameter() + c.LastParameter()) / 2)).Shape();
+        return !kept.some(k => { const d = new o.BRepExtrema_DistShapeShape(p, k); return d.IsDone() && d.Value() < 1e-6; });
+    }).map(e => pairOf(sharpFaces, e)).filter(pr => pr.length === 2);
+    if (!fresh.length) throw new Error('taking the fillets off left no edge to round again');
+    const turnedBody = turnFlatFace(sharp, whole, opts);
+    // The face where it now stands.
+    const { pivot = [0, 0, 0], axis = [0, 0, 1], angle = 0, offset = [0, 0, 0] } = opts;
+    const l = Math.hypot(...axis), u = axis.map(x => x / l);
+    const n1 = turned(n0, u, angle), at1 = turned(sub(mid(sharpFaces[whole]), pivot), u, angle).map((x, k) => x + pivot[k] + offset[k]);
+    const after = facesOf(turnedBody), ads = after.map(g => new o.BRepAdaptor_Surface(g, true)), was = sharpFaces.map(g => new o.BRepAdaptor_Surface(g, true));
+    const same = (k, n) => (k === whole ? onPlane(after[n], n1, at1) : sameSurface(was[k], ads[n]) && after[n].Orientation() === sharpFaces[k].Orientation());
+    const ids = numberedEdges(turnedBody).map((e, n) => [pairOf(after, e), n]).filter(([pr]) => pr.length === 2 && fresh.some(([a, b]) => (same(a, pr[0]) && same(b, pr[1])) || (same(a, pr[1]) && same(b, pr[0])))).map(([, n]) => n);
+    if (!ids.length) throw new Error('the edges to round again could not be found after the turn');
+    return blendEdges(turnedBody, ids, radius);
+}
+
+/**
  * Move Face in the browser build for one flat face: turned by `angle` about `axis` through
  * `pivot`, then moved by `offset`, its neighbours carried on to meet it. The neighbours' surfaces
  * bound a cell round the face (as Remove Face's do); the wedge of it between the face's old plane
  * and its new one is added where the face moved out and taken away where it moved in.
  */
-export function turnFlatFace(shape, faceNo, { pivot = [0, 0, 0], axis = [0, 0, 1], angle = 0, offset = [0, 0, 0] }) {
+export function turnFlatFace(shape, faceNo, { pivot = [0, 0, 0], axis = [0, 0, 1], angle = 0, offset = [0, 0, 0], sweep = 0 }) {
     const o = oc();
     const all = numbered(shape, 'TopAbs_FACE').map(f => o.TopoDS.Face(f));
     const face = all[faceNo];
@@ -310,16 +364,29 @@ export function turnFlatFace(shape, faceNo, { pivot = [0, 0, 0], axis = [0, 0, 1
     const beside = all.filter(g => g !== face && touch(g));
     const swept = beside.length > 0 && beside.every(square);
     if (swept) {
-        const back = new o.gp_Trsf();
-        back.SetTranslation(new o.gp_Vec(...n0.map(x => -x * reach)));
+        const way = sweep < 0 ? -1 : 1, back = new o.gp_Trsf();
+        back.SetTranslation(new o.gp_Vec(...n0.map(x => -x * way * reach)));
         const low = new o.BRepBuilderAPI_Transform(face, back, true, false).Shape();
-        cell = new o.BRepPrimAPI_MakePrism(low, new o.gp_Vec(...n0.map(x => 2 * x * reach)), false, true).Shape();
-        // A hole bored right round is cut by its own cylinder instead, so its wall stays one face.
+        cell = new o.BRepPrimAPI_MakePrism(low, new o.gp_Vec(...n0.map(x => 2 * x * way * reach)), false, true).Shape();
+        // A hole bored right round and an inside round are cut by their own cylinders again, so
+        // their walls stay one face each.
+        const cut = (a, b) => run_(new o.BRepAlgoAPI_Cut(a, b, new o.Message_ProgressRange()));
+        const join = (a, b) => run_(new o.BRepAlgoAPI_Fuse(a, b, new o.Message_ProgressRange()));
         for (const g of beside) {
-            const gs = new o.BRepAdaptor_Surface(g, true), rim = numberedEdges(g).filter(e => edges.some(x => x.IsSame(e)));
-            if (gs.GetType() !== T.GeomAbs_Cylinder || rim.length !== 1 || !o.BRep_Tool.IsClosed(rim[0]) || sideOfFace(g, gs, p0) <= tol) continue;
-            const hole = behind(gs, g, centre, reach);
-            cell = run_(new o.BRepAlgoAPI_Cut(run_(new o.BRepAlgoAPI_Fuse(cell, hole, new o.Message_ProgressRange())), hole, new o.Message_ProgressRange()));
+            const gs = new o.BRepAdaptor_Surface(g, true);
+            if (gs.GetType() !== T.GeomAbs_Cylinder) continue;
+            const rim = numberedEdges(g).filter(e => edges.some(x => x.IsSame(e)));
+            const round = behind(gs, g, centre, reach);
+            const cyl = gs.Cylinder(), on = v(cyl.Location()), along = v(cyl.Axis().Direction());
+            // Whether the wall bulges out of the body (a rounded corner) or into it (a hole, an inside
+            // round): its own normal against the way out from the axis. (A fillet's cylinder may be
+            // left-handed, so the surface's sense alone does not say.)
+            const uv = o.BRepTools.UVBounds(g, 0, 0, 0, 0), pm = new o.gp_Pnt(), du = new o.gp_Vec(), dv = new o.gp_Vec();
+            gs.D1((uv.UMin + uv.UMax) / 2, (uv.VMin + uv.VMax) / 2, pm, du, dv);
+            const nn = du.Crossed(dv), out = sub(v(pm), on), outAcross = sub(out, along.map(x => x * dot(out, along)));
+            const convex = dot([nn.X(), nn.Y(), nn.Z()], outAcross) * (g.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED ? -1 : 1) > 0;
+            if (rim.length === 1 && o.BRep_Tool.IsClosed(rim[0])) { if (!convex) cell = cut(join(cell, round), round); continue; }
+            if (!convex) cell = cut(cell, round);
         }
     }
     for (const g of all) {
@@ -350,5 +417,13 @@ export function turnFlatFace(shape, faceNo, { pivot = [0, 0, 0], axis = [0, 0, 1
     if (numbered(shrink, 'TopAbs_SOLID').length) result = run_(new o.BRepAlgoAPI_Cut(result, shrink, new o.Message_ProgressRange()));
     const { shape: merged } = unifyWithHistory(result);
     if (numbered(merged, 'TopAbs_SOLID').length !== numbered(shape, 'TopAbs_SOLID').length) throw new Error('that move splits the body');
+    // A sweep's round walls are cylinders whose axes run with the sweep, and one running against a
+    // wall's own axis never merges with it (the wall stays in two pieces). Swept the other way it does.
+    if (swept && !sweep && all.length < numbered(merged, 'TopAbs_FACE').length) {
+        try {
+            const other = turnFlatFace(shape, faceNo, { pivot, axis, angle, offset, sweep: -1 });
+            if (numbered(other, 'TopAbs_FACE').length < numbered(merged, 'TopAbs_FACE').length) return other;
+        } catch { /* the first way stands */ }
+    }
     return merged;
 }

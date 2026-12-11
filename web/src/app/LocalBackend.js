@@ -17,7 +17,7 @@ import { bossShape, ribShape } from '../partFeatures.js';
 import { facePoles } from '../facePoles.js';
 import { faceUvn } from '../faceUvn.js';
 import { deformBodies, deformReblend, warpBodies } from '../deformBody.js';
-import { filletFaces, rechamfer, refilletFaces, removeFaces, turnFlatFace } from '../removeFace.js';
+import { filletFaces, rechamfer, refilletFaces, removeFaces, turnFilletedFace, turnFlatFace } from '../removeFace.js';
 import { featureOf, moveFeatureFaces, offsetFeatureFaces, withCutsFilled } from '../featureFaces.js';
 import { circleEdgeCaps, moveEdges, moveFlatFaces } from '../moveEdges.js';
 import { dropUnused } from '../radialMesh.js';
@@ -571,7 +571,8 @@ export class LocalBackend {
             }
             // Several faces turn together on bodies with flat faces and straight edges.
             if (faces.length !== 1) { const r = moveFlatFaces(shape, faces, { offset, pivot: req.pivot, axis: req.axis, angle }); return r && { shape: r }; }
-            const turn = (s, f) => turnFlatFace(s, f, { pivot: req.pivot, axis: req.axis, angle, offset });
+            // Fillets running into the face come off, the face turns, and they are rounded again.
+            const turn = (s, f) => { const how = { pivot: req.pivot, axis: req.axis, angle, offset }; return turnFilletedFace(s, f, how) ?? turnFlatFace(s, f, how); };
             // A face with dimples or bored holes in it turns whole, the cuts made again where they were.
             return { shape: withCutsFilled(shape, faces[0], turn) ?? turn(shape, faces[0]) };
         }
