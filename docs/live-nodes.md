@@ -1,0 +1,49 @@
+# Live editing: nodes and extras
+
+Additions to `live-editing.md` from the Skeema promo round (2026-12-11). All beyond Plasticity parity unless a section says otherwise; they only show with live links in use.
+
+## Node list (beyond parity)
+
+- With one body picked (or faces/edges of one body), SELECTION shows **NODES**: the live links that make or hold the body, oldest first, then **FEEDS**, the links that read it. Each row has a dot in its kind's colour (blue seams, green made results, red cuts), its name, continuity and inputs. Hovering a row lights the edges it reads; a click opens its options (continuity, Update now, Unlink); the tick **applies** it (the shape stays, the link goes); the bin **deletes** it, with the body it made (a seam reshapes its own sheet, so there the sheet stays and Undo takes the seam back). **Apply all** and **Delete all** act on the body's own nodes. Plasticity has no history; this follows Skeema's Nodes panel.
+- One sheet can now hold several seams: a seam link on another edge of the same sheet is kept beside the first (`LinkGraph.add`'s `beside`); the same edge again replaces its link. A seam that already holds is left alone when its sheet is edited (no undo step), where it used to be unlinked with "select the face's control points to move".
+- Classic: in the right panel's SELECTION section. Focus: the same list in the drawer, opened by the dock's **NODES n** chip beside the selection.
+- Code: `links.js` `nodesOf`, App.js `renderNodes`/`applyNodes`/`deleteNodes`; icons `apply`, `nodes`. Test API `__w3d.links`.
+
+## Degree and spans on the picked sheet (beyond parity)
+
+- With one plain B-spline sheet face picked (a one-face sheet, or one face of a sheet), SELECTION shows **SURFACE**: degree and spans along U and V with steppers. A step rebuilds the face in place (Rebuild Face, explicit, tolerance 0.01 mm) as one undo step, and the body's live links meet again. When a seam the sheet holds falls short (the seam bar is red), a line says to add a span or raise the degree across it. Plasticity does this through Rebuild Face only; the inline steppers follow Skeema.
+- Both layouts (the list sits above NODES; Focus opens it from the NODES chip or the right drawer). Code: App.js `renderGeo`/`stepGeo`.
+- E2E: a 3×3, 1×1-span sheet aligned G1 to its neighbour; +1 span U then +1 degree V gave 3×4, 2×1 with the link kept and the seam at G1 (0.000 mm, 0.03°).
+
+## Rows on a seam node (beyond parity)
+
+- A seam link's menu (its badge, or its row in NODES) has **ROWS AUTO / +1 / +2 / +3**: how many rows of control points past the ones its continuity needs the seam may move when it follows, less and less (the link's `blend`, the same number as Align Surface's Blend extra rows, which the dialog already had). It takes effect the next time the seam is met again; a seam that already holds is not moved. Skeema's align node calls this Rows.
+
+## Display-mode radial menu (ours; Plasticity loads radial menus from files)
+
+- A third shipped radial menu, **Display mode** (`radial:display-mode`, in the F palette; right-click it there to set a key): shader slices shown as their swatches (Ceramic dark, Metal carpaint, Dark shiny, Zebra, Reflection zebra, Isophote, Gaussian curvature), Render, X-ray, Edges and **Shader options** (Classic opens the SHADER MODE section, Focus its shading popover). The slice of what is on now carries a green ring, in every radial menu (selection modes and view toggles too).
+- New actions `shader:<id>` for every shader mode and `shader:options`, usable in radial menu files and as keys.
+- Parity: Plasticity ships Selection mode and Viewport settings and loads others from JSON; this menu's contents and the on-mark are ours (after Skeema's display ring). No default key, so nothing of Plasticity's is displaced.
+
+## Linked tint (beyond parity)
+
+- While a body that is part of a live link is picked (the linked result, or one of its inputs), the link's result carries a light teal tint, so it shows which sheet follows. Off while a command runs and once the link is applied or unlinked. Both layouts (drawn in the viewport). App.js `drawOverlays`, `overlayMat.linked`; test API `__w3d.tinted`.
+
+## Live Trim and Intersect (beyond parity; browser build)
+
+- **Cut › LIVE (L)**: one-face sheets cut by faces of other bodies or by curves stay linked to their cutters (`trim` links, one per piece). When a cutter changes, each piece is taken back to its whole surface (Untrim) and cut again where the cutters are now, keeping the piece that was kept (nearest by centre of area), in place, one undo step "(LIVE)". Backend `commitRetrim` (LocalBackend; the desktop build has no retrim yet, so the chip is hidden there). Plane cutters are not linked (a plane does not change).
+- **Cut now trims one-face sheets in the browser** (Plasticity's Cut does): the pieces are the faces the sheet is split into, the largest keeping the id. Sheets of several faces say to unjoin first.
+- **Project › LIVE (L)** with two bodies (WHERE BODIES MEET): each curve made is an `intersect` link reading both bodies; when either changes the curve is drawn again where they meet now (one undo step). If they then meet in a different number of curves, the link lets go with a message. Both builds (previewProject + replaceCurves).
+- In NODES these show as TRIM (red dot) on the piece and under FEEDS on the cutter, and INTERSECT under FEEDS on both bodies.
+- E2E: a sheet cut by a wall at x = 8 gave pieces 0–8.2 and 8.1–20; moving the wall 4 mm gave 0–12.2 and 12.1–20 with both links kept; the meet curve followed the same move.
+
+## Live crossing-sheet bridge (beyond parity; browser build)
+
+- Bridge Surface between two crossing sheets with **LIVE** on and **Trim walls: NONE**: the bridge is a `sheet-bridge` link reading both walls and is made again in place (same id) where they cross now, with its width, shape and sense (`replace` on `commitSheetBridge`, which now also returns the bridge's id). With walls trimmed (Both, Short, Long) the sheets become part of the bridge's body, so nothing is left to follow: no link is made and a message says so. The desktop build does not return the bridge's id yet, so it makes no link.
+- Known: which side of the crossing the bridge takes follows the tool's own default for the walls' new places, so a wall moved past the other sheet's middle can put the bridge on the other side (Sense sets it).
+- E2E: a wall moved 1 mm took its bridge from x 8–10 to 9–11 with the link kept.
+
+## Fillet seam readout (beyond parity; browser build)
+
+- With Preferences › Commands › LIVE LINKS on, once a round's preview rests (350 ms) the seam readout chip sits on its worst rail (where the round meets the face beside it): level, gap, angle and curvature difference against Analysis's tolerances, e.g. "FILLET · G1 · 0.000 mm · 0.00° · 100 %" for a plain round and "FILLET · G2 · … · 0.0 %" for the G2 shape. Measured by the kernel on the previewed shape (`body: 'preview'` in `edgeFaces`/`edgeCurvature`, kept by `previewBlend`; `backend.previewSeams`), with `seamCheck.js`. Rails are the preview's edges about a radius from a picked edge and about as long. Not for chamfers, variable or several-body fillets yet; the desktop build has no measured preview yet.
+- Both layouts (a viewport chip).

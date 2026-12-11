@@ -200,6 +200,13 @@ html[data-layout="focus"] .fd-what { display: flex; align-items: center; gap: 8p
 html[data-layout="focus"] .fd-ico .ico { width: 14px; height: 14px; display: block; }
 html[data-layout="focus"] .fd-ico { color: var(--muted); transition: color 0.2s, transform 0.3s var(--f-spring); }
 html[data-layout="focus"] .fd-ico.on { color: var(--accent); transform: scale(1.12); }
+/* Node list in Focus: a chip in the dock by the selection opens the drawer on the list; soft rows. */
+html[data-layout="focus"] .fd-nodes:not([hidden]) { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px 0 6px; border: 1px solid var(--rule); border-radius: 10px; background: none; color: var(--ink); font: inherit; font-size: 9px; letter-spacing: 0.12em; cursor: pointer; transition: border-color 0.2s, color 0.2s; }
+html[data-layout="focus"] .fd-nodes .ico { width: 12px; height: 12px; }
+html[data-layout="focus"] .fd-nodes:hover { border-color: var(--accent); color: var(--accent); }
+html[data-layout="focus"] .node { border-radius: 8px; padding: 1px 4px 1px 8px; }
+html[data-layout="focus"] .nbtn { border-radius: 6px; }
+html[data-layout="focus"] .geo-step { border-radius: 8px; overflow: hidden; }
 html[data-layout="focus"] .fd-verbs { flex: 1 1 auto; min-width: 0; }
 /* In a narrow window the verb tabs scroll inside their own part instead of running under the snaps. */
 html[data-layout="focus"] .fd-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }

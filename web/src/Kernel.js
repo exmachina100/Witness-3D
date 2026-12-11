@@ -448,6 +448,43 @@ export function numberedEdges(shape) {
     return edges;
 }
 
+const printsOf = new WeakMap();
+/**
+ * What nameMatch.js compares to tell which faces and edges of a rebuilt body are still the same:
+ * { faces: [{ area, at, plane }], edges: [{ length, at, a, b }] } in face and edge number order.
+ * Kept per shape, since a body is asked once as the new one and again as the old.
+ */
+export function fingerprints(shape) {
+    const had = printsOf.get(shape);
+    if (had) return had;
+    const o = oc(), P = p => [p.X(), p.Y(), p.Z()], faces = [], edges = [];
+    for (const ex = new o.TopExp_Explorer(shape, o.TopAbs_ShapeEnum.TopAbs_FACE, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) {
+        const face = o.TopoDS.Face(ex.Current()), g = new o.GProp_GProps();
+        o.BRepGProp.SurfaceProperties(face, g, false, false);
+        let plane = null;
+        const surface = new o.BRepAdaptor_Surface(face, true);
+        if (surface.GetType() === o.GeomAbs_SurfaceType.GeomAbs_Plane) {
+            const pln = surface.Plane(), d = pln.Axis().Direction(), l = pln.Location();
+            const k = face.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED ? -1 : 1;
+            const normal = [d.X() * k, d.Y() * k, d.Z() * k];
+            plane = { normal, d: normal[0] * l.X() + normal[1] * l.Y() + normal[2] * l.Z() };
+        }
+        faces.push({ area: g.Mass(), at: P(g.CentreOfMass()), plane });
+        surface.delete(); g.delete();
+    }
+    for (const e of numberedEdges(shape)) {
+        const g = new o.GProp_GProps();
+        o.BRepGProp.LinearProperties(e, g, false, false);
+        const c = new o.BRepAdaptor_Curve(e), a = P(c.Value(c.FirstParameter())), b = P(c.Value(c.LastParameter()));
+        c.delete();
+        edges.push({ length: g.Mass(), at: P(g.CentreOfMass()), a, b });
+        g.delete();
+    }
+    const out = { faces, edges };
+    printsOf.set(shape, out);
+    return out;
+}
+
 /** A fillet or chamfer the kernel could not build: the edges it names (maybe none), and why. */
 export class BlendError extends Error {
     constructor(message, edges = []) { super(message); this.edges = edges; }
@@ -1065,6 +1102,15 @@ export function splitWithHistory(shape, tools) {
     if (!mk.IsDone() || mk.HasErrors()) throw new Error('the body could not be cut there');
     const pieces = [];
     for (const ex = new o.TopExp_Explorer(mk.Shape(), o.TopAbs_ShapeEnum.TopAbs_SOLID, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) pieces.push(o.TopoDS.Solid(ex.Current()));
+    // A sheet of one face (Plasticity's Cut trims sheets too): its pieces are the faces it is split into.
+    if (!pieces.length && count(shape, 'TopAbs_SOLID') === 0) {
+        if (count(shape, 'TopAbs_FACE') !== 1) throw new Error('cutting a sheet of several faces is not in this build yet; unjoin it and cut its faces');
+        for (const ex = new o.TopExp_Explorer(mk.Shape(), o.TopAbs_ShapeEnum.TopAbs_FACE, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) pieces.push(o.TopoDS.Face(ex.Current()));
+        if (pieces.length < 2) throw new Error('the cutter does not cross the sheet');
+        const area = f => { const g = new o.GProp_GProps(); o.BRepGProp.SurfaceProperties(f, g, false, false); return g.Mass(); };
+        pieces.sort((a, b) => area(b) - area(a));
+        return { pieces, history: trace([shape], pieces[0], s => successors(mk, s)) };
+    }
     if (pieces.length < 2) throw new Error('the curve does not cut the body; draw it across the solid');
     // The biggest piece keeps the body's id, so its faces carry their refs.
     pieces.sort((a, b) => volume(b) - volume(a));

@@ -15,7 +15,9 @@ export const dotScale = { value: 1 };
 
 // Patched materials (not a userData flag: a clone copies userData but not the patch).
 const patched = new WeakSet();
-const SHAPES = { disc: 0, square: 1, ring: 2 };
+const SHAPES = { disc: 0, square: 1, ring: 2, thin: 3 };
+/** The 'thin' ring's line width, CSS px (the Focus layout's outlined marks). */
+export const THIN_PX = 2.5;
 const OUTLINE = new THREE.Color(0x0b0b0d);
 
 /**
@@ -30,17 +32,17 @@ export const cover = (R, d) => Math.min(1, Math.max(0, R - d + 0.5));
  * coverage, `fill` the share of its own colour (the rest is the rim). `size` and `rim` in device
  * pixels.
  */
-export function pointPixel(x, y, { size, rim = 1, shape = 'disc' }) {
+export function pointPixel(x, y, { size, rim = 1, shape = 'disc', scale = 1 }) {
     const d = shape === 'square' ? Math.max(Math.abs(x), Math.abs(y)) : Math.hypot(x, y);
-    const R = size / 2, hole = shape === 'ring' ? 0.52 * R : -1;
+    const R = size / 2, hole = shape === 'ring' ? 0.52 * R : shape === 'thin' ? R - THIN_PX * scale : -1;
     let alpha = cover(R, d), fill = cover(R - rim, d);
-    if (shape === 'ring') { alpha *= 1 - cover(hole, d); fill *= 1 - cover(hole + rim, d); }
+    if (hole >= 0) { alpha *= 1 - cover(hole, d); fill *= 1 - cover(hole + rim, d); }
     return { alpha, fill: rim > 0 ? fill : 1 };
 }
 
 /**
  * Patches `material` (a PointsMaterial) once. Options: `shape` disc | square | ring, `outline` the
- * rim colour (null for none), `rim` its width in CSS pixels.
+ * rim colour (null for none), `rim` its width in CSS pixels. 'thin' is a fine outline ring.
  */
 export function roundPoint(material, { shape, outline, rim } = {}) {
     const u = material.userData;
@@ -73,8 +75,8 @@ export function roundPoint(material, { shape, outline, rim } = {}) {
 		float R = 0.5 * vDotSize, rim = dotRim * dotScale;
 		float alpha = clamp( R - d + 0.5, 0.0, 1.0 );
 		float fill = clamp( R - rim - d + 0.5, 0.0, 1.0 );
-		#if DOT_SHAPE == 2
-			float hole = 0.52 * R;
+		#if DOT_SHAPE >= 2
+			float hole = DOT_SHAPE == 2 ? 0.52 * R : R - ${THIN_PX.toFixed(1)} * dotScale;
 			alpha *= 1.0 - clamp( hole - d + 0.5, 0.0, 1.0 );
 			fill *= 1.0 - clamp( hole + rim - d + 0.5, 0.0, 1.0 );
 		#endif

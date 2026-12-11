@@ -120,11 +120,14 @@ export class MagnitudeGizmo extends THREE.Group {
      * value; dragging round it turns the chamfer angle (degrees, 1 to 89; Ctrl in 5° steps).
      * `onAngle(deg)` gets each new angle; `angle` is where it starts.
      */
-    enableAngle(angle, onAngle) {
+    enableAngle(angle, onAngle, range = [1, 89]) {
         this.angle = angle;
         this.onAngle = onAngle;
+        this.angleRange = range;
         if (this.ring) return;
-        this.ringMat = roundPoint(new THREE.PointsMaterial({ color: RING, size: RING_PX, sizeAttenuation: false, depthTest: false, transparent: true }), { shape: 'ring' });
+        // Classic draws Plasticity's solid white ring; Focus its own fine outline ring, a little wider.
+        const soft = MagnitudeGizmo.style === 'soft';
+        this.ringMat = roundPoint(new THREE.PointsMaterial({ color: RING, size: soft ? RING_PX + 4 : RING_PX, sizeAttenuation: false, depthTest: false, transparent: true }), soft ? { shape: 'thin', outline: null } : { shape: 'ring' });
         this.ring = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)), this.ringMat);
         this.ring.frustumCulled = false;
         this.ring.raycast = () => { };
@@ -312,7 +315,7 @@ export class MagnitudeGizmo extends THREE.Group {
             turn = ((turn + 540) % 360) - 180;
             let a = this.angleFrom - turn;
             if (event.ctrlKey || event.metaKey) a = Math.round(a / 5) * 5;
-            a = Math.min(89, Math.max(1, a));
+            a = Math.min(this.angleRange[1], Math.max(this.angleRange[0], a));
             if (a !== this.angle) { this.angle = a; this.onAngle?.(a); }
             return;
         }

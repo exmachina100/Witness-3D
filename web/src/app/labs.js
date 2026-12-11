@@ -16,17 +16,19 @@ import { scanPoints } from '../scanPoints.js';
 import { planFaceLayout } from '../layoutPlanner.js';
 import { checkSurface, HIGHLIGHT_JUMP, ZONES } from '../surfaceCheck.js';
 import { SLIVER_WIDTH, findSlivers, healSlivers } from '../slivers.js';
+import { GATE_RULES, runGate } from '../qualityGate.js';
 import { labsSession } from '../labsTools.js';
 import { runAgent } from '../labsAgent.js';
 
 /** The LABS commands, by id: their dialog titles. */
-export const LABS_NAMES = { 'seam-check': 'SEAM CHECK', 'seam-solver': 'SEAM SOLVER', 'g3-blend': 'G3 BLEND', 'surface-check': 'SURFACE CHECK', 'heal-slivers': 'HEAL SLIVERS', 'class-a-fit': 'CLASS-A FIT', 'patch-layout': 'PATCH LAYOUT', 'labs-agent': 'SURFACING AGENT' };
+export const LABS_NAMES = { 'seam-check': 'SEAM CHECK', 'seam-solver': 'SEAM SOLVER', 'g3-blend': 'G3 BLEND', 'surface-check': 'SURFACE CHECK', 'heal-slivers': 'HEAL SLIVERS', 'quality-gate': 'QUALITY GATE', 'class-a-fit': 'CLASS-A FIT', 'patch-layout': 'PATCH LAYOUT', 'labs-agent': 'SURFACING AGENT' };
 
 /** The LABS commands' keys, as KEYS lists them for the key strip. */
 export const LABS_KEYS = {
     'seam-check': [['CLICK', 'ADD AN EDGE'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
     'surface-check': [['CLICK', 'A FACE, OR A BODY TO MEASURE AGAINST'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
     'heal-slivers': [['ENTER', 'REMOVE THE SLIVERS'], ['ESC', 'CANCEL']],
+    'quality-gate': [['X', 'PULL X'], ['Y', 'PULL Y'], ['Z', 'PULL Z'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
     'seam-solver': [['TAB', 'CONTINUITY'], ['ENTER', 'KEEP AND MEASURE'], ['ESC', 'CANCEL']],
     'g3-blend': [['TAB', 'CONTINUITY'], ['ENTER', 'KEEP AND MEASURE'], ['ESC', 'CANCEL']],
     'class-a-fit': [['ENTER', 'KEEP THE PATCH'], ['ESC', 'CANCEL']],
@@ -64,6 +66,20 @@ export const LABS_PANELS = `
       <span class="hint" data-id="hs-hint">SELECT A SOLID OR SHEET TO HEAL</span>
       <div class="field" title="Faces narrower than this are slivers"><label for="w3d-hs-w">WIDTH</label><input id="w3d-hs-w" data-id="hs-w" type="number" step="0.01" min="0.001" value="${SLIVER_WIDTH}"></div>
       <div class="sf-rows" data-id="hs-rows" role="list" aria-label="Slivers found"></div>
+    </div>
+    <div class="sec" data-panel="quality-gate" hidden>
+      <span class="hint" data-id="qg-hint">SELECT BODIES, OR CHECK ALL</span>
+      <div class="seg" role="group" aria-label="Pull direction"><button data-qgpull="x" aria-pressed="false" title="Pull direction X (X)">X</button><button data-qgpull="y" aria-pressed="false" title="Pull direction Y (Y)">Y</button><button data-qgpull="z" aria-pressed="true" title="Pull direction Z (Z)">Z</button></div>
+      <div class="sf-rows" data-id="qg-rows" role="list" aria-label="Checks"></div>
+      <details class="advanced"><summary title="The limit for each check">RULES</summary>
+        <div class="field" title="Minimum draft angle"><label for="w3d-qg-draft">MIN DRAFT °</label><input id="w3d-qg-draft" data-id="qg-draft" type="number" step="0.5" min="0" value="${GATE_RULES.min_draft_deg}"></div>
+        <div class="field" title="Minimum wall thickness (mm)"><label for="w3d-qg-wall">MIN WALL</label><input id="w3d-qg-wall" data-id="qg-wall" type="number" step="0.1" min="0" value="${GATE_RULES.min_wall_mm}"></div>
+        <div class="field" title="Minimum radius (mm)"><label for="w3d-qg-radius">MIN RADIUS</label><input id="w3d-qg-radius" data-id="qg-radius" type="number" step="0.1" min="0" value="${GATE_RULES.min_radius_mm}"></div>
+        <div class="field" title="Nominal gap between two panels (mm)"><label for="w3d-qg-gap">GAP</label><input id="w3d-qg-gap" data-id="qg-gap" type="number" step="0.1" min="0" value="${GATE_RULES.gap_mm}"></div>
+        <div class="field" title="Gap tolerance (mm)"><label for="w3d-qg-gaptol">GAP ±</label><input id="w3d-qg-gaptol" data-id="qg-gaptol" type="number" step="0.1" min="0" value="${GATE_RULES.gap_tolerance_mm}"></div>
+        <div class="field" title="Flush tolerance (mm)"><label for="w3d-qg-flush">FLUSH ±</label><input id="w3d-qg-flush" data-id="qg-flush" type="number" step="0.1" min="0" value="${GATE_RULES.flush_tolerance_mm}"></div>
+        <div class="field" title="Minimum distance between two bodies (mm)"><label for="w3d-qg-clear">CLEARANCE</label><input id="w3d-qg-clear" data-id="qg-clear" type="number" step="0.5" min="0" value="${GATE_RULES.min_clearance_mm}"></div>
+      </details>
     </div>
     <div class="sec" data-panel="class-a-fit" hidden>
       <span class="hint" data-id="cf-hint">SELECT A FACE TO REBUILD AS ONE CLASS-A PATCH</span>
@@ -374,6 +390,61 @@ export function createLabs(ctx) {
      * they show); Enter removes them (Remove Face: the neighbours close over), as undo steps of
      * their own, and says which could not go.
      */
+    /** Quality Gate: draft, wall and radius on the selected bodies (or all), gap, flush and clearance on a selected pair. */
+    function startQualityGate(faces) {
+        const picked = [...new Set([...ctx.sel.list('solid').map(x => x.body), ...faces.map(f => f.body)])];
+        const c = { id: 'quality-gate', bodies: picked, pull: 'z', sent: 0 };
+        // The user's axes in the model, which is y up.
+        const PULL = { x: [1, 0, 0], y: [0, 0, -1], z: [0, 1, 0] };
+        const FIELDS = { 'qg-draft': 'min_draft_deg', 'qg-wall': 'min_wall_mm', 'qg-radius': 'min_radius_mm', 'qg-gap': 'gap_mm', 'qg-gaptol': 'gap_tolerance_mm', 'qg-flush': 'flush_tolerance_mm', 'qg-clear': 'min_clearance_mm' };
+        const NAME = { draft: 'DRAFT', wall: 'WALL', radius: 'RADIUS', gap: 'GAP', flush: 'FLUSH', clearance: 'CLEARANCE' };
+        try {
+            const kept = JSON.parse(localStorage.getItem('w3d-gate-rules') ?? '{}');
+            for (const [id, k] of Object.entries(FIELDS)) if (Number.isFinite(kept[k])) $(id).value = kept[k];
+            if (PULL[kept.pull_axis]) c.pull = kept.pull_axis;
+        } catch { /* the defaults */ }
+        ctx.begin(c);
+        ctx.setState('none');
+        const buttons = () => { for (const btn of document.querySelectorAll('[data-qgpull]')) btn.setAttribute('aria-pressed', String(btn.dataset.qgpull === c.pull)); };
+        c.run = async () => {
+            const mine = ++c.sent, rules = { pull: PULL[c.pull] };
+            for (const [id, k] of Object.entries(FIELDS)) { const v = +$(id).value; if (!(v >= 0)) { $('qg-hint').textContent = 'TYPE 0 OR MORE'; return; } rules[k] = v; }
+            try { localStorage.setItem('w3d-gate-rules', JSON.stringify({ ...rules, pull: undefined, pull_axis: c.pull })); } catch { /* not kept */ }
+            buttons();
+            $('qg-hint').textContent = 'CHECKING';
+            try {
+                const scene = ctx.scene(), ids = c.bodies.filter(id => scene.some(b => b.id === id));
+                const pair = ids.length === 2 ? [[ids[0], ids[1]]] : [];
+                const r = await runGate(ctx.backend, scene, rules, { bodies: ids.length ? ids : null, pairs: pair });
+                if (ctx.current() !== c || mine !== c.sent) return;
+                c.result = r;
+                ctx.sel.clear();
+                for (const k of r.checks) if (k.ok === false && k.face !== null && k.check !== 'clearance') ctx.sel.add({ kind: 'face', body: k.body, n: k.face });
+                ctx.selectionChanged?.({ quiet: true });
+                // Short values in the rows; the full sentence is the tooltip.
+                const short = k => k.value === null ? '—'
+                    : k.check === 'draft' ? (k.undercut ? `${k.undercut} UNDERCUT` : k.low ? `${k.low} < ${k.limit}°` : `≥ ${k.limit}°`)
+                    : `${k.value} mm`;
+                $('qg-rows').innerHTML = r.checks.map(k => `<div class="sf-row" role="listitem" title="${k.text[0].toUpperCase()}${k.text.slice(1).replace(/face (\d+)/g, (_, n) => `face ${+n + 1}`)}."><span>${NAME[k.check]} · ${ctx.label(k.body)}${k.other !== undefined ? ` + ${ctx.label(k.other)}` : ''}</span><b${k.ok === false ? ' class="bad"' : ''}>${short(k)}${k.ok === null ? '' : k.ok ? ' ✓' : ' ✗'}</b></div>`).join('');
+                $('qg-hint').textContent = r.ok ? 'PASSED' : `${r.failed} FAILED`;
+                ctx.setState('updated');
+                ctx.setHud(`QUALITY GATE · ${r.ok ? 'PASSED' : `${r.failed} FAILED`}`);
+            } catch (e) { if (ctx.current() === c) { $('qg-rows').innerHTML = ''; ctx.setState('failed'); ctx.toast(ctx.say(e)); } }
+        };
+        c.key = action => {
+            if (!PULL[action]) return false;
+            c.pull = action;
+            c.run();
+            return true;
+        };
+        c.finish = () => ctx.endCmd(null);
+        c.abort = () => ctx.endCmd(null);
+        c.cleanup = () => {};
+        for (const btn of document.querySelectorAll('[data-qgpull]')) btn.onclick = () => { if (ctx.current() === c) { c.pull = btn.dataset.qgpull; c.run(); } };
+        for (const id of Object.keys(FIELDS)) $(id).onchange = () => ctx.current() === c && c.run();
+        c.run();
+    }
+
     function startHealSlivers(faces) {
         const id = ctx.sel.list('solid')[0]?.body ?? faces[0]?.body ?? null;
         if (id == null) return ctx.toast('SELECT A SOLID OR SHEET TO HEAL');
@@ -759,6 +830,7 @@ export function createLabs(ctx) {
                 if (!ctx.backend.commitRemoveFaces) return ctx.toast('HEAL SLIVERS IS NOT IN THIS BUILD');
                 return startHealSlivers(faces);
             }
+            if (id === 'quality-gate') return startQualityGate(faces);
             if (id === 'class-a-fit') {
                 if (!ctx.backend.faceUvn || !ctx.backend.previewSplineSheet) return ctx.toast('CLASS-A FIT IS NOT IN THIS BUILD');
                 return startClassAFit(faces);
