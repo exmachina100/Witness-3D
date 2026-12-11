@@ -20932,7 +20932,14 @@ export async function mount(root, backend) {
       }).join('');
     }
     for (const b of $$('[data-fdrun]')) b.onclick = () => { const a = b.dataset.fdrun; if (a.startsWith('start:')) startTool(a.slice(6)); else doAction(a); };
-    for (const t of $$('[data-fdtab]')) t.onclick = () => show(t.dataset.fdtab);
+    for (const t of $$('[data-fdtab]')) t.onclick = () => { show(t.dataset.fdtab); t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
+    // In a narrow window the tab row and the tool row scroll sideways: the wheel moves them, so
+    // every tab and tool stays reachable with a plain mouse.
+    for (const row of root.querySelectorAll('.fd-tabs, .fd-pane')) row.addEventListener('wheel', e => {
+      if (row.scrollWidth <= row.clientWidth + 1 || e.ctrlKey) return;
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      row.scrollLeft += d; e.preventDefault();
+    }, { passive: false });
     const kept = store.get('w3d-focus-tab', 'solid');
     show(FOCUS_TABS.some(([id]) => id === kept) ? kept : 'solid');
   }
