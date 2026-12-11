@@ -27,6 +27,9 @@ export function checkInstance(m) {
     if (!(m?.scale > 0) || !Number.isFinite(m.scale)) bad.push('scale');
     if (typeof m?.hidden !== 'boolean') bad.push('hidden');
     if (m?.curve !== undefined && typeof m.curve !== 'boolean') bad.push('curve');
+    // An instance of a group: the instances of one set share `set` (a number) and `of` (the group's name).
+    if (m?.set !== undefined && !(Number.isInteger(m.set) && m.set >= 1)) bad.push('set');
+    if (m?.of !== undefined && typeof m.of !== 'string') bad.push('of');
     if (m?.mirror !== undefined && !(nums(m.mirror?.origin, 3) && nums(m.mirror?.normal, 3) && Math.hypot(...m.mirror.normal) > 1e-9)) bad.push('mirror');
     return bad;
 }

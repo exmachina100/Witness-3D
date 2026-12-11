@@ -121,9 +121,18 @@ their rows rest on the 2026-11-24 reading until re-read.
     the desktop dialog also lists SVG, OBJ, STL, 3MF and FBX.
   - Bodies of thousands of faces: edges are numbered by a middle-point key and face planes are read
     in one pass, so a 4,900 face body shows in 2 s where it took 36 s.
-  - Still differing from that re-read: the View Cube (ours is an axis ball without faces, edges
-    and corners), import of SAT / 3dm,
-    Create Instance on a group, Viewport: Toggle Meshes.
+  - View Cube faces, edges and corners (manual: a face aligns the view, an edge or a corner gives
+    an isometric view): ours stays the axis ball. The six axis balls are the faces (a click on the
+    one in front turns round, as a double-click does in Plasticity). Small dots between the balls
+    are the twelve edges and eight corners; a click looks from there. The dots show when the
+    pointer is on the ball, and a dot under an axis ball is hidden. Look differs (a ball, not a
+    cube); behaviour matches.
+  - Create Instance on a group (manual: "Select a group in the Outliner ... run Create Instance";
+    the instance sits outside the group): with a group selected, or from the group's right-click
+    menu, each member gets an instance with one shared pivot and set number, so the set moves,
+    turns, scales, duplicates and is removed as one, in one undo step. The instances list under
+    Instances. Differs: Realize takes one instance of the set at a time.
+  - Still differing from that re-read: import of SAT / 3dm, Viewport: Toggle Meshes.
 
 ## 1. Sketching and primitive tools
 
