@@ -273,7 +273,7 @@ const KEYS = {
   'radial-array': [['CLICK', 'CENTRE POINT'], ['X Y Z', 'AXIS'], ['TAB', 'TOTAL / SPACING'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['T', 'ATTRACTOR'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   'curve-array': [['CLICK', 'CURVE'], ['A', 'ALIGN'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   'deform-cage': [['CLICK', 'GRAB A CAGE POINT · CLICK TO DROP'], ['SHIFT+CLICK', 'ADD TO THE GRAB'], ['X Y Z', 'MOVE ALONG AN AXIS'], ['R', 'RESET THE CAGE'], ['K', 'KEEP ORIGINAL'], ['⏎ / RMB', 'OK']],
-  pattern: [['CLICK', 'FACE OR CLOSED CURVE'], ['⏎', 'NEXT'], ['⇧TAB', 'BACK'], ['M', 'WHAT TO MAKE']],
+  pattern: [['CLICK', 'FACE OR CURVE'], ['⏎', 'NEXT'], ['⇧TAB', 'BACK'], ['M', 'RESULT']],
   'face-array': [['CLICK', 'FACE'], ['T', 'ATTRACTOR, THEN CLICK ITS POINT'], ['SHIFT+CLICK', 'ANOTHER FACE'], ['A', 'ALIGN'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   pushpull: [['CLICK', 'PLACE'], ['DRAG DOT', 'DISTANCE'], ['Q', 'JOIN'], ['W', 'CUT'], ['B', 'NEW'], ['R C', 'SHAPE'], ['⏎ / RMB', 'OK']],
 };
@@ -419,25 +419,25 @@ const SHELL = `
     </div>
     <div class="list vars-tab" data-id="variables-tab" hidden>
       <span class="label">VARIABLES</span>
-      <p class="hint vars-hint" title="Name a number here, then type = and the name in any number field (=wall*2). Change the number and the model follows. Units work: 25mm, 2.5cm, 1in, 90deg">USE IN ANY FIELD: <b>=wall*2</b></p>
+      <p class="hint vars-hint" title="Give a number a name. Type = and the name in a number field. Change the number. The model follows. You can use units: 25mm, 2.5cm, 1in, 90deg.">TYPE <b>=wall*2</b> IN A FIELD</p>
       <div data-id="vars-list"></div>
-      <button class="vars-add" data-id="vars-add" title="Add a variable">${icon('var-add')}<span>ADD VARIABLE</span></button>
+      <button class="vars-add" data-id="vars-add" aria-label="Add a variable" title="Add a variable">${icon('var-add')}</button>
       <div class="vars-sync" data-id="vars-sync" data-state="ok">
         <span class="vs-dot" aria-hidden="true"></span>
         <span class="vs-text" data-id="vars-sync-text" role="status">MODEL UP TO DATE</span>
         <div class="vs-acts">
-          <button class="vs-go" data-id="vars-update" title="Update the model: redo every step whose bound values changed, and the steps after it">${icon('model-update')}<span>UPDATE</span></button>
+          <button class="vs-go" data-id="vars-update" aria-label="Update the model" title="Update the model. The steps that use a changed variable run again.">${icon('model-update')}</button>
         </div>
       </div>
-      <details class="vars-more" data-id="vars-more"><summary title="Sets (named values of all the variables) and when the model updates">MORE</summary>
-        <div class="vars-sets" title="Sets: named values of the variables (configurations). Pick one to put its values on the variables">
+      <details class="vars-more" data-id="vars-more"><summary aria-label="More" title="More: sets and automatic update">${icon('row-more')}</summary>
+        <div class="vars-sets" title="Sets. A set holds a value for each variable. Select a set to use its values.">
           <span class="vs-label">SET</span>
           <select data-id="vars-set" aria-label="Variable set"></select>
-          <input data-id="vars-set-name" aria-label="Set name" spellcheck="false" placeholder="NAME" title="The picked set's name">
-          <button data-id="vars-set-save" title="Save the variables' values now as a new set (Shift+click: into the picked set)">${icon('var-set')}<span class="sr-only">SAVE SET</span></button>
-          <button data-id="vars-set-drop" title="Delete the picked set (the variables keep their values)">${icon('delete')}<span class="sr-only">DELETE SET</span></button>
+          <input data-id="vars-set-name" aria-label="Set name" spellcheck="false" placeholder="NAME" title="The name of the set">
+          <button data-id="vars-set-save" title="Save the values as a new set. Shift+click: save into the selected set.">${icon('var-set')}<span class="sr-only">SAVE SET</span></button>
+          <button data-id="vars-set-drop" title="Delete the selected set. The variables keep their values.">${icon('delete')}<span class="sr-only">DELETE SET</span></button>
         </div>
-        <div class="vars-opt"><button class="vs-auto" data-id="vars-auto" aria-pressed="true" title="Auto: update the model on every change of a variable (off: changes wait for Update)">${icon('model-auto')}<span>UPDATE THE MODEL AS I TYPE</span></button></div>
+        <div class="vars-opt"><button class="vs-auto" data-id="vars-auto" aria-pressed="true" aria-label="Automatic update" title="Automatic update. On: the model follows each change. Off: use Update.">${icon('model-auto')}</button></div>
       </details>
     </div>
     <div class="list mats-tab" data-id="materials-tab" hidden>
@@ -1346,34 +1346,34 @@ const SHELL = `
     </div>
     <div class="sec ptn" data-panel="pattern" hidden>
       <div class="pt-steps" role="group" aria-label="The four steps of a pattern">
-        <button data-ptstep="1" title="Step 1 · Where: click the flat face or the closed curve the pattern fills"><b>1</b><span>WHERE</span></button>
-        <button data-ptstep="2" title="Step 2 · Pattern: pick a ready-made pattern"><b>2</b><span>PATTERN</span></button>
-        <button data-ptstep="3" title="Step 3 · Adjust: size, gap, margin, turn and fade, with the pattern shown live on the face"><b>3</b><span>ADJUST</span></button>
-        <button data-ptstep="4" title="Step 4 · Make: outlines only, cut through, a pocket, or raised"><b>4</b><span>MAKE</span></button>
+        <button data-ptstep="1" title="Step 1. Select a flat face or a closed curve."><b>1</b><span>WHERE</span></button>
+        <button data-ptstep="2" title="Step 2. Select a pattern."><b>2</b><span>PATTERN</span></button>
+        <button data-ptstep="3" title="Step 3. Adjust the pattern."><b>3</b><span>ADJUST</span></button>
+        <button data-ptstep="4" title="Step 4. Make the pattern."><b>4</b><span>MAKE</span></button>
       </div>
       <span class="hint" data-id="pt-hint">—</span>
       <div class="pt-page" data-ptpage="1">
-        <div class="pt-line"><span class="pt-ico">${icon('pattern-where')}</span><output data-id="pt-where">NOTHING PICKED YET</output></div>
+        <div class="pt-line"><span class="pt-ico">${icon('pattern-where')}</span><output data-id="pt-where">NO SELECTION</output></div>
       </div>
       <div class="pt-page" data-ptpage="2" hidden>
-        <div class="pt-gallery" data-id="pt-gallery" role="group" aria-label="Ready-made patterns">${PATTERN_PRESETS.map(p => `<button data-ptn="${p.id}" aria-pressed="false" aria-label="${p.name}" title="${p.name} · ${p.about}"><svg viewBox="0 0 64 44" aria-hidden="true"><path d="${patternThumb(p.id)}"/></svg><span>${p.name}</span></button>`).join('')}</div>
+        <div class="pt-gallery" data-id="pt-gallery" role="group" aria-label="Ready-made patterns">${PATTERN_PRESETS.map(p => `<button data-ptn="${p.id}" aria-pressed="false" aria-label="${p.name}" title="${p.name}"><svg viewBox="0 0 64 44" aria-hidden="true"><path d="${patternThumb(p.id)}"/></svg></button>`).join('')}</div>
         <output class="pt-about" data-id="pt-about">—</output>
       </div>
       <div class="pt-page" data-ptpage="3" hidden>
-        ${[['size', 'SIZE', 'How big one cell is', '0.1', '6'], ['gap', 'GAP', 'The solid left between cells', '0.1', '3'], ['margin', 'EDGE MARGIN', 'How far the cells stay from the edge of the face and its holes; only whole cells are made', '0.1', '3'], ['angle', 'TURN °', 'Turn the whole pattern on the face', '1', '0', 1], ['aspect', 'LENGTH ×', 'How long a cell is for its width', '0.1', '3'], ['round', 'CORNERS', 'How soft the corners of the cells are, 0 sharp to 0.9 round', '0.05', '0.3'], ['vary', 'FADE %', 'Cells shrink toward the fade point (above 0) or away from it (below 0); 0 keeps them all one size', '5', '0'], ['radius', 'FADE REACH', 'How far from the fade point the cells are back to full size', '1', '40']]
-          .map(([k, name, tip, step, v, more], i, all) => `${more ? '<details class="pt-more" data-id="pt-more"><summary title="Turn, cell shape, fade toward a point, and the random arrangement">MORE</summary>' : ''}<div class="pt-row" data-id="pt-${k}-row"><div class="field"><label for="w3d-pt-${k}">${name}</label><input id="w3d-pt-${k}" data-id="pt-${k}" type="number" step="${step}" value="${v}" title="${tip} (type = for a variable)"></div><input type="range" class="pt-slide" data-ptrange="${k}" step="any" aria-labelledby="w3d-pt-${k}" title="${tip}"></div>`).join('')}
-        <div class="chips"><button data-id="pt-point" aria-pressed="false" title="Fade point (V): then click on the face where the fade is centred"><kbd>V</kbd>FADE POINT</button><button data-id="pt-reseed" title="Shuffle (R): another random arrangement of the same pattern"><kbd>R</kbd>SHUFFLE</button></div>
-        <div class="field" data-id="pt-seed-row"><label for="w3d-pt-seed">ARRANGEMENT</label><input id="w3d-pt-seed" data-id="pt-seed" type="number" step="1" min="1" max="9999" value="1" title="The number of the random arrangement: the same number always gives the same pattern"></div>
+        ${[['size', 'SIZE', 'The size of one cell', '0.1', '6'], ['gap', 'GAP', 'The distance between cells', '0.1', '3'], ['margin', 'MARGIN', 'The distance from the edge of the face to the cells', '0.1', '3'], ['angle', 'ANGLE °', 'The angle of the pattern', '1', '0', 1], ['aspect', 'LENGTH ×', 'The length of a cell divided by its width', '0.1', '3'], ['round', 'CORNER', 'The corner roundness. 0 is sharp.', '0.05', '0.3'], ['vary', 'FADE %', 'The size change near the fade center. 0 is off.', '5', '0'], ['radius', 'FADE RADIUS', 'The distance where the fade stops', '1', '40']]
+          .map(([k, name, tip, step, v, more], i, all) => `${more ? '<details class="pt-more" data-id="pt-more"><summary aria-label="More" title="More: angle, cell shape, fade, seed">' + icon('row-more') + '</summary>' : ''}<div class="pt-row" data-id="pt-${k}-row"><div class="field"><label for="w3d-pt-${k}">${name}</label><input id="w3d-pt-${k}" data-id="pt-${k}" type="number" step="${step}" value="${v}" title="${tip}. Type = to use a variable."></div><input type="range" class="pt-slide" data-ptrange="${k}" step="any" aria-labelledby="w3d-pt-${k}" title="${tip}"></div>`).join('')}
+        <div class="chips"><button data-id="pt-point" aria-pressed="false" aria-label="Fade center" title="Fade center (V). Then click the center on the face."><kbd>V</kbd></button><button data-id="pt-reseed" aria-label="New seed" title="New seed (R). The cells get a different random arrangement."><kbd>R</kbd></button></div>
+        <div class="field" data-id="pt-seed-row"><label for="w3d-pt-seed">SEED</label><input id="w3d-pt-seed" data-id="pt-seed" type="number" step="1" min="1" max="9999" value="1" title="The seed number. The same number gives the same pattern."></div>
         </details>
       </div>
       <div class="pt-page" data-ptpage="4" hidden>
         <div class="pt-make" role="group" aria-label="What to make from the pattern">
-          <button data-ptmake="curves" aria-pressed="false" title="Outlines: the cells as closed curves on the face, for any other tool">${icon('pattern-curves')}<span>OUTLINES</span></button>
-          <button data-ptmake="cut" aria-pressed="true" title="Cut through: every cell cut right through the solid">${icon('pattern-cut')}<span>CUT THROUGH</span></button>
-          <button data-ptmake="pocket" aria-pressed="false" title="Pocket: every cell sunk into the face by the depth">${icon('pattern-pocket')}<span>POCKET</span></button>
-          <button data-ptmake="raise" aria-pressed="false" title="Raise: every cell stood up from the face by the depth">${icon('pattern-raise')}<span>RAISE</span></button>
+          <button data-ptmake="curves" aria-pressed="false" aria-label="Curves" title="Curves. Make closed curves only.">${icon('pattern-curves')}</button>
+          <button data-ptmake="cut" aria-pressed="true" aria-label="Cut through" title="Cut through. Cut each cell through the solid.">${icon('pattern-cut')}</button>
+          <button data-ptmake="pocket" aria-pressed="false" aria-label="Pocket" title="Pocket. Cut each cell to the depth.">${icon('pattern-pocket')}</button>
+          <button data-ptmake="raise" aria-pressed="false" aria-label="Raise" title="Raise. Add each cell to the height.">${icon('pattern-raise')}</button>
         </div>
-        <div class="field" data-id="pt-depth-row"><label for="w3d-pt-depth">DEPTH</label><input id="w3d-pt-depth" data-id="pt-depth" type="number" step="0.5" min="0.01" value="2" title="How deep the pocket goes, or how high the cells stand (type = for a variable)"></div>
+        <div class="field" data-id="pt-depth-row"><label for="w3d-pt-depth">DEPTH</label><input id="w3d-pt-depth" data-id="pt-depth" type="number" step="0.5" min="0.01" value="2" title="The depth of the pocket or the height of the cells. Type = to use a variable."></div>
       </div>
       <output class="pt-count" data-id="pt-count">—</output>
       <div class="pt-nav"><button data-id="pt-back" title="Back one step (Shift+Tab)">${icon('pattern-back')}BACK</button><button data-id="pt-next" class="pt-go" title="Next step (Tab or Enter)">NEXT${icon('pattern-next')}</button></div>
@@ -2291,7 +2291,7 @@ export async function mount(root, backend) {
     $('recipe-close').onclick = () => toggleRecipeView(false);
     host.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); toggleRecipeView(false); } };
     const body = $('recipe-body');
-    body.innerHTML = links.count ? recipeSvg(layout) : '<p class="rv-empty">NO LIVE RESULTS YET · TURN ON LIVE (L) IN LOFT, SWEEP, BRIDGE, MATCH FACE, SQUARE OR EDGE ALIGN AND ITS RESULT SHOWS HERE</p>';
+    body.innerHTML = links.count ? recipeSvg(layout) : '<p class="rv-empty">NO LIVE RESULTS. SET LIVE (L) IN A TOOL.</p>';
     const picked = new Set([...sel.solids].map(id => `b:${id}`).concat(selectedCurveKeys()));
     for (const g of body.querySelectorAll('[data-key]')) {
       g.classList.toggle('on', picked.has(g.dataset.key));
@@ -5564,8 +5564,8 @@ export async function mount(root, backend) {
     const parkedRow = (p, k) => {
       const row = document.createElement('div');
       row.className = 'row-item hist parked';
-      row.title = `Skipped: left out of the model. Bring it back to redo it here${p.h.recipe ? ` · ${recipeText(p.h.recipe)}` : ''}`;
-      row.innerHTML = `<span class="n">--</span><span class="name">${p.h.text}</span><span class="tag">OFF</span><button class="hist-on" aria-label="Bring back" title="Bring this step back: it is redone here and the steps after it are redone after it">${icon('step-on')}</button>${p.h.recipe ? `<span class="recipe">${escv(recipeText(p.h.recipe))}</span>` : ''}`;
+      row.title = `Skipped. The model does not use this step.${p.h.recipe ? ` ${recipeText(p.h.recipe)}` : ''}`;
+      row.innerHTML = `<span class="n">--</span><span class="name">${p.h.text}</span><span class="tag">OFF</span><button class="hist-on" aria-label="Use the step again" title="Use the step again. The later steps run again.">${icon('step-on')}</button>${p.h.recipe ? `<span class="recipe">${escv(recipeText(p.h.recipe))}</span>` : ''}`;
       row.querySelector('.hist-on').onclick = e => { e.stopPropagation(); unsuppressStep(k); };
       $('history').append(row);
     };
@@ -5575,9 +5575,9 @@ export async function mount(root, backend) {
       const row = document.createElement('div');
       row.className = 'row-item hist' + (i >= live ? ' undone' : '') + (stale.has(i) ? ' stale' : '') + (undone && i === live - 1 ? ' marker' : '') + (h.loaded ? ' loaded' : '');
       if (h.recipe?.held && i < live) { row.classList.add('held'); row.title = `${h.recipe.held.label} held at ${fmtNum(+h.recipe.held.used.toFixed(3))}: the ${fmtNum(+h.recipe.held.asked.toFixed(3))} asked for does not fit`; }
-      else if (h.loaded && !stale.has(i)) row.title = 'Read from the file: changing a variable, editing, suppressing or rolling back rebuilds the model from its starting bodies';
-      if (stale.has(i)) row.title = 'Out of date: a variable it uses has changed (UPDATE MODEL in Variables redoes it)';
-      row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${h.text}</span><span class="tag">${h.tag}</span><button class="hist-more" aria-label="More for this step" aria-expanded="${openStep === i}" title="More: what this step used, edit, roll back, skip">${icon('row-more')}</button>${openStep === i ? `<div class="hist-open">${h.recipe ? `<span class="recipe" title="What the step started from and its values (= marks a field that follows a variable)">${escv(recipeText(h.recipe))}</span>` : ''}<div class="hist-acts">${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-edit" title="Edit this step: reopen its dialog with its values; later steps are redone after it (or double-click the row)">${icon('step-edit')}<span>EDIT</span></button>` : ''}<button class="hist-roll" title="Roll the model back to just after this step. A step made there is inserted, and the later steps are redone after it">${icon('step-roll')}<span>ROLL BACK HERE</span></button>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-off" title="Skip this step: leave it out and redo the later steps without it (it stays listed to bring back)">${icon('step-off')}<span>SKIP</span></button>` : ''}</div></div>` : ''}`;
+      else if (h.loaded && !stale.has(i)) row.title = 'A step from the file. An edit builds the model again from its first bodies.';
+      if (stale.has(i)) row.title = 'Out of date. A variable changed. Update the model in Variables.';
+      row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${h.text}</span><span class="tag">${h.tag}</span><button class="hist-more" aria-label="More for this step" aria-expanded="${openStep === i}" title="More">${icon('row-more')}</button>${openStep === i ? `<div class="hist-open">${h.recipe ? `<span class="recipe" title="The inputs and values of the step. = shows a variable.">${escv(recipeText(h.recipe))}</span>` : ''}<div class="hist-acts">${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-edit" aria-label="Edit the step" title="Edit the step. The later steps run again. (Double-click)">${icon('step-edit')}</button>` : ''}<button class="hist-roll" aria-label="Roll back to this step" title="Roll back to this step. A new step goes here. The later steps run again.">${icon('step-roll')}</button>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-off" aria-label="Skip the step" title="Skip the step. The later steps run again without it.">${icon('step-off')}</button>` : ''}</div></div>` : ''}`;
       row.classList.toggle('open', openStep === i);
       row.querySelector('.hist-more').onclick = e => { e.stopPropagation(); openStep = openStep === i ? -1 : i; renderHistoryRows(); };
       if (h.recipe && i < live) {
@@ -5597,7 +5597,7 @@ export async function mount(root, backend) {
     (typeof failedTail !== 'undefined' && failedTail?.steps || []).forEach((h, k) => {
       const row = document.createElement('div');
       row.className = 'row-item hist failed';
-      row.title = k === 0 ? `Failed: ${failedTail.reason}. Change a variable or undo to try again` : 'Waits for the failed step before it';
+      row.title = k === 0 ? `Failed: ${failedTail.reason}. Change a variable or undo.` : 'This step waits for the failed step.';
       row.innerHTML = `<span class="n">!!</span><span class="name">${h.text}</span><span class="tag">${k === 0 ? 'FAILED' : 'WAITING'}</span>${h.recipe ? `<span class="recipe">${escv(recipeText(h.recipe))}</span>` : ''}`;
       $('history').append(row);
     });
@@ -5651,7 +5651,7 @@ export async function mount(root, backend) {
   }
   function renderVariables() {
     const list = $('vars-list');
-    list.innerHTML = variables.map((v, i) => `<div class="vars-row" data-name="${escv(v.name)}" data-i="${i}"><input class="vn" value="${escv(v.name)}" spellcheck="false" aria-label="Name" title="The name used in fields, as =${escv(v.name)}"><input class="ve" value="${escv(v.expr)}" spellcheck="false" aria-label="Value or expression" placeholder="VALUE" title="A number, or an expression of other variables"><output></output><button class="more" aria-label="More for this variable" aria-expanded="${openVar === i}" title="More: a slider (min and max), a note, delete">${icon('row-more')}</button>${v.note && openVar !== i ? `<span class="vnote">${escv(v.note)}</span>` : ''}${v.min !== undefined ? `<input class="vslide" type="range" min="${v.min}" max="${v.max}" step="${(v.max - v.min) / 200}" aria-label="${escv(v.name)} slider" title="Drag to set ${escv(v.name)} between ${v.min} and ${v.max}">` : ''}${openVar === i ? `<div class="vmore"><label>MIN<input class="vmin" value="${v.min ?? ''}" inputmode="decimal"></label><label>MAX<input class="vmax" value="${v.max ?? ''}" inputmode="decimal"></label><label class="wide">NOTE<input class="vnotein" value="${escv(v.note ?? '')}" spellcheck="false"></label><button class="drop" title="Delete this variable">${icon('delete')}<span>DELETE</span></button></div>` : ''}</div>`).join('') || '<p class="hint">NO VARIABLES YET</p>';
+    list.innerHTML = variables.map((v, i) => `<div class="vars-row" data-name="${escv(v.name)}" data-i="${i}"><input class="vn" value="${escv(v.name)}" spellcheck="false" aria-label="Name" title="The name. Use it in a field: =${escv(v.name)}"><input class="ve" value="${escv(v.expr)}" spellcheck="false" aria-label="Value or expression" placeholder="VALUE" title="A number or an expression"><output></output><button class="more" aria-label="More for this variable" aria-expanded="${openVar === i}" title="More: slider range, note, delete">${icon('row-more')}</button>${v.note && openVar !== i ? `<span class="vnote">${escv(v.note)}</span>` : ''}${v.min !== undefined ? `<input class="vslide" type="range" min="${v.min}" max="${v.max}" step="${(v.max - v.min) / 200}" aria-label="${escv(v.name)} slider" title="Drag to set ${escv(v.name)} between ${v.min} and ${v.max}">` : ''}${openVar === i ? `<div class="vmore"><label>MIN<input class="vmin" value="${v.min ?? ''}" inputmode="decimal"></label><label>MAX<input class="vmax" value="${v.max ?? ''}" inputmode="decimal"></label><label class="wide">NOTE<input class="vnotein" value="${escv(v.note ?? '')}" spellcheck="false"></label><button class="drop" aria-label="Delete the variable" title="Delete the variable">${icon('delete')}</button></div>` : ''}</div>`).join('') || '<p class="hint">NO VARIABLES</p>';
     for (const row of list.querySelectorAll('.vars-row')) {
       const i = Number(row.dataset.i);
       const vn = row.querySelector('.vn'), ve = row.querySelector('.ve');
@@ -5710,7 +5710,7 @@ export async function mount(root, backend) {
   $('vars-set').onchange = () => {
     pickedSet = Number($('vars-set').value);
     const set = varSets[pickedSet];
-    if (set) { variables = applySet(variables, set); toast(`SET ${set.name.toUpperCase()} PUT ON THE VARIABLES`); variablesChanged(); }
+    if (set) { variables = applySet(variables, set); toast(`SET ${set.name.toUpperCase()} IN USE`); variablesChanged(); }
     else renderSets();
   };
   $('vars-set-save').onclick = e => {
@@ -5721,7 +5721,7 @@ export async function mount(root, backend) {
       while (varSets.some(c => c.name === `Set ${n}`)) n++;
       varSets.push(snapshotSet(variables, `Set ${n}`));
       pickedSet = varSets.length - 1;
-      toast(`SAVED AS SET ${n} · RENAME IT BESIDE THE LIST`);
+      toast(`SET ${n} SAVED`);
     }
     backupDue = unsaved = true;
     renderSets();
@@ -5964,18 +5964,18 @@ export async function mount(root, backend) {
   }
   function syncState() {
     const stale = outdatedSteps();
-    if (updating) return { state: 'busy', text: 'UPDATING THE MODEL…', stale };
+    if (updating) return { state: 'busy', text: 'UPDATE IN PROGRESS', stale };
     if (failedTail) return { state: 'failed', text: `${failedTail.steps.length} STEP${failedTail.steps.length === 1 ? '' : 'S'} FAILED: ${String(failedTail.reason).toUpperCase()}`, stale };
     // Updated with these very values and still off: the tool held a value inside its limits.
     if (stale.length && triedWith === JSON.stringify(varValues)) {
       const h = history[stale[0]], f = h.recipe.fields.find(f => f.expr && stepOutdated({ recipe: { fields: [f] } }));
       let want = '?'; try { want = fmtNum(evalExpr(f.expr, varValues)); } catch { /* shown as ? */ }
-      return { state: 'failed', text: `STEP ${stale[0] + 1} ${f?.label ? f.label.toUpperCase() + ' ' : ''}${f?.expr ?? ''} = ${want} IS OUT OF THE TOOL'S RANGE: IT USED ${f?.value}`, stale };
+      return { state: 'failed', text: `STEP ${stale[0] + 1} ${f?.label ? f.label.toUpperCase() + ' ' : ''}${f?.expr ?? ''} = ${want} IS OUT OF RANGE. THE TOOL USED ${f?.value}.`, stale };
     }
-    if (stale.length) return { state: 'stale', text: `${stale.length} STEP${stale.length === 1 ? '' : 'S'} OUT OF DATE (FROM STEP ${stale[0] + 1})`, stale };
+    if (stale.length) return { state: 'stale', text: `${stale.length} STEP${stale.length === 1 ? '' : 'S'} OUT OF DATE`, stale };
     const live = history.length - undone, hi = history.findIndex((h, i) => i < live && h.recipe?.held);
-    if (hi >= 0) { const k = history[hi].recipe.held; return { state: 'held', text: `STEP ${hi + 1} ${k.label} HELD AT ${fmtNum(+k.used.toFixed(3))}: ${fmtNum(+k.asked.toFixed(3))} DOES NOT FIT`, stale }; }
-    return { state: 'ok', text: 'MODEL UP TO DATE', stale };
+    if (hi >= 0) { const k = history[hi].recipe.held; return { state: 'held', text: `STEP ${hi + 1} ${k.label} IS ${fmtNum(+k.used.toFixed(3))}. ${fmtNum(+k.asked.toFixed(3))} IS TOO LARGE.`, stale }; }
+    return { state: 'ok', text: 'UP TO DATE', stale };
   }
   function showSync() {
     const st = syncState(), box = $('vars-sync');
@@ -18637,12 +18637,12 @@ export async function mount(root, backend) {
       size: val('size', 6), gap: val('gap', 3), margin: Math.max(0, val('margin', 0)), angle: val('angle', 0), aspect: val('aspect', 3), round: val('round', 0.3),
       vary: Math.max(-0.9, Math.min(0.9, val('vary', 0) / 100)), varyRadius: val('radius', 40), varyAt: c.varyAt ?? c.region?.centre ?? [0, 0], seed: Math.round(val('seed', 1)),
     });
-    const targetName = () => !c.target ? 'NOTHING PICKED YET' : c.target.kind === 'face' ? `${label(c.target.body)} · FACE ${c.target.n}` : curveLabel(c.target.id);
+    const targetName = () => !c.target ? 'NO SELECTION' : c.target.kind === 'face' ? `${label(c.target.body)} · FACE ${c.target.n}` : curveLabel(c.target.id);
     const HINTS = {
-      1: 'CLICK A FLAT FACE OR A CLOSED CURVE',
-      2: 'PICK A PATTERN',
-      3: 'DRAG A SLIDER · THE FACE SHOWS THE RESULT',
-      4: 'CHOOSE WHAT TO MAKE',
+      1: 'SELECT A FLAT FACE OR A CLOSED CURVE',
+      2: 'SELECT A PATTERN',
+      3: 'ADJUST THE PATTERN',
+      4: 'SELECT THE RESULT',
     };
     // The sliders reach as far as makes sense on this face; a typed number may go past them.
     const fitRanges = () => {
@@ -18666,13 +18666,13 @@ export async function mount(root, backend) {
       const onBody = c.target?.kind === 'face';
       for (const b of $$('[data-ptmake]')) { b.setAttribute('aria-pressed', String(b.dataset.ptmake === c.make)); b.disabled = !onBody && (b.dataset.ptmake === 'cut' || b.dataset.ptmake === 'pocket'); }
       $('pt-where').textContent = targetName();
-      $('pt-about').textContent = `${p.name} · ${p.about}`.toUpperCase();
+      $('pt-about').textContent = p.name;
       $('pt-aspect-row').hidden = !uses.includes('aspect'); $('pt-round-row').hidden = !uses.includes('round');
       $('pt-seed-row').hidden = $('pt-reseed').hidden = !uses.includes('seed');
       $('pt-radius-row').hidden = !val('vary', 0);
       $('pt-point').setAttribute('aria-pressed', String(c.arming));
       $('pt-depth-row').hidden = c.make === 'curves' || c.make === 'cut';
-      $('pt-hint').textContent = c.arming ? 'CLICK ON THE FACE WHERE THE FADE IS CENTRED' : HINTS[c.step];
+      $('pt-hint').textContent = c.arming ? 'CLICK THE FADE CENTER ON THE FACE' : c.step === 4 ? `RESULT: ${{ curves: 'CURVES', cut: 'CUT THROUGH', pocket: 'POCKET', raise: 'RAISE' }[c.make]}` : HINTS[c.step];
       $('pt-back').disabled = c.step === 1;
       $('pt-next').innerHTML = c.step === 4 ? `MAKE${icon('pattern-next')}` : `NEXT${icon('pattern-next')}`;
       $('pt-next').title = c.step === 4 ? 'Make it (Enter)' : 'Next step (Tab or Enter)';
@@ -18701,9 +18701,9 @@ export async function mount(root, backend) {
       try { made = generatePattern(c.preset, c.region, p); } catch (e) { made = { cells: [], dropped: 0 }; }
       c.cells = made.cells;
       const n = made.cells.length;
-      $('pt-count').textContent = made.tooMany ? `TOO MANY CELLS (OVER ${PATTERN_MAX}) · MAKE THE SIZE OR THE GAP BIGGER`
-        : !n ? 'NO WHOLE CELL FITS · MAKE THE SIZE, THE GAP OR THE MARGIN SMALLER'
-          : `${n} ${n === 1 ? 'CELL' : 'CELLS'}${n > 400 && c.make !== 'curves' ? ' · MANY CELLS: MAKING THEM TAKES A WHILE' : ''}`;
+      $('pt-count').textContent = made.tooMany ? `TOO MANY CELLS. INCREASE THE SIZE OR THE GAP.`
+        : !n ? 'NO CELL FITS. DECREASE THE SIZE, THE GAP OR THE MARGIN.'
+          : `${n} ${n === 1 ? 'CELL' : 'CELLS'}${n > 400 && c.make !== 'curves' ? ' · SLOW' : ''}`;
       $('pt-count').dataset.state = made.tooMany || !n ? 'bad' : 'ok';
       setState(n ? 'preview' : 'none');
       draw();
@@ -18721,13 +18721,13 @@ export async function mount(root, backend) {
     };
     const setFace = (body, n) => {
       const b = bodyOf(body), plane = b?.facePlanes[n];
-      if (!plane) { toast('PATTERNS FILL FLAT FACES FOR NOW · CLICK A FLAT FACE OR A CLOSED CURVE'); return false; }
+      if (!plane) { toast('SELECT A FLAT FACE OR A CLOSED CURVE. CURVED FACES ARE NOT AVAILABLE.'); return false; }
       try { return setRegion({ kind: 'face', body, n }, faceRegion(faceBoundEdges(b, n).map(k => b.edges[k]), plane)); }
       catch (e) { toast(say(e)); return false; }
     };
     const setCurve = id => {
       const cv = curveById(id);
-      if (!cv || !isClosed(cv)) { toast('THAT CURVE IS OPEN · A PATTERN NEEDS A CLOSED OUTLINE'); return false; }
+      if (!cv || !isClosed(cv)) { toast('THE CURVE IS OPEN. SELECT A CLOSED CURVE.'); return false; }
       try { return setRegion({ kind: 'curve', id }, outlineRegion(curveWorldPoints(cv), { origin: cv.origin, normal: cv.normal })); }
       catch (e) { toast(say(e)); return false; }
     };
@@ -18784,7 +18784,7 @@ export async function mount(root, backend) {
       if (c.step < 4) return go(c.step + 1);
       if (!c.cells.length) { setState('failed'); return toast($('pt-count').textContent); }
       const depth = Math.abs(val('depth', 2));
-      if ((c.make === 'pocket' || c.make === 'raise') && !(depth > 0)) { setState('failed'); return toast('GIVE A DEPTH ABOVE 0'); }
+      if ((c.make === 'pocket' || c.make === 'raise') && !(depth > 0)) { setState('failed'); return toast('SET A DEPTH MORE THAN 0.'); }
       c.busy = true;
       const name = presetOf(c.preset).name, n = c.cells.length, curves = cellCurves(c.region, c.cells);
       let steps = 0;
@@ -18792,7 +18792,7 @@ export async function mount(root, backend) {
         const { ids } = await backend.addCurves(curves);
         steps = 1;
         if (c.make === 'curves') {
-          pushStep({ text: `PATTERN ${name} · ${n} OUTLINE${n === 1 ? '' : 'S'}`, id: ids[0], tag: curveLabel(ids[0]), sources: [] });
+          pushStep({ text: `PATTERN ${name} · ${n} CURVE${n === 1 ? '' : 'S'}`, id: ids[0], tag: curveLabel(ids[0]), sources: [] });
           endCmd('committed');
           return await curvesChanged(ids);
         }
@@ -18821,7 +18821,7 @@ export async function mount(root, backend) {
         if (list) { await showScene(list); await loadCurves(); }
         c.busy = false;
         if (cmd === c) { setState('failed'); c.preview(); }
-        toast(`THE PATTERN COULD NOT BE MADE: ${say(e)}`);
+        toast(`THE PATTERN FAILED: ${say(e)}`);
       }
     };
     c.abort = () => endCmd('cancelled');

@@ -1189,3 +1189,25 @@ input.bound { box-shadow: inset 0 -2px 0 var(--accent); font-style: italic; }
 .hist .hist-open .hist-acts button { width: auto !important; white-space: nowrap; flex: none; }
 /* The dialog's own OK is Next (and Make at step 4); the step buttons go back. */
 .ptn .pt-nav { display: none; }
+
+/* --- icon buttons in the parametric panels (a tooltip names each one) --- */
+.vars-add { width: 28px; height: 24px; justify-content: center; padding: 0; }
+.vars-sync .vs-go { width: 28px; height: 24px; justify-content: center; padding: 0; border-color: var(--accent); }
+.vars-more summary::before, .ptn .pt-more summary::before { content: none !important; }
+.vars-more summary, .ptn .pt-more summary { width: 28px; height: 18px; justify-content: center; display: flex; align-items: center; border-radius: 3px; opacity: .7; }
+.vars-more summary svg, .ptn .pt-more summary svg { width: 16px; height: 16px; }
+.vars-more[open] summary, .ptn .pt-more[open] summary { background: color-mix(in srgb, var(--accent) 14%, transparent); opacity: 1; }
+.vars-more .vars-opt { margin-top: 8px; }
+.vars-more .vars-opt .vs-auto, .vars-row .vmore .drop, .hist .hist-open .hist-acts button { width: 28px !important; height: 24px; padding: 0; justify-content: center; }
+.vars-row .vmore .drop { justify-self: end; grid-column: 2; }
+.vars-row .vmore label.wide { grid-column: 1 / -1; }
+.vars-more .vars-opt .vs-auto[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.ptn .pt-steps button { flex-direction: row; justify-content: center; gap: 5px; padding: 6px 2px; }
+.ptn .pt-steps button span { display: none; }
+.ptn .pt-steps button[aria-current] span { display: inline; }
+.ptn .pt-gallery button { padding: 4px; }
+.ptn .pt-make button { padding: 8px 2px; }
+.ptn .pt-make button svg { width: 28px; height: 28px; }
+.ptn .pt-about { color: var(--ink); letter-spacing: .1em; }
+.vars-sync { flex-direction: row !important; align-items: center; }
+.vars-sync .vs-acts { margin-left: auto; }
