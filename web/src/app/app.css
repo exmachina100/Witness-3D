@@ -942,6 +942,9 @@ input.scrubbing { border-color: var(--accent); }
 .node .nbtn { visibility: hidden; }
 .node:hover .nbtn, .node:focus-within .nbtn { visibility: visible; }
 .fd-nodes { display: none; }
+/* Radial menus: a shader's swatch as its slice, and a mark on the slice of what is on now. */
+.radial-swatch { width: 24px; height: 24px; border-radius: 50%; display: block; border: 1px solid rgba(255, 255, 255, 0.18); }
+.radial-item[data-on] { box-shadow: 0 0 0 2px var(--ground), 0 0 0 3.5px #2fd35a; }
 /* Degree and spans of the picked sheet (SELECTION), beyond Plasticity. */
 .geo { border-top: 1px solid var(--rule-soft); padding: 8px 14px 10px; font-size: 10px; }
 .geo[hidden] { display: none; }

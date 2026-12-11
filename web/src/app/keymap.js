@@ -218,6 +218,8 @@ export const COMMAND = {
 for (const id of ['rect', 'circle', 'line', 'center-rect', 'rect3', 'circle2', 'circle3', 'arc3', 'arc', 'polygon', 'spline', 'cv', 'tangent-arc', 'ellipse', 'ellipse3']) COMMAND[id].k ??= 'knife';
 
 /** Everything the palette (F) lists, with its key for display. Tools come from tools.js. */
+import { SHADERS } from './shading.js';
+
 export const ACTIONS = {
     'view:front': 'View front', 'view:right': 'View right', 'view:top': 'View top',
     'view:back': 'View back', 'view:left': 'View left', 'view:bottom': 'View bottom',
@@ -243,9 +245,11 @@ export const ACTIONS = {
     'draw:ellipse3': 'Three point ellipse', 'draw:tangent-arc': 'Tangent arc', 'draw:spiral': 'Spiral', 'draw:cv': 'Control point curve', 'draw:tangent-circle': 'Tangent circle', 'split': 'Split segment (split curve at point)', 'cut-curve': 'Cut curve', 'bridge-edge': 'Bridge edge', 'align-surface': 'Edge align (align surface)', 'project-align': 'Project align', 'align-curve': 'Align curve', 'constrained-surface': 'Constrained surface', 'polysplines': 'PolySplines (mesh to spline surface)', 'edit-cage': 'Edit PolySplines cage', 'square': 'Square (four-sided surface)', 'xnurbs': 'xNURBS (fill a boundary, quad sided)', 'measure:distance': 'Measure distance', 'measure:radius': 'Measure radius', 'measure:continuity': 'Measure continuity', 'view:curvature': 'Toggle curvature', 'view:surface-curvature': 'Toggle surface curvature', 'view:zebra': 'Shader: vertical zebra', 'view:draft': 'Shader: draft angle', 'join': 'Join curves or sheets', 'unjoin:curves': 'Unjoin curves', 'unjoin:faces': 'Unjoin faces', 'unjoin:pieces': 'Unjoin shells', 'trim': 'Trim curves', 'explode': 'Explode curve', 'reverse': 'Reverse curve', 'rebuild': 'Rebuild curve or face', 'insert-knot': 'Insert knot', 'raise-degree': 'Raise curve or surface degree', 'remove-nominal': 'Remove nominal surface', 'subdivide': 'Subdivide curve or surface', 'complete-edge': 'Complete edge', 'deform-curve': 'Deform', 'create-instance': 'Create instance', 'realize-instance': 'Realize instances', 'convert-vertex': 'Convert vertex', 'unify': 'Delete redundant topology', 'slot': 'Slot', 'boundary-edges': 'Find boundary edges', 'remove-fillets': 'Remove fillets from shell', 'isoparam': 'Isoparam', 'match-face': 'Match face', 'untrim': 'Untrim', 'unwrap': 'Unwrap face', 'section': 'Section analysis', 'place': 'Place', 'copy': 'Copy', 'paste': 'Paste in place', 'copy-place': 'Copy with placement', 'paste-place': 'Paste with placement', 'dimension': 'Dimension', 'text': 'Text', 'slide': 'Slide curve or surface CV', 'reverse-sheet': 'Reverse sheet', 'align-vertex': 'Vertex align', 'extend': 'Extend curve',
     'undo': 'Undo', 'redo': 'Redo', 'file:new': 'New', 'file:new-window': 'New window', 'file:open': 'Open…', 'file:save': 'Save',
     'file:save-as': 'Save as…', 'file:save-version': 'Quick save version', 'file:save-startup': 'Save as startup scene', 'file:reset-startup': 'Reset startup scene', 'file:export': 'Export…', 'file:recent': 'Recent files', 'app:quit': 'Quit', 'app:preferences': 'Preferences', 'app:menu': 'File menu (P-Menu)',
-    'radial:selection-mode': 'Radial menu: selection mode', 'radial:viewport-settings': 'Radial menu: viewport settings',
+    'radial:selection-mode': 'Radial menu: selection mode', 'radial:viewport-settings': 'Radial menu: viewport settings', 'radial:display-mode': 'Radial menu: display mode', 'shader:options': 'Shader options',
     'export:step': 'Export STEP', 'export:iges': 'Export IGES', 'export:mesh': 'Export mesh (OBJ, STL)', 'export:drawing': 'Export drawing (SVG, DXF)', 'import:step': 'Import (STEP, IGES, DXF)',
 };
+// One action per shader mode (the display-mode radial menu, the palette, keys of your own).
+for (const s of SHADERS) ACTIONS[`shader:${s.id}`] = `Shader: ${s.name}`;
 
 // The keys in use: the defaults until the app hands over the user's own (useKeys).
 let current = VIEWPORT;

@@ -19044,7 +19044,7 @@ export async function mount(root, backend) {
   /** Run a named action (keymap.js); returns false for names it doesn't know. */
   async function doAction(a) {
     const [kind, arg] = a.split(':');
-    if (!['select', 'view', 'plane', 'sources', 'sidebar', 'layout', 'grid', 'snap', 'constraints', 'overlays', 'undo', 'redo', 'app', 'radial'].includes(kind)) keepSources();
+    if (!['select', 'view', 'plane', 'sources', 'sidebar', 'layout', 'grid', 'snap', 'constraints', 'overlays', 'undo', 'redo', 'app', 'radial', 'shader'].includes(kind)) keepSources();
     switch (kind) {
       case 'sources': selectSources(arg === 'forward' ? 1 : -1); return true;
       case 'measure': await startTool(arg === 'radius' ? 'measure-radius' : arg === 'continuity' ? 'measure-continuity' : 'measure-distance'); return true;
@@ -19195,6 +19195,14 @@ export async function mount(root, backend) {
         else setPlane({ origin: new THREE.Vector3(), normal: UP, name: 'XY' });
         return true;
       case 'radial': openRadial(arg); return true;
+      case 'shader':
+        // One action per shader mode (the display-mode radial menu); options opens their section.
+        if (arg === 'options') {
+          const focus = document.documentElement.dataset.layout === 'focus', btn = root.querySelector('[data-fpop="shade"]');
+          if (focus && btn) openFpop('shade', btn);
+          else { const d = sectionTitled('SHADER MODE'); root.querySelector('.w3d').classList.remove('no-right'); syncDrawers(); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } }
+        } else if (SHADERS.some(x => x.id === arg)) { view.shader = arg; view.render = false; applyView(); toast(`SHADER: ${shader(arg).name.toUpperCase()}`); }
+        return true;
       case 'app':
         if (arg === 'preferences') openPrefs();
         else if (arg === 'quit') { if (backend.quit) backend.quit(); else toast('CLOSE THE TAB TO QUIT'); }
@@ -19783,14 +19791,23 @@ export async function mount(root, backend) {
       const b = document.createElement('button');
       b.className = 'radial-item';
       b.style.transform = `translate(calc(${dx}px - 50%), calc(${dy}px - 50%))`;
-      b.innerHTML = icon(it.icon) || `<b>${shortLabel(it)}</b>`;
+      // A shader's slice shows its swatch; the slice of what is on now carries a mark.
+      const sh = it.command.startsWith('shader:') ? SHADERS.find(x => `shader:${x.id}` === it.command) : null;
+      b.innerHTML = icon(it.icon) || (sh ? `<i class="radial-swatch" style="background: ${sh.swatch}"></i>` : `<b>${shortLabel(it)}</b>`);
       b.title = it.label;
+      b.toggleAttribute('data-on', radialOn(it.command));
       b.onpointerenter = () => hotRadial(i);
       b.onclick = () => runRadial(i);
       host.append(b);
     });
     host.hidden = false;
     hotRadial(-1);
+  }
+  /** Whether what radial item `command` turns on is on now (its slice is marked). */
+  function radialOn(command) {
+    if (command.startsWith('shader:')) return !view.render && view.shader === command.slice(7);
+    return ({ 'view:render': view.render, 'view:xray': view.xray, 'view:edges': view.edges, 'view:faces': view.faces, 'view:curves': view.curves, 'view:ortho': camera?.isOrthographicCamera })[command] === true
+      || (command.startsWith('mode:') && sel.modes.size === 1 && sel.modes.has(command.slice(5)));
   }
   function hotRadial(i) {
     if (!radial) return;

@@ -18,3 +18,9 @@ Additions to `live-editing.md` from the Skeema promo round (2026-12-11). All bey
 ## Rows on a seam node (beyond parity)
 
 - A seam link's menu (its badge, or its row in NODES) has **ROWS AUTO / +1 / +2 / +3**: how many rows of control points past the ones its continuity needs the seam may move when it follows, less and less (the link's `blend`, the same number as Align Surface's Blend extra rows, which the dialog already had). It takes effect the next time the seam is met again; a seam that already holds is not moved. Skeema's align node calls this Rows.
+
+## Display-mode radial menu (ours; Plasticity loads radial menus from files)
+
+- A third shipped radial menu, **Display mode** (`radial:display-mode`, in the F palette; right-click it there to set a key): shader slices shown as their swatches (Ceramic dark, Metal carpaint, Dark shiny, Zebra, Reflection zebra, Isophote, Gaussian curvature), Render, X-ray, Edges and **Shader options** (Classic opens the SHADER MODE section, Focus its shading popover). The slice of what is on now carries a green ring, in every radial menu (selection modes and view toggles too).
+- New actions `shader:<id>` for every shader mode and `shader:options`, usable in radial menu files and as keys.
+- Parity: Plasticity ships Selection mode and Viewport settings and loads others from JSON; this menu's contents and the on-mark are ours (after Skeema's display ring). No default key, so nothing of Plasticity's is displaced.
