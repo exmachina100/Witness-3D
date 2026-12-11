@@ -121,6 +121,7 @@ import { formatLength, fromUnit, parseAngle, parseLength, showLength, showMass, 
 import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
 import { KEY_DEFAULTS, SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
+import { WebGPURendered } from './webgpuRender.js';
 import { mountInstruments } from './studio/instruments.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, WEAR_DEFAULTS, WEAR_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, presetCredit, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
@@ -507,7 +508,7 @@ const SHELL = `
         ${[['exposure', 'EXPOSURE', 0.1, 4, 0.05, 'Brightness of the picture.'], ['bloom', 'BLOOM', 0, 1, 0.05, 'Glow around the brightest points.'], ['sharpen', 'SHARPEN', 0, 1, 0.05, 'Sharper edges and texture.'], ['vignette', 'VIGNETTE', 0, 1, 0.05, 'Darker corners.'], ['grain', 'GRAIN', 0, 1, 0.05, 'Film grain.']].map(([k, label, lo, hi, step, tip]) => `<div class="field" data-shade-for="rendered traced"><label for="w3d-fin-${k}">${label}</label><input id="w3d-fin-${k}" data-fin="${k}" type="range" min="${lo}" max="${hi}" step="${step}" value="${FINISH_DEFAULTS[k]}" title="${tip}"></div>`).join('')}
         <div class="field"><label for="w3d-ao-radius">AO RADIUS</label><input id="w3d-ao-radius" data-id="ao-radius" type="range" min="1" max="60" step="1" value="15" title="Reach of the ambient occlusion shadow."></div>
         <div class="field"><label for="w3d-ao-falloff">AO FALLOFF</label><input id="w3d-ao-falloff" data-id="ao-falloff" type="range" min="0.05" max="1" step="0.05" value="0.5" title="Fade of the ambient occlusion shadow. A lower value gives a tighter shadow."></div>
-        <button data-id="render-reset" class="wide" title="Reset rotation, intensity, AO radius and AO falloff.">RESET TO DEFAULT</button>
+        <button data-id="render-reset" class="wide" title="Reset to default">RESET TO DEFAULT</button>
       </div>
       <div class="stepper"><span>GRID</span><button data-id="grid-dec" aria-label="Smaller grid step">−</button><input data-id="grid" type="number" min="0.001" max="1000" step="any" value="2.5" title="Snap to grid size, in millimetres (type a size, or step with − and +)" aria-label="Snap to grid size"><button data-id="grid-inc" aria-label="Larger grid step">+</button></div>
         </div>
@@ -1734,7 +1735,7 @@ export function plasticityInspector(root) {
   const camReset = document.createElement('button');
   camReset.dataset.id = 'camera-reset';
   camReset.className = 'wide';
-  camReset.title = 'Field of view and squish back to their defaults';
+  camReset.title = 'Reset to default';
   camReset.textContent = 'RESET TO DEFAULT';
   const camera = inspectorSection('CAMERA', q('[data-id="fov"]')?.parentElement, q('[data-id="fov-value"]'), q('[data-id="squish"]')?.parentElement, q('[data-id="squish-value"]'), q('[data-id="cam-select"]')?.parentElement, q('[data-id="dof"]')?.parentElement, q('[data-id="dof-fstop"]')?.parentElement, camReset);
   const gridStep = q('[data-id="grid"]')?.parentElement;
@@ -1752,7 +1753,7 @@ export function plasticityInspector(root) {
     + `<label class="field"><span>MASS</span><select data-id="units-mass" title="Mass unit for the selection's and the materials' mass">${[['g', 'GRAM'], ['kg', 'KILOGRAM'], ['oz', 'OUNCE'], ['lb', 'POUND']].map(([u, name]) => `<option value="${u}">${name}</option>`).join('')}</select></label>`
     + `<label class="field"><span>GRID SIZE</span><input data-id="units-grid-size" type="number" min="10" max="100000" step="10" value="400" title="How far the grid reaches across, in millimetres"></label>`
     + `<label class="field"><span>LINE EVERY</span><input data-id="units-line-every" type="number" min="1" max="100" step="1" value="10" title="A major grid line every this many grid steps"></label>`
-    + `<button data-id="units-reset" class="wide" title="Length, mass, grid size and line spacing back to their defaults">RESET TO DEFAULT</button>`;
+    + `<button data-id="units-reset" class="wide" title="Reset to default">RESET TO DEFAULT</button>`;
   const units = inspectorSection('UNITS', unitsBox);
   const snapping = q('[data-id="snapping"]')?.closest('details');
   // Snapping as Plasticity's panel has it: Object snapping, then the Object snaps one per kind,
@@ -2005,6 +2006,12 @@ export function iconOnlyButton(b) {
   if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', name);
   b.classList.remove('lbl');
   b.classList.add('io');
+  // The motion it makes on hover in Focus (the bar's families): what the button does.
+  const w = words.toLowerCase();
+  b.dataset.m ??= /reset|undo|redo/.test(w) ? 'history' : /cancel|discard|delete|remove|clear|stop/.test(w) ? (/stop/.test(w) ? 'stop' : 'edit')
+    : /^ok|finish|run|keep|save|set|new|add|more|fewer/.test(w) ? (/run/.test(w) ? 'play' : 'solid') : /load|export|import|swap|duplicate/.test(w) ? 'copy'
+    : /pick|origin|pivot|guide/.test(w) ? 'move' : /material/.test(w) ? 'surface' : /preferences|key/.test(w) ? 'shade' : /ask/.test(w) ? 'ask' : 'view';
+  if (/redo/.test(w)) b.dataset.k = 'redo';
   return true;
 }
 function iconOnlyButtons(root) {
@@ -2340,15 +2347,28 @@ export async function mount(root, backend) {
     }
   }
   /** Apply a node: the result stays as it is and no longer follows. */
-  function applyNodes(list) {
+  async function applyNodes(list) {
     if (!list.length) return;
+    // A Loft or Sweep joined into a body keeps the body as it was before: no longer needed.
+    const bases = [...new Set(list.map(l => l.options?.base).filter(b => b != null && bodyOf(b)))];
     for (const l of list) links.drop(l);
+    if (bases.length) {
+      try { await showScene(await backend.deleteBodies(bases)); record(`DELETE ${bases.map(label).join(' ')}`, bases[0], label(bases[0])); } catch (e) { toast(say(e)); }
+    }
     toast(list.length > 1 ? `${list.length} NODES APPLIED` : 'NODE APPLIED');
     lightNode(null); drawConstraintMarks(); drawOverlays(); seamBar(); renderNodes();
   }
   /** Delete nodes: unlinked, and the bodies they made deleted (one undo step). */
   async function deleteNodes(list) {
     if (!list.length) return;
+    // A Loft or Sweep joined into a body: deleting it puts the body back as it was before.
+    const joined = list.filter(l => l.options?.base != null && bodyOf(l.options.base) && bodyOf(l.out.body));
+    list = list.filter(l => !joined.includes(l));
+    for (const l of joined) {
+      links.drop(l);
+      try { await showScene(await backend.adoptBody({ into: l.out.body, from: l.options.base })); record(`REMOVE ${LINK_NAMES.form} FROM ${label(l.out.body)}`, l.out.body); } catch (e) { toast(say(e)); }
+    }
+    if (!list.length) { lightNode(null); drawConstraintMarks(); seamBar(); renderNodes(); selectionChanged({ quiet: true }); return; }
     const made = [...new Set(list.filter(l => !holdsOnly(l) && l.out.body != null && bodyOf(l.out.body)).map(l => l.out.body))];
     for (const l of list) links.drop(l);
     lightNode(null);
@@ -2382,7 +2402,7 @@ export async function mount(root, backend) {
       const text = nodeText(l, role), only = holdsOnly(l);
       li.innerHTML = `<i class="ndot" aria-hidden="true"></i><button class="nname" title="${text}: click for its options${role === 'in' ? ' (this body feeds it)' : ''}">${text}</button>`
         + `<button class="nbtn" data-nact="apply" title="Apply: keep the shape and remove the link" aria-label="Apply node">${icon('apply')}</button>`
-        + `<button class="nbtn" data-nact="delete" title="${only ? 'Remove the link. The sheet keeps its shape.' : `Delete the node and ${label(l.out.body)}, which it made`}" aria-label="Delete node">${icon('delete')}</button>`;
+        + `<button class="nbtn" data-nact="delete" title="${l.options?.base != null ? `Delete the node. ${label(l.out.body)} goes back to its shape before.` : only ? 'Remove the link. The sheet keeps its shape.' : `Delete the node and ${label(l.out.body)}, which it made`}" aria-label="Delete node">${icon('delete')}</button>`;
       li.onpointerenter = () => lightNode(l);
       li.onpointerleave = () => lightNode(null);
       li.querySelector('.nname').onclick = e => { e.stopPropagation(); linkMenu(e, l); };
@@ -2817,6 +2837,20 @@ export async function mount(root, backend) {
     }
     // Distance: the same share of the path as it is now.
     if (path && distance != null) full.pathCurve = curvePart(curveById(ids[regions]), distance);
+    // Into a body (Union, Difference, Intersect): the body as it was before (kept, disabled, as
+    // `base`) copied, the new shape joined into the copy, and the copy put in the body's place.
+    if (l.options.base != null) {
+      if (!bodyOf(l.options.base)) throw new Error('the body as it was before is gone');
+      const { ids: [copy] } = await backend.duplicateBodies([l.options.base]);
+      let steps = 1;
+      try {
+        const made = await backend.commitForm({ ...full, replace: undefined, target: copy, op: l.options.op });
+        steps++;
+        await showScene(await backend.adoptBody({ into: l.out.body, from: made.id ?? copy }));
+        steps++;
+      } catch (e) { let list; for (let i = 0; i < steps; i++) list = await backend.undo(); await showScene(list); throw e; }
+      return { text: `${String(req.kind ?? 'form').toUpperCase()} ${l.options.op.toUpperCase()}`, steps };
+    }
     const { scene: list } = await backend.commitForm(full);
     await showScene(list);
     return `${String(req.kind ?? 'form').toUpperCase()}`;
@@ -4078,6 +4112,15 @@ export async function mount(root, backend) {
     new THREE.CubeCamera(0.05, 100, target).update(renderer, environmentRoom(id));
     return (traceEnvs[id] = target.texture);
   }
+  /** Drops the environments drawn on the GPU so they are drawn again (after a GPU failure). */
+  function resetLitTextures() {
+    for (const k of Object.keys(envMaps)) { if (k !== 'hdr') { envMaps[k].dispose?.(); delete envMaps[k]; } }
+    for (const k of Object.keys(traceEnvs)) delete traceEnvs[k];
+    pmrem?.dispose(); pmrem = null;
+    viewRender?.disposeComposer();
+    viewRender?.restart();
+    applyView();
+  }
   function environmentRoom(id) {
     return lightingScene(id);
   }
@@ -4187,15 +4230,57 @@ export async function mount(root, backend) {
   /** The next frame drawn, as a PNG no longer than `size` px (as drawn: Rendered and Path traced included). */
   const nextFramePng = size => new Promise(ok => frameWaiters.push(() => ok(canvasPng(canvas, size))));
   const nextFrame = () => new Promise(ok => frameWaiters.push(ok));
+  // Rendered on WebGPU (Preferences > Performance > RENDERED WITH): loaded the first time it is asked
+  // for; until then, and if it fails, Rendered draws on WebGL as before.
+  let webgpu = null;
+  function webgpuFor() {
+    if (prefs.performance?.renderer !== 'webgpu') return null;
+    if (!webgpu) {
+      webgpu = new WebGPURendered();
+      webgpu.load().then(ok => { if (!ok) { webgpu.told = true; toast(`WEBGPU NOT AVAILABLE · ${webgpu.reason} · RENDERED USES WEBGL`); } });
+    }
+    if (webgpu.state === 'failed' && !webgpu.told) {
+      webgpu.told = true;
+      toast(`WEBGPU STOPPED · ${webgpu.reason} · RENDERED USES WEBGL`);
+      // A GPU that failed under WebGPU can take WebGL's drawn textures with it: make the environments again.
+      resetLitTextures();
+    }
+    return webgpu.state === 'ready' ? webgpu : null;
+  }
+  function gpuLook(gpu) {
+    const id = view.environment;
+    const env = id === 'hdr' && hdrSource ? gpu.environment('hdr', { image: hdrSource }) : gpu.environment(id === 'hdr' ? 'studio' : id, { room: () => environmentRoom(id === 'hdr' ? 'studio' : id) });
+    return {
+      environment: env, envIntensity: view.envIntensity, envRotation: scene.environmentRotation,
+      background: view.background === 'environment' ? env : litBackground(), backgroundBlur: scene.backgroundBlurriness,
+      exposure: view.finish?.exposure ?? 1,
+    };
+  }
+  /** What Path traced lights the scene with. */
+  function traceArgs() {
+    return { env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness, dof: dofNow() };
+  }
+  // Path traced is made ready while Rendered stays still for a short time, so the first traced
+  // picture comes sooner. Off: Preferences > Performance.
+  function warmTraced() {
+    if (prefs.performance?.prepareTraced === false || cmd || pointerHeld || viewRender.stillFor() < 1500) return;
+    viewRender.warmTracer(camera, traceArgs());
+  }
   /** Draws Rendered or Path traced; false when the mode is drawn the usual way (or fell back). */
   function drawShading() {
     if (!viewRender) return false;
     const mode = shadingOf(view);
     const out = $('shade-samples');
     if (mode !== 'traced' && out && !out.hidden) out.hidden = true;
-    if (mode === 'rendered') return viewRender.renderRendered(camera, { dof: dofNow() });
+    if (mode === 'rendered') {
+      const gpu = webgpuFor();
+      if (gpu && viewRender.renderGpu(camera, gpu, gpuLook(gpu))) return true;
+      const drawn = viewRender.renderRendered(camera, { dof: dofNow() });
+      warmTraced();
+      return drawn;
+    }
     if (mode !== 'traced') return false;
-    const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness, dof: dofNow() });
+    const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, ...traceArgs() });
     if (out) {
       const text = viewRender.tracerState === 'ready' ? `${viewRender.samples ?? 0}/${viewRender.maxSamples}` : viewRender.tracerState === 'loading' ? '…' : '';
       if (out.textContent !== text) out.textContent = text;
@@ -5029,6 +5114,9 @@ export async function mount(root, backend) {
     // An extended sheet edited by hand is no longer its link's start sheet carried on: let go.
     if (typeof entry.id === 'number' && !entry.local && !entry.live) {
       for (const l of links.links.filter(l => l.kind === 'extend-sheet' && l.out.body === entry.id)) { links.drop(l); toast('EXTEND SHEET LINK LET GO: THE SHEET WAS EDITED'); }
+      // A Loft or Sweep joined into a body is made again from the body as it was before: an edit
+      // by hand would be lost, so the link lets go.
+      for (const l of links.links.filter(l => l.kind === 'form' && l.options?.base != null && l.out.body === entry.id)) { links.drop(l); toast('LIVE LINK LET GO: THE BODY WAS EDITED'); }
     }
     if (typeof entry.id === 'number' && !entry.constrained) {
       const due = constraints.bodyEdited(entry.id);
@@ -5148,6 +5236,7 @@ export async function mount(root, backend) {
       ['NEW SUBGROUP WITH SELECTION', () => { const { ids, groups } = picked(); orgOp(`SUBGROUP IN ${g.name}`, () => { const n = org.makeGroup(ids, undefined, groups); if (n) { n.parent = g.id; g.open = true; } }); renderOutliner(); }, none],
       ['MOVE SELECTED ITEMS TO ROOT', () => { orgOp('MOVE TO TOP', () => org.removeFromGroup(some.ids, some.groups)); renderOutliner(); }, none],
       ['SELECT ALL', () => selectKeys(all())],
+      ['CREATE INSTANCE', () => { sel.clear(); sel.add({ kind: 'group', id: g.id }); createInstances(); }],
       ['ADD MATERIAL', () => { selectKeys(all()); startTool('material'); }, !all().length],
       ['REMOVE MATERIAL', () => { selectKeys(all()); removeMaterial(); }, !all().some(k => materialOf.has(k))],
       null,
@@ -6274,16 +6363,35 @@ export async function mount(root, backend) {
   async function createInstances() {
     const ids = sel.list('solid').map(s => s.body).filter(id => bodyMesh(id));
     const curves = sel.curves.filter(curveById);
-    if (!ids.length && !curves.length) return toast('SELECT A SOLID, SHEET OR CURVE TO INSTANCE');
+    // A group (manual: "Select a group in the Outliner ... run Create Instance"): one instance of the
+    // whole group, which sits outside the group. Here it is an instance of each member with one
+    // shared pivot (the group's centre) and one set number, so the set moves, turns and scales as one.
+    const roots = sel.groups.filter(g => org.group(g) && !sel.groups.some(o => o !== g && org.within(g, o)));
+    const sets = roots.map(g => {
+      const keys = org.allMembers(g, allObjectKeys());
+      return { name: org.group(g).name, bodies: keys.filter(k => typeof k === 'number' && bodyMesh(k)), curves: keys.filter(k => typeof k === 'string' && curveById(curveKeyId(k))).map(curveKeyId) };
+    }).filter(m => m.bodies.length || m.curves.length);
+    if (!ids.length && !curves.length && !sets.length) return toast('SELECT A SOLID, SHEET, CURVE OR GROUP TO INSTANCE');
     if (cmd) await finish();
     let last = null;
     const was = JSON.stringify(instances);
+    for (const m of sets) {
+      const box = new THREE.Box3();
+      for (const id of m.bodies) box.expandByObject(bodyMesh(id));
+      for (const id of m.curves) { const cv = curveById(id), f = curveFrame(cv); for (const q of curve2d(cv)) box.expandByPoint(lift(f, q)); }
+      const centre = box.getCenter(new THREE.Vector3()).toArray(), set = nextInstance;
+      for (const id of m.bodies) instances.push(last = { ...newInstance(nextInstance++, id, centre), set, of: m.name });
+      for (const id of m.curves) instances.push(last = { ...newInstance(nextInstance++, id, centre), curve: true, set, of: m.name });
+    }
+    const inSet = new Set(sets.flatMap(m => m.bodies)), curveInSet = new Set(sets.flatMap(m => m.curves));
     for (const id of ids) {
+      if (inSet.has(id)) continue;
       const centre = new THREE.Box3().setFromObject(bodyMesh(id)).getCenter(new THREE.Vector3());
       last = newInstance(nextInstance++, id, centre.toArray());
       instances.push(last);
     }
     for (const id of curves) {
+      if (curveInSet.has(id)) continue;
       const cv = curveById(id), f = curveFrame(cv);
       const centre = new THREE.Box3().setFromPoints(curve2d(cv).map(p => lift(f, p))).getCenter(new THREE.Vector3());
       last = { ...newInstance(nextInstance++, id, centre.toArray()), curve: true };
@@ -6297,7 +6405,9 @@ export async function mount(root, backend) {
   function startInstance(id, { fresh = false, was = null } = {}) {
     const n = instances.find(m => m.id === id);
     if (!n) return;
-    const before = JSON.parse(JSON.stringify(n));
+    // An instance of a group: every instance of its set stands as this one does.
+    const mates = () => n.set !== undefined ? instances.filter(m => m.set === n.set) : [n];
+    const before = JSON.parse(JSON.stringify(mates()));
     const handle = new THREE.Object3D();
     const place = () => {
       handle.position.fromArray(n.position);
@@ -6315,6 +6425,7 @@ export async function mount(root, backend) {
       n.quaternion = handle.quaternion.clone().normalize().toArray();
       // Uniform only: take whichever component the drag changed.
       n.scale = Math.max(0.001, handle.scale.toArray().reduce((a, b) => Math.abs(b - n.scale) > Math.abs(a - n.scale) ? b : a, n.scale));
+      for (const m of mates()) if (m !== n) { m.position = [...n.position]; m.quaternion = [...n.quaternion]; m.scale = n.scale; }
       show();
     });
     scene.add(tc.getHelper());
@@ -6331,7 +6442,7 @@ export async function mount(root, backend) {
       place();
       drawInstances();
       const at = toUser(n.position).map(fmt).join(' ');
-      $('in-hint').textContent = `INSTANCE OF ${masterLabel(n)} · READ-ONLY · AT ${at}${n.scale !== 1 ? ` · ×${n.scale.toFixed(3)}` : ''}`;
+      $('in-hint').textContent = `INSTANCE OF ${n.set !== undefined ? `${String(n.of ?? 'GROUP').toUpperCase()} · ${mates().length} OBJECTS` : masterLabel(n)} · READ-ONLY · AT ${at}${n.scale !== 1 ? ` · ×${n.scale.toFixed(3)}` : ''}`;
       setState('updated');
     }
     c.mode = mode;
@@ -6348,8 +6459,9 @@ export async function mount(root, backend) {
       return true;
     };
     c.duplicate = () => {
-      const copy = { ...JSON.parse(JSON.stringify(n)), id: nextInstance++ };
-      instances.push(copy);
+      const set = nextInstance;
+      let copy = null;
+      for (const m of mates()) { const made = { ...JSON.parse(JSON.stringify(m)), id: nextInstance++, ...(m.set !== undefined ? { set } : {}) }; instances.push(made); if (m === n) copy = made; }
       endCmd('committed');
       drawInstances();
       renderOutliner();
@@ -6357,7 +6469,8 @@ export async function mount(root, backend) {
       toast(`${instanceLabel(copy.id)} · ANOTHER INSTANCE OF ${masterLabel(n)}`);
     };
     c.remove = () => {
-      instances = instances.filter(m => m.id !== id);
+      const gone = new Set(mates().map(m => m.id));
+      instances = instances.filter(m => !gone.has(m.id));
       endCmd('committed');
       drawInstances();
       renderOutliner();
@@ -6405,8 +6518,8 @@ export async function mount(root, backend) {
       renderOutliner();
     };
     c.abort = () => {
-      if (fresh) instances = instances.filter(m => m.id !== id);
-      else Object.assign(n, before);
+      if (fresh) { const gone = new Set(mates().map(m => m.id)); instances = instances.filter(m => !gone.has(m.id)); }
+      else for (const was of before) { const m = instances.find(x => x.id === was.id); if (m) Object.assign(m, was); }
       drawInstances();
       endCmd('cancelled');
       renderOutliner();
@@ -8099,31 +8212,43 @@ export async function mount(root, backend) {
     // round reaches where it meets its neighbours.
     clearTimeout(c.seamTimer);
     hideReadout();
-    if (v > 0 && !more.length && backend.previewSeams && prefs.commands.liveLinks) c.seamTimer = setTimeout(() => filletReadout(c, body, n, v), 350);
+    if (backend.previewSeams && prefs.commands.liveLinks) {
+      const parts = [{ id: c.body, edges: c.edges, shown: body }, ...(c.others ?? []).map((o, i) => ({ id: o.body, edges: o.edges, shown: more[i] }))];
+      c.seamTimer = setTimeout(() => filletReadout(c, parts, n, v), 350);
+    }
   }
   /**
-   * Measure the previewed fillet's rails (the edges where the round meets the faces beside it):
-   * the worst gap, angle and curvature difference, shown on that rail as the seam readout. The
-   * rails are the preview's edges lying about a radius from a picked edge and about as long.
+   * Measure the previewed fillet's or chamfer's rails (the edges where it meets the faces beside
+   * it) on every body it is on: the worst gap, angle and curvature difference, shown on that rail
+   * as the seam readout. The rails are each preview's edges lying about the setback from a picked
+   * edge (the radius, a chamfer's two distances, a variable point's size) and about as long.
    */
-  async function filletReadout(c, body, n, v) {
-    const orig = bodyOf(c.body);
-    if (!orig || cmd !== c || n !== c.sent) return;
-    const picked = c.edges.map(e => edgeMark(orig.edges[e] ?? [])).filter(Boolean);
+  async function filletReadout(c, parts, n, v) {
+    if (cmd !== c || n !== c.sent) return;
+    const size = Math.abs(v), sizes = [1];
+    if (v < 0 && c.chamferShape !== 'apex') sizes.push(Math.tan(c.angle * DEG));
+    if (v > 0 || (v < 0 && c.chamferShape !== 'apex')) for (const p of c.vars) sizes.push(p.scale);
+    const lo = size * Math.min(...sizes), hi = size * Math.max(...sizes);
     const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-    const rails = body.edges.map((e, i) => ({ i, m: edgeMark(e) })).filter(x => x.m && picked.some(p => { const d = far(x.m.mid, p.mid); return d > 0.3 * v && d < 1.6 * v && Math.abs(x.m.length - p.length) < 0.3 * p.length + 2 * v; })).slice(0, 6);
     const tol = { g0: 0.01, g1: 0.5, g2: 5, g3: 5 }, rank = { none: 0, G0: 1, G1: 2, G2: 3, G3: 3 };
-    let worst = null;
-    for (const r of rails) {
-      let s;
-      try { s = await checkSeam(backend, { body: 'preview', edge: r.i }, { n: 16, tol, g3: false }); } catch { continue; }
-      if (cmd !== c || n !== c.sent) return;
-      if (!worst || rank[s.level] < rank[worst.s.level] || (rank[s.level] === rank[worst.s.level] && s.worst.angle > worst.s.worst.angle)) worst = { s, at: r.m.mid };
+    let worst = null, seen = 0;
+    for (const { id, edges, shown } of parts) {
+      const orig = bodyOf(id);
+      if (!orig || !shown) continue;
+      const picked = edges.map(e => edgeMark(orig.edges[e] ?? [])).filter(Boolean);
+      const rails = shown.edges.map((e, i) => ({ i, m: edgeMark(e) })).filter(x => x.m && picked.some(p => { const d = far(x.m.mid, p.mid); return d > 0.3 * lo && d < 1.6 * hi && Math.abs(x.m.length - p.length) < 0.3 * p.length + 2 * hi; })).slice(0, 6);
+      for (const r of rails) {
+        if (seen++ >= 12) break;
+        let s;
+        try { s = await checkSeam(backend, { body: `preview:${id}`, edge: r.i }, { n: 16, tol, g3: false }); } catch { continue; }
+        if (cmd !== c || n !== c.sent) return;
+        if (!worst || rank[s.level] < rank[worst.s.level] || (rank[s.level] === rank[worst.s.level] && s.worst.angle > worst.s.worst.angle)) worst = { s, at: r.m.mid };
+      }
     }
     if (!worst || cmd !== c || n !== c.sent) return;
-    const w = worst.s.worst;
-    showReadout({ level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0, at: worst.at });
-    readout.el.textContent = `FILLET · ${readoutText({ level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0 })}`;
+    const w = worst.s.worst, seam = { level: worst.s.level === 'none' ? null : worst.s.level, gap: w.gap, angle: w.angle, bend: w.g2 ?? 0 };
+    showReadout({ ...seam, at: worst.at });
+    readout.el.textContent = `${v < 0 ? 'CHAMFER' : 'FILLET'} · ${readoutText(seam)}`;
   }
 
   /**
@@ -18707,7 +18832,7 @@ export async function mount(root, backend) {
     c.hint = hint;
     c.onSelection = () => drawOverlays();
     c.key = action => {
-      if (action === 'live') { c.live = !c.live; liveChip(); toast(c.live ? 'LIVE: THE SHAPE FOLLOWS ITS CURVES (NEW BODY ONLY)' : 'LIVE OFF'); return true; }
+      if (action === 'live') { c.live = !c.live; liveChip(); toast(c.live ? 'LIVE: THE SHAPE FOLLOWS ITS CURVES' : 'LIVE OFF'); return true; }
       // A and Shift+T, as in Plasticity: the pointer sets the angle (round the axis) or the wall
       // thickness (how far it moves from where the key was pressed); a click keeps it. Before the
       // axis is placed, they type the value instead.
@@ -19052,15 +19177,22 @@ export async function mount(root, backend) {
     const req = formRequest(c);
     if (!req) return endCmd('cancelled');
     try {
-      const { id, scene: list } = await backend.commitForm(req);
+      // LIVE into a body: the body as it was before kept as a disabled copy, so the link can make
+      // the boolean again (one history step with the commit).
+      const into = c.live && req.op !== 'new' && !req.keep && req.target != null && backend.duplicateBodies && backend.adoptBody;
+      const base = into ? (await backend.duplicateBodies([req.target])).ids[0] : null;
+      let id, list;
+      try { ({ id, scene: list } = await backend.commitForm(req)); }
+      catch (e) { if (base != null) await showScene(await backend.undo()); throw e; }
       endCmd('committed');
       const what = c.id === 'revolve' ? `REVOLVE ${c.angle}°${c.thickness ? ` T ${c.thickness}` : ''}` : c.id === 'loft' ? `LOFT ×${c.regions.length}${c.guides.length ? ` · ${c.guides.length} GUIDES` : ''}` : `SWEEP${c.twist ? ` ${c.twist}°` : ''}${c.scale !== 1 ? ` ×${c.scale}` : ''}${c.guides.length ? ` · ${c.guides.length === 2 ? '2 GUIDES' : 'GUIDE'} ${c.method.toUpperCase()}` : ''}${c.align === 'parallel' ? ' · PARALLEL' : ''}${c.corner === 'round' ? ' · ROUND' : ''}`;
       // LIVE (a new body): made again in place when what it was made from changes: its curves,
       // the face it was swept or revolved from, the body edges it took as guides. A boolean into
-      // a body is not linked (the body as it was before is not kept).
-      const live = c.live && req.op === 'new';
-      if (c.live && !live) toast('LIVE LINKS A NEW LOFT, SWEEP OR REVOLVE; A BOOLEAN INTO A BODY STAYS AS IT IS');
-      record(`${what}${req.op === 'new' ? '' : ` ${req.op.toUpperCase()}`}${req.keep && req.op !== 'new' ? ' · KEEP TOOLS' : ''}${live ? ' · LIVE' : ''}`, id);
+      // a body (Union, Difference, Intersect) keeps the body as it was before as a disabled copy.
+      const live = c.live && (req.op === 'new' || base != null);
+      if (c.live && !live) toast('NOT LINKED. LIVE DOES NOT LINK A BOOLEAN THAT KEEPS ITS TOOLS (T).');
+      pushStep({ text: `${what}${req.op === 'new' ? '' : ` ${req.op.toUpperCase()}`}${req.keep && req.op !== 'new' ? ' · KEEP TOOLS' : ''}${live ? ' · LIVE' : ''}`, id, tag: label(id), sources: opSources ?? [], ...(base != null && { steps: 2 }) });
+      if (base != null) { org.setDisabled([base], true); organised(); renderOutliner(); renderTotals(); }
       await showScene(list);
       if (live) {
         const { regions, path, guides, profile, face, holes, pathCurve, ...rest } = req;
@@ -19071,7 +19203,7 @@ export async function mount(root, backend) {
         const ins = [...regions.map(r => ({ curve: [r] })), ...(path != null ? [{ curve: [path] }] : []),
           ...sent.map(g => g.key ? { body: g.body, mark: edgeMark(edgeNow(g.body, g.n)) } : { curve: [g] }),
           ...(pmark ? [{ body: c.profile.body, face: pmark }] : [])];
-        const options = { req: rest, regions: regions.length, path: path != null, guides: sent.length, ...(pathCurve && { distance: c.distance }), ...(pmark && { face: c.profile.face ? 'curved' : 'flat' }) };
+        const options = { req: rest, regions: regions.length, path: path != null, guides: sent.length, ...(pathCurve && { distance: c.distance }), ...(pmark && { face: c.profile.face ? 'curved' : 'flat' }), ...(base != null && { base, op: req.op }) };
         if (c.profile && !pmark) { toast('LIVE: THE PROFILE FACE COULD NOT BE MARKED · NOT LINKED'); ins.length = 0; }
         setTimeout(() => {
           const l = ins.length ? addLink({ kind: 'form', out: { body: id }, ins, options }) : null;
@@ -20119,6 +20251,13 @@ export async function mount(root, backend) {
     for (const b of menu.querySelectorAll('[data-recent]')) {
       const path = decodeURIComponent(b.dataset.recent);
       b.onclick = () => { closePMenu(); openFile(path); };
+      // Manual, Recent Files: "Files can be dragged into the current session". A drop on the
+      // viewport adds the file's bodies and curves to the open document.
+      if (backend.appendFile) {
+        b.draggable = true;
+        b.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-recent', path); e.dataTransfer.effectAllowed = 'copy'; };
+        b.ondragend = () => closePMenu();
+      }
       // The preview: the file's picture and where it is, beside the menu while the pointer is on its name.
       b.onpointerenter = b.onfocus = () => {
         let pv = menu.querySelector('.pm-preview');
@@ -20619,7 +20758,7 @@ export async function mount(root, backend) {
   scene.add(dropRing);
   canvas.addEventListener('dragover', e => {
     const asset = e.dataTransfer.types.includes('application/x-w3d-asset');
-    if ([...e.dataTransfer.items].some(i => i.kind === 'file') || e.dataTransfer.types.includes('application/x-w3d-material') || asset) e.preventDefault();
+    if ([...e.dataTransfer.items].some(i => i.kind === 'file') || e.dataTransfer.types.includes('application/x-w3d-material') || e.dataTransfer.types.includes('application/x-w3d-recent') || asset) e.preventDefault();
     if (!asset) return;
     const at = assetDropAt(e);
     dropRing.visible = !!at;
@@ -20638,6 +20777,8 @@ export async function mount(root, backend) {
       const at = assetDropAt(e);
       return insertAsset(asset, at?.point ?? null, at?.normal ?? null);
     }
+    const recentPath = e.dataTransfer.getData('application/x-w3d-recent');
+    if (recentPath) { e.preventDefault(); return appendFile(recentPath); }
     const f0 = [...e.dataTransfer.files].find(f => f.name.toLowerCase().endsWith(PACK_EXT));
     if (f0) { e.preventDefault(); return loadAssetPack(f0); }
     const mat = e.dataTransfer.getData('application/x-w3d-material');
@@ -21397,6 +21538,22 @@ export async function mount(root, backend) {
     await showScene(r.scene);
     toast(`IMPORTED ${file.name.toUpperCase()}`);
   }
+  /** A saved document's bodies and curves added to the open one (a recent file dropped on the viewport). One undo step. */
+  function appendFile(path) {
+    return fileAction(async () => {
+      if (!backend.appendFile) return toast('NOT IN THE BROWSER');
+      if (cmd) await finish();
+      const r = await backend.appendFile(path);
+      const name = path.split(/[\\/]/).pop().toUpperCase();
+      sel.clear();
+      record(`APPEND ${name}`, r.ids[0] ?? null, `${r.ids.length + r.curves.length} OBJECT${r.ids.length + r.curves.length === 1 ? '' : 'S'}`);
+      await showScene(r.scene);
+      if (r.curves.length) await curvesChanged(r.curves);
+      for (const id of r.ids) sel.add({ kind: 'solid', body: id });
+      selectionChanged({ quiet: true });
+      toast(`ADDED ${name}`);
+    });
+  }
   /** What the desktop's Import dialog gave: a kernel import done there, or a file's text or bytes to read here. */
   async function importPicked(r) {
     if (!r) return;
@@ -21680,6 +21837,13 @@ export async function mount(root, backend) {
     // Plasticity 2026.2: a face of the view cube turns the view to the closest matching orientation.
     // The right-click menu's named views are exact, as the numpad keys are.
     view: (name, o) => setView(name, { closest: !o?.exact }),
+    // An edge or a corner of the view cube: look from that direction, upright.
+    viewDir: d => {
+      const dir = new THREE.Vector3(...d).normalize();
+      camera.up.set(0, 1, 0);
+      const target = controls.target.clone();
+      turnTo(target, target.clone().addScaledVector(dir, camera.position.distanceTo(controls.target)), VIEW_MS);
+    },
     turn: kind => turnQuarter(kind),
     planeFromView: () => doAction('plane:view'),
     orbit: (dx, dy) => orbitBy(dx, dy),
@@ -21906,6 +22070,11 @@ export async function mount(root, backend) {
     requestAnimationFrame(place);
   }
   for (const b of $$('.fbar .fb')) b.addEventListener('animationend', () => b.classList.remove('f-ping', 'f-kick'));
+  // Icon-only panel and dialog buttons: the same kick on click and ping when switched on.
+  root.addEventListener('click', e => { const b = e.target.closest('button.io[data-m="history"]'); if (b) { b.classList.remove('f-kick'); void b.offsetWidth; b.classList.add('f-kick'); } });
+  root.addEventListener('animationend', e => { if (e.target.matches?.('button.io')) e.target.classList.remove('f-ping', 'f-kick'); });
+  new MutationObserver(ms => { for (const m of ms) { const b = m.target; if (b.matches('button.io') && b.getAttribute('aria-pressed') === 'true' && m.oldValue !== 'true') { b.classList.remove('f-ping'); void b.offsetWidth; b.classList.add('f-ping'); } } })
+    .observe(root, { subtree: true, attributes: true, attributeFilter: ['aria-pressed'], attributeOldValue: true });
   for (const b of $$('.fbar [data-m="history"]')) b.addEventListener('click', () => { b.classList.remove('f-kick'); void b.offsetWidth; b.classList.add('f-kick'); });
   // Focus bar tooltips: the name, and the key in the accent, after a short pause (the title is held
   // back while it shows, so the browser's own does not appear over it).
@@ -21915,8 +22084,9 @@ export async function mount(root, backend) {
     root.append(tip);
     let timer = 0, held = null;
     const hide = () => { clearTimeout(timer); tip.classList.remove('show'); if (held) { held.title = held.dataset.ftitle; held = null; } };
-    $('fbar').addEventListener('pointerover', e => {
-      const b = e.target.closest('.fb');
+    const over = e => {
+      const b = e.target.closest(e.currentTarget === root ? 'button.io' : '.fb');
+      if (e.currentTarget === root && (!b || !document.documentElement.matches('[data-layout="focus"]'))) return;
       if (!b || b === held) return;
       hide();
       held = b; b.dataset.ftitle = b.title; b.title = '';
@@ -21926,10 +22096,15 @@ export async function mount(root, backend) {
         if (key) { const k = document.createElement('b'); k.textContent = key; tip.append(k); }
         const r = b.getBoundingClientRect();
         tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2))}px`;
-        tip.style.top = `${r.bottom + 8}px`;
+        tip.style.top = `${r.bottom + 8 + tip.offsetHeight > innerHeight - 8 ? r.top - 8 - tip.offsetHeight : r.bottom + 8}px`;
         tip.classList.add('show');
       }, 380);
-    });
+    };
+    $('fbar').addEventListener('pointerover', over);
+    // Icon-only buttons in panels and dialogs get the same tooltip in Focus.
+    root.addEventListener('pointerover', over);
+    root.addEventListener('pointerdown', e => { if (e.target.closest('button.io')) hide(); });
+    root.addEventListener('pointerout', e => { if (held && e.target.closest('button.io') === held && !held.contains(e.relatedTarget)) hide(); });
     $('fbar').addEventListener('pointerleave', hide);
     $('fbar').addEventListener('pointerdown', hide);
   }
@@ -23139,6 +23314,7 @@ export async function mount(root, backend) {
     mcpCall: (name, args) => mcpCall(name, args ?? {}),
     setShading(id) { setShading(view, id); applyView(); return shadingOf(view); },
     get viewRender() { return viewRender },
+    get webgpu() { return webgpu },
     /** Give body `id` the library material `library` (an index into MATERIAL_LIBRARY), with optional changes. */
     setBodyMaterial(id, library, overrides) { return giveMaterial(id, library, overrides); },
     /** Lays an image on a body: { image: data URL, point, normal, size mm, angle deg, aspect h/w }. */
@@ -23153,7 +23329,7 @@ export async function mount(root, backend) {
     /** Every palette command (tests and the Focus dock audit). */
     get paletteActions() { return ENTRIES.map(e => [e.action, e.label]) },
     get curves() { return curveList },
-    get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve })) },
+    get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve, set: n.set, position: n.position })) },
     get measures() { return measures.map(m => ({ ...m, value: measureShape(m).value })) },
     get history() { return history.slice(0, history.length - undone).map(h => h.text) },
     /** Turn a sentence into a command with its preview, as the ASK box does. */

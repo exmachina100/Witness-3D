@@ -110,7 +110,7 @@ their rows rest on the 2026-11-24 reading until re-read.
   - Recent Files preview ("Hovering shows a preview with thumbnails"): the P-Menu shows a picture
     of the file and its path beside the name while the pointer is on it. The picture is made when
     the file is opened or saved here; a file from before this has no picture yet. Look of
-    Plasticity's preview is unknown (inferred). Drag of a recent file into the session: not done.
+    Plasticity's preview is unknown (inferred). Drag of a recent file into the session: done on the desktop (drag a Recent Files row onto the viewport; the file's bodies and curves come in with new ids as one undo step, `append_file`). The browser cannot open a file by its path, so its rows do not drag. The desktop command is not compiled or run in the cloud; the core `file::append` has a test.
   - Import STL, 3MF and FBX (the manual's Import table): each mesh comes in as a body of flat
     faces, a solid when the mesh is closed, named as in the file, in one undo step. STL binary and
     text; 3MF with units, build items and components; FBX through three's loader with its unit
@@ -121,9 +121,19 @@ their rows rest on the 2026-11-24 reading until re-read.
     the desktop dialog also lists SVG, OBJ, STL, 3MF and FBX.
   - Bodies of thousands of faces: edges are numbered by a middle-point key and face planes are read
     in one pass, so a 4,900 face body shows in 2 s where it took 36 s.
-  - Still differing from that re-read: the View Cube (ours is an axis ball without faces, edges
-    and corners), import of SAT / 3dm,
-    Create Instance on a group, Viewport: Toggle Meshes.
+  - View Cube faces, edges and corners (manual: a face aligns the view, an edge or a corner gives
+    an isometric view): ours stays the axis ball. The six axis balls are the faces (a click on the
+    one in front turns round, as a double-click does in Plasticity). Small dots between the balls
+    are the twelve edges and eight corners; a click looks from there. The dots show when the
+    pointer is on the ball, and a dot under an axis ball is hidden. Look differs (a ball, not a
+    cube); behaviour matches.
+  - Create Instance on a group (manual: "Select a group in the Outliner ... run Create Instance";
+    the instance sits outside the group): with a group selected, or from the group's right-click
+    menu, each member gets an instance with one shared pivot and set number, so the set moves,
+    turns, scales, duplicates and is removed as one, in one undo step. The instances list under
+    Instances. Differs: Realize takes one instance of the set at a time.
+  - Import of `.3dm` and ACIS `.sat` / `.sab` on the desktop: read by the open-source cadmpeg crates (kernel feature `rhino`, now on in the desktop build), changed to STEP text, then read and repaired as a STEP import. A box written to `.3dm` and read again keeps its volume (test `exchange.rs`). The open `.3dm` writer takes flat-sided bodies only, so Export 3dm of a round body gives an error. No real Rhino or ACIS sample file was read here, and the desktop build was not compiled in the cloud. The browser does not read these two formats.
+  - Still differing from that re-read: Viewport: Toggle Meshes.
 
 ## 1. Sketching and primitive tools
 
@@ -247,7 +257,7 @@ opencascade.js (which lacks IGES).
 |---|---|---|---|
 | STEP | import, export | `STEPControl` in both builds | Done: the desktop reads STEP and IGES; the browser reads STEP through File › Import (the whole file as one body, one undo step) and has no IGES reader in its kernel build |
 | IGES | import, export | `IGESControl` (TKDEIGES) on the desktop, through the STEP dialogs by extension | Done on the desktop: File › Import reads .igs/.iges, and Export IGES (P-Menu › Export, the palette, Suggested Commands) writes the selected solids, or every shown one, as IGES (2026-11-24; before that the command was missing from the Export list). The browser's kernel build has no IGES reader or writer, so there the command is left out and Import takes STEP, DXF and images only |
-| ACIS SAT | import, export | No open implementation | Not planned |
+| ACIS SAT | import, export | Import on the desktop through the open cadmpeg reader; no writer | Export not planned |
 | Parasolid X_T | import, export | No open implementation | Not planned |
 | DWG / DXF | DWG import (ODA) | DXF read and write in-house; DWG needs the ODA SDK | DXF drawing export done (R12, layers VISIBLE/HIDDEN/CURVES); DXF import done in both builds (File › Import): lines, polylines with bulges (as lines and arcs), circles, arcs, ellipses, splines (exact NURBS) become curves on the XY plane in mm by $INSUNITS; elliptical arcs come in as splines; blocks placed by INSERT come in too (both builds): the block's curves moved from its base point, scaled, turned, repeated in MINSERT's columns and rows, nested blocks followed, a circle scaled unevenly an ellipse and an arc scaled unevenly a smooth curve; TEXT and MTEXT come in as the outlines of their letters in the Text tool's sans font (both builds): capitals as tall as the entity's height, placed, turned and aligned as it says (MTEXT's attachment point, paragraphs as lines, its formatting codes dropped, %%c %%d %%p as Ø ° ±); HATCH boundaries come in as closed curves (both builds: polyline loops with bulges, and edge loops of lines, arcs, elliptic arcs and splines; fill patterns are not drawn, and loops tied to entities already in the drawing are left out so they are not doubled); DIMENSIONs come in as what their block draws (extension and dimension lines, arrowheads from SOLID as closed outlines, the measurement as letters) |
 | OBJ | export (manual: Export OBJ; options angle tolerance, inflection, max width) | Re-meshed at the chosen tolerance in each build; max width splits long edges; min width merges edges shorter than it (tiny fillets stop crowding the mesh); OBJ's Scale multiplies every coordinate and Up Axis writes Z up or Y up; written by `web/src/meshExport.js`. OBJ's Topology done in both builds: Tris, Quads (neighbouring triangles in one plane paired into convex quads, the rest left triangles) or Ngons (each flat run of faces one polygon round its outline; a run with a hole stays triangles), with Convex Ngons Only. Remove Small Features done in both builds as separate pieces smaller across (bounding-box diagonal) than its size being left out; the manual gives no units or default, so that reading is inferred. Density done (a slider setting Tolerance and Angle together, 0.5 mm and 30° to 0.0005 mm and 3°). Inflect done in both builds (2026-11-24): bodies with a face whose curvature reverses along an isoline (sampled 9 × 9) are meshed at half the tolerance and angle; the desktop now meshes exports with the angle too, on a copy so display facets stay. Face and edge tolerances done (2026-11-28; manual: doc.plasticity.xyz/plasticity-essentials/export-obj): FACE PLANE TOL, FACE ANGLE, EDGE PLANE TOL and EDGE ANGLE, Density setting all four; the desktop meshes faces and edges at their own settings, the browser at the finer of each pair (opencascade.js has no binding for split settings); ours are in mm and degrees where Plasticity's are cm and radians (differs). Simplify Radial Surfaces done (2026-11-28, both builds; manual: "Simplify radius geometry to improve edge flow", orients spheres, cylinders, tori and cones along a common axial direction): cylinders and cones are laid as strips along their rulings from rim to rim, zipped in order of angle (web/src/radialMesh.js, w3d_ruling_strips); OCCT's mesher already lays spheres and tori on their parameter grid, so they are left as they are (inferred to match). Four-point check: position match (Export OBJ dialog), behaviour inferred, look match, UX match | Done |

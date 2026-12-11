@@ -186,8 +186,11 @@ fn raise_degree_on_a_solid_fits_its_flat_and_round_faces_first() {
     let (r, info) = k.raise_faces(&c, &all).unwrap();
     assert!(k.is_valid(&r) && !k.is_sheet(&r));
     assert_eq!(k.face_count(&r), k.face_count(&c));
-    // Exact conversion first (a cylinder is degree 2 x 1, a plane 1 x 1), then one degree more each way.
+    // A cylinder wall is an exact rational spline (degree 2 round, 1 along) and a flat end is
+    // degree 1 both ways, so one raise gives 3 x 2 and 2 x 2 with no change of shape.
     assert!(info.iter().all(|f| (f.degree == [3, 2] || f.degree == [2, 2]) && f.deviation <= 1e-6), "{info:?}");
+    assert_eq!(info.iter().filter(|f| f.degree == [3, 2]).count(), 1, "{info:?}");
+    // The wall's edges must run at the new surface's pace, or the mesh stands off them.
     let v = k.tessellate(&r, 0.001).unwrap().volume();
     assert!((v - PI * 250.0).abs() < 0.5, "volume {v}");
 }
@@ -200,7 +203,9 @@ fn remove_nominal_surface_makes_analytic_faces_splines_once() {
     let all: Vec<u32> = (0..k.face_count(&c) as u32).collect();
     let (r, info) = k.nominal_faces(&c, &all).unwrap();
     assert!(k.is_valid(&r) && !k.is_sheet(&r));
+    // Exact conversion: the wall is degree 2 x 1 (rational), each flat end 1 x 1.
     assert!(info.iter().all(|f| (f.degree == [2, 1] || f.degree == [1, 1]) && f.deviation <= 1e-6), "{info:?}");
+    assert_eq!(info.iter().filter(|f| f.degree == [2, 1]).count(), 1, "{info:?}");
     let v = k.tessellate(&r, 0.001).unwrap().volume();
     assert!((v - PI * 250.0).abs() < 0.5, "volume {v}");
     assert!(k.nominal_faces(&r, &[0]).is_err(), "a B-spline face has no nominal surface left");

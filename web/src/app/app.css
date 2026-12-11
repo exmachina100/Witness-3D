@@ -419,6 +419,12 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .nav-axis text { font: 700 10px var(--font-data); fill: var(--ground); text-anchor: middle; pointer-events: none; letter-spacing: 0; }
 .nav-axis:hover circle { stroke: var(--ink); }
 .nav-axis.far, .nav-line.far { opacity: 0.55; }
+.nav-spot { cursor: pointer; }
+.nav-spot-hit { fill: transparent; }
+.nav-spot-dot { fill: var(--muted); opacity: 0; transition: opacity 120ms; }
+.nav-ball:hover .nav-spot-dot { opacity: 0.55; }
+.nav-spot.s-corner .nav-spot-dot { fill: var(--ink); }
+.nav-spot:hover .nav-spot-dot { opacity: 1; fill: var(--accent); }
 .nav-buttons { display: flex; flex-direction: column; border: 1px solid rgba(239, 235, 224, 0.25); background: var(--ground); }
 .nav-buttons button { width: 30px; height: 30px; display: grid; place-items: center; color: var(--muted); touch-action: none; }
 .nav-buttons button + button { border-top: 1px solid var(--rule-soft); }
@@ -1066,7 +1072,14 @@ button.lbl > .ico { width: 14px; height: 14px; margin: 0 6px 0 0 !important; ver
    other controls instead of taking the panel tabs' outer margin. */
 html .cmd-dialog .seg.tabs { margin: 0; }
 /* Icon-only action buttons: the icon alone, the words in the tooltip (and kept for screen readers). */
-button.io { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 26px; padding: 4px 7px; flex: none; }
+/* Classic: a square key with a hairline, like the panel's pick buttons; a firm press, no bounce. */
+button.io { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; min-width: 30px; padding: 0; flex: none; }
+button.io:not([data-id="cd-ok"]) { border: 1px solid var(--rule); background: none; color: var(--muted); cursor: pointer; transition: color 0.12s, border-color 0.12s, transform 0.06s; }
+button.io:hover:not(:disabled) { color: var(--ink); border-color: var(--muted); }
+button.io:active:not(:disabled) { transform: scale(0.94); }
+button.io[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+button.io:disabled { opacity: 0.4; cursor: default; }
+button.io:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 button.io > .ico, button.io > svg { width: 15px; height: 15px; margin: 0 !important; flex: none; display: block; }
 .right button.io.wide, .right .wide > button.io { width: auto; }
 .cmd-dialog .chips button.io { flex: 0 0 auto; }

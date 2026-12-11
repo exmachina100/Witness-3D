@@ -86,17 +86,41 @@ fn a_remade_bridge_keeps_its_body() {
 fn the_seams_of_a_fillet_preview_can_be_measured() {
     let mut doc = Document::new(Occt);
     let block = doc.add(doc.kernel.box_from_corners(DVec3::ZERO, DVec3::new(40.0, 30.0, 20.0)));
-    assert!(doc.preview_edge_curvature(0, 8).is_err(), "no preview yet");
+    assert!(doc.preview_edge_curvature(block, 0, 8).is_err(), "no preview yet");
     let before = doc.kernel.tessellate(doc.get(block).unwrap(), 0.01).unwrap().edges.len();
     let p = BlendParams { edges: vec![0], size: 3.0, kind: Blend::Fillet, angle: EQUAL, variable: vec![], shape: FilletShape::Round, tension: 0.5, limits: vec![], yblend: false };
     let shown = doc.preview_blend(block, &p).unwrap();
     let after = doc.kernel.tessellate(&shown, 0.01).unwrap().edges.len();
     assert!(after > before);
-    doc.ghost = Some(shown);
+    doc.ghosts.insert(block, shown);
     // Every edge of the preview answers, the round's rails among them.
     for e in 0..after as u32 {
-        assert_eq!(doc.preview_edge_curvature(e, 8).unwrap().len(), 9);
+        assert_eq!(doc.preview_edge_curvature(block, e, 8).unwrap().len(), 9);
     }
     // The document's own body is as it was.
     assert_eq!(doc.kernel.tessellate(doc.get(block).unwrap(), 0.01).unwrap().edges.len(), before);
+}
+
+#[test]
+fn a_sheet_of_two_faces_is_cut_into_sheets() {
+    let mut doc = Document::new(Occt);
+    let half = |x0: f64| {
+        let mut d = flat();
+        for k in 0..16 { let i = 22 + 3 * k; d[i] = x0 + d[i] / 2.0; }
+        doc.kernel.spline_sheet(&d).unwrap()
+    };
+    let (a, b) = (half(0.0), half(10.0));
+    let sheet = doc.add(doc.kernel.join_sheets(&[&a, &b]).unwrap());
+    assert_eq!(doc.kernel.face_count(doc.get(sheet).unwrap()), 2);
+    // The plane z = 4 crosses both faces: two sheets of two faces each.
+    let across = Tools { plane: Some(ToolPlane { origin: [0.0, 0.0, 4.0], normal: [0.0, 0.0, 1.0] }), ..Tools::default() };
+    let ids = doc.commit_cut(&[sheet], &[], &across).unwrap();
+    assert_eq!(ids.len(), 2);
+    for &id in &ids { assert_eq!(doc.kernel.face_count(doc.get(id).unwrap()), 2) }
+    // The plane x = 4 crosses the first face only: 0..4 alone, the rest still joined.
+    doc.undo();
+    let ids = doc.commit_cut(&[sheet], &[], &plane(4.0)).unwrap();
+    let mut n: Vec<usize> = ids.iter().map(|&id| doc.kernel.face_count(doc.get(id).unwrap())).collect();
+    n.sort();
+    assert_eq!(n, vec![1, 2]);
 }

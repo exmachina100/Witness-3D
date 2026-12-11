@@ -304,14 +304,14 @@ pub struct Document<K: Kernel> {
     /// Copy with Placement's bodies, kept apart from the document and its undo history so they can
     /// be pasted into another file opened in this one.
     clipboard: Vec<K::Solid>,
-    /// The last fillet or chamfer preview, kept so its seams can be measured before it is
+    /// Each body's last fillet or chamfer preview, kept so its seams can be measured before it is
     /// committed (the fillet seam readout). Not part of the document or its undo history.
-    pub ghost: Option<K::Solid>,
+    pub ghosts: std::collections::HashMap<BodyId, K::Solid>,
 }
 
 impl<K: Kernel> Document<K> {
     pub fn new(kernel: K) -> Self {
-        Document { kernel, state: Snapshot::empty(1, 1), undo: vec![], redo: vec![], revision: 0, app_state: None, clipboard: vec![], ghost: None }
+        Document { kernel, state: Snapshot::empty(1, 1), undo: vec![], redo: vec![], revision: 0, app_state: None, clipboard: vec![], ghosts: Default::default() }
     }
 
     pub fn ids(&self) -> Vec<BodyId> { self.state.bodies.keys().copied().collect() }
@@ -657,6 +657,22 @@ impl<K: Kernel> Document<K> {
     /// Add `solid` as a body within the last undo step (Plasticity's T keep tools: the extruded
     /// shape kept beside the boolean it took part in).
     pub fn keep_in_last_step(&mut self, solid: K::Solid) -> BodyId { self.add_unrecorded(solid) }
+
+    /// Bodies and curves from another file put into this document (File menu, Recent Files: "Files
+    /// can be dragged into the current session"), as one undoable step. They get new ids, in order.
+    pub fn commit_appended(&mut self, solids: Vec<K::Solid>, curves: Vec<Curve>) -> Result<(Vec<BodyId>, Vec<CurveId>), KernelError> {
+        if solids.is_empty() && curves.is_empty() { return Err(KernelError::NoOp) }
+        for c in &curves { c.check()?; }
+        self.checkpoint();
+        let bodies = solids.into_iter().map(|s| self.add_unrecorded(s)).collect();
+        let curves = curves.into_iter().map(|c| {
+            let id = self.state.next_curve;
+            self.state.next_curve += 1;
+            self.state.curves.insert(id, Rc::new(c));
+            id
+        }).collect();
+        Ok((bodies, curves))
+    }
 
     fn add_unrecorded(&mut self, solid: K::Solid) -> BodyId {
         let id = self.state.next_id;
@@ -1529,15 +1545,15 @@ impl<K: Kernel> Document<K> {
         self.kernel.edge_faces(s, edge, points)
     }
 
-    /// [`Self::edge_faces`] on the last fillet preview (`ghost`).
-    pub fn preview_edge_faces(&self, edge: u32, points: &[DVec3]) -> Result<Vec<f64>, KernelError> {
-        let s = self.ghost.as_ref().ok_or(KernelError::Invalid("there is no preview to measure"))?;
+    /// [`Self::edge_faces`] on body `body`'s last fillet preview (`ghosts`).
+    pub fn preview_edge_faces(&self, body: BodyId, edge: u32, points: &[DVec3]) -> Result<Vec<f64>, KernelError> {
+        let s = self.ghosts.get(&body).ok_or(KernelError::Invalid("there is no preview to measure"))?;
         self.kernel.edge_faces(s, edge, points)
     }
 
-    /// [`Self::edge_curvature`] on the last fillet preview (`ghost`).
-    pub fn preview_edge_curvature(&self, edge: u32, n: usize) -> Result<Vec<crate::CombTooth>, KernelError> {
-        let s = self.ghost.as_ref().ok_or(KernelError::Invalid("there is no preview to measure"))?;
+    /// [`Self::edge_curvature`] on body `body`'s last fillet preview (`ghosts`).
+    pub fn preview_edge_curvature(&self, body: BodyId, edge: u32, n: usize) -> Result<Vec<crate::CombTooth>, KernelError> {
+        let s = self.ghosts.get(&body).ok_or(KernelError::Invalid("there is no preview to measure"))?;
         self.kernel.edge_curvature(s, edge, n)
     }
 

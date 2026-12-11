@@ -119,6 +119,34 @@ pub fn read<K: Kernel>(doc: &mut Document<K>, text: &str) -> Result<(), KernelEr
     Ok(())
 }
 
+/// Add a file's bodies and curves to the document, which keeps what it has. One undoable step; the
+/// new ids, in the file's order. The file's own app state (names, materials, views) is not read.
+/// Nothing changes if the file can't be read.
+pub fn append<K: Kernel>(doc: &mut Document<K>, text: &str) -> Result<(Vec<BodyId>, Vec<CurveId>), KernelError> {
+    #[derive(Deserialize)]
+    struct Header { format: String, version: u32 }
+    let header: Header = serde_json::from_str(text).map_err(|_| err("this is not a Witness 3D file"))?;
+    if header.format != FORMAT { return Err(err("this is not a Witness 3D file")) }
+    if header.version > VERSION {
+        return Err(err(format!("this file was saved by a newer Witness 3D (format {}); update to open it", header.version)));
+    }
+    let file: File = serde_json::from_str(text).map_err(|e| err(format!("the file is damaged: {e}")))?;
+    if file.units != UNITS { return Err(err(format!("the file is in {}, and only {UNITS} is supported yet", file.units))) }
+    let mut solids = Vec::with_capacity(file.bodies.len());
+    for b in file.bodies {
+        if b.encoding != doc.kernel.native_format() {
+            return Err(err(format!("body {} was saved as {}, which this kernel can't read", b.id, b.encoding)));
+        }
+        solids.push(doc.kernel.from_native(&b.shape).map_err(|e| err(format!("body {} could not be read: {e}", b.id)))?);
+    }
+    doc.commit_appended(solids, file.curves.into_iter().map(|c| c.curve).collect())
+}
+
+/// [`append`] from a path.
+pub fn append_from<K: Kernel>(doc: &mut Document<K>, path: &Path) -> Result<(Vec<BodyId>, Vec<CurveId>), KernelError> {
+    append(doc, &std::fs::read_to_string(path).map_err(err)?)
+}
+
 pub fn save<K: Kernel>(doc: &Document<K>, path: &Path) -> Result<(), KernelError> {
     let text = write(doc)?;
     let mut tmp = path.as_os_str().to_owned();

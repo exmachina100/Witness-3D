@@ -53,6 +53,16 @@ export function cameraKey(camera, width = 0, height = 0) {
 /** While the view moves the solids are drawn no smaller than this share of the canvas (each way). */
 export const MIN_SCALE = 0.4;
 
+/** True when a 4×4 grid of the canvas's pixels is all pure black (used to see a failed copy). */
+export function pureBlack(renderer, w, h) {
+    const gl = renderer.getContext(), px = new Uint8Array(4);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+        gl.readPixels(Math.floor(w * (i + 0.5) / 4), Math.floor(h * (j + 0.5) / 4), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        if (px[0] || px[1] || px[2]) return false;
+    }
+    return true;
+}
+
 /**
  * Multisample count for the moving view at a share `scale` of the canvas. Full size gets 4. A reduced
  * view gets 2, because its pixels are larger and stair-steps show more. The lowest scale gets none:
@@ -491,6 +501,36 @@ export class ViewportRender {
         this.overlays(camera);
     }
 
+    /**
+     * Draws a Rendered frame on WebGPU (see webgpuRender.js) and the overlays over it. `gpu` is the
+     * loaded WebGPURendered, `look` its environment, background, exposure and bounce. Returns false
+     * when WebGPU can't draw (the caller draws Rendered on WebGL).
+     */
+    renderGpu(camera, gpu, look) {
+        if (gpu?.state !== 'ready') return false;
+        const meshes = this.meshes();
+        this.updateShadow(meshes);
+        const r = this.renderer, w = r.domElement.width, h = r.domElement.height;
+        const tex = gpu.render(camera, meshes, w, h, { ...look, sun: this.sun, floor: this.floor, giStrength: this.bounceStrength });
+        if (!tex) { this.say(`WEBGPU STOPPED · ${gpu.reason} · RENDERED USES WEBGL`); return false; }
+        const target = r.getRenderTarget();
+        r.setRenderTarget(null);
+        // A quad of its own: a bad copy from the other GPU context must not break the kept-frame blit.
+        this.gpuBlit ??= new FullScreenQuad(this.blit.material.clone());
+        this.gpuBlit.material.uniforms.tDiffuse.value = tex;
+        this.gpuBlit.render(r);
+        // The first frames are checked: a copy that comes through as pure black (the backdrop never is)
+        // means this browser can't hand the WebGPU picture to WebGL, so Rendered goes back to WebGL.
+        if ((gpu.checked ?? 0) < 6) {
+            gpu.checked = (gpu.checked ?? 0) + 1;
+            if (gpu.checked > 3 && pureBlack(r, w, h)) { gpu.fail('The WebGPU picture could not be shown in the viewport.'); r.setRenderTarget(target); return false; }
+        }
+        r.setRenderTarget(target);
+        this.kept.key = '';
+        this.overlays(camera);
+        return true;
+    }
+
     /** Draws a Rendered frame with overlays. Returns false when it couldn't (the caller draws as usual). */
     renderRendered(camera, { busy = false, dof = null } = {}) {
         try {
@@ -614,6 +654,59 @@ export class ViewportRender {
         return c;
     }
 
+    /**
+     * Gives the tracer the scene, materials, light and camera that changed since the last call.
+     * Returns the scene key.
+     */
+    prepareTrace(view, meshes, { env = null, envIntensity = 1, envRotation = new THREE.Euler(), background = this.scene.background, backgroundBlur = 0, camKey = this.camKey } = {}) {
+        const t = this.tracer;
+        const key = this.sceneKey(meshes, env), looks = this.materialKey(meshes);
+        const lightKey = `${envIntensity}:${envRotation.y}:${background?.isColor ? background.getHexString() : `${background?.uuid}:${background?.version}`}:${backgroundBlur}`;
+        if (key !== this.traceKey || t.camera !== view) {
+            this.traceKey = key; this.traceLooks = looks; this.lightKey = lightKey;
+            t.setScene(this.traceScene(meshes, env, envIntensity, envRotation, background, backgroundBlur), view);
+            this.traceCam = camKey;
+        } else if (looks !== this.traceLooks) {
+            this.traceLooks = looks;
+            t.updateMaterials();
+        } else if (lightKey !== this.lightKey) {
+            this.lightKey = lightKey;
+            t.scene.environmentIntensity = envIntensity;
+            t.scene.environmentRotation.copy(envRotation);
+            t.scene.background = background;
+            t.scene.backgroundBlurriness = backgroundBlur;
+            t.scene.backgroundRotation.copy(envRotation);
+            t.updateEnvironment();
+        } else if (this.traceCam !== camKey) {
+            this.traceCam = camKey;
+            t.updateCamera();
+        }
+        return key;
+    }
+
+    /** How long the view has been still, in ms. */
+    stillFor(now = performance.now()) { return now - (this.lastMove ?? now); }
+
+    /**
+     * Gets Path traced ready before it is chosen: loads the tracer, gives it the scene and starts
+     * the shader compile in the background (on most GPUs the longest part of the wait).
+     * Call it only while the view is still; it draws nothing.
+     */
+    warmTracer(camera, { env = null, envIntensity = 1, envRotation = new THREE.Euler(), background = this.scene.background, backgroundBlur = 0, dof = null } = {}) {
+        if (this.tracerState === 'none') { this.startTracer(); return false; }
+        if (this.tracerState !== 'ready' || this.tracer.isCompiling) return false;
+        const meshes = this.meshes();
+        if (!meshes.length) return false;
+        const camKey = `${this.camKey}|${dof ? `${dof.fStop}:${dof.focusDistance.toFixed(3)}` : ''}`;
+        const key = this.prepareTrace(this.tracedCamera(camera, dof), meshes, { env, envIntensity, envRotation, background, backgroundBlur, camKey });
+        if (key === this.warmKey) return false;
+        this.warmKey = key;
+        // The tracer compiles on the GPU's own threads (compileAsync) when its material asks for it.
+        const m = this.tracer._pathTracer?.material;
+        if (m) { m.onBeforeRender?.(); m.needsUpdate = true; }
+        return true;
+    }
+
     renderTraced(camera, { busy = false, env = null, envIntensity = 1, envRotation = new THREE.Euler(), background = this.scene.background, backgroundBlur = 0, dof = null } = {}) {
         if (this.tracerState === 'none') this.startTracer();
         const meshes = this.meshes();
@@ -626,27 +719,7 @@ export class ViewportRender {
         }
         try {
             const t = this.tracer;
-            const key = this.sceneKey(meshes, env), looks = this.materialKey(meshes);
-            const lightKey = `${envIntensity}:${envRotation.y}:${background?.isColor ? background.getHexString() : `${background?.uuid}:${background?.version}`}:${backgroundBlur}`;
-            if (key !== this.traceKey || t.camera !== view) {
-                this.traceKey = key; this.looksKey = looks; this.lightKey = lightKey;
-                t.setScene(this.traceScene(meshes, env, envIntensity, envRotation, background, backgroundBlur), view);
-                this.traceCam = camKey;
-            } else if (looks !== this.looksKey) {
-                this.looksKey = looks;
-                t.updateMaterials();
-            } else if (lightKey !== this.lightKey) {
-                this.lightKey = lightKey;
-                t.scene.environmentIntensity = envIntensity;
-                t.scene.environmentRotation.copy(envRotation);
-                t.scene.background = background;
-                t.scene.backgroundBlurriness = backgroundBlur;
-                t.scene.backgroundRotation.copy(envRotation);
-                t.updateEnvironment();
-            } else if (this.traceCam !== camKey) {
-                this.traceCam = camKey;
-                t.updateCamera();
-            }
+            const key = this.prepareTrace(view, meshes, { env, envIntensity, envRotation, background, backgroundBlur, camKey });
             if (this.denoise) this.drawGuide(view, meshes, `${camKey}#${key}`);
             if (t.samples < this.maxSamples) {
                 if (t.samples < 1) this.renderRendered(camera, { busy: true });
@@ -697,7 +770,7 @@ export class ViewportRender {
 
     dispose() {
         this.disposeComposer();
-        this.blit.dispose(); this.blit.material.dispose();
+        this.blit.dispose(); this.blit.material.dispose(); this.gpuBlit?.dispose(); this.gpuBlit?.material.dispose();
         this.finish.dispose();
         this.guide?.dispose(); this.guideMat.dispose();
         this.tracer?.dispose();

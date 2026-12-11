@@ -118,14 +118,14 @@ export const LABS_PANELS = `
       <div class="ag-key" data-id="ag-keyrow" hidden>
         <span class="hint" data-id="ag-keynote">YOUR ANTHROPIC API KEY</span>
         <input data-id="ag-key" type="password" autocomplete="off" spellcheck="false" placeholder="PASTE YOUR ANTHROPIC API KEY" title="Your key. The app keeps it on this computer, not in the file.">
-        <button data-id="ag-savekey" title="Keep the key and go on">SAVE KEY</button>
+        <button data-id="ag-savekey" title="Save key">SAVE KEY</button>
       </div>
       <textarea data-id="ag-prompt" rows="3" spellcheck="false" placeholder="E.G. MAKE THE SEAM BETWEEN THE TWO SHEETS G3 AND REPORT THE NUMBERS" title="What the agent should do; it measures with Seam Check before and after (Ctrl+Enter runs)"></textarea>
       <div class="seg icons" role="group" aria-label="Agent">
-        <button data-id="ag-run" title="Run the agent on this request (Ctrl+Enter)">RUN</button>
-        <button data-id="ag-stop" title="Stop after the step it is on" disabled>STOP</button>
-        <button data-id="ag-keep" title="Keep every change the agent made (Enter)">KEEP</button>
-        <button data-id="ag-discard" title="Undo every change the agent made (Escape)">DISCARD</button>
+        <button data-id="ag-run" title="Run (Ctrl+Enter)">RUN</button>
+        <button data-id="ag-stop" title="Stop" disabled>STOP</button>
+        <button data-id="ag-keep" title="Keep (Enter)">KEEP</button>
+        <button data-id="ag-discard" title="Discard (Esc)">DISCARD</button>
       </div>
       <div class="ag-sum" data-id="ag-sum" hidden></div>
       <details data-id="ag-logbox"><summary title="Every step the agent took and what it measured">STEP LOG</summary><ol class="ag-log" data-id="ag-log"></ol></details>
