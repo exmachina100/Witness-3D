@@ -2188,6 +2188,9 @@ export async function mount(root, backend) {
       null,
       ...kinds.map(g => [`${g === l.options.continuity ? '✓ ' : ''}CONTINUITY ${g}`, () => { l.options.continuity = g; relink(l.ins.map(r => linkKey(r, curveExists))); }, g === l.options.continuity]),
       ...(kinds.length ? [null] : []),
+      // Rows (Skeema's Rows on an align node): how many rows of control points past the ones the
+      // continuity needs the seam may move, less and less (Align Surface's Blend extra rows).
+      ...(SEAM_KINDS.has(l.kind) ? [...[0, 1, 2, 3].map(n => [`${(l.options.blend ?? 0) === n ? '✓ ' : ''}ROWS ${n ? `+${n}` : 'AUTO'}`, () => { l.options.blend = n; relink(l.ins.map(r => linkKey(r, curveExists))); }, (l.options.blend ?? 0) === n]), null] : []),
       ['UPDATE NOW', () => relink(l.ins.map(r => linkKey(r, curveExists)))],
       ['UNLINK', () => { links.drop(l); toast('UNLINKED · THE RESULT STAYS AS IT IS'); drawConstraintMarks(); renderNodes(); }],
     ]);

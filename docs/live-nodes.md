@@ -14,3 +14,7 @@ Additions to `live-editing.md` from the Skeema promo round (2026-12-11). All bey
 - With one plain B-spline sheet face picked (a one-face sheet, or one face of a sheet), SELECTION shows **SURFACE**: degree and spans along U and V with steppers. A step rebuilds the face in place (Rebuild Face, explicit, tolerance 0.01 mm) as one undo step, and the body's live links meet again. When a seam the sheet holds falls short (the seam bar is red), a line says to add a span or raise the degree across it. Plasticity does this through Rebuild Face only; the inline steppers follow Skeema.
 - Both layouts (the list sits above NODES; Focus opens it from the NODES chip or the right drawer). Code: App.js `renderGeo`/`stepGeo`.
 - E2E: a 3×3, 1×1-span sheet aligned G1 to its neighbour; +1 span U then +1 degree V gave 3×4, 2×1 with the link kept and the seam at G1 (0.000 mm, 0.03°).
+
+## Rows on a seam node (beyond parity)
+
+- A seam link's menu (its badge, or its row in NODES) has **ROWS AUTO / +1 / +2 / +3**: how many rows of control points past the ones its continuity needs the seam may move when it follows, less and less (the link's `blend`, the same number as Align Surface's Blend extra rows, which the dialog already had). It takes effect the next time the seam is met again; a seam that already holds is not moved. Skeema's align node calls this Rows.
