@@ -78,7 +78,7 @@ export function removeFaces(shape, faces) {
  * negative inside. Read from the surface itself rather than its parameters, which the browser
  * kernel will not hand back: the distance to a plane, or past the wall of a cylinder or a ball.
  */
-function sideOfFace(face, s, p) {
+export function sideOfFace(face, s, p) {
     const o = oc();
     const T = o.GeomAbs_SurfaceType, t = s.GetType();
     const flip = face.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED ? -1 : 1;
@@ -104,7 +104,7 @@ function sideOfFace(face, s, p) {
  * The solid the neighbour's surface bounds on its inward side, carried on past the body: a plane as
  * a half space `reach` deep, a cylinder, cone or ball as its own solid, big enough to hold `centre`.
  */
-function behind(s, face, centre, reach) {
+export function behind(s, face, centre, reach) {
     const o = oc();
     const T = o.GeomAbs_SurfaceType, t = s.GetType();
     if (t === T.GeomAbs_Plane) {

@@ -5,8 +5,8 @@
 // again by the whole sphere or cylinder they lie on, moved or resized. As in Plasticity, the faces
 // round them follow: the block's top re-trims round the moved dimple.
 
-import { boolean, bounds, numbered, oc, volume } from './Kernel.js';
-import { removeFaces } from './removeFace.js';
+import { boolean, bounds, numbered, numberedEdges, oc, unifyWithHistory, volume } from './Kernel.js';
+import { behind, removeFaces, sideOfFace } from './removeFace.js';
 
 const v = p => [p.X(), p.Y(), p.Z()];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -242,4 +242,80 @@ export function withCutsFilled(shape, faceNo, edit) {
     for (const f of features) made = boolean(made, tool(f, f.radius), 'difference');
     if (numbered(made, 'TopAbs_SOLID').length !== 1) throw new Error('that move splits the body');
     return made;
+}
+
+/**
+ * A whole round wall (every face of one cylinder, right round it: a rod's or boss's side, a hole's
+ * wall, blind holes too) moved by `offset` and turned by `turn` ({ pivot, axis, angle }), the flat
+ * faces at its ends keeping their planes, as Plasticity keeps the faces round a moved face on their
+ * own surfaces. The ends' planes bound a cell; in it the cylinder where it now stands replaces the
+ * cylinder where it stood (added and taken away for a wall bulging out of the body, the other way
+ * round for a hole's). Null when the faces are not such a wall or a face at its end is not flat;
+ * the caller then says what the browser build can't do.
+ */
+export function turnRoundWall(shape, faceNos, offset = [0, 0, 0], turn = {}) {
+    const o = oc(), T = o.GeomAbs_SurfaceType;
+    const all = numbered(shape, 'TopAbs_FACE').map(f => o.TopoDS.Face(f));
+    let picked = [...new Set(faceNos)];
+    if (!picked.length || picked.some(n => !all[n])) return null;
+    const first = new o.BRepAdaptor_Surface(all[picked[0]], true);
+    if (first.GetType() !== T.GeomAbs_Cylinder) return null;
+    const c = first.Cylinder(), ax = c.Axis(), on = v(ax.Location()), dir = v(ax.Direction()), radius = c.Radius();
+    const same = x => x.GetType() === T.GeomAbs_Cylinder && Math.abs(x.Cylinder().Radius() - radius) <= 1e-6 && (x.Cylinder().Axis().IsCoaxial(ax, 1e-6, 1e-6) || x.Cylinder().Axis().IsCoaxial(ax.Reversed(), 1e-6, 1e-6));
+    if (!picked.every(n => same(new o.BRepAdaptor_Surface(all[n], true)))) return null;
+    picked = siblings(all, picked, same);
+    // Right round: the faces' turns add up to a whole one.
+    let round = 0;
+    for (const n of picked) { const b = o.BRepTools.UVBounds(all[n], 0, 0, 0, 0); round += b.UMax - b.UMin; }
+    if (round < 2 * Math.PI - 1e-6) return null;
+    // Out of the body or into it: the wall's own normal against the way out from the axis.
+    const wall = all[picked[0]], uv = o.BRepTools.UVBounds(wall, 0, 0, 0, 0), pm = new o.gp_Pnt(), du = new o.gp_Vec(), dv = new o.gp_Vec();
+    first.D1((uv.UMin + uv.UMax) / 2, (uv.VMin + uv.VMax) / 2, pm, du, dv);
+    const p0 = v(pm), nn = du.Crossed(dv), out = sub(p0, on), across = sub(out, mul(dir, dot(out, dir)));
+    const convex = dot([nn.X(), nn.Y(), nn.Z()], across) * (wall.Orientation() === o.TopAbs_Orientation.TopAbs_REVERSED ? -1 : 1) > 0;
+    const box = bounds(shape), size = box.getSize(new (box.min.constructor)()).length() || 1;
+    const centre = box.getCenter(new (box.min.constructor)()).toArray(), reach = 4 * size, tol = 1e-6 * size;
+    const lo = box.min.toArray().map(x => x - size), hi = box.max.toArray().map(x => x + size);
+    const run = algo => { if (!algo.IsDone() || algo.HasErrors()) throw new Error('the kernel could not move that wall'); return algo.Shape(); };
+    const cut = (a, b) => run(new o.BRepAlgoAPI_Cut(a, b, new o.Message_ProgressRange()));
+    const both = (a, b) => run(new o.BRepAlgoAPI_Common(a, b, new o.Message_ProgressRange()));
+    const join = (a, b) => run(new o.BRepAlgoAPI_Fuse(a, b, new o.Message_ProgressRange()));
+    const rims = picked.flatMap(n => numberedEdges(all[n]));
+    let cell = new o.BRepPrimAPI_MakeBox(new o.gp_Pnt(...lo), new o.gp_Pnt(...hi)).Shape(), ends = 0;
+    for (let n = 0; n < all.length; n++) {
+        if (picked.includes(n) || !numberedEdges(all[n]).some(e => rims.some(x => x.IsSame(e)))) continue;
+        const gs = new o.BRepAdaptor_Surface(all[n], true);
+        if (gs.GetType() !== T.GeomAbs_Plane) return null;
+        // A flat face along the axis runs off the wall as a tangent: the wall is a part of a round, not a whole one.
+        if (Math.abs(dot(v(gs.Plane().Axis().Direction()), dir)) < 1e-3) return null;
+        const side = sideOfFace(all[n], gs, p0);
+        if (Math.abs(side) <= tol) return null;
+        const back = behind(gs, all[n], centre, reach);
+        cell = side > 0 ? cut(cell, back) : both(cell, back);
+        ends++;
+    }
+    if (!ends) return null;
+    const base = new o.gp_Ax2(new o.gp_Pnt(...sub(on, mul(dir, reach))), ax.Direction());
+    const was = new o.BRepPrimAPI_MakeCylinder(base, radius, 2 * reach).Shape();
+    const move = new o.gp_Trsf();
+    const angle = turn.angle ?? 0;
+    if (Math.abs(angle) > 1e-12) move.SetRotation(new o.gp_Ax1(new o.gp_Pnt(...(turn.pivot ?? [0, 0, 0])), new o.gp_Dir(...unit(turn.axis ?? [0, 0, 1]))), angle);
+    if (Math.hypot(...offset) > 1e-12) { const slide = new o.gp_Trsf(); slide.SetTranslation(new o.gp_Vec(...offset)); move.PreMultiply(slide); }
+    const now = new o.BRepBuilderAPI_Transform(was, move, true, false).Shape();
+    const gained = both(cell, cut(now, was)), lost = both(cell, cut(was, now));
+    // A piece reaching the cell's outer box is not closed by the faces at the wall's ends.
+    const inner = [lo.map(x => x + 1e-3 * size), hi.map(x => x - 1e-3 * size)];
+    for (const piece of [gained, lost]) {
+        if (!numbered(piece, 'TopAbs_SOLID').length) continue;
+        const b = bounds(piece);
+        if ([0, 1, 2].some(k => b.min.getComponent(k) < inner[0][k] || b.max.getComponent(k) > inner[1][k])) throw new Error('the faces at that wall\'s ends do not close round it there; turn it less, or use the desktop app');
+    }
+    const [more, less] = convex ? [gained, lost] : [lost, gained];
+    let result = shape;
+    if (numbered(more, 'TopAbs_SOLID').length) result = join(result, more);
+    if (numbered(less, 'TopAbs_SOLID').length) result = cut(result, less);
+    if (result === shape) return { shape };
+    const { shape: merged } = unifyWithHistory(result);
+    if (numbered(merged, 'TopAbs_SOLID').length !== numbered(shape, 'TopAbs_SOLID').length) throw new Error('that move splits the body');
+    return { shape: merged };
 }
