@@ -11304,8 +11304,11 @@ export async function mount(root, backend) {
       if (action === 'constrain') { alignConstrain = !alignConstrain; c.preview(); return true; }
       // P: Partial Alignment, the target meets the reference at a typed parameter (0 to 1) instead of its end.
       if (action === 'partial') {
-        c.entry = { label: 'PARAMETER', text: '', apply: v => { if (v >= 0 && v <= 1) { $('ac-p').value = v; c.preview(); } else toast('THE PARAMETER RUNS FROM 0 TO 1'); } };
-        setHud('PARAMETER _');
+        c.entry = { label: 'PARAMETER', text: '', apply: v => { if (v >= 0 && v <= 1) { c.drag = false; $('ac-p').value = v; c.preview(); } else toast('THE PARAMETER RUNS FROM 0 TO 1'); } };
+        // The manual: P enables Partial Alignment and the handle slides. The dot follows the pointer until a click.
+        c.drag = true;
+        setHud('MOVE THE DOT ALONG THE REFERENCE, OR TYPE 0 TO 1 · CLICK TO KEEP');
+        paintHandles();
         return true;
       }
       if (action !== 'tension') return false;
@@ -19961,7 +19964,7 @@ export async function mount(root, backend) {
       case 'explode': await explodeSelected(); return true;
       case 'reverse': await reverseSelected(); return true;
       case 'align-vertex': await startAlignVertex(); return true;
-      case 'align-curve': await startAlignCurve(); return true;
+      case 'align-curve': if (sel.curves.filter(curveById).length !== 2 && sel.list('vertex').length >= 2) await startAlignVertex(); else await startAlignCurve(); return true;
       case 'rebuild': await startRebuild(); return true;
       case 'raise-degree': await raiseSelected(); return true;
       case 'remove-nominal': await removeNominal(); return true;
