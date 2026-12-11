@@ -1015,3 +1015,20 @@ input.bound { box-shadow: inset 0 -2px 0 var(--accent); font-style: italic; }
 .rv-recipe .rv-g { fill: var(--accent); }
 .rv-node:hover rect, .rv-node:focus-visible rect, .rv-recipe.lit rect { stroke-width: 2; stroke-opacity: 1; }
 .rv-object.on rect { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-opacity: 1; }
+
+/* The model follows its variables: status bar in Variables, stale and failed History rows. */
+.vars-sync { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 8px; border: 1px solid var(--rule, rgba(127,127,127,.3)); border-radius: 6px; font-size: 10px; letter-spacing: .06em; }
+.vars-sync .vs-text { flex: 1; min-width: 0; }
+.vars-sync[data-state="stale"] { border-color: var(--accent); }
+.vars-sync[data-state="stale"] .vs-text { color: var(--accent); }
+.vars-sync[data-state="failed"] { border-color: #d23f31; }
+.vars-sync[data-state="failed"] .vs-text { color: #d23f31; }
+.vars-sync[data-state="busy"] .vs-text { opacity: .7; }
+.vars-sync button { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; background: none; border: 1px solid transparent; border-radius: 4px; font: inherit; color: inherit; }
+.vars-sync button svg { width: 14px; height: 14px; }
+.vars-sync .vs-auto[aria-pressed="true"] { border-color: var(--accent); }
+.vars-sync .vs-auto[aria-pressed="true"] .ac { stroke: var(--accent); }
+.vars-sync .vs-go:disabled { opacity: .4; }
+.hist.stale .name::after { content: ' ●'; color: var(--accent); }
+.hist.failed { color: #d23f31; }
+.hist.failed .name { text-decoration: line-through; text-decoration-color: rgba(210,63,49,.6); }

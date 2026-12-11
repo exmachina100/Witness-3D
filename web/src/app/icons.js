@@ -464,6 +464,10 @@ const ICONS = {
     'tab-variables': `<path d="M4 7l6 10M10 7l-6 10"/><path ${A} d="M14 10h6M14 14h6"/>`,
     // Add a variable: a plus beside a short value line.
     'var-add': `<path d="M4 12h16" stroke-dasharray="2 2"/><path ${A} d="M12 6v12M6 12h12"/>`,
+    // Update the model from its variables: two arrows chasing round a step line (Fusion's compute).
+    'model-update': `<path d="M4 20h16" stroke-dasharray="2 2"/><path d="M6 11a6 6 0 0 1 10.5-4"/><path ${A} d="M18 11a6 6 0 0 1-10.5 4M16.5 3v4h-4M7.5 19v-4h4"/>`,
+    // Update on every change: the same arrows with a small lightning tick.
+    'model-auto': `<path d="M6 12a6 6 0 0 1 10.5-4"/><path d="M16.5 4v4h-4"/><path ${A} d="M13 11l-3 4h4l-3 4"/>`,
     // Edit a history step: a pencil over a step line.
     'step-edit': `<path d="M4 20h7" stroke-dasharray="2 2"/><path ${A} d="M14 5l5 5-9 9H5v-5z"/>`,
     // Fair: a wobbly curve and the smooth one through it.

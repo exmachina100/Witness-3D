@@ -416,10 +416,15 @@ const SHELL = `
     </div>
     <div class="list vars-tab" data-id="variables-tab" hidden>
       <span class="label">VARIABLES</span>
-      <p class="hint vars-hint">TYPE <b>=</b> IN ANY NUMBER FIELD TO USE THEM: <b>=wall*2</b>. A FIELD SET THAT WAY FOLLOWS ITS VARIABLES WHILE THE COMMAND RUNS.</p>
+      <p class="hint vars-hint">TYPE <b>=</b> IN ANY NUMBER FIELD TO USE THEM: <b>=wall*2</b>. A STEP MADE WITH A BOUND FIELD FOLLOWS ITS VARIABLES: CHANGE ONE AND THE MODEL IS REDONE FROM THAT STEP.</p>
       <div class="vars-head"><span>NAME</span><span>VALUE OR EXPRESSION</span><span>=</span></div>
       <div data-id="vars-list"></div>
       <button class="vars-add" data-id="vars-add" title="Add a variable">${icon('var-add')}<span>ADD VARIABLE</span></button>
+      <div class="vars-sync" data-id="vars-sync" data-state="ok">
+        <span class="vs-text" data-id="vars-sync-text">MODEL UP TO DATE</span>
+        <button class="vs-auto" data-id="vars-auto" aria-pressed="true" title="Update the model on every change of a variable (off: changes wait for UPDATE MODEL)">${icon('model-auto')}<span class="sr-only">AUTO UPDATE</span></button>
+        <button class="vs-go" data-id="vars-update" title="Update the model: redo every step whose bound values changed, and the steps after it">${icon('model-update')}<span>UPDATE MODEL</span></button>
+      </div>
     </div>
     <div class="list mats-tab" data-id="materials-tab" hidden>
       <span class="label">USED MATERIALS</span>
@@ -5489,13 +5494,20 @@ export async function mount(root, backend) {
     }
     if ($('outliner-search').value) filterOutliner();
   }
+  var historyRendering = false;
   function renderHistory() {
+    historyRendering = true;
+    try { renderHistoryRows(); } finally { historyRendering = false; }
+  }
+  function renderHistoryRows() {
     const live = history.length - undone;
+    const stale = typeof stepOutdated === 'function' ? new Set(history.map((h, i) => i < live && stepOutdated(h) ? i : -1)) : new Set();
     $('history-count').textContent = String(live).padStart(2, '0');
     $('history').innerHTML = history.length ? '' : '<div class="empty">NOTHING YET</div>';
     history.forEach((h, i) => {
       const row = document.createElement('div');
-      row.className = 'row-item hist' + (i >= live ? ' undone' : '');
+      row.className = 'row-item hist' + (i >= live ? ' undone' : '') + (stale.has(i) ? ' stale' : '');
+      if (stale.has(i)) row.title = 'Out of date: a variable it uses has changed (UPDATE MODEL in Variables redoes it)';
       row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${h.text}</span><span class="tag">${h.tag}</span>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-edit" aria-label="Edit" title="Edit this step: reopen its dialog with its values; later steps are redone after it (or double-click the row)">${icon('step-edit')}</button>` : ''}${h.recipe ? `<span class="recipe" title="The step's recipe: what it started from and its values (= marks a field bound to variables)">${escv(recipeText(h.recipe))}</span>` : ''}`;
       if (h.recipe && i < live) {
         row.ondblclick = () => editStep(i);
@@ -5504,6 +5516,16 @@ export async function mount(root, backend) {
       }
       $('history').append(row);
     });
+    // Steps that could not be redone stay listed, struck in red, until they work again.
+    (typeof failedTail !== 'undefined' && failedTail?.steps || []).forEach((h, k) => {
+      const row = document.createElement('div');
+      row.className = 'row-item hist failed';
+      row.title = k === 0 ? `Failed: ${failedTail.reason}. Change a variable or undo to try again` : 'Waits for the failed step before it';
+      row.innerHTML = `<span class="n">!!</span><span class="name">${h.text}</span><span class="tag">${k === 0 ? 'FAILED' : 'WAITING'}</span>${h.recipe ? `<span class="recipe">${escv(recipeText(h.recipe))}</span>` : ''}`;
+      $('history').append(row);
+    });
+    if ($('history').firstElementChild?.classList.contains('empty') && $('history').children.length > 1) $('history').firstElementChild.remove();
+    if (typeof showSync === 'function' && $('vars-sync')) showSync();
     $('undo').disabled = live === 0;
     $('redo').disabled = undone === 0;
   }
@@ -5539,6 +5561,7 @@ export async function mount(root, backend) {
     if (rerender) renderVariables(); else showVarValues();
     reflowBound();
     backupDue = unsaved = true;
+    modelSync();
   }
   function showVarValues() {
     for (const row of $('vars-list').querySelectorAll('.vars-row')) {
@@ -5700,13 +5723,104 @@ export async function mount(root, backend) {
         done++;
       } catch (err) {
         if (cmd) abort();
-        toast(`REDID ${done} OF ${later.length} LATER STEPS · ${h.text} FAILED: ${say(err)}`);
+        // The steps from here on are kept as a failed tail (Fusion's red timeline features): shown
+        // in History, and redone as soon as a variable or an edit lets them work again.
+        failedTail = { steps: later.slice(done), idMap, reason: say(err) };
+        toast(`REDID ${done} OF ${later.length} STEPS · ${h.text} FAILED: ${say(err)} · FIX A VARIABLE AND IT IS TRIED AGAIN`);
         setState('failed');
-        return;
+        renderHistory(); modelSync({ now: false });
+        return false;
       }
     }
-    toast(`STEP EDITED · ${done} LATER STEP${done === 1 ? '' : 'S'} REDONE`);
+    failedTail = null;
+    if (!quietReplay) toast(`STEP EDITED · ${done} LATER STEP${done === 1 ? '' : 'S'} REDONE`);
+    renderHistory();
+    return true;
   }
+  // --- the model follows its variables (beyond Plasticity: Fusion's parameter compute, Onshape's
+  // regeneration, Rhino's history update) ------------------------------------------------------
+  // A step is out of date when one of its bound fields now evaluates to something other than what
+  // it was made with. Updating undoes back to the first such step and redoes it and every step
+  // after it from their recipes, with the variables as they are now. Steps that fail are kept.
+  var failedTail = null, quietReplay = false;
+  var autoUpdate = true, updating = null, syncTimer = 0, triedWith = null;
+  const NUMERIC_EPS = 1e-9;
+  function stepOutdated(h) {
+    return !!h.recipe?.fields.some(f => {
+      if (!f.expr) return false;
+      try { return Math.abs(evalExpr(f.expr, varValues) - parseFloat(f.value)) > NUMERIC_EPS * Math.max(1, Math.abs(parseFloat(f.value))); }
+      catch { return false; }
+    });
+  }
+  function outdatedSteps() {
+    const live = history.length - undone, out = [];
+    for (let i = 0; i < live; i++) if (stepOutdated(history[i])) out.push(i);
+    return out;
+  }
+  function syncState() {
+    const stale = outdatedSteps();
+    if (updating) return { state: 'busy', text: 'UPDATING THE MODEL…', stale };
+    if (failedTail) return { state: 'failed', text: `${failedTail.steps.length} STEP${failedTail.steps.length === 1 ? '' : 'S'} FAILED: ${String(failedTail.reason).toUpperCase()}`, stale };
+    // Updated with these very values and still off: the tool held a value inside its limits.
+    if (stale.length && triedWith === JSON.stringify(varValues)) {
+      const h = history[stale[0]], f = h.recipe.fields.find(f => f.expr && stepOutdated({ recipe: { fields: [f] } }));
+      let want = '?'; try { want = fmtNum(evalExpr(f.expr, varValues)); } catch { /* shown as ? */ }
+      return { state: 'failed', text: `STEP ${stale[0] + 1} ${f?.label ? f.label.toUpperCase() + ' ' : ''}${f?.expr ?? ''} = ${want} IS OUT OF THE TOOL'S RANGE: IT USED ${f?.value}`, stale };
+    }
+    if (stale.length) return { state: 'stale', text: `${stale.length} STEP${stale.length === 1 ? '' : 'S'} OUT OF DATE (FROM STEP ${stale[0] + 1})`, stale };
+    return { state: 'ok', text: 'MODEL UP TO DATE', stale };
+  }
+  function showSync() {
+    const st = syncState(), box = $('vars-sync');
+    if (!box) return st;
+    box.dataset.state = st.state;
+    $('vars-sync-text').textContent = st.text;
+    $('vars-update').disabled = st.state === 'ok' || st.state === 'busy';
+    $('vars-auto').setAttribute('aria-pressed', String(autoUpdate));
+    return st;
+  }
+  /** Note a change: show it, and with AUTO on update the model once things are quiet. */
+  function modelSync({ now = autoUpdate } = {}) {
+    showSync();
+    if (!historyRendering) renderHistory();
+    clearTimeout(syncTimer);
+    if (!now) return;
+    syncTimer = setTimeout(function tick() {
+      // Wait for the running command (it may be the one being edited) and for a step being made.
+      if (cmd || updating) { syncTimer = setTimeout(tick, 700); return; }
+      updateModel();
+    }, 600);
+  }
+  async function updateModel() {
+    if (updating) return updating;
+    const stale = outdatedSteps();
+    if (!stale.length && !failedTail) return true;
+    const live = history.length - undone;
+    const from = stale.length ? stale[0] : live;
+    const steps = [...history.slice(from, live), ...(failedTail?.steps ?? [])];
+    const bad = steps.find(h => !h.recipe || !REPLAYABLE.has(h.recipe.tool));
+    if (bad) { toast(`${bad.text} CAN'T BE REDONE BY ITSELF, SO THE MODEL CAN'T FOLLOW ITS VARIABLES PAST IT`); return false; }
+    const idMap = { ...(failedTail?.idMap ?? {}) };
+    const values = JSON.stringify(varValues);
+    if (triedWith === values && !failedTail) return false;   // already tried: the tool limits it
+    triedWith = values;
+    updating = (async () => {
+      if (cmd) abort();
+      showSync();
+      for (let k = 0; k < live - from; k++) await doAction('undo');
+      failedTail = null;
+      quietReplay = true;
+      try { return await replaySteps(steps, idMap); }
+      finally { quietReplay = false; }
+    })();
+    try {
+      const ok = await updating;
+      if (ok) toast(`MODEL UPDATED · ${steps.length} STEP${steps.length === 1 ? '' : 'S'} REDONE FROM STEP ${from + 1}`);
+      return ok;
+    } finally { updating = null; showSync(); renderHistory(); }
+  }
+  $('vars-update').onclick = () => { clearTimeout(syncTimer); updateModel(); };
+  $('vars-auto').onclick = () => { autoUpdate = !autoUpdate; backupDue = unsaved = true; modelSync(); };
   let exprBox = null;
   function openExprBox(f) {
     exprBox?.close(false);
@@ -21125,7 +21239,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, clouds, nextCloud, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), variables, ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, clouds, nextCloud, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), variables, variablesAuto: autoUpdate, ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -21182,6 +21296,8 @@ export async function mount(root, backend) {
     drawMeasures();
     links = LinkGraph.from(st?.links);
     variables = cleanVariables(st?.variables);
+    autoUpdate = st?.variablesAuto !== false;
+    failedTail = null;
     ({ values: varValues, errors: varErrors } = resolveVars(variables));
     if (!$('variables-tab').hidden) renderVariables();
     org.prune(current.map(b => b.id));
