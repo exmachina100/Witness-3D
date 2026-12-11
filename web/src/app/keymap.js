@@ -83,7 +83,7 @@ export const VIEWPORT = {
     'ctrl-z': 'undo', 'ctrl-shift-z': 'redo', 'ctrl-t': 'sources:back', 'ctrl-b': 'sidebar:left', 'ctrl-shift-b': 'sidebar:right', 'ctrl-shift-t': 'sources:forward', 'ctrl-n': 'file:new', 'ctrl-o': 'file:open', 'ctrl-s': 'file:save',
     'ctrl-shift-o': 'import:step', 'ctrl-shift-s': 'file:save-as', 'ctrl-shift-e': 'file:export', 'ctrl-q': 'app:quit', 'ctrl-,': 'app:preferences',
     // Shader modes (Witness 3D additions)
-    'shift-z': 'view:zebra', 'shift-alt-z': 'view:reflection-zebra', 'shift-ctrl-z': 'view:reflection-check', 'shift-ctrl-alt-z': 'view:reflection-isophote',
+    'shift-z': 'view:zebra',
 };
 
 /** Keys inside a running command, by tool. Each names the value the cursor then sets (see App.js). */
