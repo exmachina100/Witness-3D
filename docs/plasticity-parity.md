@@ -42,8 +42,7 @@ files, `audit-2026-12/recheck/` (tools, common, sketch, surfaces, solids, interf
 Still differing after it (most visible first): Bridge Surface between two separate sheets (Width,
 Shape, Trim), Offset Vertex's dialog and click-to-fix step, Project Align's Create constraints,
 Match Face's Side (Front), PolySplines' Rounded corners, Revolve's Normal/Binormal/Tangent (the
-manual lists them without saying what they do), Vertex Align's sliding start and end handles,
-Project Outline from Alt+D on solids, group instances, measurements that follow the model, Transform
+manual lists them without saying what they do), Project Outline from Alt+D on solids, group instances, measurements that follow the model, Transform
 instances inversely, Network's Bridge Host field and SpaceMouse's separate Pan and Zoom speeds,
 Unwrap Face's extra dialog. About 30 manual pages were not fetched again on the day (a fetch limit);
 their rows rest on the 2026-11-24 reading until re-read.
@@ -75,8 +74,12 @@ their rows rest on the 2026-11-24 reading until re-read.
   and take one body at a time; that split stays in the palette as Unjoin pieces. Match.
 - Re-read on 2026-12-11 with nothing to change: Revolve (the page names Normal, Binormal and Tangent
   with no key and no explanation: unknown, not built), Unwrap Face (no dialog on the page; ours ends
-  in Move as the 2026-12-07 videos show), Vertex Align (the sliding start/end handles for Partial
-  alignment are still a typed Parameter here: differs).
+  in Move as the 2026-12-07 videos show), Vertex Align (Partial alignment: a dot on the reference slides
+  to set where the curves meet, from a click on it or from P, and a typed Parameter does the same.
+  The manual names "start and end" handles; one handle is enough for a curve end, a second one is
+  unknown. Align Curve from the palette with two vertices selected now starts Vertex Align).
+- Bridge Edge, Q (the manual lists "toggle trim"): not built. A body edge is not a curve that a
+  bridge can trim, and the page does not say what Q does there: unknown.
 - Manual pages the first pass could not fetch were all re-read (46 pages; table in the project
   files, `audit-2026-12/recheck/skipped-pages.md`). Fixed from it:
   - Camera: the field of view starts at 35 (manual: "The default is 35 in perspective mode"; it was 50).
