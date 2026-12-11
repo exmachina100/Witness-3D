@@ -79,6 +79,24 @@ const ICONS = {
     'rect-array': `<rect x="3" y="3" width="7" height="7"/><rect ${A} x="14" y="3" width="7" height="7"/><rect ${A} x="3" y="14" width="7" height="7"/><rect ${A} x="14" y="14" width="7" height="7"/>`,
     // Curve Array: copies strung along a curve.
     // Array On Face: a curved face with copies standing on it in a grid, the attractor dot in the accent.
+    // Pattern: a face filled with staggered cells, one marked.
+    'pattern': `<path d="M3 4h18v16H3z"/><circle cx="8" cy="9" r="1.6"/><circle cx="16" cy="9" r="1.6"/><circle ${A} cx="12" cy="13" r="1.6"/><circle cx="8" cy="17" r="1.2"/><circle cx="16" cy="17" r="1.2"/>`,
+    // Pattern, where: a face outline with the pick point on it.
+    'pattern-where': `<path d="M4 8l9-4 8 4-9 4z"/><path d="M4 8v8l8 4 9-4V8" stroke-dasharray="2 1.5"/><path ${A} d="M12.5 8h0" stroke-width="3"/>`,
+    // Pattern outlines: the cells as curves only.
+    'pattern-curves': `<circle ${A} cx="7" cy="8" r="2.5"/><circle ${A} cx="17" cy="8" r="2.5"/><circle ${A} cx="12" cy="16" r="2.5"/>`,
+    // Pattern cut through: a plate in section with the cells going right through.
+    'pattern-cut': `<path d="M2 9h4v6H2zM10 9h4v6h-4zM18 9h4v6h-4z"/><path ${A} d="M8 5v14M16 5v14" stroke-dasharray="2 1.5"/>`,
+    // Pattern pocket: a plate in section with cells sunk part way in.
+    'pattern-pocket': `<path d="M2 9h4v3h4V9h4v3h4V9h4v7H2z"/><path ${A} d="M6 12h4M14 12h4"/>`,
+    // Pattern raise: a plate in section with cells standing up from it.
+    'pattern-raise': `<path d="M2 12h4V8h4v4h4V8h4v4h4v5H2z"/><path ${A} d="M6 8h4M14 8h4"/>`,
+    'pattern-next': `<path d="M5 12h13"/><path ${A} d="M13 7l5 5-5 5"/>`,
+    'pattern-back': `<path d="M19 12H6"/><path ${A} d="M11 7l-5 5 5 5"/>`,
+    'pattern-point': `<circle cx="12" cy="12" r="8" stroke-dasharray="2 2"/><circle cx="12" cy="12" r="4"/><path ${A} d="M12 12h0" stroke-width="3"/>`,
+    'pattern-seed': `<path d="M5 5h14v14H5z"/><path ${A} d="M9 9h0M15 9h0M12 12h0M9 15h0M15 15h0" stroke-width="2.5"/>`,
+    // More for a row: three dots, the middle one marked.
+    'row-more': `<path d="M5 12h0M19 12h0" stroke-width="2.6" stroke-linecap="round"/><path ${A} d="M12 12h0" stroke-width="2.6" stroke-linecap="round"/>`,
     'face-array': `<path d="M2 17c6-5 14-5 20 0"/><rect x="5" y="9" width="3" height="3"/><rect x="10.5" y="7" width="3" height="3"/><rect x="16" y="9" width="2" height="2"/><circle ${A} cx="19" cy="5" r="1.5"/>`,
     // Attractor: a point with rings easing out from it.
     'attractor': `<circle cx="12" cy="12" r="9" stroke-dasharray="2 2"/><circle cx="12" cy="12" r="5"/><circle ${A} cx="12" cy="12" r="1.5"/>`,

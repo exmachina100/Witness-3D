@@ -87,6 +87,8 @@ import { MCP_GROUPS, clientConfigs, connectMcp, mcpError, mcpResult } from './mc
 import { LABS_TOOLS, labsSession } from '../labsTools.js';
 import { ACTIONS, COMMAND, VIEWPORT, keyFor, keyOf, useKeys } from './keymap.js';
 import { adjacent, edgeLoop, edgeRing, tangentChain, topology } from './edgeLoops.js';
+import { PRESETS as PATTERN_PRESETS, presetOf, generate as generatePattern, thumbnail as patternThumb, MAX_CELLS as PATTERN_MAX } from '../patterns.js';
+import { faceRegion, outlineRegion, cellCurves, toPlane, fromPlane } from '../patternRegion.js';
 import { Selection, faceBoundEdges, faceEdges, faceNeighbours, faceRim } from './Selection.js';
 import { faceProfile } from '../faceProfile.js';
 import { edgeOffsetsBothSides, edgeOffsetsOnFace, facesLoopOffsets } from '../edgeOffset.js';
@@ -271,6 +273,7 @@ const KEYS = {
   'radial-array': [['CLICK', 'CENTRE POINT'], ['X Y Z', 'AXIS'], ['TAB', 'TOTAL / SPACING'], ['↑', 'ADD COPY'], ['↓', 'SUBTRACT COPY'], ['⇧ WHEEL', 'COPIES'], ['T', 'ATTRACTOR'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   'curve-array': [['CLICK', 'CURVE'], ['A', 'ALIGN'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   'deform-cage': [['CLICK', 'GRAB A CAGE POINT · CLICK TO DROP'], ['SHIFT+CLICK', 'ADD TO THE GRAB'], ['X Y Z', 'MOVE ALONG AN AXIS'], ['R', 'RESET THE CAGE'], ['K', 'KEEP ORIGINAL'], ['⏎ / RMB', 'OK']],
+  pattern: [['CLICK', 'FACE OR CLOSED CURVE'], ['⏎', 'NEXT'], ['⇧TAB', 'BACK'], ['M', 'WHAT TO MAKE']],
   'face-array': [['CLICK', 'FACE'], ['T', 'ATTRACTOR, THEN CLICK ITS POINT'], ['SHIFT+CLICK', 'ANOTHER FACE'], ['A', 'ALIGN'], ['J', 'JOIN'], ['I', 'INSTANCES'], ['⏎ / RMB', 'OK']],
   pushpull: [['CLICK', 'PLACE'], ['DRAG DOT', 'DISTANCE'], ['Q', 'JOIN'], ['W', 'CUT'], ['B', 'NEW'], ['R C', 'SHAPE'], ['⏎ / RMB', 'OK']],
 };
@@ -355,7 +358,7 @@ const FOCUS_TOOLS = {
   solid: ['tool:extrude', 'tool:revolve', 'tool:loft', 'tool:sweep', 'tool:pipe', '|', 'tool:fillet', 'tool:shell', 'tool:hole', 'tool:draft', 'tool:offset', '|', 'tool:boolean', 'tool:cut', 'tool:imprint', 'tool:project'],
   surface: ['tool:patch', 'tool:bridge-surface', 'square', 'xnurbs', 'constrained-surface', '|', 'tool:extend-sheet', 'tool:thicken', 'untrim', 'reverse-sheet', '|', 'match-face', 'align-surface', 'project-align', 'polysplines'],
   edit: ['tool:offset-curve', 'tool:fillet-curve', 'tool:bridge', 'bridge-edge', 'extend', 'cut-curve', 'trim', '|', 'align-curve', 'rebuild', 'deform-curve', 'slide', 'insert-knot', '|', 'join', 'explode', 'unjoin:faces', 'tool:remove-face', 'remove-fillets', 'dissolve'],
-  transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', '|', 'create-instance', 'realize-instance'],
+  transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', 'tool:pattern', '|', 'create-instance', 'realize-instance'],
   analyze: ['measure:distance', 'measure:radius', 'measure:continuity', 'dimension', '|', 'view:curvature', 'view:surface-curvature', 'view:continuity', 'view:zebra', 'view:draft', 'view:reflection-zebra', 'section'],
   labs: ['start:seam-check', 'start:seam-solver', 'start:g3-blend', 'start:class-a-fit', 'start:patch-layout', 'start:labs-agent', '|', 'ask'],
 };
@@ -416,25 +419,26 @@ const SHELL = `
     </div>
     <div class="list vars-tab" data-id="variables-tab" hidden>
       <span class="label">VARIABLES</span>
-      <p class="hint vars-hint" title="A step made with a field set from an expression follows its variables: change one and the model is redone from that step. Units work in expressions: 25mm, 2.5cm, 1in, 90deg">TYPE <b>=</b> IN A NUMBER FIELD: <b>=wall*2</b></p>
-      <div class="vars-sets" title="Sets: named values of the variables (configurations). Pick one to put its values on the variables">
-        <span class="vs-label">SET</span>
-        <select data-id="vars-set" aria-label="Variable set"></select>
-        <input data-id="vars-set-name" aria-label="Set name" spellcheck="false" placeholder="NAME" title="The picked set's name">
-        <button data-id="vars-set-save" title="Save the variables' values now as a new set (Shift+click: into the picked set)">${icon('var-set')}<span class="sr-only">SAVE SET</span></button>
-        <button data-id="vars-set-drop" title="Delete the picked set (the variables keep their values)">${icon('delete')}<span class="sr-only">DELETE SET</span></button>
-      </div>
-      <div class="vars-head"><span>NAME</span><span>EXPRESSION</span><span>VALUE</span></div>
+      <p class="hint vars-hint" title="Name a number here, then type = and the name in any number field (=wall*2). Change the number and the model follows. Units work: 25mm, 2.5cm, 1in, 90deg">USE IN ANY FIELD: <b>=wall*2</b></p>
       <div data-id="vars-list"></div>
       <button class="vars-add" data-id="vars-add" title="Add a variable">${icon('var-add')}<span>ADD VARIABLE</span></button>
       <div class="vars-sync" data-id="vars-sync" data-state="ok">
         <span class="vs-dot" aria-hidden="true"></span>
         <span class="vs-text" data-id="vars-sync-text" role="status">MODEL UP TO DATE</span>
         <div class="vs-acts">
-          <button class="vs-auto" data-id="vars-auto" aria-pressed="true" title="Auto: update the model on every change of a variable (off: changes wait for Update)">${icon('model-auto')}<span>AUTO</span></button>
           <button class="vs-go" data-id="vars-update" title="Update the model: redo every step whose bound values changed, and the steps after it">${icon('model-update')}<span>UPDATE</span></button>
         </div>
       </div>
+      <details class="vars-more" data-id="vars-more"><summary title="Sets (named values of all the variables) and when the model updates">MORE</summary>
+        <div class="vars-sets" title="Sets: named values of the variables (configurations). Pick one to put its values on the variables">
+          <span class="vs-label">SET</span>
+          <select data-id="vars-set" aria-label="Variable set"></select>
+          <input data-id="vars-set-name" aria-label="Set name" spellcheck="false" placeholder="NAME" title="The picked set's name">
+          <button data-id="vars-set-save" title="Save the variables' values now as a new set (Shift+click: into the picked set)">${icon('var-set')}<span class="sr-only">SAVE SET</span></button>
+          <button data-id="vars-set-drop" title="Delete the picked set (the variables keep their values)">${icon('delete')}<span class="sr-only">DELETE SET</span></button>
+        </div>
+        <div class="vars-opt"><button class="vs-auto" data-id="vars-auto" aria-pressed="true" title="Auto: update the model on every change of a variable (off: changes wait for Update)">${icon('model-auto')}<span>UPDATE THE MODEL AS I TYPE</span></button></div>
+      </details>
     </div>
     <div class="list mats-tab" data-id="materials-tab" hidden>
       <span class="label">USED MATERIALS</span>
@@ -1340,6 +1344,40 @@ const SHELL = `
       <div class="field"><label for="w3d-cg-z">POINTS Z</label><input id="w3d-cg-z" data-id="cg-z" type="number" step="1" min="2" max="6" value="3" title="Cage points across the user's Z (height)"></div>
       <div class="chips"><button data-id="cg-reset" title="Put every cage point back (R)"><kbd>R</kbd>RESET</button><button data-id="cg-keep" aria-pressed="false" title="Keep the original bodies and make bent copies (K)"><kbd>K</kbd>KEEP ORIGINAL</button></div>
     </div>
+    <div class="sec ptn" data-panel="pattern" hidden>
+      <div class="pt-steps" role="group" aria-label="The four steps of a pattern">
+        <button data-ptstep="1" title="Step 1 · Where: click the flat face or the closed curve the pattern fills"><b>1</b><span>WHERE</span></button>
+        <button data-ptstep="2" title="Step 2 · Pattern: pick a ready-made pattern"><b>2</b><span>PATTERN</span></button>
+        <button data-ptstep="3" title="Step 3 · Adjust: size, gap, margin, turn and fade, with the pattern shown live on the face"><b>3</b><span>ADJUST</span></button>
+        <button data-ptstep="4" title="Step 4 · Make: outlines only, cut through, a pocket, or raised"><b>4</b><span>MAKE</span></button>
+      </div>
+      <span class="hint" data-id="pt-hint">—</span>
+      <div class="pt-page" data-ptpage="1">
+        <div class="pt-line"><span class="pt-ico">${icon('pattern-where')}</span><output data-id="pt-where">NOTHING PICKED YET</output></div>
+      </div>
+      <div class="pt-page" data-ptpage="2" hidden>
+        <div class="pt-gallery" data-id="pt-gallery" role="group" aria-label="Ready-made patterns">${PATTERN_PRESETS.map(p => `<button data-ptn="${p.id}" aria-pressed="false" aria-label="${p.name}" title="${p.name} · ${p.about}"><svg viewBox="0 0 64 44" aria-hidden="true"><path d="${patternThumb(p.id)}"/></svg><span>${p.name}</span></button>`).join('')}</div>
+        <output class="pt-about" data-id="pt-about">—</output>
+      </div>
+      <div class="pt-page" data-ptpage="3" hidden>
+        ${[['size', 'SIZE', 'How big one cell is', '0.1', '6'], ['gap', 'GAP', 'The solid left between cells', '0.1', '3'], ['margin', 'EDGE MARGIN', 'How far the cells stay from the edge of the face and its holes; only whole cells are made', '0.1', '3'], ['angle', 'TURN °', 'Turn the whole pattern on the face', '1', '0', 1], ['aspect', 'LENGTH ×', 'How long a cell is for its width', '0.1', '3'], ['round', 'CORNERS', 'How soft the corners of the cells are, 0 sharp to 0.9 round', '0.05', '0.3'], ['vary', 'FADE %', 'Cells shrink toward the fade point (above 0) or away from it (below 0); 0 keeps them all one size', '5', '0'], ['radius', 'FADE REACH', 'How far from the fade point the cells are back to full size', '1', '40']]
+          .map(([k, name, tip, step, v, more], i, all) => `${more ? '<details class="pt-more" data-id="pt-more"><summary title="Turn, cell shape, fade toward a point, and the random arrangement">MORE</summary>' : ''}<div class="pt-row" data-id="pt-${k}-row"><div class="field"><label for="w3d-pt-${k}">${name}</label><input id="w3d-pt-${k}" data-id="pt-${k}" type="number" step="${step}" value="${v}" title="${tip} (type = for a variable)"></div><input type="range" class="pt-slide" data-ptrange="${k}" step="any" aria-labelledby="w3d-pt-${k}" title="${tip}"></div>`).join('')}
+        <div class="chips"><button data-id="pt-point" aria-pressed="false" title="Fade point (V): then click on the face where the fade is centred"><kbd>V</kbd>FADE POINT</button><button data-id="pt-reseed" title="Shuffle (R): another random arrangement of the same pattern"><kbd>R</kbd>SHUFFLE</button></div>
+        <div class="field" data-id="pt-seed-row"><label for="w3d-pt-seed">ARRANGEMENT</label><input id="w3d-pt-seed" data-id="pt-seed" type="number" step="1" min="1" max="9999" value="1" title="The number of the random arrangement: the same number always gives the same pattern"></div>
+        </details>
+      </div>
+      <div class="pt-page" data-ptpage="4" hidden>
+        <div class="pt-make" role="group" aria-label="What to make from the pattern">
+          <button data-ptmake="curves" aria-pressed="false" title="Outlines: the cells as closed curves on the face, for any other tool">${icon('pattern-curves')}<span>OUTLINES</span></button>
+          <button data-ptmake="cut" aria-pressed="true" title="Cut through: every cell cut right through the solid">${icon('pattern-cut')}<span>CUT THROUGH</span></button>
+          <button data-ptmake="pocket" aria-pressed="false" title="Pocket: every cell sunk into the face by the depth">${icon('pattern-pocket')}<span>POCKET</span></button>
+          <button data-ptmake="raise" aria-pressed="false" title="Raise: every cell stood up from the face by the depth">${icon('pattern-raise')}<span>RAISE</span></button>
+        </div>
+        <div class="field" data-id="pt-depth-row"><label for="w3d-pt-depth">DEPTH</label><input id="w3d-pt-depth" data-id="pt-depth" type="number" step="0.5" min="0.01" value="2" title="How deep the pocket goes, or how high the cells stand (type = for a variable)"></div>
+      </div>
+      <output class="pt-count" data-id="pt-count">—</output>
+      <div class="pt-nav"><button data-id="pt-back" title="Back one step (Shift+Tab)">${icon('pattern-back')}BACK</button><button data-id="pt-next" class="pt-go" title="Next step (Tab or Enter)">NEXT${icon('pattern-next')}</button></div>
+    </div>
     <div class="sec" data-panel="face-array" hidden>
       <span class="hint" data-id="fa-hint">—</span>
       <div class="field"><label for="w3d-fa-u">U COUNT</label><input id="w3d-fa-u" data-id="fa-u" type="number" step="1" min="1" value="4" title="Copies along the face's u direction"></div>
@@ -1605,7 +1643,7 @@ const STEPS = {
 /** The ••• list Plasticity shows above the Command Bar, in its order [T 08:39]; each row runs the
  *  first of its actions that fits the selection. */
 const MORE_LIST = [
-  ['Curve Array', ['tool:curve-array']], ['Mirror', ['tool:mirror']], ['Cut', ['tool:cut']],
+  ['Curve Array', ['tool:curve-array']], ['Pattern', ['tool:pattern']], ['Mirror', ['tool:mirror']], ['Cut', ['tool:cut']],
   ['Unjoin', ['unjoin:faces', 'unjoin:curves', 'unjoin:pieces']], ['Hollow', ['tool:shell']], ['Thicken', ['tool:thicken']],
   ['Pipe', ['tool:pipe']], ['Loft', ['tool:loft']], ['Sweep', ['tool:sweep']], ['Revolve', ['tool:revolve']],
   ['Extrude', ['tool:extrude']], ['Patch', ['tool:patch']], ['Offset Curve', ['tool:offset-curve']],
@@ -2003,7 +2041,7 @@ export async function mount(root, backend) {
     const name = (b.dataset.proj && (b.dataset.proj === 'screen' ? 'view-screen' : `proj-${b.dataset.proj}`)) ?? (b.dataset.imp && (b.dataset.imp === 'screen' ? 'view-screen' : `proj-${b.dataset.imp}`)) ?? (b.dataset.impcomp && `completion-${b.dataset.impcomp}`) ?? b.dataset.draw ?? b.dataset.bop ?? (b.dataset.xforient && `orient-${b.dataset.xforient}`) ?? (b.dataset.xfpivot && `pivot-${b.dataset.xfpivot}`) ?? (b.dataset.btmat && `mat-${b.dataset.btmat}`) ?? (b.dataset.bumat && `mat-${b.dataset.bumat}`) ?? b.dataset.xop ?? b.dataset.fop ?? b.dataset.spiral ?? (b.dataset.toggle && `view-${b.dataset.toggle}`)
       ?? (b.dataset.gmethod && `guide-${b.dataset.gmethod}`) ?? (b.dataset.galign && `align-${b.dataset.galign}`) ?? (b.dataset.caalign && `align-${b.dataset.caalign}`) ?? (b.dataset.camethod && `array-${b.dataset.camethod}`) ?? (b.dataset.gcorner && (b.dataset.gcorner === 'round' ? 'corner-round' : 'corner-linear')) ?? (b.dataset.grow && `grow-${b.dataset.grow}`) ?? (b.dataset.mfgrow && `grow-${b.dataset.mfgrow}`) ?? (b.dataset.mvgrow && `grow-${b.dataset.mvgrow}`) ?? (b.dataset.mfstep && `step-${b.dataset.mfstep}`) ?? (b.dataset.drgrow && `grow-${b.dataset.drgrow}`) ?? (b.dataset.eslimit && `limit-${b.dataset.eslimit}`) ?? (b.dataset.flshape && `fillet-${b.dataset.flshape}`) ?? (b.dataset.chshape && `chamfer-${b.dataset.chshape}`) ?? (b.dataset.drtaper && `taper-${b.dataset.drtaper}`) ?? (b.dataset.avaxis && `axis-${b.dataset.avaxis}`) ?? (b.dataset.extshape && `extend-${b.dataset.extshape}`) ?? (b.dataset.esshape && `extend-${b.dataset.esshape}`) ?? (b.dataset.isodir && `iso-${b.dataset.isodir}`) ?? (b.dataset.rbmethod && `rebuild-${b.dataset.rbmethod}`) ?? (b.dataset.rcmethod && `rebuild-${b.dataset.rcmethod}`) ?? (b.dataset.oecorner && `corner-${b.dataset.oecorner}`) ?? (b.dataset.saplane && `section-${b.dataset.saplane}`) ?? (b.dataset.plaxis && (b.dataset.plaxis === 'normal' ? 'place-normal' : `axis-${b.dataset.plaxis}`)) ?? b.dataset.plop ?? b.dataset.pipeop
       ?? (b.dataset.txfont && `font-${b.dataset.txfont}`) ?? (b.dataset.txalign && `txalign-${b.dataset.txalign}`) ?? (b.dataset.sldir && { u: 'slide-u', '-u': 'slide-back', v: 'slide-v', '-v': 'slide-vback', n: 'slide-n' }[b.dataset.sldir]) ?? (b.dataset.dcflip && { mirror: 'mirror', swap: 'swap-uv', normal: 'reverse-sheet' }[b.dataset.dcflip]) ?? (b.dataset.imdepth && `depth-${b.dataset.imdepth}`) ?? (b.dataset.imcull && `cull-${b.dataset.imcull}`) ?? b.dataset.inmode ?? (b.dataset.bsshape && `bridge-${b.dataset.bsshape}`) ?? (b.dataset.bstrim && `trimwall-${b.dataset.bstrim}`) ?? (b.dataset.mxtopo && `topo-${b.dataset.mxtopo}`) ?? (b.dataset.pmethod && (b.dataset.pmethod === 'fill' ? 'patch-fill' : `trim-${b.dataset.pmethod}`)) ?? (b.dataset.pfmode && `falloff-${b.dataset.pfmode}`) ?? ((b.dataset.sqbound ?? b.dataset.asbound) && `bound-${b.dataset.sqbound ?? b.dataset.asbound}`) ?? (b.dataset.pfmirror && `mirror-${b.dataset.pfmirror}`) ?? (b.dataset.assolver && `solver-${b.dataset.assolver}`)
-      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'rb-fair': 'fair', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'ps-remesh': 'remesh', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'fa-instance': 'instance', 'fa-align': 'align-normal', 'fa-attr': 'attractor', 'cg-reset': 'refresh', 'cg-keep': 'keep', 'patch-network': 'patch-network', 'form-rail': 'rail-revolve', 'ra-attr': 'attractor', 'rr-attr': 'attractor', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
+      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'rb-fair': 'fair', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'ps-remesh': 'remesh', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'fa-instance': 'instance', 'fa-align': 'align-normal', 'fa-attr': 'attractor', 'pt-point': 'pattern-point', 'pt-reseed': 'pattern-seed', 'cg-reset': 'refresh', 'cg-keep': 'keep', 'patch-network': 'patch-network', 'form-rail': 'rail-revolve', 'ra-attr': 'attractor', 'rr-attr': 'attractor', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
     b.insertAdjacentHTML('afterbegin', icon(name));
   }
   const $ = id => root.querySelector(`[data-id="${id}"]`);
@@ -5517,6 +5555,7 @@ export async function mount(root, backend) {
     historyRendering = true;
     try { renderHistoryRows(); } finally { historyRendering = false; }
   }
+  var openStep = -1;
   function renderHistoryRows() {
     const live = history.length - undone;
     const stale = typeof stepOutdated === 'function' ? new Set(history.map((h, i) => i < live && stepOutdated(h) ? i : -1)) : new Set();
@@ -5525,7 +5564,7 @@ export async function mount(root, backend) {
     const parkedRow = (p, k) => {
       const row = document.createElement('div');
       row.className = 'row-item hist parked';
-      row.title = 'Suppressed: left out of the model, its recipe kept. Bring it back to redo it here';
+      row.title = `Skipped: left out of the model. Bring it back to redo it here${p.h.recipe ? ` · ${recipeText(p.h.recipe)}` : ''}`;
       row.innerHTML = `<span class="n">--</span><span class="name">${p.h.text}</span><span class="tag">OFF</span><button class="hist-on" aria-label="Bring back" title="Bring this step back: it is redone here and the steps after it are redone after it">${icon('step-on')}</button>${p.h.recipe ? `<span class="recipe">${escv(recipeText(p.h.recipe))}</span>` : ''}`;
       row.querySelector('.hist-on').onclick = e => { e.stopPropagation(); unsuppressStep(k); };
       $('history').append(row);
@@ -5538,15 +5577,18 @@ export async function mount(root, backend) {
       if (h.recipe?.held && i < live) { row.classList.add('held'); row.title = `${h.recipe.held.label} held at ${fmtNum(+h.recipe.held.used.toFixed(3))}: the ${fmtNum(+h.recipe.held.asked.toFixed(3))} asked for does not fit`; }
       else if (h.loaded && !stale.has(i)) row.title = 'Read from the file: changing a variable, editing, suppressing or rolling back rebuilds the model from its starting bodies';
       if (stale.has(i)) row.title = 'Out of date: a variable it uses has changed (UPDATE MODEL in Variables redoes it)';
-      row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${h.text}</span><span class="tag">${h.tag}</span>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-edit" aria-label="Edit" title="Edit this step: reopen its dialog with its values; later steps are redone after it (or double-click the row)">${icon('step-edit')}</button>` : ''}<button class="hist-roll" aria-label="Roll back to here" title="Roll the model back to just after this step (the rollback marker). A step made there is inserted, and the later steps are redone after it">${icon('step-roll')}</button>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-off" aria-label="Suppress" title="Suppress this step: leave it out and redo the later steps without it (its recipe is kept to bring it back)">${icon('step-off')}</button>` : ''}${h.recipe ? `<span class="recipe" title="The step's recipe: what it started from and its values (= marks a field bound to variables)">${escv(recipeText(h.recipe))}</span>` : ''}`;
+      row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${h.text}</span><span class="tag">${h.tag}</span><button class="hist-more" aria-label="More for this step" aria-expanded="${openStep === i}" title="More: what this step used, edit, roll back, skip">${icon('row-more')}</button>${openStep === i ? `<div class="hist-open">${h.recipe ? `<span class="recipe" title="What the step started from and its values (= marks a field that follows a variable)">${escv(recipeText(h.recipe))}</span>` : ''}<div class="hist-acts">${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-edit" title="Edit this step: reopen its dialog with its values; later steps are redone after it (or double-click the row)">${icon('step-edit')}<span>EDIT</span></button>` : ''}<button class="hist-roll" title="Roll the model back to just after this step. A step made there is inserted, and the later steps are redone after it">${icon('step-roll')}<span>ROLL BACK HERE</span></button>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-off" title="Skip this step: leave it out and redo the later steps without it (it stays listed to bring back)">${icon('step-off')}<span>SKIP</span></button>` : ''}</div></div>` : ''}`;
+      row.classList.toggle('open', openStep === i);
+      row.querySelector('.hist-more').onclick = e => { e.stopPropagation(); openStep = openStep === i ? -1 : i; renderHistoryRows(); };
       if (h.recipe && i < live) {
         row.ondblclick = () => editStep(i);
         const b = row.querySelector('.hist-edit');
-        if (b) b.onclick = e => { e.stopPropagation(); editStep(i); };
+        if (b) b.onclick = e => { e.stopPropagation(); openStep = -1; editStep(i); };
       }
-      row.querySelector('.hist-roll').onclick = e => { e.stopPropagation(); rollTo(i + 1); };
+      const roll = row.querySelector('.hist-roll');
+      if (roll) roll.onclick = e => { e.stopPropagation(); openStep = -1; rollTo(i + 1); };
       const off = row.querySelector('.hist-off');
-      if (off) off.onclick = e => { e.stopPropagation(); suppressStep(i); };
+      if (off) off.onclick = e => { e.stopPropagation(); openStep = -1; suppressStep(i); };
       $('history').append(row);
     });
     parkedHere(history.length);
@@ -5609,7 +5651,7 @@ export async function mount(root, backend) {
   }
   function renderVariables() {
     const list = $('vars-list');
-    list.innerHTML = variables.map((v, i) => `<div class="vars-row" data-name="${escv(v.name)}" data-i="${i}"><input class="vn" value="${escv(v.name)}" spellcheck="false" aria-label="Name" title="The name used in fields, as =${escv(v.name)}"><input class="ve" value="${escv(v.expr)}" spellcheck="false" aria-label="Value or expression" title="A number, or an expression of other variables"><output></output><button class="more" aria-label="Range and note" aria-expanded="${openVar === i}" title="Slider range (min, max) and a note">${icon('var-range')}</button><button class="drop" aria-label="Delete" title="Delete this variable">${icon('delete')}</button>${v.note && openVar !== i ? `<span class="vnote">${escv(v.note)}</span>` : ''}${v.min !== undefined ? `<input class="vslide" type="range" min="${v.min}" max="${v.max}" step="${(v.max - v.min) / 200}" aria-label="${escv(v.name)} slider" title="Drag to set ${escv(v.name)} between ${v.min} and ${v.max}">` : ''}${openVar === i ? `<div class="vmore"><label>MIN<input class="vmin" value="${v.min ?? ''}" inputmode="decimal"></label><label>MAX<input class="vmax" value="${v.max ?? ''}" inputmode="decimal"></label><label class="wide">NOTE<input class="vnotein" value="${escv(v.note ?? '')}" spellcheck="false"></label></div>` : ''}</div>`).join('') || '<p class="hint">NO VARIABLES YET</p>';
+    list.innerHTML = variables.map((v, i) => `<div class="vars-row" data-name="${escv(v.name)}" data-i="${i}"><input class="vn" value="${escv(v.name)}" spellcheck="false" aria-label="Name" title="The name used in fields, as =${escv(v.name)}"><input class="ve" value="${escv(v.expr)}" spellcheck="false" aria-label="Value or expression" placeholder="VALUE" title="A number, or an expression of other variables"><output></output><button class="more" aria-label="More for this variable" aria-expanded="${openVar === i}" title="More: a slider (min and max), a note, delete">${icon('row-more')}</button>${v.note && openVar !== i ? `<span class="vnote">${escv(v.note)}</span>` : ''}${v.min !== undefined ? `<input class="vslide" type="range" min="${v.min}" max="${v.max}" step="${(v.max - v.min) / 200}" aria-label="${escv(v.name)} slider" title="Drag to set ${escv(v.name)} between ${v.min} and ${v.max}">` : ''}${openVar === i ? `<div class="vmore"><label>MIN<input class="vmin" value="${v.min ?? ''}" inputmode="decimal"></label><label>MAX<input class="vmax" value="${v.max ?? ''}" inputmode="decimal"></label><label class="wide">NOTE<input class="vnotein" value="${escv(v.note ?? '')}" spellcheck="false"></label><button class="drop" title="Delete this variable">${icon('delete')}<span>DELETE</span></button></div>` : ''}</div>`).join('') || '<p class="hint">NO VARIABLES YET</p>';
     for (const row of list.querySelectorAll('.vars-row')) {
       const i = Number(row.dataset.i);
       const vn = row.querySelector('.vn'), ve = row.querySelector('.ve');
@@ -5625,7 +5667,7 @@ export async function mount(root, backend) {
         variablesChanged();
       };
       ve.oninput = () => { variables[i].expr = ve.value; variablesChanged({ rerender: false }); syncSlider(row, i); };
-      row.querySelector('.drop').onclick = () => { variables.splice(i, 1); if (openVar === i) openVar = -1; variablesChanged(); };
+      if (row.querySelector('.drop')) row.querySelector('.drop').onclick = () => { variables.splice(i, 1); if (openVar === i) openVar = -1; variablesChanged(); };
       row.querySelector('.more').onclick = () => { openVar = openVar === i ? -1 : i; renderVariables(); };
       // Grasshopper's number slider: dragging writes a plain number, the model follows once you let go.
       const sl = row.querySelector('.vslide');
@@ -5735,7 +5777,7 @@ export async function mount(root, backend) {
   // recipes. A later step that can't be redone stops there and says so.
   // var: renderHistory can run before this line during mount.
   var endedRecipe = null;
-  var REPLAYABLE = new Set(['box', 'center-box', 'box3', 'cylinder', 'sphere', 'fillet', 'extrude', 'offset', 'thicken', 'shell', 'boolean', 'move', 'rotate', 'scale', 'loft', 'sweep', 'revolve', 'pipe', 'rect-array', 'radial-array']);
+  var REPLAYABLE = new Set(['box', 'center-box', 'box3', 'cylinder', 'sphere', 'fillet', 'extrude', 'offset', 'thicken', 'shell', 'boolean', 'move', 'rotate', 'scale', 'loft', 'sweep', 'revolve', 'pipe', 'rect-array', 'radial-array', 'pattern']);
   const pressKey = b => {
     if (b.dataset.id) return `[data-id="${b.dataset.id}"]`;
     const [k, v] = Object.entries(b.dataset)[0] ?? [];
@@ -5795,6 +5837,10 @@ export async function mount(root, backend) {
     // Some commands set their fields once their first preview is in: set them again after it.
     await new Promise(res => setTimeout(res, 400));
     if (cmd) restoreFields(r.fields);
+    if (r.pattern) {
+      if (!cmd?.restorePattern || !cmd.region) throw new Error('the face it filled is gone');
+      cmd.restorePattern(r.pattern);
+    }
     await new Promise(res => setTimeout(res, 300));
   }
   async function editStep(i) {
@@ -5935,6 +5981,7 @@ export async function mount(root, backend) {
     const st = syncState(), box = $('vars-sync');
     if (!box) return st;
     box.dataset.state = st.state;
+    box.hidden = st.state === 'ok' && autoUpdate;
     $('vars-sync-text').textContent = st.text;
     $('vars-update').disabled = st.state === 'ok' || st.state === 'busy';
     $('vars-auto').setAttribute('aria-pressed', String(autoUpdate));
@@ -7907,6 +7954,7 @@ export async function mount(root, backend) {
     if (id === 'rect-array' || id === 'radial-array') return startArray(id);
     if (id === 'curve-array') return startCurveArray();
     if (id === 'face-array') return startFaceArray();
+    if (id === 'pattern') return startPattern();
     if (id === 'deform-cage') return startCage();
     if (id === 'spiral') return startSpiral();
     if (DRAW[id]) return startDraw(id);
@@ -18568,6 +18616,221 @@ export async function mount(root, backend) {
    * in a U x V grid of its surface directions, turned to its normal; T and a click set an attractor
    * point that shrinks the copies near it. Both builds: the face frames come from faceUvn.
    */
+  // --- Pattern (beyond Plasticity) ---------------------------------------------
+  // Ready-made patterns on a flat face or inside a closed curve, in four guided steps: where,
+  // which pattern, adjust (shown live on the face), and what to make of it. The cells come from
+  // patterns.js; this command draws them, and makes curves or cuts, pockets or raises them.
+  function startPattern() {
+    const picked = sel.list('face')[0] ?? null, drawn = sel.list('region')[0]?.id ?? sel.curves.find(id => { const cv = curveById(id); return cv && isClosed(cv); }) ?? null;
+    const c = cmd = { id: 'pattern', step: 1, preset: 'dots', make: 'cut', target: null, region: null, cells: [], varyAt: null, arming: false, fitted: false, refs: null };
+    lastTool = 'pattern';
+    showTool('pattern');
+    setState('none');
+    const lineMat = new THREE.LineBasicMaterial({ color: COLORS.accent }), dotMat = new THREE.MeshBasicMaterial({ color: COLORS.accent, depthTest: false });
+    const lines = new THREE.LineSegments(new THREE.BufferGeometry(), lineMat);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), dotMat);
+    lines.renderOrder = 19; dot.renderOrder = 20; dot.visible = false; lines.frustumCulled = false;
+    scene.add(lines, dot);
+    const F = k => $(`pt-${k}`);
+    const val = (k, d) => { const v = parseFloat(F(k).value); return Number.isFinite(v) ? v : d; };
+    const params = () => ({
+      size: val('size', 6), gap: val('gap', 3), margin: Math.max(0, val('margin', 0)), angle: val('angle', 0), aspect: val('aspect', 3), round: val('round', 0.3),
+      vary: Math.max(-0.9, Math.min(0.9, val('vary', 0) / 100)), varyRadius: val('radius', 40), varyAt: c.varyAt ?? c.region?.centre ?? [0, 0], seed: Math.round(val('seed', 1)),
+    });
+    const targetName = () => !c.target ? 'NOTHING PICKED YET' : c.target.kind === 'face' ? `${label(c.target.body)} · FACE ${c.target.n}` : curveLabel(c.target.id);
+    const HINTS = {
+      1: 'CLICK A FLAT FACE OR A CLOSED CURVE',
+      2: 'PICK A PATTERN',
+      3: 'DRAG A SLIDER · THE FACE SHOWS THE RESULT',
+      4: 'CHOOSE WHAT TO MAKE',
+    };
+    // The sliders reach as far as makes sense on this face; a typed number may go past them.
+    const fitRanges = () => {
+      if (!c.region) return;
+      const small = Math.max(1e-3, Math.min(c.region.width, c.region.height)), far = Math.hypot(c.region.width, c.region.height);
+      const set = (k, lo, hi) => { const r = root.querySelector(`[data-ptrange="${k}"]`); r.min = lo; r.max = hi; };
+      set('size', +(small / 60).toPrecision(2), +(small / 2).toPrecision(3)); set('gap', +(small / 120).toPrecision(2), +(small / 3).toPrecision(3)); set('margin', 0, +(small / 3).toPrecision(3));
+      set('angle', -90, 90); set('aspect', 1.2, 8); set('round', 0, 0.9); set('vary', -90, 90); set('radius', +(far / 20).toPrecision(2), +far.toPrecision(3));
+      if (!c.fitted) {
+        // First values that suit the face: about ten cells across it.
+        const size = +(small / 14).toPrecision(2);
+        F('size').value = size; F('gap').value = +(size / 2).toPrecision(2); F('margin').value = +(size / 2).toPrecision(2); F('radius').value = +(far / 2).toPrecision(3);
+        c.fitted = true;
+      }
+    };
+    const sync = () => {
+      const p = presetOf(c.preset), uses = p.use ?? [];
+      for (const b of $$('[data-ptstep]')) { const n = +b.dataset.ptstep; b.toggleAttribute('aria-current', n === c.step); b.classList.toggle('done', n < c.step); b.disabled = n > 1 && !c.region; }
+      for (const el of $$('[data-ptpage]')) el.hidden = +el.dataset.ptpage !== c.step;
+      for (const b of $$('[data-ptn]')) b.setAttribute('aria-pressed', String(b.dataset.ptn === c.preset));
+      const onBody = c.target?.kind === 'face';
+      for (const b of $$('[data-ptmake]')) { b.setAttribute('aria-pressed', String(b.dataset.ptmake === c.make)); b.disabled = !onBody && (b.dataset.ptmake === 'cut' || b.dataset.ptmake === 'pocket'); }
+      $('pt-where').textContent = targetName();
+      $('pt-about').textContent = `${p.name} · ${p.about}`.toUpperCase();
+      $('pt-aspect-row').hidden = !uses.includes('aspect'); $('pt-round-row').hidden = !uses.includes('round');
+      $('pt-seed-row').hidden = $('pt-reseed').hidden = !uses.includes('seed');
+      $('pt-radius-row').hidden = !val('vary', 0);
+      $('pt-point').setAttribute('aria-pressed', String(c.arming));
+      $('pt-depth-row').hidden = c.make === 'curves' || c.make === 'cut';
+      $('pt-hint').textContent = c.arming ? 'CLICK ON THE FACE WHERE THE FADE IS CENTRED' : HINTS[c.step];
+      $('pt-back').disabled = c.step === 1;
+      $('pt-next').innerHTML = c.step === 4 ? `MAKE${icon('pattern-next')}` : `NEXT${icon('pattern-next')}`;
+      $('pt-next').title = c.step === 4 ? 'Make it (Enter)' : 'Next step (Tab or Enter)';
+      for (const r of $$('[data-ptrange]')) { const f = F(r.dataset.ptrange); if (document.activeElement !== r && f.value !== '') r.value = f.value; }
+      setTarget(c.target ? targetName() : null);
+      setHud(`PATTERN · ${c.step}/4 ${['WHERE', 'PATTERN', 'ADJUST', 'MAKE'][c.step - 1]}${c.region ? ` · ${p.name}` : ''}`);
+    };
+    const draw = () => {
+      const g = lines.geometry;
+      if (!c.region || c.step === 1 && !c.cells.length) { g.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); dot.visible = false; return; }
+      const f = c.region.frame, lift = Math.max(0.01, Math.min(c.region.width, c.region.height) * 0.002), out = [];
+      for (const cell of c.cells) {
+        const pts = cell.pts;
+        for (let i = 0; i < pts.length; i++) out.push(...fromPlane(f, pts[i], lift), ...fromPlane(f, pts[(i + 1) % pts.length], lift));
+      }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+      g.computeBoundingSphere();
+      const fading = !!val('vary', 0) && c.step === 3;
+      dot.visible = fading;
+      if (fading) { dot.position.fromArray(fromPlane(f, params().varyAt, lift)); dot.scale.setScalar(Math.max(0.2, unitsPerPixel(dot.position) * 5)); }
+    };
+    c.preview = () => {
+      if (!c.region) { c.cells = []; $('pt-count').textContent = '—'; draw(); return sync(); }
+      const p = params();
+      let made;
+      try { made = generatePattern(c.preset, c.region, p); } catch (e) { made = { cells: [], dropped: 0 }; }
+      c.cells = made.cells;
+      const n = made.cells.length;
+      $('pt-count').textContent = made.tooMany ? `TOO MANY CELLS (OVER ${PATTERN_MAX}) · MAKE THE SIZE OR THE GAP BIGGER`
+        : !n ? 'NO WHOLE CELL FITS · MAKE THE SIZE, THE GAP OR THE MARGIN SMALLER'
+          : `${n} ${n === 1 ? 'CELL' : 'CELLS'}${n > 400 && c.make !== 'curves' ? ' · MANY CELLS: MAKING THEM TAKES A WHILE' : ''}`;
+      $('pt-count').dataset.state = made.tooMany || !n ? 'bad' : 'ok';
+      setState(n ? 'preview' : 'none');
+      draw();
+      sync();
+    };
+    const setRegion = (target, region) => {
+      c.target = target; c.region = region; c.varyAt = null;
+      sel.replace(target.kind === 'face' ? { kind: 'face', body: target.body, n: target.n } : { kind: 'region', id: target.id });
+      selectionChanged({ quiet: true });
+      if (cmd !== c) return false;
+      c.refs = sel.toRefs(current);
+      if (target.kind !== 'face' && (c.make === 'cut' || c.make === 'pocket')) c.make = 'curves';
+      fitRanges();
+      return true;
+    };
+    const setFace = (body, n) => {
+      const b = bodyOf(body), plane = b?.facePlanes[n];
+      if (!plane) { toast('PATTERNS FILL FLAT FACES FOR NOW · CLICK A FLAT FACE OR A CLOSED CURVE'); return false; }
+      try { return setRegion({ kind: 'face', body, n }, faceRegion(faceBoundEdges(b, n).map(k => b.edges[k]), plane)); }
+      catch (e) { toast(say(e)); return false; }
+    };
+    const setCurve = id => {
+      const cv = curveById(id);
+      if (!cv || !isClosed(cv)) { toast('THAT CURVE IS OPEN · A PATTERN NEEDS A CLOSED OUTLINE'); return false; }
+      try { return setRegion({ kind: 'curve', id }, outlineRegion(curveWorldPoints(cv), { origin: cv.origin, normal: cv.normal })); }
+      catch (e) { toast(say(e)); return false; }
+    };
+    const go = n => {
+      n = Math.max(1, Math.min(4, n));
+      if (n > 1 && !c.region) { toast(HINTS[1]); n = 1; }
+      c.step = n; c.arming = false;
+      c.preview();
+    };
+    c.go = go;
+    c.key = action => {
+      if (action === 'next') { if (c.step < 4) go(c.step + 1); return true; }
+      if (action === 'back') { go(c.step - 1); return true; }
+      if (action === 'point') { if (!c.region) return true; if (c.step !== 3) go(3); c.arming = !c.arming; $('pt-more').open = true; if (c.arming && !val('vary', 0)) F('vary').value = 50; c.preview(); return true; }
+      if (action === 'seed') { if (!(presetOf(c.preset).use ?? []).includes('seed')) return true; F('seed').value = 1 + Math.floor(Math.random() * 9998); c.preview(); return true; }
+      if (action === 'make') { const kinds = [...$$('[data-ptmake]')].filter(b => !b.disabled).map(b => b.dataset.ptmake); c.make = kinds[(kinds.indexOf(c.make) + 1) % kinds.length]; if (c.step !== 4 && c.region) go(4); else c.preview(); return true; }
+      return false;
+    };
+    c.pick = (kind, v) => {
+      if (kind === 'preset' && presetOf(v)) c.preset = v;
+      if (kind === 'make') c.make = v;
+      c.preview();
+    };
+    c.click = e => {
+      ray(e);
+      if (c.arming && c.region) {
+        const f = c.region.frame;
+        const at = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...f.normal), new THREE.Vector3(...f.origin)), new THREE.Vector3());
+        if (at) { c.varyAt = toPlane(f, at.toArray()); c.arming = false; c.preview(); }
+        return true;
+      }
+      // A click on a face or a closed curve picks where the pattern goes, at any step.
+      const hit = pickAt(e, { guide: true });
+      if (hit?.kind === 'curve' && curveById(hit.id) && isClosed(curveById(hit.id))) { if (setCurve(hit.id)) go(Math.max(2, c.step)); return true; }
+      const faceHit = raycaster.intersectObjects(shownMeshes().filter(m => !org.locked.has(m.userData.id)), false)[0];
+      if (!faceHit) return true;
+      const { id, faceIds } = faceHit.object.userData;
+      if (c.step > 1 && c.target?.kind === 'face' && c.target.body === id && c.target.n === faceIds[faceHit.faceIndex]) return true;
+      if (setFace(id, faceIds[faceHit.faceIndex])) go(Math.max(2, c.step));
+      return true;
+    };
+    c.recipeExtra = () => c.target && { sel: c.refs ?? [], pattern: { preset: c.preset, make: c.make, varyAt: c.varyAt } };
+    c.restorePattern = r => {
+      if (presetOf(r.preset)) c.preset = r.preset;
+      c.make = r.make ?? c.make;
+      c.varyAt = r.varyAt ?? null;
+      if (val('vary', 0) || val('angle', 0)) $('pt-more').open = true;
+      if (c.region) c.step = 4;
+      c.arming = false;
+      c.preview();
+    };
+    c.finish = async () => {
+      if (c.busy) return;
+      if (c.step < 4) return go(c.step + 1);
+      if (!c.cells.length) { setState('failed'); return toast($('pt-count').textContent); }
+      const depth = Math.abs(val('depth', 2));
+      if ((c.make === 'pocket' || c.make === 'raise') && !(depth > 0)) { setState('failed'); return toast('GIVE A DEPTH ABOVE 0'); }
+      c.busy = true;
+      const name = presetOf(c.preset).name, n = c.cells.length, curves = cellCurves(c.region, c.cells);
+      let steps = 0;
+      try {
+        const { ids } = await backend.addCurves(curves);
+        steps = 1;
+        if (c.make === 'curves') {
+          pushStep({ text: `PATTERN ${name} · ${n} OUTLINE${n === 1 ? '' : 'S'}`, id: ids[0], tag: curveLabel(ids[0]), sources: [] });
+          endCmd('committed');
+          return await curvesChanged(ids);
+        }
+        const body = c.target.kind === 'face' ? c.target.body : null;
+        // Cut through: as deep as the body is across, so every cell comes out the other side.
+        const through = body === null ? depth : new THREE.Box3().setFromObject(bodyMesh(body)).getSize(new THREE.Vector3()).length() * 1.05;
+        const req = {
+          target: body, region: ids[0], moreRegions: ids.slice(1), holes: [], back: 0, angle: 0, thickness: 0,
+          distance: c.make === 'raise' ? depth : c.make === 'pocket' ? -depth : -through, op: body === null ? 'new' : c.make === 'raise' ? 'union' : 'difference',
+        };
+        setHud(`PATTERN · MAKING ${n} CELLS…`);
+        await new Promise(res => setTimeout(res, 30));
+        const { id } = await backend.commit(req);
+        steps = 2;
+        const list = await backend.deleteItems([], ids);
+        steps = 3;
+        endCmd('committed');
+        pushStep({ text: `PATTERN ${name} · ${n} ${c.make === 'cut' ? 'CUT THROUGH' : c.make === 'pocket' ? `POCKETS ${depth}` : `RAISED ${depth}`}`, id, tag: label(id), sources: [], steps: 3 });
+        await showScene(list);
+        await loadCurves();
+        sel.replace({ kind: 'solid', body: id });
+        selectionChanged({ quiet: true });
+      } catch (e) {
+        let list;
+        for (let i = 0; i < steps; i++) list = await backend.undo().catch(() => list);
+        if (list) { await showScene(list); await loadCurves(); }
+        c.busy = false;
+        if (cmd === c) { setState('failed'); c.preview(); }
+        toast(`THE PATTERN COULD NOT BE MADE: ${say(e)}`);
+      }
+    };
+    c.abort = () => endCmd('cancelled');
+    c.cleanup = () => { scene.remove(lines, dot); lines.geometry.dispose(); lineMat.dispose(); dot.geometry.dispose(); dotMat.dispose(); };
+    // What was selected when it started is where it goes: straight to the patterns.
+    if (picked && setFace(picked.body, picked.n)) c.step = 2;
+    else if (cmd === c && drawn !== null && setCurve(drawn)) c.step = 2;
+    if (cmd === c) c.preview();
+  }
   function startFaceArray() {
     if (!backend.faceUvn) return toast('ARRAY ON FACE IS NOT IN THIS BUILD YET');
     const face0 = sel.list('face')[0] ?? null;
@@ -21103,7 +21366,7 @@ export async function mount(root, backend) {
     if (sel.solids.length > 1) out.push('tool:boolean');
     if (sel.solids.length === 2) out.push('tool:project');
     if (kinds.has('solid')) out.push('tool:move', 'tool:rotate', 'tool:scale', 'duplicate', 'create-outline', 'toggle-points', 'place', 'copy-place', 'dimension', 'tool:mirror', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', 'unify', 'boundary-edges', 'remove-fillets', 'raise-degree', 'deform-curve', 'create-instance', 'delete', 'hide', 'isolate', 'group', 'lock', 'material:set', 'export:step', ...(backend.exportIGES && backend.igesSupported !== false ? ['export:iges'] : []), 'export:mesh', 'export:drawing');
-    if (kinds.has('face')) out.push('tool:extrude', 'tool:offset', 'tool:thicken', 'tool:shell', 'tool:hole', 'tool:remove-face', 'alt-duplicate', 'remove-fillets', 'isoparam', 'rebuild', 'raise-degree', 'remove-nominal', 'subdivide', 'match-face', 'untrim', 'unwrap', 'toggle-points', 'view:surface-curvature', 'plane:selection', 'plane:selection-keep-view');
+    if (kinds.has('face')) out.push('tool:extrude', 'tool:pattern', 'tool:offset', 'tool:thicken', 'tool:shell', 'tool:hole', 'tool:remove-face', 'alt-duplicate', 'remove-fillets', 'isoparam', 'rebuild', 'raise-degree', 'remove-nominal', 'subdivide', 'match-face', 'untrim', 'unwrap', 'toggle-points', 'view:surface-curvature', 'plane:selection', 'plane:selection-keep-view');
     if (sel.list('face').length >= 2) out.push('tool:loft');
     if (sel.list('edge').length === 1 && sel.list('face').length === 1) out.push('project-align');
     if (kinds.has('edge')) out.push('tool:fillet', 'tool:patch', 'alt-duplicate', 'measure:radius', 'view:surface-curvature', ...(sel.list('edge').length === 2 ? ['bridge-edge', 'align-surface'] : []), ...([2, 3, 4].includes(sel.list('edge').length) ? ['square'] : []));
@@ -22349,6 +22612,23 @@ export async function mount(root, backend) {
     if (cmd?.id === 'fillet' && v > 0 && cmd.value < 0) setChamferAngle(Math.min(89, Math.max(1, Math.atan2(v, Math.abs(cmd.value)) / DEG)));
   });
   $('blend-link').onclick = () => { if (cmd?.id === 'fillet' && cmd.value < 0) setChamferAngle(45); };
+  // Pattern: the step buttons, the gallery, sliders beside their fields, and what to make.
+  for (const b of $$('[data-ptstep]')) b.onclick = () => { if (cmd?.id === 'pattern') cmd.go(+b.dataset.ptstep); };
+  for (const b of $$('[data-ptn]')) { b.onclick = () => { if (cmd?.id === 'pattern') cmd.pick('preset', b.dataset.ptn); }; b.ondblclick = () => { if (cmd?.id === 'pattern') cmd.go(3); }; }
+  for (const b of $$('[data-ptmake]')) b.onclick = () => { if (cmd?.id === 'pattern') cmd.pick('make', b.dataset.ptmake); };
+  for (const r of $$('[data-ptrange]')) r.addEventListener('input', e => {
+    // Only a hand on the slider moves the number (a recipe sets the numbers themselves).
+    if (!e.isTrusted || cmd?.id !== 'pattern') return;
+    const f = $(`pt-${r.dataset.ptrange}`);
+    if (f.dataset.expr) unbindField(f);
+    f.value = String(+(+r.value).toPrecision(3));
+    cmd.preview();
+  });
+  for (const k of ['size', 'gap', 'margin', 'angle', 'aspect', 'round', 'vary', 'radius', 'seed', 'depth']) $(`pt-${k}`).addEventListener('input', () => { if (cmd?.id === 'pattern') cmd.preview(); });
+  $('pt-point').onclick = () => { if (cmd?.id === 'pattern') cmd.key('point'); };
+  $('pt-reseed').onclick = () => { if (cmd?.id === 'pattern') cmd.key('seed'); };
+  $('pt-back').onclick = () => { if (cmd?.id === 'pattern') cmd.key('back'); };
+  $('pt-next').onclick = () => { if (cmd?.id === 'pattern') finish(); };
   $('ex-distance').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v) && cmd?.id === 'extrude') { cmd.auto = false; setExtrude(v, false); } });
   for (const b of $$('[data-xop]')) b.onclick = () => cmd?.id === 'extrude' && cmd.key(b.dataset.xop);
   $('ex-lock').onclick = () => cmd?.id === 'extrude' && cmd.key('lock');

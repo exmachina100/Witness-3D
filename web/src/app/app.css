@@ -1106,3 +1106,86 @@ input.bound { box-shadow: inset 0 -2px 0 var(--accent); font-style: italic; }
 .hist .hist-edit:hover, .hist .hist-roll:hover, .hist .hist-off:hover, .hist .hist-on:hover { opacity: 1; background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .hist.marker::after, .hist-start.marker::after { content: 'ROLLBACK'; right: 8px; bottom: -7px; font: 8px/1 var(--font-data); letter-spacing: .12em; padding: 2px 5px; color: var(--ground, #0b0b0c); border-radius: 2px; }
 .hist.marker { margin-bottom: 8px; }
+
+/* --- Pattern: four guided steps (where, pattern, adjust, make) --- */
+.ptn { display: flex; flex-direction: column; gap: 8px; }
+.ptn[hidden] { display: none; }
+.ptn .pt-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--rule-soft, var(--rule)); }
+.ptn .pt-steps button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 5px; background: none; border: 0; border-right: 1px solid var(--rule-soft, var(--rule)); color: var(--muted, inherit); font: inherit; font-size: 9px; letter-spacing: .08em; cursor: pointer; }
+.ptn .pt-steps button:last-child { border-right: 0; }
+.ptn .pt-steps button b { display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 50%; font-size: 10px; font-weight: 400; }
+.ptn .pt-steps button.done b { border-color: var(--accent); color: var(--accent); }
+.ptn .pt-steps button[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
+.ptn .pt-steps button[aria-current] b { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.ptn .pt-steps button:disabled { opacity: .4; cursor: default; }
+.ptn .pt-page { display: flex; flex-direction: column; gap: 6px; }
+.ptn .pt-page[hidden] { display: none; }
+.ptn .pt-line { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px dashed var(--rule); font-size: 11px; letter-spacing: .06em; }
+.ptn .pt-line svg { width: 20px; height: 20px; }
+.ptn .pt-gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.ptn .pt-gallery button { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 4px 3px 3px; background: none; border: 1px solid var(--rule-soft, var(--rule)); color: var(--muted, inherit); font: inherit; font-size: 7.5px; letter-spacing: .04em; line-height: 1.1; cursor: pointer; min-width: 0; }
+.ptn .pt-gallery button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.ptn .pt-gallery svg { width: 100%; height: auto; fill: none; stroke: currentColor; stroke-width: 1.2; }
+.ptn .pt-gallery button:hover { color: var(--ink); border-color: var(--ink); }
+.ptn .pt-gallery button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent); }
+.ptn .pt-gallery button[aria-pressed="true"] svg { stroke: var(--accent); }
+.ptn .pt-about, .ptn .pt-count { font-size: 9.5px; letter-spacing: .06em; color: var(--muted, inherit); line-height: 1.35; }
+.ptn .pt-count[data-state="bad"] { color: var(--accent); }
+.ptn .pt-row { display: grid; grid-template-columns: 1fr; gap: 1px; }
+.ptn .pt-row[hidden] { display: none; }
+.ptn .pt-row .field { display: grid; grid-template-columns: 1fr 78px; align-items: center; gap: 8px; }
+.ptn .pt-row .field input { padding: 4px 6px; }
+.ptn .pt-slide { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; margin: 0; background: none; accent-color: var(--accent); }
+.ptn .pt-slide::-webkit-slider-runnable-track { height: 2px; background: var(--rule); }
+.ptn .pt-slide::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 10px; margin-top: -4px; border-radius: 50%; background: var(--accent); border: 0; }
+.ptn .pt-slide::-moz-range-track { height: 2px; background: var(--rule); }
+.ptn .pt-slide::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 0; }
+.ptn .pt-make { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.ptn .pt-make button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 2px 5px; background: none; border: 1px solid var(--rule-soft, var(--rule)); color: var(--muted, inherit); font: inherit; font-size: 7.5px; letter-spacing: .04em; cursor: pointer; }
+.ptn .pt-make button svg { width: 24px; height: 24px; }
+.ptn .pt-make button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent); }
+.ptn .pt-make button:disabled { opacity: .35; cursor: default; }
+.ptn .pt-nav { display: flex; justify-content: space-between; gap: 6px; }
+.ptn .pt-nav button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; background: none; border: 1px solid var(--rule); color: inherit; font: inherit; font-size: 10px; letter-spacing: .08em; cursor: pointer; }
+.ptn .pt-nav button svg { width: 14px; height: 14px; }
+.ptn .pt-nav button:disabled { opacity: .35; cursor: default; }
+.ptn .pt-nav .pt-go { border-color: var(--accent); }
+
+/* --- simpler parametric panels: the list first, one button per row, the rest under More --- */
+.vars-row { grid-template-columns: minmax(0, .8fr) minmax(0, 1.6fr) 40px 20px; }
+.vars-row .more { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; opacity: 0; }
+.vars-row:hover .more, .vars-row:focus-within .more, .vars-row .more[aria-expanded="true"] { opacity: .8; }
+.vars-row .more:hover { opacity: 1; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.vars-row .vmore .drop { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px 3px 5px; border: 1px solid var(--rule); border-radius: 3px; font: inherit; font-size: 9.5px; letter-spacing: .08em; color: inherit; opacity: .8; }
+.vars-sync[hidden] { display: none; }
+.vars-more { margin-top: 12px; border-top: 1px solid var(--rule); padding-top: 6px; }
+.vars-more summary { cursor: pointer; font-size: 9.5px; letter-spacing: .1em; opacity: .6; list-style: none; display: flex; align-items: center; gap: 6px; }
+.vars-more summary::-webkit-details-marker { display: none; }
+.vars-more summary::before { content: '+'; font-family: var(--mono, monospace); width: 10px; }
+.vars-more[open] summary::before { content: '−'; }
+.vars-more summary:hover { opacity: 1; }
+.vars-more .vars-sets { margin-top: 8px; border-bottom: 0; padding-bottom: 0; }
+.vars-more .vars-opt .vs-auto { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 5px; background: none; border: 1px solid var(--rule); border-radius: 3px; font: inherit; font-size: 9.5px; letter-spacing: .08em; color: inherit; cursor: pointer; }
+.vars-more .vars-opt .vs-auto svg { width: 14px; height: 14px; }
+.vars-more .vars-opt .vs-auto[aria-pressed="true"] { border-color: var(--accent); }
+.hist .hist-more { width: 22px; height: 20px; padding: 0; display: none; align-items: center; justify-content: center; background: none; border: 0; border-radius: 3px; color: inherit; opacity: .8; }
+.hist:hover .hist-more, .hist:focus-within .hist-more, .hist.open .hist-more { display: inline-flex; }
+.hist .hist-more:hover, .hist.open .hist-more { opacity: 1; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.hist .hist-more svg { width: 14px; height: 14px; }
+.hist.open .tag { display: none; }
+.hist .hist-open { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 4px 0 6px 26px; }
+.hist .hist-open .recipe { padding-left: 0; flex-basis: auto; }
+.hist .hist-acts { display: flex; flex-wrap: wrap; gap: 5px; }
+.hist .hist-open .hist-acts button { display: inline-flex !important; width: auto; height: 22px; gap: 5px; padding: 0 8px 0 5px; border: 1px solid var(--rule); border-radius: 3px; opacity: 1; font: inherit; font-size: 9.5px; letter-spacing: .08em; }
+.hist .hist-open .hist-acts button:hover { border-color: var(--accent); }
+.hist.parked .recipe, .hist.failed .recipe { display: none; }
+.ptn .pt-more { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--rule-soft, var(--rule)); padding-top: 5px; }
+.ptn .pt-more > * + * { margin-top: 6px; }
+.ptn .pt-more summary { cursor: pointer; font-size: 9.5px; letter-spacing: .1em; opacity: .6; list-style: none; }
+.ptn .pt-more summary::-webkit-details-marker { display: none; }
+.ptn .pt-more summary::before { content: '+ '; font-family: var(--mono, monospace); }
+.ptn .pt-more[open] summary::before { content: '− '; }
+.ptn .pt-more summary:hover { opacity: 1; }
+.hist .hist-open .hist-acts button { width: auto !important; white-space: nowrap; flex: none; }
+/* The dialog's own OK is Next (and Make at step 4); the step buttons go back. */
+.ptn .pt-nav { display: none; }

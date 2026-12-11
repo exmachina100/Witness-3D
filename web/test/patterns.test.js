@@ -43,3 +43,22 @@ test('thumbnails draw, and params are held inside their limits', () => {
     assert.equal(cleanParams({ vary: 7 }).vary, 0.9);
     assert.equal(cleanParams({ seed: 2.6 }).seed, 3);
 });
+
+test('a face region: edges chained into the outline and its hole, cells turned into curves', async () => {
+    const { faceRegion, cellCurves, fromPlane } = await import('../src/patternRegion.js');
+    // A 40 x 20 plate at height 5 (normal +y) with a square hole, edges in shuffled order and directions.
+    const P = (x, z) => [x, 5, z];
+    const seg = (a, b) => [...a, ...b];
+    const edges = [seg(P(0, 0), P(40, 0)), seg(P(40, 20), P(40, 0)), seg(P(40, 20), P(0, 20)), seg(P(0, 20), P(0, 0)),
+        seg(P(15, 5), P(25, 5)), seg(P(25, 5), P(25, 15)), seg(P(15, 15), P(25, 15)), seg(P(15, 15), P(15, 5))];
+    const r = faceRegion(edges, { origin: [0, 5, 0], normal: [0, 1, 0] });
+    assert.equal(r.outer.length, 4);
+    assert.equal(r.holes.length, 1);
+    assert.ok(Math.abs(Math.max(r.width, r.height) - 40) < 1e-9 && Math.abs(Math.min(r.width, r.height) - 20) < 1e-9);
+    const { cells } = generate('dots', r, { size: 3, gap: 2, margin: 1 });
+    assert.ok(cells.length > 10);
+    const curves = cellCurves(r, cells);
+    assert.equal(curves[0].kind, 'circle');
+    const world = fromPlane(r.frame, curves[0].center);
+    assert.ok(Math.abs(world[1] - 5) < 1e-9 && world[0] > 0 && world[0] < 40 && world[2] > 0 && world[2] < 20);
+});

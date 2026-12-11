@@ -181,6 +181,19 @@ export const TOOLS = [
         summary: 'Put a box of control points round the selected solids and sheets; moving the points bends everything inside smoothly. Browser build so far.',
         params: {},
     },
+    // Pattern (beyond Plasticity): ready-made patterns on a flat face, in four guided steps.
+    {
+        id: 'pattern', label: 'PATTERN', key: '', group: 'organise', selects: 'face', toolbar: false,
+        summary: 'Fill a flat face with a ready-made pattern (dots, staggered dots, squares, bricks, slots, stripes, honeycomb, diamonds, triangles, voronoi, scatter, rings, sunflower, waves) and make it as outlines, cut through, pockets or raised cells.',
+        params: {
+            preset: { type: 'string', default: 'dots', describe: 'the pattern: dots, dots-stagger, squares, bricks, slots, stripes, hex, diamonds, triangles, voronoi, scatter, rings, sunflower or waves' },
+            size: { type: 'number', unit: 'mm', min: 0.2, default: 6, describe: 'the size of one cell' },
+            gap: { type: 'number', unit: 'mm', min: 0.1, default: 3, describe: 'the solid left between cells' },
+            margin: { type: 'number', unit: 'mm', min: 0, default: 3, describe: 'how far cells stay from the edge of the face' },
+            make: { type: 'string', default: 'cut', describe: 'curves (outlines only), cut (through), pocket or raise' },
+            depth: { type: 'number', unit: 'mm', min: 0.01, default: 2, describe: 'the depth of a pocket or the height of raised cells' },
+        },
+    },
     // Array On Face (beyond Plasticity; Rhino's ArrayOnSrf): copies stood on a face in a U x V grid.
     {
         id: 'face-array', label: 'ARRAY ON FACE', key: '', group: 'organise', selects: 'solid', toolbar: false,

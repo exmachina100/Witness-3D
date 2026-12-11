@@ -34,3 +34,10 @@ Still missing, in the order worth building:
    to what fits), so the model can look updated when it used a smaller value.
 5. No sketch constraints or driving dimensions (Fusion and Onshape have them; Plasticity and Rhino
    don't). The Recipe view is read-only: no Grasshopper-style editing in the graph.
+
+## Pattern presets and the simpler panels (2026-12-11)
+
+- **Pattern** (palette "Pattern", Focus dock Transform, suggested for a selected face; beyond Plasticity): 14 ready-made patterns on a flat face or inside a closed curve in four steps: where, pattern, adjust, make. Size, gap and edge margin up front; turn, cell shape, fade toward a point and the random arrangement under More. Makes outlines, cuts through, pockets or raised cells as one undo step, and the step can be edited from History. Code: `web/src/patterns.js`, `web/src/patternRegion.js`, `startPattern` in `App.js`.
+- **Simpler panels**: Variables shows the list first (name, value, result, one button per row for slider range, note and delete); sets and "update the model as I type" sit under More; the status line only shows when a step is out of date. History rows show their name only; one button opens the step's recipe with Edit, Roll back here and Skip named in words.
+- Also built since the check above: primitives follow variables, the timeline is saved in the file, picks survive a rebuild by their geometry, and a step says when a tool held a value at its limit.
+- Still open: drawn curves following variables, sketch constraints with driving dimensions, patterns on curved faces and 3D lattices, E57, desktop Cage.

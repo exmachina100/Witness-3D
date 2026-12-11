@@ -380,3 +380,27 @@ html[data-layout="focus"] .hist .hist-edit, html[data-layout="focus"] .hist .his
 html[data-layout="focus"] .hist.marker::after, html[data-layout="focus"] .hist-start.marker::after { border-radius: 999px; padding: 2px 7px; }
 html[data-layout="focus"] .hist.parked { border-radius: var(--f-r); }
 @media (prefers-reduced-motion: reduce) { html[data-layout="focus"] .vars-sync .vs-acts button, html[data-layout="focus"] .vars-row .vslide::-webkit-slider-thumb { transition: none; } }
+
+/* --- Pattern in Focus: step pills, soft tiles, springy sliders; dark fill only on the Next/Make bar --- */
+html[data-layout="focus"] .ptn .pt-steps { border: 0; gap: 4px; }
+html[data-layout="focus"] .ptn .pt-steps button { border: 1px solid var(--f-line); border-radius: 999px; flex-direction: row; justify-content: center; gap: 4px; padding: 4px 4px; }
+html[data-layout="focus"] .ptn .pt-steps button:last-child { border-right: 1px solid var(--f-line); }
+html[data-layout="focus"] .ptn .pt-steps button[aria-current] { box-shadow: none; border-color: var(--accent); }
+html[data-layout="focus"] .ptn .pt-steps button b { width: 15px; height: 15px; font-size: 9px; }
+html[data-layout="focus"] .ptn .pt-line { border-radius: var(--f-r); border-color: var(--f-line); }
+html[data-layout="focus"] .ptn .pt-gallery button, html[data-layout="focus"] .ptn .pt-make button { border-radius: 9px; border-color: var(--f-line); transition: transform 0.25s var(--f-spring); }
+html[data-layout="focus"] .ptn .pt-gallery button:active, html[data-layout="focus"] .ptn .pt-make button:active:not(:disabled) { transform: scale(0.95); }
+html[data-layout="focus"] .ptn .pt-gallery button[aria-pressed="true"], html[data-layout="focus"] .ptn .pt-make button[aria-pressed="true"] { border-color: var(--accent); box-shadow: none; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+html[data-layout="focus"] .ptn .pt-row .field input { border-radius: 7px; }
+html[data-layout="focus"] .ptn .pt-slide::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; }
+html[data-layout="focus"] .ptn .pt-slide::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -5px; transition: transform 0.25s var(--f-spring); }
+html[data-layout="focus"] .ptn .pt-slide:active::-webkit-slider-thumb { transform: scale(1.35); }
+html[data-layout="focus"] .ptn .pt-nav button { border-radius: 999px; border-color: var(--f-line); height: 26px; }
+html[data-layout="focus"] .ptn .pt-nav .pt-go { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+html[data-layout="focus"] .ptn .pt-nav .pt-go svg, html[data-layout="focus"] .ptn .pt-nav .pt-go svg .ac { stroke: var(--ground); }
+@media (prefers-reduced-motion: reduce) { html[data-layout="focus"] .ptn .pt-gallery button, html[data-layout="focus"] .ptn .pt-make button, html[data-layout="focus"] .ptn .pt-slide::-webkit-slider-thumb { transition: none; } }
+html[data-layout="focus"] .vars-more { border-top-color: var(--f-line); }
+html[data-layout="focus"] .vars-more .vars-opt .vs-auto, html[data-layout="focus"] .vars-row .vmore .drop, html[data-layout="focus"] .hist .hist-open .hist-acts button { border-radius: 999px; border-color: var(--f-line); }
+html[data-layout="focus"] .hist .hist-more, html[data-layout="focus"] .vars-row .more { border-radius: 999px; }
+html[data-layout="focus"] .hist.open { border-radius: var(--f-r); box-shadow: inset 0 0 0 1px var(--f-line); }
+html[data-layout="focus"] .hist .hist-open .hist-acts button { height: 24px; padding: 0 10px 0 7px; }
