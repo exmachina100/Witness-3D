@@ -200,8 +200,10 @@ html[data-layout="focus"] .fd-what { display: flex; align-items: center; gap: 8p
 html[data-layout="focus"] .fd-ico .ico { width: 14px; height: 14px; display: block; }
 html[data-layout="focus"] .fd-ico { color: var(--muted); transition: color 0.2s, transform 0.3s var(--f-spring); }
 html[data-layout="focus"] .fd-ico.on { color: var(--accent); transform: scale(1.12); }
-html[data-layout="focus"] .fd-verbs { flex: 1 1 auto; }
-html[data-layout="focus"] .fd-tabs { display: flex; gap: 2px; }
+html[data-layout="focus"] .fd-verbs { flex: 1 1 auto; min-width: 0; }
+/* In a narrow window the verb tabs scroll inside their own part instead of running under the snaps. */
+html[data-layout="focus"] .fd-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+html[data-layout="focus"] .fd-tabs > .fd-tab { flex: none; }
 html[data-layout="focus"] .fd-tab { display: flex; align-items: center; gap: 5px; padding: 3px 8px; border: 0; border-radius: 5px; background: none; color: var(--muted); font: inherit; font-size: 9px; letter-spacing: 0.14em; cursor: pointer; transition: color 0.15s, background-color 0.15s; }
 html[data-layout="focus"] .fd-tab .ico { width: 11px; height: 11px; margin: 0; }
 html[data-layout="focus"] .fd-tab:hover { color: var(--ink); }
@@ -273,7 +275,10 @@ html[data-layout="focus"] .view > .cmd-dialog { left: auto !important; right: 86
 html[data-layout="focus"] .cmd-dialog .cd-head { padding: 14px 16px 6px; border: 0 !important; background: none !important; font-size: 10.5px; letter-spacing: 0.16em; }
 html[data-layout="focus"] .cmd-dialog .cd-body { padding: 6px 16px 10px; }
 html[data-layout="focus"] .cmd-dialog .field > label, html[data-layout="focus"] .cmd-dialog .cd-body .label { font-size: 9px; letter-spacing: 0.16em; color: var(--muted); }
-html[data-layout="focus"] .cmd-dialog .seg { gap: 4px; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); }
+/* Choices size to their words and wrap to a second row; a long word is never cut. */
+html[data-layout="focus"] .cmd-dialog .seg:not(.icons) { display: flex; flex-wrap: wrap; gap: 4px; }
+html[data-layout="focus"] .cmd-dialog .seg:not(.icons) button { flex: 1 1 44px; min-width: max-content; overflow: visible; padding-left: 6px; padding-right: 6px; }
+html[data-layout="focus"] .cmd-dialog .seg.icons { gap: 4px; }
 /* Polish: four choices stay on one row, long names wrap inside their box, switch rows get the card's
    padding, and the fade above the footer is the card's own colour (it was the dark panel's). */
 html[data-layout="focus"] .cmd-dialog .seg button { white-space: normal; line-height: 1.15; padding-left: 2px; padding-right: 2px; font-size: 9px; letter-spacing: 0.04em; }

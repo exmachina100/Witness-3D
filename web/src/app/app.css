@@ -993,3 +993,6 @@ button.lbl > .ico { width: 14px; height: 14px; margin: 0 6px 0 0 !important; ver
 /* Drop-downs in the panels look like the fields beside them (they were the browser's own). */
 .right select, .left select { min-height: 26px; padding: 2px 6px; background: var(--ground); border: 1px solid var(--rule); border-radius: var(--r-sm, 0); color: var(--ink); font: inherit; }
 .right select:hover, .left select:hover { border-color: var(--muted); }
+/* A dialog's tab-style segment is a segment, not the side panel's tab strip: it lines up with the
+   other controls instead of taking the panel tabs' outer margin. */
+html .cmd-dialog .seg.tabs { margin: 0; }
