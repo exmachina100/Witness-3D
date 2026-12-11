@@ -839,6 +839,14 @@ async fn commit_motion(
 }
 
 #[tauri::command]
+async fn adopt_body(
+    model: State<'_, Model>,
+    req: api::AdoptRequest,
+) -> Result<Vec<api::Body>, api::ApiError> {
+    on_model(&model, move |m| api::adopt_body(m, req)).await?
+}
+
+#[tauri::command]
 async fn delete_bodies(
     model: State<'_, Model>,
     ids: Vec<u32>,
@@ -1442,6 +1450,7 @@ pub fn run() {
             commit_motion,
             commit_stretch,
             delete_bodies,
+            adopt_body,
             duplicate_bodies,
             curves,
             add_curves,

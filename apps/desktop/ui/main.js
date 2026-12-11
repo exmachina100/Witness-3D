@@ -28,6 +28,7 @@ const rust = {
   commitMotion: req => tauri.core.invoke('commit_motion', { req }),
   commitStretch: req => tauri.core.invoke('commit_stretch', { req }),
   deleteBodies: ids => tauri.core.invoke('delete_bodies', { ids }),
+  adoptBody: req => tauri.core.invoke('adopt_body', { req }),
   duplicateBodies: ids => tauri.core.invoke('duplicate_bodies', { ids }),
   curves: () => tauri.core.invoke('curves'),
   addCurves: curves => tauri.core.invoke('add_curves', { curves }),

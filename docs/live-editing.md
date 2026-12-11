@@ -68,3 +68,16 @@ G with one open edge of a B-spline sheet picked starts **Drag Edge** (instead of
 
 - While Extend Sheet previews, a chip at the nearest open edge of another shown sheet says how far the extended sheet's edges still are from it ("GAP 3.70 MM TO B-03"), green "MEETS B-03" within 0.01 mm. The other sheets' open edges are read once per command (backend.boundaryEdges). Beyond Plasticity.
 - Seen while testing (not changed here): in the browser, Natural extension of a flat 80 mm sheet by 12 / 20 mm reached about 13 / 24 mm.
+
+## Revolve, Pipe, Patch and Extrude adopt the live link (2026-12-11)
+
+The user asked for the live behaviour to be completed on the other tools. Revolve joins Loft and
+Sweep's `form` link (Shift+L). Pipe, Patch and Extrude only ever make new bodies, so their links
+(`pipe`, `patch`, `extrude`; L, a LIVE chip on each dialog) run the command's own commit again on the
+newest inputs and then hand the new shape to the linked body: `adoptBody({ into, from })` in both
+backends (`Document::adopt_body` on the desktop). The two kernel steps are one undo step (`steps: 2`
+on the history entry). What links: a new pipe along one drawn curve (its drawn profile too), a filled
+patch over one loop of drawn curves and edges without guides, a new body extruded from one drawn
+region, a new revolve from curves. Anything else says so and stays as it is. Off by default, as the
+other LIVE chips are (Preferences › Commands › Live links). Not linked yet: xNURBS and n-sided fills,
+crossing-sheet bridges, Thicken, fillets.
