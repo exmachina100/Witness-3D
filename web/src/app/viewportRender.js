@@ -19,6 +19,7 @@ import { Finisher } from './finish.js';
 import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { BouncePass, BOUNCE_DEFAULT, bounceTurn } from './bouncePass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 /** How long the view must be still before the reflections are drawn (ms). */
@@ -51,6 +52,16 @@ export function cameraKey(camera, width = 0, height = 0) {
 
 /** While the view moves the solids are drawn no smaller than this share of the canvas (each way). */
 export const MIN_SCALE = 0.4;
+
+/**
+ * Multisample count for the moving view at a share `scale` of the canvas. Full size gets 4. A reduced
+ * view gets 2, because its pixels are larger and stair-steps show more. The lowest scale gets none:
+ * that GPU has no time to spare.
+ */
+export function moveSamples(scale) {
+    if (scale >= 1) return 4;
+    return scale > MIN_SCALE + 0.05 ? 2 : 0;
+}
 /**
  * The next moving-frame scale from the last one and the time the last frame took: down when a frame
  * runs past 36 ms (under about 28 a second), back up when it has room (under 20 ms), in steps that
@@ -159,6 +170,8 @@ export class ViewportRender {
         // The Studio stage's key light, as Witness Studio's panel and light ball set it: where it comes
         // from (degrees round the model and above the floor), how strong, and its colour temperature.
         this.key = { ...KEY_DEFAULTS };
+        // Diffuse bounce light between near surfaces (0 = off), see bouncePass.js.
+        this.bounceStrength = BOUNCE_DEFAULT;
         this.shadowFloor = this.floor.material;
         this.studioFloor = new THREE.MeshStandardMaterial({ color: 0x55575c, roughness: 0.45, transparent: true, depthWrite: false, alphaMap: fadeTexture() });
         this.maxSamples = 256;
@@ -266,7 +279,7 @@ export class ViewportRender {
         this.composer.passes.forEach(p => p.dispose?.());
         this.composer.renderTarget1.dispose();
         this.composer.renderTarget2.dispose();
-        this.composer = null; this.ssr = null; this.ao = null; this.bokeh = null; this.ssrCamera = null;
+        this.composer = null; this.ssr = null; this.ao = null; this.bounce = null; this.bokeh = null; this.ssrCamera = null;
         this.acc?.target.dispose(); this.acc = null;
         this.moveTarget?.dispose(); this.moveTarget = null;
     }
@@ -355,6 +368,9 @@ export class ViewportRender {
             this.ao.blendIntensity = 1;
             this.composer.addPass(this.ao);
             this.aoRadius = 0;
+            // Bounce light: near surfaces light each other with their colour.
+            this.bounce = new BouncePass(camera, this.ao);
+            this.composer.addPass(this.bounce);
             // Depth of field in real time: what is nearer or farther than the focus distance blurs.
             this.bokeh = new BokehPass(this.scene, camera, { focus: 1, aperture: 0, maxblur: 0.012 });
             this.bokeh.enabled = false;
@@ -365,7 +381,7 @@ export class ViewportRender {
         }
         if (this.composer.renderTarget1.width !== w || this.composer.renderTarget1.height !== h) { this.composer.setSize(w, h); this.kept.key = ''; }
         const now = performance.now();
-        const key = `${this.camKey}#${this.shadowState.length}:${this.shadowState === this.kept.shadow}#${this.looksKey(meshes)}#${dof ? `${dof.fStop}:${dof.focusDistance.toFixed(3)}` : ''}`;
+        const key = `${this.camKey}#${this.shadowState.length}:${this.shadowState === this.kept.shadow}#${this.looksKey(meshes)}#${dof ? `${dof.fStop}:${dof.focusDistance.toFixed(3)}` : ''}#${this.bounceStrength}`;
         if (!this.acc || this.acc.target.width !== w || this.acc.target.height !== h) {
             this.acc?.target.dispose();
             this.acc = { target: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), n: 0, quad: this.acc?.quad ?? new FullScreenQuad(new THREE.ShaderMaterial({
@@ -406,6 +422,10 @@ export class ViewportRender {
                 this.ssr.depthRenderMaterial.uniforms.cameraNear.value = camera.near;
                 this.ssr.depthRenderMaterial.uniforms.cameraFar.value = camera.far;
             }
+            this.bounce.enabled = this.bounceStrength > 0;
+            this.bounce.strength = this.bounceStrength;
+            this.bounce.radius = Math.max(1e-3, (f?.radius ?? 1) * 0.6);
+            this.bounce.turn = bounceTurn(n);
             this.bokeh.enabled = !!dof;
             if (dof) {
                 const u = this.bokeh.uniforms;
@@ -455,8 +475,8 @@ export class ViewportRender {
         this.lastMoving = now;
         const k = this.moveScale;
         const mw = Math.max(1, Math.round(w * k)), mh = Math.max(1, Math.round(h * k));
-        // Full size keeps the canvas's smooth edges (multisampled); a reduced one doesn't need them.
-        const samples = k >= 1 ? 4 : 0;
+        // Edges stay smooth while the view moves (multisampled); see moveSamples.
+        const samples = moveSamples(k);
         if (!this.moveTarget || this.moveTarget.width !== mw || this.moveTarget.height !== mh || this.moveTarget.samples !== samples) {
             this.moveTarget?.dispose();
             this.moveTarget = new THREE.WebGLRenderTarget(mw, mh, { type: THREE.HalfFloatType, samples });
