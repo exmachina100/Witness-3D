@@ -1147,11 +1147,28 @@ export function splitWithHistory(shape, tools) {
     if (!mk.IsDone() || mk.HasErrors()) throw new Error('the body could not be cut there');
     const pieces = [];
     for (const ex = new o.TopExp_Explorer(mk.Shape(), o.TopAbs_ShapeEnum.TopAbs_SOLID, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) pieces.push(o.TopoDS.Solid(ex.Current()));
-    // A sheet of one face (Plasticity's Cut trims sheets too): its pieces are the faces it is split into.
+    // A sheet (Plasticity's Cut trims sheets too): its pieces are the faces it is split into, those
+    // that still share one of the sheet's own edges kept together as one sheet.
     if (!pieces.length && count(shape, 'TopAbs_SOLID') === 0) {
-        if (count(shape, 'TopAbs_FACE') !== 1) throw new Error('cutting a sheet of several faces is not in this build yet; unjoin it and cut its faces');
-        for (const ex = new o.TopExp_Explorer(mk.Shape(), o.TopAbs_ShapeEnum.TopAbs_FACE, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) pieces.push(o.TopoDS.Face(ex.Current()));
-        if (pieces.length < 2) throw new Error('the cutter does not cross the sheet');
+        const faces = numbered(mk.Shape(), 'TopAbs_FACE');
+        const own = numberedEdges(shape).flatMap(e => successors(mk, e));
+        const kept = faces.map(f => numberedEdges(f).filter(e => own.some(x => x.IsSame(e))));
+        const group = faces.map((_, i) => i), top = i => { while (group[i] !== i) i = group[i]; return i; };
+        for (let i = 0; i < faces.length; i++) for (let j = i + 1; j < faces.length; j++) {
+            if (top(i) !== top(j) && kept[i].some(e => kept[j].some(x => x.IsSame(e)))) group[top(j)] = top(i);
+        }
+        const tops = [...new Set(faces.map((_, i) => top(i)))];
+        if (tops.length < 2) throw new Error('the cutter does not cross the sheet');
+        for (const t of tops) {
+            const part = faces.filter((_, i) => top(i) === t);
+            if (part.length === 1) { pieces.push(o.TopoDS.Face(part[0])); continue; }
+            const sew = new o.BRepBuilderAPI_Sewing(1e-6, true, true, true, false);
+            for (const f of part) sew.Add(f);
+            sew.Perform(new o.Message_ProgressRange());
+            const shells = numbered(sew.SewedShape(), 'TopAbs_SHELL');
+            if (shells.length !== 1) throw new Error('the cut sheet could not be put together again');
+            pieces.push(o.TopoDS.Shell(shells[0]));
+        }
         const area = f => { const g = new o.GProp_GProps(); o.BRepGProp.SurfaceProperties(f, g, false, false); return g.Mass(); };
         pieces.sort((a, b) => area(b) - area(a));
         return { pieces, history: trace([shape], pieces[0], s => successors(mk, s)) };

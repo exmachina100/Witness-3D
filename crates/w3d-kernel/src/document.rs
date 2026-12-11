@@ -304,11 +304,14 @@ pub struct Document<K: Kernel> {
     /// Copy with Placement's bodies, kept apart from the document and its undo history so they can
     /// be pasted into another file opened in this one.
     clipboard: Vec<K::Solid>,
+    /// The last fillet or chamfer preview, kept so its seams can be measured before it is
+    /// committed (the fillet seam readout). Not part of the document or its undo history.
+    pub ghost: Option<K::Solid>,
 }
 
 impl<K: Kernel> Document<K> {
     pub fn new(kernel: K) -> Self {
-        Document { kernel, state: Snapshot::empty(1, 1), undo: vec![], redo: vec![], revision: 0, app_state: None, clipboard: vec![] }
+        Document { kernel, state: Snapshot::empty(1, 1), undo: vec![], redo: vec![], revision: 0, app_state: None, clipboard: vec![], ghost: None }
     }
 
     pub fn ids(&self) -> Vec<BodyId> { self.state.bodies.keys().copied().collect() }
@@ -1526,6 +1529,18 @@ impl<K: Kernel> Document<K> {
         self.kernel.edge_faces(s, edge, points)
     }
 
+    /// [`Self::edge_faces`] on the last fillet preview (`ghost`).
+    pub fn preview_edge_faces(&self, edge: u32, points: &[DVec3]) -> Result<Vec<f64>, KernelError> {
+        let s = self.ghost.as_ref().ok_or(KernelError::Invalid("there is no preview to measure"))?;
+        self.kernel.edge_faces(s, edge, points)
+    }
+
+    /// [`Self::edge_curvature`] on the last fillet preview (`ghost`).
+    pub fn preview_edge_curvature(&self, edge: u32, n: usize) -> Result<Vec<crate::CombTooth>, KernelError> {
+        let s = self.ghost.as_ref().ok_or(KernelError::Invalid("there is no preview to measure"))?;
+        self.kernel.edge_curvature(s, edge, n)
+    }
+
     /// Deform Curve: face coordinates of points on a face of `body`, or points from them (see Kernel::face_uvn).
     pub fn face_uvn(&self, body: BodyId, face: u32, map: bool, points: &[DVec3]) -> Result<([f64; 2], Vec<DVec3>), KernelError> {
         let s = self.get(body).ok_or(KernelError::Invalid("that body no longer exists"))?;
@@ -1656,7 +1671,18 @@ impl<K: Kernel> Document<K> {
     /// became (or gone), and the bridge a body of its own where it stands alone. Returns the body
     /// holding the bridge.
     pub fn commit_sheet_bridge(&mut self, a: BodyId, b: BodyId, width: f64, chamfer: bool, sense: [bool; 2], trim: u8) -> Result<BodyId, KernelError> {
+        Ok(self.commit_sheet_bridge_replacing(None, a, b, width, chamfer, sense, trim)?.0)
+    }
+
+    /// [`Self::commit_sheet_bridge`] where the bridge takes the place of body `replace`, the bridge
+    /// made before, and keeps its id (a live link's remake). Returns the shown body and the bridge's
+    /// own body, where it stands alone.
+    pub fn commit_sheet_bridge_replacing(&mut self, replace: Option<BodyId>, a: BodyId, b: BodyId, width: f64, chamfer: bool, sense: [bool; 2], trim: u8) -> Result<(BodyId, Option<BodyId>), KernelError> {
         let ([na, nb, bridge], shown) = self.preview_sheet_bridge(a, b, width, chamfer, sense, trim)?;
+        if let Some(id) = replace {
+            if bridge.is_none() { return Err(KernelError::Invalid("the walls no longer leave a bridge of its own")) }
+            if id == a || id == b || self.get(id).is_none() { return Err(KernelError::Invalid("that body no longer exists")) }
+        }
         self.checkpoint();
         for (id, new) in [(a, na), (b, nb)] {
             match new {
@@ -1664,8 +1690,11 @@ impl<K: Kernel> Document<K> {
                 None => { self.state.bodies.remove(&id); }
             }
         }
-        let added = bridge.map(|s| self.add_unrecorded(s));
-        Ok(match shown { 2 => added.unwrap_or(a), 1 => b, _ => a })
+        let added = bridge.map(|s| match replace {
+            Some(id) => { self.replace_traced(id, Traced { solid: s, history: History::default() }); id }
+            None => self.add_unrecorded(s),
+        });
+        Ok((match shown { 2 => added.unwrap_or(a), 1 => b, _ => a }, added))
     }
 
     /// Plasticity's Thicken, without changing the document: sheet `body` made solid.
@@ -2441,6 +2470,58 @@ impl<K: Kernel> Document<K> {
         let traced = self.preview_draft_about(body, faces, pull, origin, neutral, angle, grow, each)?;
         self.checkpoint();
         self.replace_traced(body, traced);
+        Ok(body)
+    }
+
+    /// Live Trim's remake, without changing the document: sheet `body` (one face) made whole again
+    /// and cut where the cutters are now. The piece whose centre of area is nearest `keep_at` (where
+    /// the kept piece was).
+    pub fn preview_retrim(&self, body: BodyId, curves: &[CurveId], tools: &Tools, keep_at: DVec3) -> Result<Traced<K::Solid>, KernelError> {
+        let s = self.get(body).ok_or(KernelError::Invalid("that body no longer exists"))?;
+        if !self.kernel.is_sheet(s) || self.kernel.face_count(s) != 1 { return Err(KernelError::Invalid("a live trim holds a sheet of one face")) }
+        let full = self.kernel.untrim_face(s, 0, false)?;
+        let mut cutters = self.cutters(curves)?;
+        cutters.extend(tools.shapes.iter().map(|c| (c.path(), c.frame().normal)));
+        if let Some(d) = tools.dir {
+            let d = DVec3::from(d).normalize_or_zero();
+            if d != DVec3::ZERO { for c in &mut cutters { c.1 = d } }
+        }
+        let sheets = self.sheets(tools)?;
+        if cutters.is_empty() && sheets.is_empty() && tools.bodies.is_empty() { return Err(KernelError::Invalid("select curves, faces or a plane to cut with")) }
+        let extra = self.extra(&sheets, tools, body)?;
+        let gone = KernelError::Invalid("the cutters no longer cross the sheet");
+        let (piece, rest) = match self.kernel.cut(&full, &cutters, &extra, SHEET) {
+            Ok(out) => out,
+            Err(KernelError::NoOp) => return Err(gone),
+            Err(e) => return Err(e),
+        };
+        if rest.is_empty() { return Err(gone) }
+        // By centre of area: a trimmed face's bounding box is its whole surface's.
+        let far = |s: &K::Solid| -> Result<f64, KernelError> {
+            let t = self.kernel.tessellate(s, 0.1)?;
+            let (mut sum, mut area) = (DVec3::ZERO, 0.0);
+            for tri in t.indices.chunks_exact(3) {
+                let [p, q, r] = [0, 1, 2].map(|i| DVec3::from(t.positions[tri[i] as usize]));
+                let a = (q - p).cross(r - p).length();
+                sum += (p + q + r) / 3.0 * a;
+                area += a;
+            }
+            if area <= 0.0 { return Ok(f64::INFINITY) }
+            Ok((sum / area).distance(keep_at))
+        };
+        let mut best = (far(&piece.solid)?, piece);
+        for s in rest {
+            let d = far(&s)?;
+            if d < best.0 { best = (d, Traced { solid: s, history: History::default() }) }
+        }
+        Ok(best.1)
+    }
+
+    /// Live Trim as one undoable step: the sheet keeps its id.
+    pub fn commit_retrim(&mut self, body: BodyId, curves: &[CurveId], tools: &Tools, keep_at: DVec3) -> Result<BodyId, KernelError> {
+        let piece = self.preview_retrim(body, curves, tools, keep_at)?;
+        self.checkpoint();
+        self.replace_traced(body, piece);
         Ok(body)
     }
 

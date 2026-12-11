@@ -1056,7 +1056,10 @@ impl BlendRequest {
 pub fn preview_blend(m: &Model, req: BlendRequest) -> Option<Result<Body, ApiError>> {
     m.preview(move |doc| {
         let solid = doc.preview_blend(req.body, &req.params())?;
-        Ok(body(&doc.kernel, req.body, &solid)?)
+        let shown = body(&doc.kernel, req.body, &solid)?;
+        // Kept so the seams of the preview can be measured (`preview` in the edge requests).
+        doc.ghost = Some(solid);
+        Ok(shown)
     })
 }
 
@@ -1620,6 +1623,26 @@ pub fn commit_cut(m: &Model, req: CutRequest) -> Result<Duplicated, ApiError> {
     })
 }
 
+/// Live Trim's remake: sheet `body` made whole and cut where the cutters are now, the piece
+/// nearest `keepAt` kept under the sheet's id.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct RetrimRequest {
+    pub body: BodyId,
+    #[serde(default)]
+    pub curves: Vec<CurveId>,
+    #[serde(default)]
+    pub tools: Tools,
+    pub keep_at: [f64; 3],
+}
+
+pub fn commit_retrim(m: &Model, req: RetrimRequest) -> Result<Committed, ApiError> {
+    m.call(move |doc| {
+        let id = doc.commit_retrim(req.body, &req.curves, &req.tools, DVec3::from(req.keep_at))?;
+        Ok(Committed { id, scene: bodies(doc)? })
+    })
+}
+
 /// Plasticity's Imprint: curves projected onto a body's faces (all of them when `faces` is empty)
 /// and the faces split there. `consume` deletes the curves too (the knife, K).
 #[derive(Deserialize, Debug, Clone)]
@@ -1770,6 +1793,17 @@ pub struct SheetBridgeRequest {
     pub trim: String,
     #[serde(default)]
     pub sense: [bool; 2],
+    /// The bridge body made before, which keeps its id (a live link's remake).
+    #[serde(default)]
+    pub replace: Option<BodyId>,
+}
+
+/// A committed sheet bridge: the shown body, the bridge's own body where it stands alone, and the scene.
+#[derive(Serialize, Debug)]
+pub struct SheetBridged {
+    pub id: BodyId,
+    pub bridge: Option<BodyId>,
+    pub scene: Vec<Body>,
 }
 
 impl SheetBridgeRequest {
@@ -1784,10 +1818,10 @@ pub fn preview_sheet_bridge(m: &Model, req: SheetBridgeRequest) -> Option<Result
     })
 }
 
-pub fn commit_sheet_bridge(m: &Model, req: SheetBridgeRequest) -> Result<Committed, ApiError> {
+pub fn commit_sheet_bridge(m: &Model, req: SheetBridgeRequest) -> Result<SheetBridged, ApiError> {
     m.call(move |doc| {
-        let id = doc.commit_sheet_bridge(req.a, req.b, req.width, req.shape == "chamfer", req.sense, req.trim())?;
-        Ok(Committed { id, scene: bodies(doc)? })
+        let (id, bridge) = doc.commit_sheet_bridge_replacing(req.replace, req.a, req.b, req.width, req.shape == "chamfer", req.sense, req.trim())?;
+        Ok(SheetBridged { id, bridge, scene: bodies(doc)? })
     })
 }
 
@@ -2080,6 +2114,9 @@ pub struct EdgeCurvatureRequest {
     pub edge: u32,
     #[serde(default)]
     pub n: Option<usize>,
+    /// Measure the last fillet preview and not `body`.
+    #[serde(default)]
+    pub preview: bool,
 }
 
 /// Plasticity's regions of drawn curves taken together: each region as a body (id 0) to draw and pick.
@@ -2094,7 +2131,10 @@ pub fn curve_regions(m: &Model, req: CurveRegionsRequest) -> Result<Vec<Body>, A
 }
 
 pub fn edge_curvature(m: &Model, req: EdgeCurvatureRequest) -> Result<Vec<w3d_kernel::CombTooth>, ApiError> {
-    m.call(move |doc| Ok(doc.edge_curvature(req.body, req.edge, req.n.unwrap_or(160).clamp(1, 2000))?))
+    m.call(move |doc| {
+        let n = req.n.unwrap_or(160).clamp(1, 2000);
+        Ok(if req.preview { doc.preview_edge_curvature(req.edge, n)? } else { doc.edge_curvature(req.body, req.edge, n)? })
+    })
 }
 
 /// Constrained Surface: a sheet of the B-spline surface the UI fitted, as flat numbers (see
@@ -2856,13 +2896,16 @@ pub struct EdgeFacesRequest {
     pub edge: u32,
     #[serde(default)]
     pub points: Vec<[f64; 3]>,
+    /// Measure the last fillet preview and not `body`.
+    #[serde(default)]
+    pub preview: bool,
 }
 
 /// Align Surface: the faces along an edge and their frames at the points, flat (see w3d_edge_faces).
 pub fn edge_faces(m: &Model, req: EdgeFacesRequest) -> Result<Vec<f64>, ApiError> {
     m.call(move |doc| {
         let pts: Vec<DVec3> = req.points.iter().map(|p| DVec3::from(*p)).collect();
-        Ok(doc.edge_faces(req.body, req.edge, &pts)?)
+        Ok(if req.preview { doc.preview_edge_faces(req.edge, &pts)? } else { doc.edge_faces(req.body, req.edge, &pts)? })
     })
 }
 

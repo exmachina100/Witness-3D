@@ -3773,8 +3773,17 @@ inline std::unique_ptr<W3dResult> w3d_cut(const TopoDS_Shape &shape, rust::Slice
     if (!mk.IsDone() || mk.HasErrors()) throw std::runtime_error("the body could not be cut there");
     std::vector<TopoDS_Shape> pieces;
     for (TopExp_Explorer ex(mk.Shape(), TopAbs_SOLID); ex.More(); ex.Next()) pieces.push_back(ex.Current());
+    // A sheet of one face: its pieces are the faces the cut leaves, the largest first.
+    bool sheet = pieces.empty() && !TopExp_Explorer(shape, TopAbs_SOLID).More();
+    if (sheet) {
+      TopTools_IndexedMapOfShape own;
+      TopExp::MapShapes(shape, TopAbs_FACE, own);
+      if (own.Extent() != 1) throw std::runtime_error("cutting a sheet of several faces is not in this build yet; unjoin it and cut its faces");
+      for (TopExp_Explorer ex(mk.Shape(), TopAbs_FACE); ex.More(); ex.Next()) pieces.push_back(ex.Current());
+      if (pieces.size() < 2) throw std::runtime_error("the cutters do not cross the sheet");
+    }
     if (pieces.size() < 2) throw std::runtime_error("the curve does not cut the body; draw it across the solid");
-    auto vol = [](const TopoDS_Shape &s) { GProp_GProps g; BRepGProp::VolumeProperties(s, g); return g.Mass(); };
+    auto vol = [sheet](const TopoDS_Shape &s) { GProp_GProps g; if (sheet) BRepGProp::SurfaceProperties(s, g); else BRepGProp::VolumeProperties(s, g); return g.Mass(); };
     std::sort(pieces.begin(), pieces.end(), [&](const TopoDS_Shape &a, const TopoDS_Shape &b) { return vol(a) > vol(b); });
     std::unique_ptr<W3dResult> r(new W3dResult());
     r->shape = pieces[0];

@@ -720,8 +720,16 @@ async fn preview_sheet_bridge(
 async fn commit_sheet_bridge(
     model: State<'_, Model>,
     req: api::SheetBridgeRequest,
-) -> Result<api::Committed, api::ApiError> {
+) -> Result<api::SheetBridged, api::ApiError> {
     on_model(&model, move |m| api::commit_sheet_bridge(m, req)).await?
+}
+
+#[tauri::command]
+async fn commit_retrim(
+    model: State<'_, Model>,
+    req: api::RetrimRequest,
+) -> Result<api::Committed, api::ApiError> {
+    on_model(&model, move |m| api::commit_retrim(m, req)).await?
 }
 
 #[tauri::command]
@@ -1390,6 +1398,7 @@ pub fn run() {
             replace_curves,
             preview_cut,
             commit_cut,
+            commit_retrim,
             preview_imprint,
             commit_imprint,
             preview_offset_edges,
