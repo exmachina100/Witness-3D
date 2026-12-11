@@ -160,6 +160,7 @@ import { DETENT, g1Detent } from '../poleDetent.js';
 import { LinkGraph, edgeMark, faceMark, findEdge, findFace, headOf, keyOf as linkKey } from '../links.js';
 import { recipeLayout, recipeSvg } from '../recipeView.js';
 import { railRevolve } from '../railRevolve.js';
+import { networkSurface } from '../networkSurface.js';
 import { sheetData as gridSheetData } from '../gridFit.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
@@ -1019,7 +1020,7 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="patch" hidden>
       <span class="hint" data-id="patch-hint">—</span>
-      <div class="chips"><button data-id="patch-tangent" aria-pressed="false"><kbd>T</kbd>TANGENT TO FACES</button><button data-id="patch-individual" aria-pressed="false" title="A sheet in each closed loop of the selection, rather than one loop only (I)"><kbd>I</kbd>INDIVIDUAL</button><button data-id="patch-quad" aria-pressed="false" title="Fill the loop as a four-sided B-spline sheet, split at its four corners"><kbd>Q</kbd>QUAD-SIDED</button></div>
+      <div class="chips"><button data-id="patch-tangent" aria-pressed="false"><kbd>T</kbd>TANGENT TO FACES</button><button data-id="patch-individual" aria-pressed="false" title="A sheet in each closed loop of the selection, rather than one loop only (I)"><kbd>I</kbd>INDIVIDUAL</button><button data-id="patch-quad" aria-pressed="false" title="Fill the loop as a four-sided B-spline sheet, split at its four corners"><kbd>Q</kbd>QUAD-SIDED</button><button data-id="patch-network" aria-pressed="false" title="Network (N): one sheet through two sets of curves that cross each other, passing through every curve (beyond Plasticity, as Rhino's NetworkSrf)"><kbd>N</kbd>NETWORK</button></div>
       <span class="label">CONTINUITY</span>
       <div class="seg" role="group" aria-label="Continuity (T cycles)"><button data-pcont="planar" aria-pressed="false" title="Fill flat; a loop that is not flat is refused">PLANAR</button><button data-pcont="G0" aria-pressed="true" title="Meet the loop only">G0</button><button data-pcont="G1" aria-pressed="false" title="Leave the faces along the picked edges tangent">G1</button><button data-pcont="G2" aria-pressed="false" title="Match the faces' curvature along the picked edges">G2</button></div>
       <span class="label">FACES</span>
@@ -1978,7 +1979,7 @@ export async function mount(root, backend) {
     const name = (b.dataset.proj && (b.dataset.proj === 'screen' ? 'view-screen' : `proj-${b.dataset.proj}`)) ?? (b.dataset.imp && (b.dataset.imp === 'screen' ? 'view-screen' : `proj-${b.dataset.imp}`)) ?? (b.dataset.impcomp && `completion-${b.dataset.impcomp}`) ?? b.dataset.draw ?? b.dataset.bop ?? (b.dataset.xforient && `orient-${b.dataset.xforient}`) ?? (b.dataset.xfpivot && `pivot-${b.dataset.xfpivot}`) ?? (b.dataset.btmat && `mat-${b.dataset.btmat}`) ?? (b.dataset.bumat && `mat-${b.dataset.bumat}`) ?? b.dataset.xop ?? b.dataset.fop ?? b.dataset.spiral ?? (b.dataset.toggle && `view-${b.dataset.toggle}`)
       ?? (b.dataset.gmethod && `guide-${b.dataset.gmethod}`) ?? (b.dataset.galign && `align-${b.dataset.galign}`) ?? (b.dataset.caalign && `align-${b.dataset.caalign}`) ?? (b.dataset.camethod && `array-${b.dataset.camethod}`) ?? (b.dataset.gcorner && (b.dataset.gcorner === 'round' ? 'corner-round' : 'corner-linear')) ?? (b.dataset.grow && `grow-${b.dataset.grow}`) ?? (b.dataset.mfgrow && `grow-${b.dataset.mfgrow}`) ?? (b.dataset.mvgrow && `grow-${b.dataset.mvgrow}`) ?? (b.dataset.mfstep && `step-${b.dataset.mfstep}`) ?? (b.dataset.drgrow && `grow-${b.dataset.drgrow}`) ?? (b.dataset.eslimit && `limit-${b.dataset.eslimit}`) ?? (b.dataset.flshape && `fillet-${b.dataset.flshape}`) ?? (b.dataset.chshape && `chamfer-${b.dataset.chshape}`) ?? (b.dataset.drtaper && `taper-${b.dataset.drtaper}`) ?? (b.dataset.avaxis && `axis-${b.dataset.avaxis}`) ?? (b.dataset.extshape && `extend-${b.dataset.extshape}`) ?? (b.dataset.esshape && `extend-${b.dataset.esshape}`) ?? (b.dataset.isodir && `iso-${b.dataset.isodir}`) ?? (b.dataset.rbmethod && `rebuild-${b.dataset.rbmethod}`) ?? (b.dataset.rcmethod && `rebuild-${b.dataset.rcmethod}`) ?? (b.dataset.oecorner && `corner-${b.dataset.oecorner}`) ?? (b.dataset.saplane && `section-${b.dataset.saplane}`) ?? (b.dataset.plaxis && (b.dataset.plaxis === 'normal' ? 'place-normal' : `axis-${b.dataset.plaxis}`)) ?? b.dataset.plop ?? b.dataset.pipeop
       ?? (b.dataset.txfont && `font-${b.dataset.txfont}`) ?? (b.dataset.txalign && `txalign-${b.dataset.txalign}`) ?? (b.dataset.sldir && { u: 'slide-u', '-u': 'slide-back', v: 'slide-v', '-v': 'slide-vback', n: 'slide-n' }[b.dataset.sldir]) ?? (b.dataset.dcflip && { mirror: 'mirror', swap: 'swap-uv', normal: 'reverse-sheet' }[b.dataset.dcflip]) ?? (b.dataset.imdepth && `depth-${b.dataset.imdepth}`) ?? (b.dataset.imcull && `cull-${b.dataset.imcull}`) ?? b.dataset.inmode ?? (b.dataset.bsshape && `bridge-${b.dataset.bsshape}`) ?? (b.dataset.bstrim && `trimwall-${b.dataset.bstrim}`) ?? (b.dataset.mxtopo && `topo-${b.dataset.mxtopo}`) ?? (b.dataset.pmethod && (b.dataset.pmethod === 'fill' ? 'patch-fill' : `trim-${b.dataset.pmethod}`)) ?? (b.dataset.pfmode && `falloff-${b.dataset.pfmode}`) ?? ((b.dataset.sqbound ?? b.dataset.asbound) && `bound-${b.dataset.sqbound ?? b.dataset.asbound}`) ?? (b.dataset.pfmirror && `mirror-${b.dataset.pfmirror}`) ?? (b.dataset.assolver && `solver-${b.dataset.assolver}`)
-      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'rb-fair': 'fair', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'ps-remesh': 'remesh', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'fa-instance': 'instance', 'fa-align': 'align-normal', 'fa-attr': 'attractor', 'form-rail': 'rail-revolve', 'ra-attr': 'attractor', 'rr-attr': 'attractor', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
+      ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'rb-fair': 'fair', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'ps-remesh': 'remesh', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'fa-instance': 'instance', 'fa-align': 'align-normal', 'fa-attr': 'attractor', 'patch-network': 'patch-network', 'form-rail': 'rail-revolve', 'ra-attr': 'attractor', 'rr-attr': 'attractor', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
     b.insertAdjacentHTML('afterbegin', icon(name));
   }
   const $ = id => root.querySelector(`[data-id="${id}"]`);
@@ -14630,7 +14631,7 @@ export async function mount(root, backend) {
     // Single fills the loop with one face; Quality with four-sided B-spline faces round a centre,
     // one per side (nSided.js), so none is pinched at a corner; Minimal with as few of those as fit
     // well: one four-sided face (Square's fitter) for a loop of up to four sides, else Quality's.
-    c.spline = () => (c.quad || c.faces !== 'single') && c.method === 'fill' && !c.fill;
+    c.spline = () => (c.network || c.quad || c.faces !== 'single') && c.method === 'fill' && !c.fill;
     c.quadFit = async () => {
       let sides = await Promise.all([...c.curves.map(id => ({ kind: 'curve', id })), ...c.edges].map(it => loopSide(it, c)));
       const size = Math.max(...sides.flat().map(p => Math.hypot(...p.map((x, k) => x - sides[0][0][k])))) || 1;
@@ -14641,6 +14642,16 @@ export async function mount(root, backend) {
       return nSidedFill(sides, { degree: 3, continuity: 'G0' });
     };
     c.preview = () => livePreview(c, async () => {
+      if (c.spline() && c.network) {
+        const sides = await Promise.all([...c.curves.map(id => ({ kind: 'curve', id })), ...c.edges].map(it => loopSide(it, c)));
+        if (cmd !== c) return null;
+        const net = networkSurface(sides);
+        c.data = gridSheetData(net.sheet);
+        c.more = [];
+        c.quadText = `NETWORK · ${net.rows} × ${net.cols} CURVES · CROSSING WITHIN ${net.gap < 1e-4 ? '< 0.0001' : net.gap.toFixed(4)} MM`;
+        const b = await backend.previewSplineSheet({ data: c.data });
+        return b ? [b] : null;
+      }
       if (c.spline()) {
         const fit = await c.quadFit();
         if (cmd !== c) return null;
@@ -14696,7 +14707,7 @@ export async function mount(root, backend) {
       if (c.spline() && !c.quad) {
         $('patch-guides').textContent = 0;
         $('patch-hint').textContent = c.quadText;
-        return setHud(`PATCH · ${c.faces.toUpperCase()}`);
+        return setHud(c.network ? 'PATCH · NETWORK' : `PATCH · ${c.faces.toUpperCase()}`);
       }
       $('patch-guides').textContent = c.quad ? 0 : c.guides?.length ?? 0;
       $('patch-hint').textContent = c.quad ? c.quadText : (smooth ?? (list.length > 1 ? `A ${c.cont === 'planar' ? 'FLAT ' : ''}SHEET THROUGH EACH LOOP` : `${c.cont === 'planar' ? 'A FLAT' : ''} SHEET THROUGH THE LOOP`.trim())) + guided + (list.length > 1 ? ` · ${list.length} SHEETS` : '');
@@ -14749,6 +14760,8 @@ export async function mount(root, backend) {
       $('patch-individual').disabled = c.quad || c.faces !== 'single';
       for (const b of $$('[data-pfaces]')) b.setAttribute('aria-pressed', String(b.dataset.pfaces === c.faces));
       $('patch-quad').setAttribute('aria-pressed', String(c.quad));
+      $('patch-network').setAttribute('aria-pressed', String(!!c.network));
+      $('patch-network').disabled = !backend.previewSplineSheet;
       $('patch-quad').disabled = !backend.previewSplineSheet;
       $('patch-analysis').setAttribute('aria-pressed', String(c.analysis));
       $('patch-analysis-row').hidden = !c.analysis;
@@ -14775,9 +14788,14 @@ export async function mount(root, backend) {
       // T cycles the continuity, as the manual lists it: Planar, G0, G1, G2.
       if (action === 'tangent') c.setCont({ planar: 'G0', G0: 'G1', G1: 'G2', G2: 'planar' }[c.cont]);
       else if (action === 'individual') c.individual = !c.individual;
-      else if (action === 'quad') {
+      else if (action === 'network') {
+        if (!backend.previewSplineSheet) return toast('NETWORK IS NOT IN THIS BUILD YET'), true;
+        c.network = !c.network;
+        if (c.network) c.quad = false;
+      } else if (action === 'quad') {
         if (!backend.previewSplineSheet) return toast('QUAD-SIDED IS NOT IN THIS BUILD YET'), true;
         c.quad = !c.quad;
+        if (c.quad) c.network = false;
       } else if (action === 'analysis') {
         c.analysis = !c.analysis;
       } else return false;
@@ -14804,7 +14822,7 @@ export async function mount(root, backend) {
           const { ids, scene } = await backend.commitSplineSheet({ data: c.data, more: c.more ?? [] });
           made.push(ids[0]);
           list = scene;
-          record(c.quad ? 'PATCH QUAD-SIDED' : `PATCH ${c.faces.toUpperCase()}`, ids[0], c.quadText);
+          record(c.network ? 'PATCH NETWORK' : c.quad ? 'PATCH QUAD-SIDED' : `PATCH ${c.faces.toUpperCase()}`, ids[0], c.quadText);
           endCmd('committed');
         } catch (e) { setState('failed'); return toast(say(e)); }
         await showScene(list);
@@ -22234,6 +22252,7 @@ export async function mount(root, backend) {
   for (const f of ['pipe-r', 'pipe-t', 'pipe-v', 'pipe-a', 'pipe-s', 'pipe-d1', 'pipe-d2']) $(f).addEventListener('input', () => cmd?.id === 'pipe' && cmd.preview());
   $('patch-tangent').onclick = () => cmd?.id === 'patch' && cmd.key('tangent');
   $('patch-quad').onclick = () => cmd?.id === 'patch' && cmd.key('quad');
+  $('patch-network').onclick = () => cmd?.id === 'patch' && cmd.key('network');
   for (const b of $$('[data-pcont]')) b.onclick = () => cmd?.id === 'patch' && cmd.setCont(b.dataset.pcont);
   for (const b of $$('[data-pfaces]')) b.onclick = () => cmd?.id === 'patch' && cmd.setFaces(b.dataset.pfaces);
   for (const b of $$('[data-pmethod]')) b.onclick = () => cmd?.id === 'patch' && cmd.setMethod(b.dataset.pmethod);

@@ -298,6 +298,8 @@ const ICONS = {
     remesh: `<path d="M3 5l6 2-2 7-4-3zM9 7l-2 7 5 1M3 11l1 8 3-5"/><path ${A} d="M13 5h8v14h-8zM17 5v14M13 12h8"/>`,
     // Point cloud: scattered scan dots over a faint curved surface they sample.
     'point-cloud': `<path d="M3 17c4-6 14-6 18 0" stroke-dasharray="1.5 2"/><path ${A} d="M6 13h0M10 10.5h0M14 10.5h0M18 13h0M8 7h0M12 5h0M16 7h0M12 14h0" stroke-width="2.6" stroke-linecap="round"/>`,
+    // Patch Network: a sheet outline crossed by two families of curves, one in accent.
+    'patch-network': `<path d="M4 6c5-2 11-2 16 0M4 18c5 2 11 2 16 0"/><path d="M4 12c5-1 11-1 16 0" stroke-dasharray="2 1.5"/><path ${A} d="M5 5c-1 5-1 9 0 14M12 4c1 5 1 11 0 16M19 5c1 5 1 9 0 14"/>`,
     // Revolve Rail: a profile turned about a dashed axis, its end riding an oval rail in accent.
     'rail-revolve': `<path d="M12 2v20" stroke-dasharray="2 2"/><path d="M12 5c3 1 5 4 6 7"/><ellipse ${A} cx="12" cy="15" rx="9" ry="4"/>`,
     // Recipe view: two input boxes wired through a round recipe node into a result box.
