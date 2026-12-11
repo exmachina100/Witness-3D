@@ -14,6 +14,7 @@ import { g3Blend, nearestEdge } from './g3Blend.js';
 import { FIT_TOLERANCE, classAFitFace } from './classAFit.js';
 import { planFaceLayout } from './layoutPlanner.js';
 import { checkSurface, HIGHLIGHT_JUMP } from './surfaceCheck.js';
+import { SLIVER_WIDTH, findSlivers, healSlivers } from './slivers.js';
 
 const r4 = v => (v === null || v === undefined ? null : Math.round(v * 1e4) / 1e4);
 const pt = p => p.map(v => Math.round(v * 100) / 100);
@@ -142,6 +143,22 @@ export const LABS_TOOLS = [
                 inflections: r.inflections,
                 ...(r.deviation ? { deviation_mm: { max: r4(r.deviation.max), mean: r4(r.deviation.mean), at: pt(r.deviation.at) } } : {}),
             };
+        },
+    },
+    {
+        name: 'heal_slivers',
+        description: `Find the sliver faces of a body (narrower than width mm, default ${SLIVER_WIDTH}) and, unless heal is false, remove them so the neighbouring faces close over the gap. Reports each sliver (face, width, area, a point on it), which were removed and which could not be, with the reason.`,
+        input_schema: { type: 'object', properties: { body: { type: 'integer' }, width: { type: 'number', description: 'mm; faces narrower than this are slivers' }, heal: { type: 'boolean', description: 'false only lists them' } }, required: ['body'] },
+        async run(s, a) {
+            const list = s.scene.length ? s.scene : (await s.backend.bodies?.()) ?? [];
+            const body = list.find(b => b.id === a.body);
+            if (!body) throw new Error(`no body ${a.body}`);
+            const width = a.width ?? SLIVER_WIDTH;
+            const found = findSlivers(body, width).map(f => ({ face: f.face, width_mm: r4(f.width), area_mm2: r4(f.area), at: pt(f.at) }));
+            if (a.heal === false || !found.length) return { slivers: found, removed: [], failed: [] };
+            const r = await healSlivers(s.backend, list, a.body, width);
+            for (let i = 0; i < r.steps; i++) await s.committed(i === r.steps - 1 ? r.scene : null, 'heal_slivers', a.body);
+            return { slivers: found, removed: r.removed, failed: r.failed };
         },
     },
     {

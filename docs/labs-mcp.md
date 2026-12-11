@@ -44,3 +44,13 @@ swings), inflections, and with a reference body the furthest and mean distance t
 Radii come from finite differences, so they read slightly small on tight bends (a r20 cylinder
 sampled all the way round reads 19.88 mm). Distances are to the reference's display facets, so they
 carry its facet tolerance.
+
+## Heal Slivers (2026-12-11)
+
+`heal_slivers { body, width?, heal? }` (LABS: Heal Slivers) finds the faces narrower than `width`
+(0.1 mm unless given; a face's width is its area over half its outline's length, read from the
+display facets) and removes them with Remove Face so the neighbours close over the gap, all together
+when the kernel can and otherwise one at a time. It reports what was removed and what could not be,
+with the kernel's reason. In the app the slivers found are selected so they show before Enter
+removes them. Checked: a 0.05 mm step left on a block by a boolean is found (0.0499 mm wide) and
+healed (8 faces back to 6).

@@ -15,16 +15,18 @@ import { FIT_TOLERANCE, classAFitFace, classAFitPoints } from '../classAFit.js';
 import { scanPoints } from '../scanPoints.js';
 import { planFaceLayout } from '../layoutPlanner.js';
 import { checkSurface, HIGHLIGHT_JUMP, ZONES } from '../surfaceCheck.js';
+import { SLIVER_WIDTH, findSlivers, healSlivers } from '../slivers.js';
 import { labsSession } from '../labsTools.js';
 import { runAgent } from '../labsAgent.js';
 
 /** The LABS commands, by id: their dialog titles. */
-export const LABS_NAMES = { 'seam-check': 'SEAM CHECK', 'seam-solver': 'SEAM SOLVER', 'g3-blend': 'G3 BLEND', 'surface-check': 'SURFACE CHECK', 'class-a-fit': 'CLASS-A FIT', 'patch-layout': 'PATCH LAYOUT', 'labs-agent': 'SURFACING AGENT' };
+export const LABS_NAMES = { 'seam-check': 'SEAM CHECK', 'seam-solver': 'SEAM SOLVER', 'g3-blend': 'G3 BLEND', 'surface-check': 'SURFACE CHECK', 'heal-slivers': 'HEAL SLIVERS', 'class-a-fit': 'CLASS-A FIT', 'patch-layout': 'PATCH LAYOUT', 'labs-agent': 'SURFACING AGENT' };
 
 /** The LABS commands' keys, as KEYS lists them for the key strip. */
 export const LABS_KEYS = {
     'seam-check': [['CLICK', 'ADD AN EDGE'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
     'surface-check': [['CLICK', 'A FACE, OR A BODY TO MEASURE AGAINST'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
+    'heal-slivers': [['ENTER', 'REMOVE THE SLIVERS'], ['ESC', 'CANCEL']],
     'seam-solver': [['TAB', 'CONTINUITY'], ['ENTER', 'KEEP AND MEASURE'], ['ESC', 'CANCEL']],
     'g3-blend': [['TAB', 'CONTINUITY'], ['ENTER', 'KEEP AND MEASURE'], ['ESC', 'CANCEL']],
     'class-a-fit': [['ENTER', 'KEEP THE PATCH'], ['ESC', 'CANCEL']],
@@ -57,6 +59,11 @@ export const LABS_PANELS = `
       <span class="hint" data-id="sf-hint">SELECT A FACE TO MEASURE</span>
       <div class="sf-rows" data-id="sf-rows" role="list" aria-label="Surface measurements"></div>
       <span class="hint" data-id="sf-ref" title="Select the face together with another body to measure how far the face stands from it">NO REFERENCE</span>
+    </div>
+    <div class="sec" data-panel="heal-slivers" hidden>
+      <span class="hint" data-id="hs-hint">SELECT A SOLID OR SHEET TO HEAL</span>
+      <div class="field" title="Faces narrower than this are slivers"><label for="w3d-hs-w">WIDTH</label><input id="w3d-hs-w" data-id="hs-w" type="number" step="0.01" min="0.001" value="${SLIVER_WIDTH}"></div>
+      <div class="sf-rows" data-id="hs-rows" role="list" aria-label="Slivers found"></div>
     </div>
     <div class="sec" data-panel="class-a-fit" hidden>
       <span class="hint" data-id="cf-hint">SELECT A FACE TO REBUILD AS ONE CLASS-A PATCH</span>
@@ -361,6 +368,46 @@ export function createLabs(ctx) {
         c.abort = () => ctx.endCmd(null);
         c.cleanup = () => {};
         c.measure();
+    }
+    /**
+     * Heal Slivers: the faces of the selected body narrower than WIDTH are found and selected (so
+     * they show); Enter removes them (Remove Face: the neighbours close over), as undo steps of
+     * their own, and says which could not go.
+     */
+    function startHealSlivers(faces) {
+        const id = ctx.sel.list('solid')[0]?.body ?? faces[0]?.body ?? null;
+        if (id == null) return ctx.toast('SELECT A SOLID OR SHEET TO HEAL');
+        const c = { id: 'heal-slivers', body: id, found: [] };
+        ctx.begin(c);
+        ctx.setState('none');
+        c.find = () => {
+            const body = ctx.scene().find(b => b.id === id), width = +$('hs-w').value;
+            if (!body || !(width > 0)) { $('hs-hint').textContent = 'TYPE A WIDTH ABOVE 0'; c.found = []; $('hs-rows').innerHTML = ''; return; }
+            c.found = findSlivers(body, width);
+            ctx.sel.clear();
+            for (const f of c.found) ctx.sel.add({ kind: 'face', body: id, n: f.face });
+            ctx.selectionChanged?.({ quiet: true });
+            $('hs-rows').innerHTML = c.found.slice(0, 12).map(f => `<div class="sf-row" role="listitem"><span>FACE ${f.face + 1}</span><b>${f.width.toFixed(4)} mm WIDE · ${f.area.toFixed(3)} mm²</b></div>`).join('')
+                + (c.found.length > 12 ? `<div class="sf-row" role="listitem"><span>AND ${c.found.length - 12} MORE</span><b></b></div>` : '');
+            $('hs-hint').textContent = c.found.length ? `${c.found.length} SLIVER${c.found.length === 1 ? '' : 'S'} UNDER ${width} mm · ENTER REMOVES ${c.found.length === 1 ? 'IT' : 'THEM'}` : `NO FACE OF ${ctx.label(id)} IS NARROWER THAN ${width} mm`;
+            ctx.setState('updated');
+        };
+        c.finish = async () => {
+            if (!c.found.length) return ctx.endCmd(null);
+            try {
+                const r = await healSlivers(ctx.backend, ctx.scene(), id, +$('hs-w').value);
+                if (!r.steps) { ctx.setState('failed'); return ctx.toast(`NO SLIVER COULD BE REMOVED: ${ctx.say(r.failed[0]?.reason ?? 'THE GAPS CANNOT BE CLOSED')}`); }
+                ctx.endCmd('committed');
+                ctx.sel.clear();
+                for (let i = 0; i < r.steps; i++) ctx.record(`HEAL SLIVERS ×${r.removed.length}`, id, ctx.label(id));
+                await ctx.showScene(r.scene);
+                ctx.setHud(`HEAL SLIVERS · ${r.removed.length} REMOVED${r.failed.length ? ` · ${r.failed.length} LEFT: ${ctx.say(r.failed[0].reason)}` : ''}`);
+            } catch (e) { ctx.setState('failed'); ctx.toast(ctx.say(e)); }
+        };
+        c.abort = () => { ctx.sel.clear(); ctx.selectionChanged?.({ quiet: true }); ctx.endCmd('cancelled'); };
+        c.cleanup = () => {};
+        $('hs-w').oninput = () => ctx.current() === c && c.find();
+        c.find();
     }
     /**
      * Class-A Fit: the selected face rebuilt as one single-span patch of degree 5 to 7 within the
@@ -707,6 +754,10 @@ export function createLabs(ctx) {
             if (id === 'surface-check') {
                 if (!ctx.backend.faceUvn) return ctx.toast('SURFACE CHECK IS NOT IN THIS BUILD YET');
                 return startSurfaceCheck(faces);
+            }
+            if (id === 'heal-slivers') {
+                if (!ctx.backend.commitRemoveFaces) return ctx.toast('HEAL SLIVERS IS NOT IN THIS BUILD YET');
+                return startHealSlivers(faces);
             }
             if (id === 'class-a-fit') {
                 if (!ctx.backend.faceUvn || !ctx.backend.previewSplineSheet) return ctx.toast('CLASS-A FIT IS NOT IN THIS BUILD YET');
