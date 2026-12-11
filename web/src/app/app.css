@@ -1032,3 +1032,14 @@ input.bound { box-shadow: inset 0 -2px 0 var(--accent); font-style: italic; }
 .hist.stale .name::after { content: ' ●'; color: var(--accent); }
 .hist.failed { color: #d23f31; }
 .hist.failed .name { text-decoration: line-through; text-decoration-color: rgba(210,63,49,.6); }
+
+/* Timeline controls in History: rollback marker, suppress and bring back. */
+.hist .hist-roll, .hist .hist-off, .hist .hist-on { padding: 0 4px; background: none; border: 0; opacity: 0; color: inherit; }
+.hist:hover .hist-roll, .hist:hover .hist-off, .hist .hist-roll:focus-visible, .hist .hist-off:focus-visible { opacity: .8; }
+.hist .hist-on { opacity: .8; }
+.hist .hist-roll svg, .hist .hist-off svg, .hist .hist-on svg { width: 14px; height: 14px; }
+.hist.marker, .hist-start.marker { border-bottom: 2px solid var(--accent); position: relative; }
+.hist.marker::after, .hist-start.marker::after { content: 'ROLLBACK'; position: absolute; right: 6px; bottom: -8px; font: 8px/1 var(--mono, monospace); letter-spacing: .1em; padding: 1px 4px; background: var(--accent); color: var(--bg, #fff); border-radius: 2px; }
+.hist-start.marker { height: 4px; }
+.hist.parked { opacity: .55; }
+.hist.parked .name { text-decoration: line-through; }

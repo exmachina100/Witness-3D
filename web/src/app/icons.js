@@ -468,6 +468,12 @@ const ICONS = {
     'model-update': `<path d="M4 20h16" stroke-dasharray="2 2"/><path d="M6 11a6 6 0 0 1 10.5-4"/><path ${A} d="M18 11a6 6 0 0 1-10.5 4M16.5 3v4h-4M7.5 19v-4h4"/>`,
     // Update on every change: the same arrows with a small lightning tick.
     'model-auto': `<path d="M6 12a6 6 0 0 1 10.5-4"/><path d="M16.5 4v4h-4"/><path ${A} d="M13 11l-3 4h4l-3 4"/>`,
+    // Roll the model back to here: a step line with the rollback marker (a bar with a grip) under it.
+    'step-roll': `<path d="M4 6h16M4 10h16" stroke-dasharray="2 2"/><path ${A} d="M3 15h18M10 13v4M14 13v4"/><path d="M4 20h16" stroke-dasharray="1 3"/>`,
+    // Suppress a step: the step line struck through by a slash.
+    'step-off': `<path d="M4 12h16" stroke-dasharray="2 2"/><path ${A} d="M6 18L18 6"/>`,
+    // Bring a suppressed step back: the step line with an arrow back into it.
+    'step-on': `<path d="M4 16h16" stroke-dasharray="2 2"/><path ${A} d="M12 4v9M8 9l4 4 4-4"/>`,
     // Edit a history step: a pencil over a step line.
     'step-edit': `<path d="M4 20h7" stroke-dasharray="2 2"/><path ${A} d="M14 5l5 5-9 9H5v-5z"/>`,
     // Fair: a wobbly curve and the smooth one through it.

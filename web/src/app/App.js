@@ -4728,10 +4728,18 @@ export async function mount(root, backend) {
       const ed = src.c.editing;
       if (ed && !ed.done) { ed.idMap[ed.oldId] = entry.id; ed.done = true; if (ed.later.length) setTimeout(() => replaySteps(ed.later, ed.idMap), 300); }
     }
+    // Made with the rollback marker moved back: inserted there, and the steps after the marker are
+    // redone after it (Fusion's timeline). Plain undo then a new step still drops them, as before.
+    const tail = rolledBack && undone && !entry.org ? history.slice(history.length - undone) : null;
     history.splice(history.length - undone, undone, entry);
     undone = 0;
+    rolledBack = false;
     sourceAt = null;
     renderHistory();
+    if (tail?.length) {
+      if (tail.every(h => h.recipe && REPLAYABLE.has(h.recipe.tool))) setTimeout(() => replaySteps(tail, {}).then(ok => ok && toast(`STEP INSERTED · ${tail.length} LATER STEP${tail.length === 1 ? '' : 'S'} REDONE AFTER IT`)), 300);
+      else toast(`STEP INSERTED · THE ${tail.length} STEPS AFTER THE MARKER COULD NOT ALL BE REDONE, SO THEY WERE DROPPED (UNDO PUTS THEM BACK)`);
+    }
   }
   /**
    * Organising is undoable like any other step (Plasticity keeps Hide, Lock, groups and the rest in
@@ -5504,18 +5512,33 @@ export async function mount(root, backend) {
     const stale = typeof stepOutdated === 'function' ? new Set(history.map((h, i) => i < live && stepOutdated(h) ? i : -1)) : new Set();
     $('history-count').textContent = String(live).padStart(2, '0');
     $('history').innerHTML = history.length ? '' : '<div class="empty">NOTHING YET</div>';
-    history.forEach((h, i) => {
+    const parkedRow = (p, k) => {
       const row = document.createElement('div');
-      row.className = 'row-item hist' + (i >= live ? ' undone' : '') + (stale.has(i) ? ' stale' : '');
+      row.className = 'row-item hist parked';
+      row.title = 'Suppressed: left out of the model, its recipe kept. Bring it back to redo it here';
+      row.innerHTML = `<span class="n">--</span><span class="name">${p.h.text}</span><span class="tag">OFF</span><button class="hist-on" aria-label="Bring back" title="Bring this step back: it is redone here and the steps after it are redone after it">${icon('step-on')}</button>${p.h.recipe ? `<span class="recipe">${escv(recipeText(p.h.recipe))}</span>` : ''}`;
+      row.querySelector('.hist-on').onclick = e => { e.stopPropagation(); unsuppressStep(k); };
+      $('history').append(row);
+    };
+    const parkedHere = at => (typeof parked !== 'undefined' ? parked : []).forEach((p, k) => { if (Math.min(p.at, history.length) === at) parkedRow(p, k); });
+    history.forEach((h, i) => {
+      parkedHere(i);
+      const row = document.createElement('div');
+      row.className = 'row-item hist' + (i >= live ? ' undone' : '') + (stale.has(i) ? ' stale' : '') + (undone && i === live - 1 ? ' marker' : '');
       if (stale.has(i)) row.title = 'Out of date: a variable it uses has changed (UPDATE MODEL in Variables redoes it)';
-      row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${h.text}</span><span class="tag">${h.tag}</span>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-edit" aria-label="Edit" title="Edit this step: reopen its dialog with its values; later steps are redone after it (or double-click the row)">${icon('step-edit')}</button>` : ''}${h.recipe ? `<span class="recipe" title="The step's recipe: what it started from and its values (= marks a field bound to variables)">${escv(recipeText(h.recipe))}</span>` : ''}`;
+      row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${h.text}</span><span class="tag">${h.tag}</span>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-edit" aria-label="Edit" title="Edit this step: reopen its dialog with its values; later steps are redone after it (or double-click the row)">${icon('step-edit')}</button>` : ''}<button class="hist-roll" aria-label="Roll back to here" title="Roll the model back to just after this step (the rollback marker). A step made there is inserted, and the later steps are redone after it">${icon('step-roll')}</button>${h.recipe && REPLAYABLE.has(h.recipe.tool) && i < live ? `<button class="hist-off" aria-label="Suppress" title="Suppress this step: leave it out and redo the later steps without it (its recipe is kept to bring it back)">${icon('step-off')}</button>` : ''}${h.recipe ? `<span class="recipe" title="The step's recipe: what it started from and its values (= marks a field bound to variables)">${escv(recipeText(h.recipe))}</span>` : ''}`;
       if (h.recipe && i < live) {
         row.ondblclick = () => editStep(i);
         const b = row.querySelector('.hist-edit');
         if (b) b.onclick = e => { e.stopPropagation(); editStep(i); };
       }
+      row.querySelector('.hist-roll').onclick = e => { e.stopPropagation(); rollTo(i + 1); };
+      const off = row.querySelector('.hist-off');
+      if (off) off.onclick = e => { e.stopPropagation(); suppressStep(i); };
       $('history').append(row);
     });
+    parkedHere(history.length);
+    if (undone && live === 0) { const m = document.createElement('div'); m.className = 'hist-start marker'; $('history').prepend(m); }
     // Steps that could not be redone stay listed, struck in red, until they work again.
     (typeof failedTail !== 'undefined' && failedTail?.steps || []).forEach((h, k) => {
       const row = document.createElement('div');
@@ -5742,7 +5765,51 @@ export async function mount(root, backend) {
   // A step is out of date when one of its bound fields now evaluates to something other than what
   // it was made with. Updating undoes back to the first such step and redoes it and every step
   // after it from their recipes, with the variables as they are now. Steps that fail are kept.
-  var failedTail = null, quietReplay = false;
+  var failedTail = null, quietReplay = false, rolledBack = false, parked = [];
+  /** Move the rollback marker: undo or redo until `n` steps are live. */
+  async function rollTo(n) {
+    if (cmd) abort();
+    while (history.length - undone > n) await doAction('undo');
+    while (history.length - undone < n && undone) await doAction('redo');
+    rolledBack = undone > 0;
+    renderHistory();
+    toast(undone ? `ROLLED BACK TO STEP ${n} · A STEP MADE NOW IS INSERTED HERE · ROLL TO THE LAST STEP TO GO FORWARD` : 'AT THE LAST STEP');
+  }
+  /** Leave step i out: undo back to it and redo the later steps without it (Fusion's Suppress). */
+  async function suppressStep(i) {
+    const live = history.length - undone;
+    const later = history.slice(i + 1, live);
+    const bad = later.find(h => !h.recipe || !REPLAYABLE.has(h.recipe.tool));
+    if (bad) return toast(`${bad.text} CAN'T BE REDONE BY ITSELF, SO STEP ${i + 1} CAN'T BE SUPPRESSED`);
+    if (cmd) abort();
+    const h = history[i];
+    for (let k = 0; k < live - i; k++) await doAction('undo');
+    parked.push({ h, at: i });
+    history.splice(history.length - undone);   // the suppressed step and the old later steps go
+    undone = 0;
+    renderHistory();
+    quietReplay = true;
+    try { if (!later.length || await replaySteps(later, {})) toast(`STEP ${i + 1} SUPPRESSED · ${later.length} LATER STEP${later.length === 1 ? '' : 'S'} REDONE WITHOUT IT`); }
+    finally { quietReplay = false; }
+  }
+  /** Bring suppressed step k back where it was, redoing the steps after it. */
+  async function unsuppressStep(k) {
+    const p = parked[k];
+    if (!p) return;
+    const live = history.length - undone, at = Math.min(p.at, live);
+    const later = history.slice(at, live);
+    const bad = later.find(h => !h.recipe || !REPLAYABLE.has(h.recipe.tool));
+    if (bad) return toast(`${bad.text} CAN'T BE REDONE BY ITSELF, SO THE STEP CAN'T COME BACK BEFORE IT`);
+    if (cmd) abort();
+    for (let n = 0; n < live - at; n++) await doAction('undo');
+    parked.splice(k, 1);
+    history.splice(history.length - undone);
+    undone = 0;
+    renderHistory();
+    quietReplay = true;
+    try { if (await replaySteps([p.h, ...later], {})) toast(`STEP BACK · ${later.length} LATER STEP${later.length === 1 ? '' : 'S'} REDONE AFTER IT`); }
+    finally { quietReplay = false; }
+  }
   var autoUpdate = true, updating = null, syncTimer = 0, triedWith = null;
   const NUMERIC_EPS = 1e-9;
   function stepOutdated(h) {
