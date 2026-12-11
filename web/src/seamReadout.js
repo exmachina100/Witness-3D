@@ -38,7 +38,7 @@ export function nearestSides(a, b) {
 }
 
 /** The parameter t on side `k` of `spline` nearest `p`: dense samples, then a golden-section refine. */
-function nearestOnSide(spline, k, p, n = 96) {
+export function nearestOnSide(spline, k, p, n = 96) {
     const at = sideParams(spline, k), d = t => dist(surfacePoint(spline, ...at(t)), p);
     let bt = 0, bd = Infinity;
     for (let i = 0; i <= n; i++) { const x = d(i / n); if (x < bd) { bd = x; bt = i / n; } }

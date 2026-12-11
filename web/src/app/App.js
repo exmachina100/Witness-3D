@@ -148,14 +148,14 @@ import { bridgeMaterial } from './bridgeMaterial.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
 import { cascadeBackend, edgeSide } from '../liveCascade.js';
-import { DETENT, g1Detent } from '../poleDetent.js';
+import { DETENT, g1Detent, g2Detent } from '../poleDetent.js';
 import { LinkGraph, edgeMark, faceMark, findEdge, findFace, headOf, keyOf as linkKey } from '../links.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
 import { SOLVER_CONTINUITY, seamSolveRequest } from '../seamSolver.js';
 import { g3Blend } from '../g3Blend.js';
 import { falloff as poleFalloff } from '../poleFalloff.js';
-import { surfacePoint } from '../splineEval.js';
+import { movedSpline, surfacePoint } from '../splineEval.js';
 import { scrubFields } from './scrub.js';
 import { ViewHistory } from './viewHistory.js';
 import { NonProp } from './nonProp.js';
@@ -8188,23 +8188,39 @@ export async function mount(root, backend) {
     if (prefs.commands.liveLinks && !followers) {
       const hit = liveReadout(body, fast.moved, false);
       const r = hit?.r, hold = r && (c.detent ? r.angle <= DETENT.releaseAngle : r.angle <= DETENT.catchAngle && r.angle > 0.01) && r.gap <= DETENT.gap;
-      if (hold) {
-        const sum = new Map(moves.map(([f, n, d]) => [`${f}:${n}`, [f, n, [...d]]]));
-        for (const [n, d] of g1Detent(hit.s, hit.n.ka, hit.t, hit.n.kb)) {
+      const sum = new Map(moves.map(([f, n, d]) => [`${f}:${n}`, [f, n, [...d]]]));
+      const take = list => {
+        for (const [n, d] of list) {
           const k = `${hit.face}:${n}`, m = sum.get(k) ?? [hit.face, n, [0, 0, 0]];
           for (let i = 0; i < 3; i++) m[2][i] += d[i];
           sum.set(k, m);
         }
+      };
+      const g1 = hold ? g1Detent(hit.s, hit.n.ka, hit.t, hit.n.kb) : [];
+      take(g1);
+      // G2 detent, one step on: with the seam in G1 (held, or dragged there) and the curvature
+      // across it nearly the neighbour's, the third row is moved so it is the neighbour's.
+      let hold2 = false;
+      if (r && r.gap <= DETENT.gap && (hold || r.ok.g1)) {
+        const level = hold ? movedSpline(hit.s, g1) : hit.s;
+        const bend = hold ? seamReadout(level, hit.t, { ka: hit.n.ka, kb: hit.n.kb }).bend : r.bend;
+        hold2 = c.detent2 ? bend <= DETENT.releaseBend : bend <= DETENT.catchBend && bend > 0.5;
+        const g2 = hold2 ? g2Detent(level, hit.n.ka, hit.t, hit.n.kb) : [];
+        if (hold2 && !g2.length) hold2 = false;
+        take(g2);
+      }
+      if (hold || hold2) {
         const snapped = [...sum.values()], f2 = fastBody(bodyOf(body), splines, snapped);
         if (f2) { c.poleMoves = snapped; shownFast = f2; c.poleRows = movedNets(body, snapped); paintShownPoints(); }
       }
       if (!!hold !== !!c.detent) { c.detent = !!hold; feelPulse(readout?.el, hold ? 'f-catch' : 'f-release'); if (hold) toast('G1 DETENT · PULL FURTHER TO LET GO'); }
+      if (hold2 !== !!c.detent2) { c.detent2 = hold2; feelPulse(readout?.el, hold2 ? 'f-catch' : 'f-release'); if (hold2) toast('G2 DETENT · PULL FURTHER TO LET GO'); }
     }
     clearPreview();
     showPreviewBody(shownFast.body);
     for (const b of c.cascadeShown ?? []) showPreviewBody(b);
     // With sheets linked to it, the readout measures the seam they keep as they follow.
-    if (!liveCascade(c, body, shownFast.moved, stamp)) { const h = liveReadout(body, shownFast.moved); if (h && c.detent) readout.el.textContent = `DETENT · ${readout.el.textContent}`; }
+    if (!liveCascade(c, body, shownFast.moved, stamp)) { const h = liveReadout(body, shownFast.moved); if (h && (c.detent || c.detent2)) readout.el.textContent = `DETENT · ${readout.el.textContent}`; }
     const exactMoves = c.poleMoves;
     clearTimeout(c.exactTimer);
     c.exactTimer = setTimeout(() => {
