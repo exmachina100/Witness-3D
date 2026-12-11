@@ -59,3 +59,25 @@ test('the metals are as bright as measured, not the old dark estimates', () => {
     for (const c of ['PAPER', 'REFERENCE']) assert.ok(MATERIAL_CATEGORIES.includes(c));
     for (const p of MATERIAL_LIBRARY) assert.ok(MATERIAL_CATEGORIES.includes(p.category), p.name);
 });
+
+test('every preset says where its values and surface come from', async () => {
+    const { presetCredit } = await import('../src/app/shading.js');
+    const by = n => MATERIAL_LIBRARY.find(p => p.name === n);
+    assert.equal(presetCredit(by('GOLD')), 'measured values: Gold (physicallybased.info)');
+    assert.equal(presetCredit(by('OAK')), 'scan: Poly Haven oak_veneer_01 (CC0)');
+    assert.equal(presetCredit(by('MARBLE')), 'measured values: Marble (physicallybased.info) · scan: ambientCG Marble001 (CC0)');
+    assert.equal(presetCredit(by('KNURLED STEEL')), 'generated texture');
+    assert.equal(presetCredit(by('MATTE PAINT')), '');
+    // Only the four surfaces with no CC0 scan are still generated: paint flake, knurl, stipple, hex grille.
+    const generated = MATERIAL_LIBRARY.filter(p => presetCredit(p).includes('generated')).map(p => p.name);
+    assert.deepEqual(generated, ['METALLIC SILVER', 'METALLIC GRAPHITE', 'PEARL WHITE', 'CANDY RED', 'RACING BLUE', 'KNURLED STEEL', 'STIPPLED RUBBER', 'HEX GRILLE']);
+});
+
+test('GLB materials carry density and the measured source as extras', async () => {
+    const { toGlb } = await import('../src/meshExport.js');
+    const gold = MATERIAL_LIBRARY.find(p => p.name === 'GOLD');
+    const glb = toGlb([{ name: 'A', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2], color: gold.color, roughness: gold.roughness, metalness: 1, opacity: 1, mat: newMaterial(1, { ...gold }) }]);
+    const len = new DataView(glb.buffer).getUint32(12, true);
+    const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + len)));
+    assert.deepEqual(json.materials[0].extras, { density: 19.32, measured: 'Gold' });
+});

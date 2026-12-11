@@ -103,6 +103,7 @@ export const PREF_FIELDS = {
     performance: [
         { key: 'renderQuality', label: 'GPU RENDERING QUALITY (PIXEL RATIO)', type: 'number', value: 2, min: 0.5, max: 2 },
         { key: 'facetQuality', label: 'CPU FACET QUALITY', type: 'number', value: 1, min: 0.25, max: 4 },
+        { key: 'zoomFacets', label: 'FINER FACETS WHEN ZOOMED IN', type: 'bool', value: true },
         { key: 'aoShader', label: 'AMBIENT OCCLUSION IN SHADER MODE', type: 'bool', value: false },
     ],
     // Plasticity's Backup: open documents are copied for emergencies and offered back after a crash.

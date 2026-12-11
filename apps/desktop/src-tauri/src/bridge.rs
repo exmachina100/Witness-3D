@@ -10,7 +10,7 @@
 //!   client → server  { type: "refresh" }                  reply: one "meshes" message
 //!   client → server  { type: "live", on: bool }            Live Link on or off
 //!   server → client  { type: "meshes", document, objects: [{ id, name, revision, positions, indices,
-//!                    faceIds, path, hidden, normals? }] }
+//!                    faceIds, path, hidden, normals?, material? }] }
 //!                    every body there is; z is up, millimetres. Bodies missing from it are gone.
 //!                    A body's `revision` changes only when its mesh does, so an edit to one body
 //!                    leaves the others' revisions (and the add-on's copies of them) alone.
@@ -140,6 +140,9 @@ struct MeshOut<'a> {
     hidden: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     normals: Vec<f32>,
+    /// The body's material as the app describes it ({ id, name, color, metalness, roughness, ... }).
+    #[serde(skip_serializing_if = "Value::is_null")]
+    material: Value,
 }
 
 /// The bodies as a "meshes" message, turned from the viewport's y-up to z-up. `outline` is what
@@ -179,6 +182,7 @@ pub fn meshes_message(bodies: &[Body], outline: &Value, partial: bool) -> String
                 .unwrap_or_default(),
             hidden: o["hidden"].as_bool().unwrap_or(false),
             normals: b.normals.chunks(3).flat_map(|n| [n[0], -n[2], n[1]]).collect(),
+            material: o["material"].clone(),
         })
         .collect();
     let document = outline["document"].as_str().unwrap_or("Witness 3D");

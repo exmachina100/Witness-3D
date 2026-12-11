@@ -100,6 +100,7 @@ const ICONS = {
     'nav-roll-ccw': `<path d="M9 9h6v6H9z"/><path ${A} d="M19 9A8 8 0 0 0 5 9M5 4v5h5"/>`,
     'nav-flip': `<path d="M9 9h6v6H9z"/><path ${A} d="M4 12a8 8 0 0 0 16 0M20 17v-5h-5"/>`,
     // Failure banner: a no-entry sign.
+    alert: `<path d="M12 4.5l8.5 14.5h-17z"/><path ${A} d="M12 10v4.5M12 16.6v.4"/>`,
     fail: `<circle cx="12" cy="12" r="8"/><path ${A} d="M6.5 17.5l11-11"/>`,
     // The Focus nav bar: previous view (a frame with a back arrow), its "more" dropdown, turntable
     // (a plinth with a ring round it) and squish (a box pressed between two arrows).
@@ -440,6 +441,10 @@ const ICONS = {
     'tab-history': `<circle cx="12" cy="12" r="8"/><path ${A} d="M12 7v5l3 3"/>`,
     // Assets tab: a box on a shelf; packs: a box with an arrow in or out.
     'tab-assets': `<path d="M5 8l7-4 7 4v8l-7 4-7-4z"/><path ${A} d="M5 8l7 4 7-4M12 12v8"/>`,
+    // Import texture set: three stacked map sheets with an arrow coming in.
+    'texset-load': `<path d="M4 14l8 4 8-4"/><path d="M4 17.5l8 4 8-4"/><path d="M4 10.5l8-4 8 4-8 4z"/><path ${A} d="M12 2v6M9.5 5.5L12 8l2.5-2.5"/>`,
+    // Flip normal green: a surface arrow pointing up and its mirror pointing down.
+    'normal-flip': `<path d="M4 12h16"/><path ${A} d="M8 9V4M6 6l2-2 2 2"/><path d="M16 15v5M14 18l2 2 2-2"/>`,
     'pack-load': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 3v8M9 8l3 3 3-3"/>`,
     'pack-export': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 12V3M9 6l3-3 3 3"/>`,
     // Favourites: a star.

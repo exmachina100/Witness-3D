@@ -115,12 +115,12 @@ export class Organise {
      * Ctrl+G: a new group around these bodies. It goes where they were when they all shared a group,
      * else at the top. Returns the group, or null with nothing to group.
      */
-    makeGroup(ids, name, groupIds = []) {
+    makeGroup(ids, name, groupIds = [], { root = false } = {}) {
         // Selected groups nest in the new one (Plasticity's groups are objects too), with what they hold.
         const nest = groupIds.filter(gid => this.group(gid));
         if (!ids.length && !nest.length) return null;
         const parents = new Set([...ids.map(id => this.groupOf.get(id) ?? null), ...nest.map(gid => this.group(gid).parent)]);
-        const g = { id: this.nextGroup++, name: name ?? '', parent: parents.size === 1 ? [...parents][0] : null, open: true };
+        const g = { id: this.nextGroup++, name: name ?? '', parent: !root && parents.size === 1 ? [...parents][0] : null, open: true };
         g.name ||= `GROUP ${g.id}`;
         // A group can't go inside one of its own: the new group stands where none of the nested ones holds it.
         while (g.parent !== null && nest.some(gid => this.within(g.parent, gid))) g.parent = this.group(g.parent)?.parent ?? null;

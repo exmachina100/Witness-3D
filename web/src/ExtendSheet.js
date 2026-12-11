@@ -45,11 +45,28 @@ function blossom(B, ts) {
  * then its continuation past 1 by blossoming. Ordered away from the end.
  */
 function naturalRun(pts, flat, p, T) {
+    const { B, span } = lastSpan(pts, flat, p), t = 1 + T / span;
+    return Array.from({ length: p }, (_, k) => { const [x, y, z] = blossom(B, [...Array(p - k - 1).fill(1), ...Array(k + 1).fill(t)]); return new THREE.Vector3(x, y, z); });
+}
+
+/** A clamped row's last span as a Bezier (`B`, arrays) and its length in the parameter (`span`). */
+function lastSpan(pts, flat, p) {
     let c = { degree: p, poles: pts.map(q => [q.x, q.y, q.z]), weights: pts.map(() => 1), knots: [...flat] };
     const n = pts.length, a = flat[n - 1], b = flat[n];
     while (c.knots.filter(k => k === a).length < p && a > flat[0]) c = insertKnot(c, a);
-    const B = c.poles.slice(-(p + 1)), t = 1 + T / (b - a);
-    return Array.from({ length: p }, (_, k) => { const [x, y, z] = blossom(B, [...Array(p - k - 1).fill(1), ...Array(k + 1).fill(t)]); return new THREE.Vector3(x, y, z); });
+    return { B: c.poles.slice(-(p + 1)), span: b - a };
+}
+
+/** How far a row's Natural continuation runs (its arc length) when carried on by `T` in the parameter. */
+export function naturalLength(pts, flat, p, T) {
+    const { B, span } = lastSpan(pts, flat, p), N = 24;
+    let len = 0, last = blossom(B, Array(p).fill(1));
+    for (let i = 1; i <= N; i++) {
+        const t = 1 + (T / span) * i / N, q = blossom(B, Array(p).fill(t));
+        len += Math.hypot(q[0] - last[0], q[1] - last[1], q[2] - last[2]);
+        last = q;
+    }
+    return len;
 }
 
 /**
@@ -77,17 +94,23 @@ export function extendBSpline(s, side, distance, natural = false) {
     // One parameter run for the whole side keeps the join C1: the side's mean speed sets it.
     const speed = d.reduce((t, v) => t + v.length(), 0) / d.length;
     if (!(speed > 1e-12)) throw new Error('the sheet is degenerate along that edge');
-    const T = distance / speed;
-    let extra = Array.from({ length: p }, (_, k) => edge.map((q, j) => q.clone().addScaledVector(d[j], T * (k + 1) / p)));
+    let T = distance / speed;
+    let extra = null;
     if (natural) {
         // Each row across the side carried on by its own last span; the start side as the end of the row reversed.
         const a0 = flat[0], a1 = flat.at(-1);
-        const runs = Array.from({ length: m }, (_, j) => {
-            const row = P.map(r => r[j]);
-            return after ? naturalRun(row, flat, p, T) : naturalRun([...row].reverse(), flat.map(k => a0 + a1 - k).reverse(), p, T);
-        });
+        const rowOf = j => { const row = P.map(r => r[j]); return after ? [row, flat] : [[...row].reverse(), flat.map(k => a0 + a1 - k).reverse()]; };
+        // The span's polynomial speeds up or slows down past the side, so the run in the parameter
+        // that the side's speed gives misses the distance asked for: it is solved for instead, so
+        // the rows' mean length is the distance (bisection; the length grows with the run).
+        const mean = t => { let sum = 0; for (let j = 0; j < m; j++) { const [row, fl] = rowOf(j); sum += naturalLength(row, fl, p, t); } return sum / m; };
+        let lo = 0, hi = T;
+        for (let i = 0; i < 40 && mean(hi) < distance; i++) hi *= 2;
+        for (let i = 0; i < 50; i++) { const mid = (lo + hi) / 2; if (mean(mid) < distance) lo = mid; else hi = mid; }
+        T = (lo + hi) / 2;
+        const runs = Array.from({ length: m }, (_, j) => { const [row, fl] = rowOf(j); return naturalRun(row, fl, p, T); });
         extra = Array.from({ length: p }, (_, k) => runs.map(r => r[k]));
-    }
+    } else extra = Array.from({ length: p }, (_, k) => edge.map((q, j) => q.clone().addScaledVector(d[j], T * (k + 1) / p)));
     let rows, ks, ms;
     if (after) {
         rows = [...P, ...extra];

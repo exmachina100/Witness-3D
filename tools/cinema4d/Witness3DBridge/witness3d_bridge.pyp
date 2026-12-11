@@ -31,6 +31,7 @@ KEY_REV = PLUGIN_ID + 2     # the revision its points came from
 KEY_ROOT = PLUGIN_ID + 3    # marks the root null
 KEY_GROUP = PLUGIN_ID + 4   # marks a group null
 KEY_FACE = PLUGIN_ID + 5    # marks a face's selection tag, holding the face number + 1
+KEY_MAT = PLUGIN_ID + 6     # marks our texture tag, and holds a material's Witness id + 1
 
 ID_HOST, ID_PORT, ID_CONNECT, ID_REFRESH, ID_LIVE, ID_VISIBLE, ID_SCALE, ID_STATUS = range(1100, 1108)
 
@@ -75,6 +76,37 @@ def face_tags(op, faces):
         tag.Remove()
 
 
+def apply_material(doc, op, m):
+    """Give `op` the Witness 3D material `m` (None for none) as a standard material shared by the
+    bodies using it, through a texture tag of ours. A texture tag the user added is left alone,
+    and ours comes off when the body has no material any more."""
+    tags = [t for t in op.GetTags() if t.CheckType(c4d.Ttexture)]
+    ours = next((t for t in tags if t.GetDataInstance().GetBool(KEY_MAT)), None)
+    if m is None:
+        if ours is not None:
+            ours.Remove()
+        return
+    if ours is None and tags:
+        return
+    mat = next((x for x in doc.GetMaterials() if x.GetDataInstance().GetInt32(KEY_MAT) == int(m["id"] or 0) + 1), None)
+    if mat is None:
+        mat = c4d.BaseMaterial(c4d.Mmaterial)
+        mat.GetDataInstance().SetInt32(KEY_MAT, int(m["id"] or 0) + 1)
+        doc.InsertMaterial(mat)
+    mat.SetName(m["name"])
+    mat[c4d.MATERIAL_COLOR_COLOR] = c4d.Vector(*m["color"])
+    mat[c4d.MATERIAL_USE_TRANSPARENCY] = m["transparency"] > 0
+    if m["transparency"] > 0:
+        mat[c4d.MATERIAL_TRANSPARENCY_BRIGHTNESS] = m["transparency"]
+        mat[c4d.MATERIAL_TRANSPARENCY_REFRACTION] = m["ior"]
+    mat.Message(c4d.MSG_UPDATE)
+    mat.Update(True, True)
+    if ours is None:
+        ours = op.MakeTag(c4d.Ttexture)
+        ours.GetDataInstance().SetBool(KEY_MAT, True)
+    ours.SetMaterial(mat)
+
+
 def apply_plan(doc, p, scale):
     """Make the root null hold exactly the planned groups and bodies, updating points in place."""
     root = find_root(doc)
@@ -117,6 +149,7 @@ def apply_plan(doc, p, scale):
         mode = c4d.MODE_OFF if m["hidden"] else c4d.MODE_UNDEF
         op.SetEditorMode(mode)
         op.SetRenderMode(mode)
+        apply_material(doc, op, m.get("material"))
         bc = op.GetDataInstance()
         if bc.GetInt32(KEY_REV) == m["revision"] and op.GetPointCount() == len(m["points"]):
             continue

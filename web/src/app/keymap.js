@@ -96,12 +96,12 @@ export const COMMAND = {
     pushpull: { d: 'distance', q: 'join', w: 'cut', b: 'new', r: 'rect', c: 'circle' },
     // Extrude and Boolean (manual: Q union, W difference, Shift+E intersect, B new body, T keep tools)
     // (manual: A angle, Shift+T thickness, S lock both sides, Shift+Q slice)
-    extrude: { f: 'freestyle', v: 'pivot', i: 'individual', d: 'distance', a: 'angle', 'shift-t': 'thickness', s: 'lock', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', b: 'new', t: 'keep' },
+    extrude: { l: 'live', f: 'freestyle', v: 'pivot', i: 'individual', d: 'distance', a: 'angle', 'shift-t': 'thickness', s: 'lock', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', b: 'new', t: 'keep' },
     boolean: { q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', t: 'keep', g: 'move', r: 'rotate', s: 'scale' },
     // Offset Face (manual: D distance, A angle adjacent, Tab grow mode)
     offset: { d: 'distance', a: 'angle', tab: 'grow' },
     // Revolve and Sweep (manual: A angle, Shift+T thickness, D twist, Q W Shift+E B as in Extrude)
-    revolve: { a: 'angle', 'shift-t': 'thickness', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', b: 'new', t: 'keep' },
+    revolve: { 'shift-l': 'live', a: 'angle', 'shift-t': 'thickness', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', b: 'new', t: 'keep' },
     loft: { o: 'loop', l: 'limit', tab: 'continuity', d: 'tension', 'shift-l': 'live' },
     sweep: { 'shift-l': 'live', m: 'method', n: 'align', d: 'twist', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', b: 'new', t: 'keep' },
     // Drawing (manual: Tab types dimensions, S square and C centre for rectangles, Ctrl+Z drops a line's last point)
@@ -189,10 +189,10 @@ export const COMMAND = {
     // Bridge Surface: T types the tension.
     'bridge-surface': { t: 'tension', a: 'add-pair', l: 'live' },
     // Patch: T leaves the edges tangent to their faces. A toggles quality analysis.
-    patch: { t: 'tangent', i: 'individual', q: 'quad', a: 'analysis' },
+    patch: { t: 'tangent', i: 'individual', q: 'quad', a: 'analysis', l: 'live' },
     thicken: { d: 'front', b: 'back', s: 'lock' },
     // Pipe: R radius, T wall thickness, V sides.
-    pipe: { d: 'diameter', r: 'radius', 'shift-t': 'thickness', v: 'sides', a: 'angle', s: 'scale', 'shift-1': 'distance1', 'shift-2': 'distance2', c: 'profile', b: 'new', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', t: 'keep' },
+    pipe: { l: 'live', d: 'diameter', r: 'radius', 'shift-t': 'thickness', v: 'sides', a: 'angle', s: 'scale', 'shift-1': 'distance1', 'shift-2': 'distance2', c: 'profile', b: 'new', q: 'union', w: 'difference', 'shift-e': 'intersect', 'shift-q': 'slice', t: 'keep' },
     'extend-sheet': { d: 'distance', tab: 'shape' },
     // Export drawing: H leaves hidden lines out (or back in), C the curves.
     'export-drawing': { h: 'hidden', c: 'curves' },
@@ -228,7 +228,7 @@ export const ACTIONS = {
     'select:all': 'Select all', 'select:none': 'Deselect all', 'select:invert': 'Invert selection', 'select:solids': 'Select all solids', 'select:sheets': 'Select all sheets', 'select:curves': 'Select all curves', 'select:measurements': 'Select all measurements', 'select:adjacent': 'Select adjacent', 'sources:back': 'Select sources of last operation', 'sidebar:left': 'Toggle left sidebar', 'grid:inc': 'Grid: increase grid size', 'grid:dec': 'Grid: decrease grid size', 'grid:snap': 'Grid: toggle grid snapping', 'snap:object': 'Toggle object snapping', 'constraints:clear': 'Remove constraints', 'overlays:toggle': 'Toggle overlays', 'sidebar:right': 'Toggle right sidebar', 'layout:toggle': 'Toggle Focus layout', 'sources:forward': 'Select sources of next operation',
     'repeat': 'Repeat last command', 'ask': 'Ask for a command in words', 'delete': 'Delete', 'dissolve': 'Dissolve (edges merge their faces; else Delete)', 'duplicate': 'Duplicate', 'alt-duplicate': 'Alternative duplicate (curves onto the plane, faces as a body)', 'create-outline': 'Create outline', 'toggle-points': 'Toggle points',
     'hide': 'Hide selected', 'hide-others': 'Hide unselected', 'unhide-all': 'Unhide all', 'invert-hidden': 'Invert hidden',
-    'isolate': 'Isolate selected', 'unisolate': 'Unisolate', 'group': 'Group selected', 'ungroup': 'Ungroup', 'rename': 'Rename selected',
+    'isolate': 'Isolate selected', 'unisolate': 'Unisolate', 'group': 'Group selected', 'group-root': 'Group selected at root', 'ungroup': 'Ungroup', 'rename': 'Rename selected',
     'lock': 'Lock selected', 'unlock-all': 'Unlock all', 'delete-empty-groups': 'Delete empty groups', 'asset:insert': 'Insert asset', 'asset:export-pack': 'Export asset pack', 'asset:load-pack': 'Load asset pack', 'spacemouse:connect': 'Connect SpaceMouse',
     'material:set': 'Set material', 'material:fork': 'Fork material', 'material:remove': 'Remove material', 'view:render': 'Toggle render mode',
     'view:edges': 'Viewport: toggle edges', 'view:faces': 'Viewport: toggle faces', 'view:curves': 'Viewport: toggle curves', 'view:images': 'Viewport: toggle images', 'view:constraints': 'Viewport: toggle constraints', 'select:constraints': 'Select all constraints',

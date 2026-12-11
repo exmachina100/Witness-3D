@@ -113,7 +113,8 @@ export const MATERIAL_LIBRARY = [
     { category: 'AUTOMOTIVE', name: 'INTERIOR PLASTIC', color: '#2f3033', density: 1.05, ...scan('plastic-textured', { textureScale: 150 }) },
     { category: 'AUTOMOTIVE', name: 'ALCANTARA', color: '#2a2b2e', density: 0.30, sheen: 0.6, sheenRoughness: 0.4, sheenColor: '#8a8c92', ...scan('suede', { textureScale: 120 }) },
     { category: 'AUTOMOTIVE', name: 'NAPPA LEATHER', color: '#ffffff', density: 0.86, sheen: 0.15, sheenRoughness: 0.5, ...scan('leather-smooth') },
-    { category: 'AUTOMOTIVE', name: 'FORGED CARBON', color: '#3a3a3e', roughness: 0.3, density: 1.60, clearcoat: 1, clearcoatRoughness: 0.03, ...maps('concrete', 60, 0.2, ['texture']) },
+    // No CC0 scan of forged carbon exists: a dark stone-chip scan under clearcoat stands in for its chopped-fibre flakes.
+    { category: 'AUTOMOTIVE', name: 'FORGED CARBON', color: '#4a4a50', density: 1.60, clearcoat: 1, clearcoatRoughness: 0.03, ...scan('chips-dark', { textureScale: 60, roughness: 0.6, normalStrength: 0.3 }) },
     // Metals
     { category: 'METAL', name: 'ALUMINIUM', ...measured('Aluminum', FULL), roughness: 0.35 },
     { category: 'METAL', name: 'POLISHED ALUMINIUM', ...measured('Aluminum', FULL), roughness: 0.08 },
@@ -163,7 +164,7 @@ export const MATERIAL_LIBRARY = [
     { category: 'PLASTIC', name: 'POLYPROPYLENE', ...measured('Plastic (PP)', PHYS), color: '#e4e2dc', roughness: 0.55, transmission: 0.15, thickness: 2 },
     { category: 'PLASTIC', name: 'CARBON FIBRE', color: '#ffffff', density: 1.60, clearcoat: 1, clearcoatRoughness: 0.04, ...scan('carbon-fibre') },
     { category: 'PLASTIC', name: 'PVC GREY', ...measured('Plastic (PVC)', PHYS), color: '#7d8084', roughness: 0.45 },
-    { category: 'PLASTIC', name: 'POLYSTYRENE FOAM', ...measured('Polystyrene (Foam)', [...FULL, 'roughness']) },
+    { category: 'PLASTIC', name: 'POLYSTYRENE FOAM', ...measured('Polystyrene (Foam)', FULL), color: '#ffffff', ...scan('styrofoam') },
     // Rubber and silicone
     { category: 'RUBBER', name: 'RUBBER', ...measured('Tire', ['color', 'roughness']), density: 1.15, sheen: 0.2, sheenRoughness: 0.8 },
     { category: 'RUBBER', name: 'SPECKLED RUBBER', color: '#ffffff', density: 1.15, sheen: 0.1, sheenRoughness: 0.8, ...scan('rubber-speckled') },
@@ -191,6 +192,8 @@ export const MATERIAL_LIBRARY = [
     { category: 'WOOD', name: 'OAK', color: '#ffffff', density: 0.75, ...scan('oak') },
     { category: 'WOOD', name: 'WALNUT', color: '#ffffff', density: 0.64, ...scan('walnut') },
     { category: 'WOOD', name: 'PLYWOOD', color: '#ffffff', density: 0.60, ...scan('plywood') },
+    { category: 'WOOD', name: 'OSB BOARD', color: '#ffffff', density: 0.62, ...scan('osb') },
+    { category: 'WOOD', name: 'CORK', color: '#ffffff', density: 0.24, ...scan('cork') },
     // Fabric and leather
     { category: 'FABRIC', name: 'FABRIC', color: '#4a5a73', roughness: 1, density: 0.30, sheen: 1, sheenRoughness: 0.6, sheenColor: '#c9d2e6' },
     { category: 'FABRIC', name: 'LEATHER', color: '#ffffff', density: 0.86, sheen: 0.3, sheenRoughness: 0.5, ...scan('leather-brown') },
@@ -201,21 +204,25 @@ export const MATERIAL_LIBRARY = [
     { category: 'FABRIC', name: 'DENIM', color: '#ffffff', density: 0.30, sheen: 0.3, sheenRoughness: 0.6, ...scan('denim') },
     // Stone and concrete
     { category: 'STONE', name: 'CONCRETE', ...measured('Concrete', DENS), color: '#ffffff', ...scan('concrete', { textureScale: 500 }) },
-    { category: 'STONE', name: 'POLISHED STONE', color: '#6d6a66', roughness: 0.15, density: 2.70, clearcoat: 0.5, clearcoatRoughness: 0.05, ...maps('concrete', 400, 0.2, ['texture']) },
-    { category: 'STONE', name: 'MARBLE', ...measured('Marble', [...FULL, 'roughness']) },
+    { category: 'STONE', name: 'POLISHED STONE', color: '#ffffff', density: 2.70, clearcoat: 0.5, clearcoatRoughness: 0.05, ...scan('granite') },
+    { category: 'STONE', name: 'BLACK MARBLE', ...measured('Marble', PHYS), color: '#ffffff', clearcoat: 0.5, clearcoatRoughness: 0.03, ...scan('marble-black') },
+    { category: 'STONE', name: 'TERRAZZO', color: '#ffffff', density: 2.40, ...scan('terrazzo') },
+    { category: 'STONE', name: 'MARBLE', ...measured('Marble', FULL), color: '#ffffff', ...scan('marble-white') },
     { category: 'STONE', name: 'PORCELAIN', ...measured('Porcelain', [...FULL, 'roughness']) },
-    { category: 'STONE', name: 'BRICK', ...measured('Brick', [...FULL, 'roughness']) },
-    { category: 'STONE', name: 'TERRACOTTA', ...measured('Terracotta', [...FULL, 'roughness']) },
-    { category: 'STONE', name: 'CLAY', ...measured('Clay', [...FULL, 'roughness']) },
-    { category: 'STONE', name: 'ASPHALT', ...measured('Asphalt (Fresh)', [...FULL, 'roughness']), density: 2.30 },
+    { category: 'STONE', name: 'BRICK', ...measured('Brick', FULL), color: '#ffffff', ...scan('brick') },
+    { category: 'STONE', name: 'TERRACOTTA', ...measured('Terracotta', FULL), color: '#ffffff', ...scan('terracotta') },
+    { category: 'STONE', name: 'CLAY', ...measured('Clay', FULL), color: '#ffffff', ...scan('clay') },
+    { category: 'STONE', name: 'ASPHALT', ...measured('Asphalt (Fresh)', FULL), density: 2.30, color: '#ffffff', ...scan('asphalt') },
     // Paper
-    { category: 'PAPER', name: 'CARDBOARD', ...measured('Cardboard', [...FULL, 'roughness']) },
-    { category: 'PAPER', name: 'OFFICE PAPER', ...measured('Office Paper', [...FULL, 'roughness']) },
+    { category: 'PAPER', name: 'CARDBOARD', ...measured('Cardboard', FULL), color: '#ffffff', ...scan('cardboard') },
+    { category: 'PAPER', name: 'OFFICE PAPER', ...measured('Office Paper', FULL), color: '#ffffff', ...scan('paper') },
+    { category: 'PAPER', name: 'KRAFT PAPER', color: '#ffffff', density: 0.80, ...scan('kraft-paper') },
     // Grilles and meshes: see-through, the holes cut out of the body's faces.
     { category: 'MESH', name: 'HEX GRILLE', color: '#1d1e20', metalness: 0.4, roughness: 0.45, density: 1.10, ...maps('hex-mesh', 40, 1) },
-    { category: 'MESH', name: 'PERFORATED ALUMINIUM', color: '#c4c7cb', metalness: 1, roughness: 0.35, density: 2.70, ...maps('perforated', 50, 0.6) },
-    { category: 'MESH', name: 'SPEAKER MESH', color: '#4a4c50', metalness: 0.3, roughness: 0.6, density: 1.20, ...maps('woven', 20, 0.8) },
-    { category: 'MESH', name: 'STAINLESS WIRE MESH', color: '#b8bbbf', metalness: 1, roughness: 0.3, density: 7.90, ...maps('woven', 25, 0.8) },
+    { category: 'MESH', name: 'PERFORATED ALUMINIUM', ...measured('Aluminum', DENS), color: '#ffffff', metalness: 1, ...scan('perforated') },
+    { category: 'MESH', name: 'SPEAKER MESH', color: '#4a4c50', metalness: 0.3, density: 1.20, ...scan('fine-mesh') },
+    { category: 'MESH', name: 'STAINLESS WIRE MESH', ...measured('Stainless Steel', DENS), color: '#d6d1cb', metalness: 1, ...scan('wire-mesh') },
+    { category: 'MESH', name: 'EXPANDED METAL', ...measured('Stainless Steel', DENS), color: '#d6d1cb', metalness: 1, ...scan('expanded-metal') },
     // Aged: worn paint showing metal on the sharp edges, dirt settled in the inside corners (wearMask.js).
     { category: 'AGED', name: 'WORN RED PAINT', color: '#9b1f1a', roughness: 0.45, density: 7.85, clearcoat: 0.3, clearcoatRoughness: 0.2, wear: 0.7, wearWidth: 1.5, wearColor: '#a7a9ac', dirt: 0.5, dirtWidth: 4, dirtColor: '#3b3328' },
     { category: 'AGED', name: 'WORN BLACK POWDER COAT', color: '#1c1c1e', roughness: 0.6, density: 7.85, wear: 0.6, wearWidth: 1, wearColor: '#9fa2a6', dirt: 0.4, dirtWidth: 3, dirtColor: '#4a4234' },
@@ -225,6 +232,20 @@ export const MATERIAL_LIBRARY = [
     // Reference: a measured 18% grey card, to check lighting and exposure against.
     { category: 'REFERENCE', name: 'GREY CARD', ...measured('Gray Card', [...FULL, 'roughness']), density: 0.70 },
 ];
+
+/**
+ * Where a preset's values and surface come from, for its tooltip: the measured entry
+ * (physicallybased.info), the scan's source and asset id, or our own generated texture.
+ * Empty for a preset that is wholly our own choice.
+ */
+export function presetCredit(p) {
+    const out = [];
+    if (p.measured) out.push(`measured values: ${p.measured} (physicallybased.info)`);
+    const sc = scanOf(p.scan);
+    if (sc) out.push(`scan: ${sc.source} ${sc.asset} (CC0)`);
+    else if (MAP_SLOTS.some(([k]) => /^proc:/.test(p[k] ?? ''))) out.push('generated texture');
+    return out.join(' · ');
+}
 
 /** The advanced parameters as [key, label, low, high, step]; a colour where low is null. */
 export const ADVANCED_MATERIAL = [
@@ -273,7 +294,7 @@ export function checkMaterial(m) {
     for (const [k, lo, hi] of ranges) if (!(m[k] >= lo && m[k] <= hi)) out.push(`${k} must be ${lo} to ${hi}`);
     if (!(m.density > 0)) out.push('density must be above 0');
     if (!['box', 'planar', 'cylindrical', 'spherical'].includes(m.textureProjection ?? 'box')) out.push('textureProjection must be box, planar, cylindrical or spherical');
-    if (m.scan != null && !scanOf(m.scan)) out.push(`scan must be one of ${SCANS.map(s => s.id).join(', ')}`);
+    if (m.scan != null && !scanOf(m.scan)) out.push(`scan must be one of ${SCANS.map(s => s.id).join(', ')}, or an imported set`);
     for (const [k] of MAP_SLOTS) if (m[k] != null && !/^(data:image\/|proc:[a-z-]+)/.test(m[k])) out.push(`${k} must be an image`);
     return out;
 }

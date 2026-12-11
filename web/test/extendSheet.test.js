@@ -236,3 +236,13 @@ test('modify off makes the extension a sheet of its own and leaves the sheet as 
     await be.undo();
     assert.equal(be.shapes.get(id), undefined);
 });
+
+test('natural extension runs the distance asked for, whatever the parameterisation', async () => {
+    const { splineSheet } = await import('../src/splineSheet.js');
+    // A flat sheet, x 0..80, whose points are evenly spaced (so its parameter speeds up to the side).
+    const k = [0, 0, 0, 0, 0.5, 1, 1, 1, 1], p = [];
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) p.push(i * 20, 0, j * 25);
+    const s = splineSheet([3, 3, 5, 5, 9, 9, ...k, ...k, ...p]);
+    const e = edgeWhere(s, q => Math.abs(q.x - 80) < 1e-6);
+    for (const d of [12, 20]) close(range(points(extendSheet(s, e, d, 'natural')), 'x')[1], 80 + d, 1e-3);
+});

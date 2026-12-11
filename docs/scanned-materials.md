@@ -17,6 +17,20 @@ All sets are CC0 1.0 (public domain). No attribution is required; we credit them
   Rubber004, Leather032, Leather037. Taken from the 1K-JPG packs. Most of these are made in
   Substance rather than photographed. They are physically based and tile cleanly.
 
+Added 2026-12-11, all from ambientCG 1K-JPG packs: Marble001, Marble006, Granite002A, Terrazzo005,
+Asphalt020S, Bricks059, Clay002, Clay003, Cardboard002, Paper001, Paper006, Styrofoam001, Cork003,
+Chipboard004, and four see-through sets with an Opacity map: SheetMetal002 (perforated sheet),
+Fence007A (wire mesh), Fence008A (fine mesh) and MetalWalkway013 (expanded metal). These replace the
+generated perforated and woven-mesh patterns and the generated polished stone. No CC0 scan was
+found for car-paint flake, knurl, rubber stipple or hex grille, so those four stay generated
+(LEGACY PROCEDURAL). Forged carbon has no scan either: Terrazzo003 (dark stone chips, packed as a
+tinted set `chips-dark`) under clearcoat stands in for its chopped-fibre flakes.
+
+A see-through set's colour file is `<id>-color.png`, 48 colours, with the Opacity map as its alpha
+(cut at 50%; thin wires are thickened a little so they survive being seen small). The viewport
+shader discards below 0.5 alpha, three.js materials use `alphaTest`, and GLB export writes
+`alphaMode: MASK`.
+
 `web/src/app/scans/scans.json` lists each set's source id, mean roughness and metalness.
 
 ## Packing
@@ -30,7 +44,7 @@ All sets are CC0 1.0 (public domain). No attribution is required; we credit them
 - `<id>-arm.jpg`: 512 px, red AO, green roughness, blue metalness (glTF's packing). ambientCG sets
   without AO or metalness get white there, so the material's own values apply.
 
-The 26 sets take about 11 MB in the repo, and both builds ship them, so they work offline.
+The 45 sets take about 22 MB in the repo, and both builds ship them, so they work offline.
 
 ## How they are drawn
 
