@@ -355,7 +355,7 @@ const FOCUS_TOOLS = {
   solid: ['tool:extrude', 'tool:revolve', 'tool:loft', 'tool:sweep', 'tool:pipe', '|', 'tool:fillet', 'tool:shell', 'tool:hole', 'tool:draft', 'tool:offset', '|', 'tool:boolean', 'tool:cut', 'tool:imprint', 'tool:project'],
   surface: ['tool:patch', 'tool:bridge-surface', 'square', 'xnurbs', 'constrained-surface', '|', 'tool:extend-sheet', 'tool:thicken', 'untrim', 'reverse-sheet', '|', 'match-face', 'align-surface', 'project-align', 'polysplines'],
   edit: ['tool:offset-curve', 'tool:fillet-curve', 'tool:bridge', 'bridge-edge', 'extend', 'cut-curve', 'trim', '|', 'align-curve', 'rebuild', 'deform-curve', 'slide', 'insert-knot', '|', 'join', 'explode', 'unjoin:faces', 'tool:remove-face', 'remove-fillets', 'dissolve'],
-  transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', '|', 'create-instance', 'realize-instance'],
+  transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', 'paste-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', '|', 'create-instance', 'realize-instance'],
   analyze: ['measure:distance', 'measure:radius', 'measure:continuity', 'dimension', '|', 'view:curvature', 'view:surface-curvature', 'view:zebra', 'view:draft', 'view:reflection-zebra', 'section'],
   labs: ['start:seam-check', 'start:seam-solver', 'start:g3-blend', 'start:class-a-fit', 'start:patch-layout', 'start:labs-agent', '|', 'ask'],
 };
@@ -1048,9 +1048,9 @@ const SHELL = `
     <div class="sec" data-panel="pipe" hidden>
       <span class="hint" data-id="pipe-hint">—</span>
       <div class="field"><label>PATHS</label><output data-id="pipe-curves">0</output></div>
-      <div class="field"><label for="w3d-pipe-r">RADIUS</label><input id="w3d-pipe-r" data-id="pipe-r" type="number" step="0.5" min="0.01" value="1"></div>
+      <div class="field"><label for="w3d-pipe-r">DIAMETER</label><input id="w3d-pipe-r" data-id="pipe-r" type="number" step="0.5" min="0.01" value="2"></div>
       <div class="field"><label for="w3d-pipe-t">THICKNESS</label><input id="w3d-pipe-t" data-id="pipe-t" type="number" step="0.1" min="0" value="0"></div>
-      <div class="field"><label for="w3d-pipe-v">SIDES</label><input id="w3d-pipe-v" data-id="pipe-v" type="number" step="1" min="0" max="256" value="0" title="0 for a round pipe, or 3 to 256 for a polygon"></div>
+      <div class="field"><label for="w3d-pipe-v">VERTEX COUNT</label><input id="w3d-pipe-v" data-id="pipe-v" type="number" step="1" min="0" max="256" value="0" title="0 for a round pipe, or 3 to 256 for a polygon"></div>
       <div class="field"><label for="w3d-pipe-a">ANGLE</label><input id="w3d-pipe-a" data-id="pipe-a" type="number" step="15" value="0" title="Turns a polygon section about the path, in degrees (A)"></div>
       <div class="field"><label for="w3d-pipe-s">SCALE</label><input id="w3d-pipe-s" data-id="pipe-s" type="number" step="0.1" min="0.01" value="1" title="The section's size at the far end; 1 keeps it the same (S)"></div>
       <div class="field"><label for="w3d-pipe-d1">DISTANCE 1</label><input id="w3d-pipe-d1" data-id="pipe-d1" type="number" step="0.05" min="0.01" value="1" title="Where the pipe starts, as a fraction of the path: 1 at its start, less pulls it in, more carries it on past (Shift+1)"></div>
@@ -4018,7 +4018,7 @@ export async function mount(root, backend) {
     drawSurfaceCombs();
     for (const o of [...combGroup.children]) dispose(o);
     if (!view.curvature || !curveList.length) return;
-    const combs = curveList.filter(c => c.kind !== 'spiral' && c.kind !== 'nurbs').map(c => { try { return { c, comb: curvatureComb(c) }; } catch { return null; } }).filter(Boolean);
+    const combs = curveList.filter(c => c.kind !== 'spiral').map(c => { try { return { c, comb: curvatureComb(c) }; } catch { return null; } }).filter(Boolean);
     const kMax = Math.max(1e-12, ...combs.flatMap(x => x.comb.map(t => t.k)));
     const box = new THREE.Box3();
     for (const o of curveGroup.children) box.expandByObject(o);
@@ -5798,6 +5798,7 @@ export async function mount(root, backend) {
     if (!ids.length && !curves.length) return toast('SELECT A SOLID, SHEET OR CURVE TO INSTANCE');
     if (cmd) await finish();
     let last = null;
+    const was = JSON.stringify(instances);
     for (const id of ids) {
       const centre = new THREE.Box3().setFromObject(bodyMesh(id)).getCenter(new THREE.Vector3());
       last = newInstance(nextInstance++, id, centre.toArray());
@@ -5811,10 +5812,10 @@ export async function mount(root, backend) {
     }
     drawInstances();
     renderOutliner();
-    startInstance(last.id, { fresh: true });
+    startInstance(last.id, { fresh: true, was });
   }
   /** One instance open: a handle moves, turns or scales it (G R S); Realize, Duplicate, Remove. */
-  function startInstance(id, { fresh = false } = {}) {
+  function startInstance(id, { fresh = false, was = null } = {}) {
     const n = instances.find(m => m.id === id);
     if (!n) return;
     const before = JSON.parse(JSON.stringify(n));
@@ -5917,7 +5918,13 @@ export async function mount(root, backend) {
         toast(`${instanceLabel(id)} IS NOW ${label(ids[0])}, AN ORDINARY BODY`);
       } catch (e) { setState('failed'); toast(say(e)); }
     };
-    c.finish = async () => { endCmd('committed'); renderOutliner(); };
+    c.finish = async () => {
+      endCmd('committed');
+      // Create Instance is an undo step of its own (the app's, not the kernel's): Ctrl+Z takes the
+      // new instances away again (that Plasticity undoes it is inferred from every command doing so).
+      if (was !== null && JSON.stringify(instances) !== was) pushStep({ text: 'CREATE INSTANCE', tag: instanceLabel(id), sources: [], local: true, inst: { before: was, after: JSON.stringify(instances) } });
+      renderOutliner();
+    };
     c.abort = () => {
       if (fresh) instances = instances.filter(m => m.id !== id);
       else Object.assign(n, before);
@@ -13629,15 +13636,17 @@ export async function mount(root, backend) {
       return c.edgeCurves.get(key);
     }).filter(Boolean);
     lastTool = 'pipe';
+    // The field holds the Diameter (manual: Pipe); the kernel takes the radius.
+    const rad = () => num('pipe-r') / 2;
     showTool('pipe');
     setState('none');
     const sides = () => Math.round(num('pipe-v'));
     const scale = () => num('pipe-s') || 1;
     const OPS = { new: 'NEW', union: 'UNION', difference: 'DIFFERENCE', intersect: 'INTERSECT', slice: 'SLICE' };
-    const describe = () => `PIPE${c.profile !== null ? '' : ` R${num('pipe-r')}`}${num('pipe-t') && c.profile === null ? ` · WALL ${num('pipe-t')}` : ''}${sides() ? ` · ${sides()} SIDES` : ''}${num('pipe-a') && sides() ? ` · ${num('pipe-a')}°` : ''}${scale() !== 1 ? ` · ×${scale()}` : ''}${untrimmed(num('pipe-d1'), num('pipe-d2')) ? '' : ` · DISTANCE ${num('pipe-d1')}/${num('pipe-d2')}`}${c.profile !== null ? ` · PROFILE ${profLabel()}` : ''}${c.op !== 'new' && c.target !== null ? ` · ${OPS[c.op]} ${label(c.target)}` : ''}${c.keep && c.op !== 'new' ? ' · KEEP TOOLS' : ''}`;
+    const describe = () => `PIPE${c.profile !== null ? '' : ` ⌀${num('pipe-r')}`}${num('pipe-t') && c.profile === null ? ` · WALL ${num('pipe-t')}` : ''}${sides() ? ` · ${sides()} SIDES` : ''}${num('pipe-a') && sides() ? ` · ${num('pipe-a')}°` : ''}${scale() !== 1 ? ` · ×${scale()}` : ''}${untrimmed(num('pipe-d1'), num('pipe-d2')) ? '' : ` · DISTANCE ${num('pipe-d1')}/${num('pipe-d2')}`}${c.profile !== null ? ` · PROFILE ${profLabel()}` : ''}${c.op !== 'new' && c.target !== null ? ` · ${OPS[c.op]} ${label(c.target)}` : ''}${c.keep && c.op !== 'new' ? ' · KEEP TOOLS' : ''}`;
     // Distance 1 and 2 move the path's ends; the moved paths go to the backends whole.
     const paths = () => untrimmed(num('pipe-d1'), num('pipe-d2')) ? c.curves : c.curves.map(id => pipePath(path(id), num('pipe-d1'), num('pipe-d2')));
-    c.request = () => ({ curves: paths(), ...(c.profile !== null && { profile: c.profile.curve ?? c.profile }), radius: num('pipe-r'), thickness: c.profile !== null ? 0 : num('pipe-t'), sides: sides(), angle: num('pipe-a') * DEG, scale: scale(),
+    c.request = () => ({ curves: paths(), ...(c.profile !== null && { profile: c.profile.curve ?? c.profile }), radius: rad(), thickness: c.profile !== null ? 0 : num('pipe-t'), sides: sides(), angle: num('pipe-a') * DEG, scale: scale(),
       ...(c.op !== 'new' && c.target !== null && { op: c.op, target: c.target, keepTools: c.keep }) });
     // The target: a solid selected with the curves, else the first shown solid the curves run through.
     const findTarget = () => {
@@ -13646,7 +13655,7 @@ export async function mount(root, backend) {
       const reach = new THREE.Box3();
       for (const id of c.curves) { const src = path(id), f = curveFrame(src); for (const q of curve2d(src)) reach.expandByPoint(lift(f, q)); }
       if (reach.isEmpty()) return null;
-      reach.expandByScalar(num('pipe-r'));
+      reach.expandByScalar(rad());
       return shownMeshes().map(m => m.userData.id).find(id => !bodyOf(id)?.sheet && new THREE.Box3().setFromObject(bodyMesh(id)).intersectsBox(reach)) ?? null;
     };
     const syncOps = () => {
@@ -13670,29 +13679,29 @@ export async function mount(root, backend) {
       c.frame = { p0, dir, tangent: along.clone().normalize().cross(dir).normalize() };
       // The wall square: from the outside of the tube inward, its distance the wall thickness.
       c.wall = dot(p0, dir.clone().negate(), v => {
-        const t = Math.min(Math.max(0, snapping(lastPointer) ? Math.round(v / gridStep()) * gridStep() : v), num('pipe-r') * 0.999);
+        const t = Math.min(Math.max(0, snapping(lastPointer) ? Math.round(v / gridStep()) * gridStep() : v), rad() * 0.999);
         $('pipe-t').value = +t.toFixed(4);
         c.preview();
       }, null, 'square');
       // The angle circle: on the section's rim, dragged round it (along its tangent), the arc over the radius the turn.
       c.turn = dot(p0, c.frame.tangent, v => {
-        $('pipe-a').value = +(v / Math.max(1e-9, num('pipe-r')) / DEG).toFixed(2);
+        $('pipe-a').value = +(v / Math.max(1e-9, rad()) / DEG).toFixed(2);
         c.preview();
       }, null, 'ring');
       c.gizmo = dot(p0, dir, v => {
         const r = snapping(lastPointer) ? Math.round(v / gridStep()) * gridStep() : v;
         if (!(r > 1e-6)) return;
-        $('pipe-r').value = +r.toFixed(4);
+        $('pipe-r').value = +(2 * r).toFixed(4);
         c.gizmo?.render(r);
         c.preview();
       });
-      c.gizmo?.render(num('pipe-r'));
+      c.gizmo?.render(rad());
     };
     // The square and circle sit on the rim at the current radius and show the current values; the
     // wall only for a round or polygon tube, the circle only for a polygon one.
     const placeHandles = () => {
       if (!c.frame) return;
-      const r = num('pipe-r'), rim = c.frame.p0.clone().addScaledVector(c.frame.dir, r);
+      const r = rad(), rim = c.frame.p0.clone().addScaledVector(c.frame.dir, r);
       if (c.wall && !c.wall.busy) { c.wall.setFrame(rim, c.frame.dir.clone().negate()); c.wall.value = num('pipe-t') || 0; }
       if (c.turn && !c.turn.busy) { c.turn.setFrame(rim, c.frame.tangent); c.turn.value = (num('pipe-a') || 0) * DEG * r; }
       if (c.wall) c.wall.visible = c.profile === null;
@@ -13754,7 +13763,7 @@ export async function mount(root, backend) {
         setHud('CLICK A CLOSED CURVE OR A FLAT FACE FOR THE PROFILE · C ROUND AGAIN');
         return true;
       }
-      const field = { radius: ['pipe-r', 'RADIUS', v => v > 0, 'THE RADIUS MUST BE ABOVE ZERO'], thickness: ['pipe-t', 'THICKNESS', v => v >= 0, "THE THICKNESS CAN'T BE BELOW ZERO"], sides: ['pipe-v', 'SIDES', v => v === 0 || (v >= 3 && v <= 256), 'SIDES ARE 0 (ROUND) OR 3 TO 256'],
+      const field = { radius: ['pipe-r', 'DIAMETER', v => v > 0, 'THE DIAMETER MUST BE ABOVE ZERO'], thickness: ['pipe-t', 'THICKNESS', v => v >= 0, "THE THICKNESS CAN'T BE BELOW ZERO"], sides: ['pipe-v', 'SIDES', v => v === 0 || (v >= 3 && v <= 256), 'SIDES ARE 0 (ROUND) OR 3 TO 256'],
         angle: ['pipe-a', 'ANGLE', v => Number.isFinite(v), 'THE ANGLE MUST BE A NUMBER'], scale: ['pipe-s', 'SCALE', v => v > 0, 'THE SCALE MUST BE ABOVE ZERO'],
         distance1: ['pipe-d1', 'DISTANCE 1', v => v > 0, 'THE DISTANCE MUST BE ABOVE ZERO'], distance2: ['pipe-d2', 'DISTANCE 2', v => v > 0, 'THE DISTANCE MUST BE ABOVE ZERO'] }[action];
       if (!field) return false;
@@ -16043,7 +16052,9 @@ export async function mount(root, backend) {
   async function reverseSelected() {
     if (cmd) await finish();
     const ids = sel.curves.filter(curveById);
-    if (!ids.length) return toast('SELECT A CURVE TO REVERSE');
+    // One Reverse as in the manual: curves turn round, sheets face the other way.
+    if (!ids.length && sel.solids.some(id => current.find(b => b.id === id)?.sheet)) return reverseSheets();
+    if (!ids.length) return toast('SELECT A CURVE OR SHEET TO REVERSE');
     if (!backend.replaceCurves) return toast('REVERSE IS NOT IN THIS BUILD YET');
     try {
       const list = ids.map(id => reverseCurve(curveById(id)));
@@ -18134,6 +18145,7 @@ export async function mount(root, backend) {
     const h = history[dir === 'undo' ? history.length - undone - 1 : history.length - undone];
     if (!h.local) { let list; for (let i = 0; i < (h.steps ?? 1); i++) list = await backend[dir](); await showScene(list); }
     if (h.org) restoreOrg(dir === 'undo' ? h.org.before : h.org.after);
+    if (h.inst) { instances = JSON.parse(dir === 'undo' ? h.inst.before : h.inst.after); drawInstances(); renderOutliner(); }
     if (h.cage) cages.set(h.cage.body, dir === 'undo' ? h.cage.before : h.cage.after);
     undone += dir === 'undo' ? 1 : -1;
     backupDue = unsaved = true;
@@ -18638,10 +18650,11 @@ export async function mount(root, backend) {
     org.isolate(ids);
     organised();
   }
-  function groupSelected() {
+  function groupSelected({ root = false } = {}) {
     // Ctrl+G groups the selected solids, curves and groups (a selected group nests in the new one).
+    // Group Selected at Root (manual: Outliner) puts the new group at the top of the outliner.
     const ids = [...sel.solids, ...selectedCurveKeys()], groups = sel.groups;
-    const g = orgOp('GROUP', () => org.makeGroup(ids, undefined, groups));
+    const g = orgOp('GROUP', () => org.makeGroup(ids, undefined, groups, { root }));
     if (!g) return toast('SELECT SOLIDS, CURVES OR GROUPS TO GROUP');
     toast(`${g.name} · ${ids.length + groups.length} ITEMS`);
     sel.clear();
@@ -18969,7 +18982,20 @@ export async function mount(root, backend) {
       }
       case 'square': await startSquare(); return true;
       case 'xnurbs': await startSquare({ xnurbs: true }); return true;
-      case 'realize-instance': if (cmd?.id === 'instance') await cmd.realize(); else toast('CLICK AN INSTANCE, THEN REALIZE IT'); return true;
+      case 'realize-instance': {
+        if (cmd?.id === 'instance') { await cmd.realize(); return true; }
+        // Realize Instances on a selection (manual: select one or more instances, then the command).
+        // Instances here open on a click rather than joining the selection, so the selection names
+        // them by their masters (inferred): every instance of a selected solid, sheet or curve.
+        const masters = new Set([...sel.solids, ...sel.curves]);
+        const todo = instances.filter(n => masters.has(n.master) && masterOf(n)).map(n => n.id);
+        if (!todo.length) { toast('CLICK AN INSTANCE, OR SELECT ITS MASTER, THEN REALIZE INSTANCES'); return true; }
+        if (cmd) await finish();
+        for (const id of todo) { startInstance(id); if (cmd?.id === 'instance') await cmd.realize(); }
+        renderOutliner();
+        if (todo.length > 1) toast(`${todo.length} INSTANCES ARE NOW ORDINARY OBJECTS`);
+        return true;
+      }
       case 'join': await joinSelected(); return true;
       case 'trim': await startTool('trim'); return true;
       case 'extend': await startTool('extend'); return true;
@@ -19014,6 +19040,7 @@ export async function mount(root, backend) {
       case 'isolate': isolateSelected(); return true;
       case 'unisolate': org.unisolate(); organised(); return true;
       case 'group': groupSelected(); return true;
+      case 'group-root': groupSelected({ root: true }); return true;
       case 'ungroup': ungroupSelected(); return true;
       case 'rename': renameSelected(); return true;
       case 'lock': lockSelected(); return true;
@@ -19685,7 +19712,8 @@ export async function mount(root, backend) {
     const out = [];
     if (sel.solids.length > 1) out.push('tool:boolean');
     if (sel.solids.length === 2) out.push('tool:project');
-    if (kinds.has('solid')) out.push('tool:move', 'tool:rotate', 'tool:scale', 'duplicate', 'create-outline', 'toggle-points', 'place', 'copy-place', 'dimension', 'tool:mirror', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', 'unify', 'boundary-edges', 'remove-fillets', 'raise-degree', 'deform-curve', 'create-instance', 'delete', 'hide', 'isolate', 'group', 'lock', 'material:set', 'export:step', ...(backend.exportIGES && backend.igesSupported !== false ? ['export:iges'] : []), 'export:mesh', 'export:drawing');
+    if (instances.some(n => sel.solids.includes(n.master) || sel.curves.includes(n.master))) out.push('realize-instance');
+    if (kinds.has('solid')) out.push('tool:move', 'tool:rotate', 'tool:scale', 'duplicate', 'create-outline', 'toggle-points', 'place', 'copy-place', 'dimension', 'tool:mirror', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', 'unify', 'boundary-edges', 'remove-fillets', 'raise-degree', 'deform-curve', 'create-instance', 'delete', 'hide', 'isolate', 'group', 'lock', 'material:set', 'material:fork', 'material:remove', 'export:step', ...(backend.exportIGES && backend.igesSupported !== false ? ['export:iges'] : []), 'export:mesh', 'export:drawing');
     if (kinds.has('face')) out.push('tool:extrude', 'tool:offset', 'tool:thicken', 'tool:shell', 'tool:hole', 'tool:remove-face', 'alt-duplicate', 'remove-fillets', 'isoparam', 'rebuild', 'raise-degree', 'remove-nominal', 'subdivide', 'match-face', 'untrim', 'unwrap', 'toggle-points', 'view:surface-curvature', 'plane:selection', 'plane:selection-keep-view');
     if (sel.list('face').length >= 2) out.push('tool:loft');
     if (sel.list('edge').length === 1 && sel.list('face').length === 1) out.push('project-align');
@@ -21718,7 +21746,7 @@ export async function mount(root, backend) {
         sel.clear();
         for (const cid of cs) sel.add({ kind: 'curve', id: cid });
         selectionChanged({ quiet: true });
-        $('pipe-r').value = p.radius;
+        $('pipe-r').value = 2 * p.radius;
         $('pipe-t').value = p.thickness;
         $('pipe-v').value = p.sides;
         $('pipe-a').value = p.angle ?? 0;
