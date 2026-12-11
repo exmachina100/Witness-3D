@@ -60,6 +60,7 @@ import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
 import { PROJECTIONS, placeTriangle, projectionIndex, textureTurn } from '../texturePlacement.js';
 import { SCANS, checkScanSet, clearCustomScans, customScans, loadScanBytes, newScanId, registerScan, scanOf, scanGain } from './scans.js';
 import { flipNormalGreen, importTextureSet } from './textureSetImport.js';
+import { kindsOf, mapUrls, onlineSetId, pageUrl, searchOnline, thumbUrl } from '../ambientcg.js';
 import { wearGeometry } from '../wearMask.js';
 import { checkDecal, decalBox, decalSize, facingTriangles } from '../decals.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
@@ -422,6 +423,14 @@ const SHELL = `
       <div data-id="mats-used"></div>
       <div class="mats-filter"><select data-id="mats-category" aria-label="Material category" title="Show one category of the library"><option value="">ALL MATERIALS</option>${MATERIAL_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('')}</select><input type="search" data-id="mats-search" placeholder="SEARCH" aria-label="Search materials" title="Show only materials whose name has this"></div>
       <div class="mats-grid" data-id="mats-all">${MATERIAL_LIBRARY.map((m, i) => `<div class="mat-tile" draggable="true" data-libdrag="${i}" data-cat="${m.category}" data-name="${m.name}" title="Click to give the selected bodies ${m.name}, or drag it onto a body · ${m.density} G/CM³${presetCredit(m) ? ` · ${presetCredit(m)}` : ''}"><span class="sw" style="background: ${m.color}"></span><span class="nm">${m.name}</span></div>`).join('')}</div>
+      <span class="label">ONLINE · AMBIENTCG</span>
+      <div class="chips"><button data-id="online-open" aria-pressed="false" aria-label="Show ambientCG materials" title="Show ambientCG materials. The pictures come from the ambientCG servers. Licence: CC0.">${icon('online-library')}</button></div>
+      <div class="mats-online" data-id="online-body" hidden>
+        <div class="mats-filter"><select data-id="online-kind" aria-label="Kind of online material" title="Show one kind of material."><option value="">ALL KINDS</option></select><input type="search" data-id="online-search" placeholder="SEARCH AMBIENTCG" aria-label="Search ambientCG" title="Type words to find a material."></div>
+        <span class="hint" data-id="online-count">—</span>
+        <div class="mats-grid" data-id="online-grid"></div>
+        <div class="chips"><button data-id="online-more" aria-label="Show more materials" title="Show more materials." hidden>${icon('online-more')}</button></div>
+      </div>
     </div>
     <div class="pair">
       <button data-id="undo" title="Undo (Ctrl+Z)">${icon('undo')}UNDO</button>
@@ -15256,6 +15265,75 @@ export async function mount(root, backend) {
     catch (err) { toast(say(err)); }
   };
   for (const t of $$('[data-libdrag]')) t.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-material', JSON.stringify({ library: Number(t.dataset.libdrag) })); e.dataTransfer.effectAllowed = 'copy'; };
+  // ONLINE: ambientCG's materials, from the list kept in the app; nothing is fetched until it is opened.
+  let onlineRows = null, onlineShown = 40;
+  const drawOnline = () => {
+    if (!onlineRows) return;
+    const { total, items } = searchOnline(onlineRows, { query: $('online-search').value, kind: $('online-kind').value, limit: onlineShown });
+    $('online-count').textContent = total ? `${items.length} OF ${total}` : 'NO RESULTS';
+    $('online-more').hidden = items.length >= total;
+    $('online-grid').replaceChildren(...items.map(e => {
+      const t = document.createElement('div');
+      t.className = 'mat-tile online-tile';
+      t.dataset.online = e.id;
+      if (scanOf(onlineSetId(e.id))) t.classList.add('have');
+      t.title = `${e.title}. ambientCG ${e.id}. CC0. Size: ${e.size} mm${e.measured ? '' : ' (not measured)'}. Click to download. The selected bodies get this material.`;
+      const img = document.createElement('img');
+      img.className = 'sw'; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.src = thumbUrl(e.id);
+      const nm = document.createElement('span');
+      nm.className = 'nm'; nm.textContent = e.label;
+      t.append(img, nm);
+      t.onclick = () => takeOnline(e, t).catch(err => { t.classList.remove('busy'); toast('DOWNLOAD FAILED. TRY AGAIN.'); });
+      return t;
+    }));
+  };
+  $('online-open').onclick = async () => {
+    const open = $('online-body').hidden;
+    $('online-body').hidden = !open;
+    $('online-open').setAttribute('aria-pressed', String(open));
+    if (!open || onlineRows) return;
+    onlineRows = (await import('./materials/ambientcgIndex.js')).AMBIENTCG;
+    for (const k of kindsOf(onlineRows)) { const o = document.createElement('option'); o.value = k; o.textContent = k; $('online-kind').append(o); }
+    drawOnline();
+  };
+  $('online-kind').onchange = () => { onlineShown = 40; drawOnline(); };
+  $('online-search').oninput = () => { onlineShown = 40; drawOnline(); };
+  $('online-more').onclick = () => { onlineShown += 40; drawOnline(); };
+  /** An online material: its maps are fetched once and kept as a set of this file; the selected bodies take it. */
+  async function takeOnline(entry, tile) {
+    if (cmd) return toast('FINISH THE COMMAND FIRST');
+    if (tile.classList.contains('busy')) return;
+    let set = scanOf(onlineSetId(entry.id));
+    if (!set) {
+      tile.classList.add('busy');
+      toast(`DOWNLOADING ${entry.title}`);
+      const files = await Promise.all(mapUrls(entry).map(async m => {
+        const r = await fetch(m.url, { referrerPolicy: 'no-referrer', credentials: 'omit' });
+        if (!r.ok) throw new Error(`ambientCG answered ${r.status} for ${entry.id}`);
+        return new File([await r.blob()], m.name, { type: 'image/jpeg' });
+      }));
+      const got = await importTextureSet(files);
+      set = registerScan({ id: onlineSetId(entry.id), name: entry.title, source: 'ambientCG', asset: entry.id, size: entry.size, holes: got.holes, color: got.color, normal: got.normal, arm: got.arm });
+      fillScanMenu();
+      tile.classList.remove('busy');
+      tile.classList.add('have');
+    }
+    const ids = [...new Set(sel.solids)].filter(id => !org.locked.has(id));
+    if (cmd) return toast(`${set.name} DOWNLOADED. FIND IT IN SURFACE.`);
+    if (!ids.length) return toast(`${set.name} DOWNLOADED. SELECT A BODY, THEN CLICK AGAIN.`);
+    // The bodies share one material on the set: white under the scan's own colour, its maps deciding the rest.
+    let mat = [...materials.values()].find(m => m.scan === set.id && m.online === entry.id && !m.edited && [...materialOf.values()].includes(m.id));
+    if (!mat) {
+      mat = newMaterial(nextMaterial++, { name: set.name, color: '#ffffff', metalness: entry.maps.includes('m') ? 1 : 0, scan: set.id, textureScale: set.size, roughness: 1 });
+      mat.id ??= nextMaterial - 1;
+      mat.online = entry.id;
+      materials.set(mat.id, mat);
+    }
+    for (const id of ids) materialOf.set(id, mat.id);
+    for (const k of [...materials.keys()]) if (![...materialOf.values()].includes(k)) materials.delete(k);
+    materialsChanged();
+    toast(`${set.name} ON ${ids.length === 1 ? label(ids[0]) : `${ids.length} BODIES`}`);
+  }
   /**
    * A library material given to one body, as a drop from the Materials tab does: bodies given the same
    * untouched library entry share one material; one with its own changes (Studio's editor) gets its own.
@@ -20892,7 +20970,7 @@ export async function mount(root, backend) {
   function fillScanMenu() {
     const group = $('mat-set-list'), sets = customScans();
     group.hidden = !sets.length;
-    group.replaceChildren(...sets.map(sc => { const o = document.createElement('option'); o.value = sc.id; o.textContent = sc.name; o.title = `Imported · ${sc.asset.toUpperCase()}`; return o; }));
+    group.replaceChildren(...sets.map(sc => { const o = document.createElement('option'); o.value = sc.id; o.textContent = sc.name; o.title = sc.source === 'ambientCG' ? `ambientCG ${sc.asset} · CC0 · ${pageUrl(sc.asset)}` : `Imported · ${sc.asset.toUpperCase()}`; return o; }));
   }
   async function restoreAppState() {
     const st = backend.appState ? await backend.appState() : null;
