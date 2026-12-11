@@ -99,7 +99,9 @@ import { ALIGN_CONTINUITY, alignAnalysis, alignRequest, readEdgeFaces, sideOf, s
 import { PROJECT_CONTINUITY, projectAlignRequest } from '../projectAlign.js';
 import { constrainedSurface, splineSheetData } from '../constrainedSurface.js';
 import { parseObj, polySplines } from '../meshPatches.js';
-import { groupOrder, outboxRequest } from './outbox.js';
+import { groupOrder, outboxRequest, polyhedronData } from './outbox.js';
+import { loadRhino, readThreeDm, writeThreeDm } from '../threeDm.js';
+import { weld } from '../meshPatches.js';
 import { square, squareAnalysis, quadSides, loopCorners, splitClosedAtCorners, bridgeGaps } from '../square.js';
 import { nSidedFill } from '../nSided.js';
 import { combTeeth, isoLines, onFace } from '../isoCombs.js';
@@ -111,6 +113,7 @@ import { slidePoles } from '../polesEdit.js';
 import { curveFrameAlong, densify, frameData, placeOnFace, smoothThrough } from '../deform.js';
 import { limitCurve } from '../loftLimits.js';
 import { CULLING, DEPTHS, checkImage, imageLook, newImage } from './images.js';
+import { asNurbs as curveAsNurbs } from '../curveEdit.js';
 import { CLOUD_EXTENSIONS, checkCloud, cloudBounds, fromBase64, isCloudFile, newCloud, parsePointCloud } from '../pointCloud.js';
 import { newInstance, checkInstance, matrixOf, motionOf, instanceFromMotion, mirroredInstance } from './instances.js';
 import { arrayMotions, radialSpec, rectangularSpec } from '../arrayMotions.js';
@@ -546,7 +549,7 @@ const SHELL = `
     <div class="sr-only" data-id="announcement" role="status" aria-atomic="true"></div>
     <div class="loading" data-id="loading">${bootHTML()}</div>
     <div class="recover" data-id="recover" role="alertdialog" aria-label="Recover a backup" hidden></div>
-    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.obj,.png,.jpg,.jpeg,.ply,.xyz,.pts,.csv,.txt" hidden>
+    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.3dm,.dxf,.obj,.png,.jpg,.jpeg,.ply,.xyz,.pts,.csv,.txt" hidden>
   </main>
 
   <aside class="right" aria-label="Inspector">
@@ -682,7 +685,7 @@ const SHELL = `
       <div class="xd-head"><span>EXPORT MESH</span><button data-xd="cancel" title="Cancel (Esc)" aria-label="Cancel">${icon('close')}</button></div>
       <span class="hint" data-id="mx-hint">—</span>
       <span class="label">FORMAT</span>
-      <div class="seg" role="group" aria-label="Mesh format"><button data-mxf="obj" aria-pressed="true">OBJ</button><button data-mxf="stl" aria-pressed="false" title="Binary STL, millimetres">STL</button><button data-mxf="glb" aria-pressed="false" title="Binary glTF in metres, with each body's material">GLB</button><button data-mxf="3mf" aria-pressed="false" title="3MF for printing, millimetres, with each body's colour">3MF</button></div>
+      <div class="seg" role="group" aria-label="Mesh format"><button data-mxf="obj" aria-pressed="true">OBJ</button><button data-mxf="stl" aria-pressed="false" title="Binary STL, millimetres">STL</button><button data-mxf="glb" aria-pressed="false" title="Binary glTF in metres, with each body's material">GLB</button><button data-mxf="3mf" aria-pressed="false" title="3MF for printing, millimetres, with each body's colour">3MF</button><button data-mxf="3dm" aria-pressed="false" title="Rhino .3dm, millimetres: bodies as meshes, with the shown curves as NURBS curves and the point clouds (beyond Plasticity)">3DM</button></div>
       <div class="field" title="Overall density: sets Tolerance and Angle together, coarse to fine"><label for="w3d-mx-density">DENSITY</label><input id="w3d-mx-density" data-id="mx-density" type="range" min="0" max="1" step="0.01" value="0.33"></div>
       <div class="field" title="Face plane tolerance: how far a facet may stand off the true surface (mm)"><label for="w3d-mx-tol">FACE PLANE TOL</label><input id="w3d-mx-tol" data-id="mx-tol" type="number" step="0.01" min="0.001" value="0.05"></div>
       <div class="field" title="Face angle tolerance: the most neighbouring facets may turn (degrees)"><label for="w3d-mx-angle">FACE ANGLE °</label><input id="w3d-mx-angle" data-id="mx-angle" type="number" step="1" min="0.5" value="15"></div>
@@ -15391,7 +15394,7 @@ export async function mount(root, backend) {
     $('mx-check').onclick = () => { $('mx-check').setAttribute('aria-pressed', String($('mx-check').getAttribute('aria-pressed') !== 'true')); recheck(); };
     $('mx-check-show').onclick = () => { $('mx-check-show').setAttribute('aria-pressed', String($('mx-check-show').getAttribute('aria-pressed') !== 'true')); drawFlags(); };
     c.cleanup = () => { overlay.clear(); scene.remove(overlay); okButton.textContent = 'EXPORT'; };
-    c.key = action => { if (['obj', 'stl', 'glb', '3mf'].includes(action)) { c.format = action; sync(); return true; } return false; };
+    c.key = action => { if (['obj', 'stl', 'glb', '3mf', '3dm'].includes(action)) { c.format = action; sync(); return true; } return false; };
     const keyFormat = c.key;
     c.key = action => { const r = keyFormat(action); if (r) recheck(); return r; };
     c.finish = async () => {
@@ -15432,9 +15435,9 @@ export async function mount(root, backend) {
           }
         }
         const name = `witness3d-${ids.length === 1 ? label(ids[0]).toLowerCase() : 'model'}.${c.format}`;
-        const write = { obj: toObj, stl: toStl, glb: toGlb, '3mf': to3mf }[c.format];
+        const write = { obj: toObj, stl: toStl, glb: toGlb, '3mf': to3mf, '3dm': threeDmOf }[c.format];
         if (c.format === 'glb') await Promise.all(meshes.map(m => loadScanBytes(m.mat?.scan)));
-        const msg = await backend.saveExport(name, c.format === 'obj' ? toObj(meshes, undefined, { scale: num('mx-scale') || 1, up: c.up }) : write(meshes));
+        const msg = await backend.saveExport(name, c.format === 'obj' ? toObj(meshes, undefined, { scale: num('mx-scale') || 1, up: c.up }) : await write(meshes));
         endCmd(msg ? 'committed' : 'cancelled');
         if (msg) toast(`${msg} · ${c.format === 'obj' && c.topology !== 'tris' ? `${polygons} POLYGONS` : `${triangles} TRIANGLES`}`);
       } catch (e) { reportDialogError(e); }
@@ -20891,6 +20894,76 @@ export async function mount(root, backend) {
     const left = Object.entries(skipped).map(([t, n]) => `${n} ${t}`).join(', ');
     toast(`${ids.length} CURVE${ids.length > 1 ? 'S' : ''} FROM ${name.toUpperCase()} (${units})${inserted ? ` · ${inserted} BLOCK${inserted > 1 ? 'S' : ''} PLACED` : ''}${texts ? ` · ${texts} TEXT${texts > 1 ? 'S' : ''} AS CURVES` : ''}${hatches ? ` · ${hatches} HATCH BOUNDAR${hatches > 1 ? 'IES' : 'Y'}` : ''}${dimensions ? ` · ${dimensions} DIMENSION${dimensions > 1 ? 'S' : ''}` : ''}${approximated ? ` · ${approximated} CURVE${approximated > 1 ? 'S' : ''} AS SPLINES THROUGH POINTS` : ''}${left ? ` · LEFT OUT ${left}` : ''}`);
   }
+  /**
+   * A Rhino .3dm file (beyond Plasticity; rhino3dm, MIT, loaded on first use): untrimmed
+   * polysurfaces as joined B-spline sheets or solids, trimmed ones as their render meshes, meshes
+   * faceted, curves as NURBS curves, point clouds as reference clouds. Rhino layers become groups.
+   */
+  async function importThreeDm(file) {
+    toast('READING .3DM …');
+    const rhino = await loadRhino();
+    const r = readThreeDm(rhino, new Uint8Array(await file.arrayBuffer()));
+    if (cmd) await finish();
+    const before = org.snapshot();
+    const groupOf = new Map();
+    const groupFor = layer => {
+      if (!layer) return null;
+      if (!groupOf.has(layer)) groupOf.set(layer, org.addGroup(layer.split('::').at(-1), null).id);
+      return groupOf.get(layer);
+    };
+    let curveIds = [], bodyIds = [], failed = 0;
+    if (r.curves.length) {
+      ({ ids: curveIds } = await backend.addCurves(r.curves.map(c => curveFromNurbs(c.nurbs, [0, -1, 0]))));
+      curveIds.forEach((id, i) => { const c = r.curves[i]; if (c.name) org.renameObject(`c:${id}`, c.name); const g = groupFor(c.layer); if (g != null) org.groupOf.set(`c:${id}`, g); });
+      await curvesChanged(curveIds);
+    }
+    if (r.bodies.length) {
+      if (!backend.commitOutbox) throw new Error('this build cannot make bodies from a .3dm yet');
+      const items = r.bodies.map(b => b.mesh ? { mesh: polyhedronData(weld(b.mesh)) } : { data: b.sheets[0], more: b.sheets.slice(1) });
+      const res = await backend.commitOutbox({ items });
+      r.bodies.forEach((b, i) => {
+        const id = res.ids[i];
+        if (id == null) { failed++; return; }
+        bodyIds.push(id);
+        if (b.name) org.renameObject(id, b.name);
+        const g = groupFor(b.layer);
+        if (g != null) org.groupOf.set(id, g);
+      });
+      await showScene(res.scene);
+    }
+    for (const c of r.clouds) {
+      const pc = newCloud(nextCloud++, c.name, c);
+      clouds.push(pc);
+    }
+    if (r.clouds.length) cloudsChanged();
+    const after = org.snapshot();
+    if (bodyIds.length) pushStep({ text: `IMPORT ${file.name.toUpperCase()}`, id: bodyIds[0], tag: `${bodyIds.length} OBJECT${bodyIds.length === 1 ? '' : 'S'}`, sources: [], org: { before, after } });
+    else if (curveIds.length) record(`IMPORT ${file.name.toUpperCase()}`, curveIds[0], curveLabel(curveIds[0]));
+    organised();
+    renderOutliner();
+    const parts = [bodyIds.length && `${bodyIds.length} BODIES`, curveIds.length && `${curveIds.length} CURVES`, r.clouds.length && `${r.clouds.length} POINT CLOUDS`, failed && `${failed} FAILED`].filter(Boolean);
+    toast(`${file.name.toUpperCase()} · ${parts.join(' · ') || 'NOTHING READ'}${r.notes.length ? ` · ${r.notes.join(' · ').toUpperCase()}` : ''}`);
+  }
+  /** Meshes (as Export Mesh makes them) with the shown curves and point clouds, as .3dm bytes. */
+  async function threeDmOf(meshes) {
+    const rhino = await loadRhino();
+    const chunk = (a, n) => Array.from({ length: a.length / n }, (_, i) => Array.from(a.slice(i * n, i * n + n)));
+    const curves = [];
+    for (const c of curveList) {
+      if (!org.shows(`c:${c.id}`)) continue;
+      const f = curveFrame(c);
+      let n;
+      try { n = curveAsNurbs(c); } catch {
+        const pts = curve2d(c);
+        if (isClosed(c)) pts.push(pts[0]);
+        n = { degree: 1, poles: pts.map(p => [p.x, p.y, p.z ?? 0]), weights: pts.map(() => 1), knots: [0, ...pts.map((_, i) => i / (pts.length - 1)), 1] };
+      }
+      const poles = n.poles.map(q => lift(f, new THREE.Vector3(q[0], q[1], 0), q[2] ?? 0).toArray());
+      curves.push({ name: curveLabel(c.id), degree: n.degree, poles, weights: n.weights, knots: n.knots });
+    }
+    const pcs = clouds.filter(q => !q.hidden).map(q => ({ name: q.name, positions: fromBase64(q.points, Float32Array), colors: q.colors ? fromBase64(q.colors, Uint8Array) : null }));
+    return writeThreeDm(rhino, { meshes: meshes.map(m => ({ name: m.name, vertices: chunk(m.positions, 3), faces: chunk(m.indices, 3) })), curves, clouds: pcs });
+  }
   /** A STEP file read in the browser: the whole file as one body, as the desktop's import. */
   async function importStepData(file) {
     if (!backend.importStepData) throw new Error('STEP import is not in this build');
@@ -20911,13 +20984,14 @@ export async function mount(root, backend) {
     await showScene(r.scene);
     toast(`IMPORTED ${file.name.toUpperCase()}`);
   }
-  if (backend.igesSupported === false) $('import-file').accept = `.step,.stp,.dxf,.obj,.png,.jpg,.jpeg,${CLOUD_EXTENSIONS.join(',')}`;
+  if (backend.igesSupported === false) $('import-file').accept = `.step,.stp,.3dm,.dxf,.obj,.png,.jpg,.jpeg,${CLOUD_EXTENSIONS.join(',')}`;
   $('import-file').onchange = e => fileAction(async () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     if (/\.(png|jpe?g)$/i.test(file.name)) return importImage(file, file.name);
     if (isCloudFile(file.name)) return importCloud(file);
+    if (/\.3dm$/i.test(file.name)) return importThreeDm(file);
     if (/\.(step|stp)$/i.test(file.name)) return importStepData(file);
     if (/\.(igs|iges)$/i.test(file.name)) return importIGESData(file);
     if (/\.obj$/i.test(file.name)) { if (cmd) await finish(); return startPolySplines({ mesh: parseObj(await file.text()), name: file.name }); }
