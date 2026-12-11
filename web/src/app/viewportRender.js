@@ -663,11 +663,11 @@ export class ViewportRender {
         const key = this.sceneKey(meshes, env), looks = this.materialKey(meshes);
         const lightKey = `${envIntensity}:${envRotation.y}:${background?.isColor ? background.getHexString() : `${background?.uuid}:${background?.version}`}:${backgroundBlur}`;
         if (key !== this.traceKey || t.camera !== view) {
-            this.traceKey = key; this.looksKey = looks; this.lightKey = lightKey;
+            this.traceKey = key; this.traceLooks = looks; this.lightKey = lightKey;
             t.setScene(this.traceScene(meshes, env, envIntensity, envRotation, background, backgroundBlur), view);
             this.traceCam = camKey;
-        } else if (looks !== this.looksKey) {
-            this.looksKey = looks;
+        } else if (looks !== this.traceLooks) {
+            this.traceLooks = looks;
             t.updateMaterials();
         } else if (lightKey !== this.lightKey) {
             this.lightKey = lightKey;

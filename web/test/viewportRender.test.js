@@ -154,3 +154,19 @@ test('Path traced is prepared while the view is still: loaded first, then scene 
     assert.equal(warm.call(self, cam), false); // waits for the compile in progress
     assert.equal(prepared, 3);
 });
+
+test('handing a scene to the tracer leaves Rendered\'s own methods alone (back to Rendered works)', async () => {
+    const { ViewportRender } = await import('../src/app/viewportRender.js');
+    const self = Object.create(ViewportRender.prototype);
+    Object.assign(self, { traceLook: () => null, scene: new THREE.Scene(), groundShadow: false, stage: 'plain', key: {}, camKey: 'c', fitShadow: () => null });
+    const cam = new THREE.PerspectiveCamera();
+    self.tracer = { camera: cam, setScene() {}, updateMaterials() {}, updateEnvironment() {}, updateCamera() {}, scene: new THREE.Scene() };
+    const m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    m.updateMatrixWorld();
+    self.prepareTrace(cam, [m]);
+    m.material.color.set(0xff0000);
+    self.prepareTrace(cam, [m]);
+    assert.equal(typeof self.looksKey, 'function');
+    assert.equal(typeof self.sceneKey, 'function');
+    assert.equal(typeof self.materialKey, 'function');
+});
