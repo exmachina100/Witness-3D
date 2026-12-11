@@ -279,7 +279,7 @@ export function checkMaterial(m) {
     for (const [k, lo, hi] of ranges) if (!(m[k] >= lo && m[k] <= hi)) out.push(`${k} must be ${lo} to ${hi}`);
     if (!(m.density > 0)) out.push('density must be above 0');
     if (!['box', 'planar', 'cylindrical', 'spherical'].includes(m.textureProjection ?? 'box')) out.push('textureProjection must be box, planar, cylindrical or spherical');
-    if (m.scan != null && !scanOf(m.scan)) out.push(`scan must be one of ${SCANS.map(s => s.id).join(', ')}`);
+    if (m.scan != null && !scanOf(m.scan)) out.push(`scan must be one of ${SCANS.map(s => s.id).join(', ')}, or an imported set`);
     for (const [k] of MAP_SLOTS) if (m[k] != null && !/^(data:image\/|proc:[a-z-]+)/.test(m[k])) out.push(`${k} must be an image`);
     return out;
 }

@@ -59,7 +59,39 @@ export const SCANS = [
 ];
 
 /** The set called `id`, or null. */
-export const scanOf = id => SCANS.find(s => s.id === id) ?? null;
+export const scanOf = id => SCANS.find(s => s.id === id) ?? custom.get(id) ?? null;
+
+// Sets the user brought in (Import texture set; textureSets.js): kept beside the built-in ones for
+// this session and saved in the .w3d with the materials that use them. Their three pictures are
+// data URLs. Ids start with `set:` so they can't shadow a built-in set.
+const custom = new Map();
+const PICTURE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+/** What is wrong with an imported set's record; empty when it is fine. */
+export function checkScanSet(s) {
+    const out = [];
+    if (typeof s?.id !== 'string' || !/^set:[a-z0-9-]{1,40}$/.test(s.id)) out.push('id must be set:<name>');
+    if (typeof s?.name !== 'string' || !s.name.trim() || s.name.length > 60) out.push('name must be 1 to 60 characters');
+    if (!(s?.size > 0 && s.size <= 100000)) out.push('size must be 0 to 100000 mm');
+    for (const k of ['color', 'normal', 'arm']) if (typeof s?.[k] !== 'string' || !PICTURE.test(s[k])) out.push(`${k} must be an image`);
+    return out;
+}
+/** Adds (or replaces) an imported set; returns it. Throws when the record is wrong. */
+export function registerScan(s) {
+    const bad = checkScanSet(s);
+    if (bad.length) throw new Error(bad[0]);
+    const set = { id: s.id, name: s.name.trim().toUpperCase(), source: typeof s.source === 'string' ? s.source.slice(0, 40) : 'Imported', asset: typeof s.asset === 'string' ? s.asset.slice(0, 60) : '', size: s.size, tint: !!s.tint, ...(s.holes ? { holes: true } : {}), color: s.color, normal: s.normal, arm: s.arm, imported: true };
+    custom.set(set.id, set);
+    return set;
+}
+/** The imported sets, in the order they came. */
+export const customScans = () => [...custom.values()];
+/** Forgets the imported sets (a new or another file). */
+export const clearCustomScans = () => custom.clear();
+/** An id no set has yet, from a name: set:<slug>, set:<slug>-2, ... */
+export function newScanId(name) {
+    const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'set';
+    for (let n = 1; ; n++) { const id = `set:${slug}${n > 1 ? `-${n}` : ''}`; if (!custom.has(id)) return id; }
+}
 
 /** How much a set's colour is scaled so a tinted (grey) map keeps the material colour's brightness. */
 export const scanGain = s => (s?.tint ? 1.25 : 1);

@@ -56,3 +56,26 @@ test('see-through scans carry their holes in a PNG colour file; the rest are JPE
     assert.deepEqual(mesh.filter(m => !m.scan).map(m => m.name), ['HEX GRILLE']);
     for (const m of mesh.filter(m => m.scan)) assert.ok(holes.includes(m.scan), m.name);
 });
+
+test('an imported texture set joins the scans for the session and is checked', async () => {
+    const { checkScanSet, clearCustomScans, customScans, newScanId, registerScan, scanOf } = await import('../src/app/scans.js');
+    const px = 'data:image/jpeg;base64,AAAA';
+    const id = newScanId('My Oak 2K!');
+    assert.equal(id, 'set:my-oak-2k');
+    const set = registerScan({ id, name: 'My oak', size: 300, color: px, normal: px, arm: px, holes: true });
+    assert.equal(set.name, 'MY OAK');
+    assert.equal(scanOf(id), set);
+    assert.ok(set.imported && set.holes);
+    assert.equal(newScanId('My Oak 2K!'), 'set:my-oak-2k-2');
+    // A material may use it; one that names a set this file doesn't have is refused.
+    assert.deepEqual(checkMaterial(newMaterial(1, { scan: id })), []);
+    assert.equal(checkMaterial(newMaterial(1, { scan: 'set:gone' })).length, 1);
+    // Wrong records: a built-in id, a web address for a picture, no size.
+    assert.ok(checkScanSet({ ...set, id: 'oak' }).length);
+    assert.ok(checkScanSet({ ...set, color: 'https://example.com/a.jpg' }).length);
+    assert.ok(checkScanSet({ ...set, size: 0 }).length);
+    assert.throws(() => registerScan({ ...set, normal: null }));
+    assert.deepEqual(customScans().map(s => s.id), [id]);
+    clearCustomScans();
+    assert.equal(scanOf(id), null);
+});

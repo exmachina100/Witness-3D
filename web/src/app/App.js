@@ -58,7 +58,8 @@ import { plasticityGizmo } from './gizmoLook.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
 import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
 import { PROJECTIONS, placeTriangle, projectionIndex, textureTurn } from '../texturePlacement.js';
-import { SCANS, loadScanBytes, scanOf, scanGain } from './scans.js';
+import { SCANS, checkScanSet, clearCustomScans, customScans, loadScanBytes, newScanId, registerScan, scanOf, scanGain } from './scans.js';
+import { flipNormalGreen, importTextureSet } from './textureSetImport.js';
 import { wearGeometry } from '../wearMask.js';
 import { checkDecal, decalBox, decalSize, facingTriangles } from '../decals.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
@@ -1193,7 +1194,8 @@ const SHELL = `
       </details>
       <details class="advanced" data-id="mat-texture">
         <summary title="An image laid on the body from three sides (Plasticity's Texture)">TEXTURE</summary>
-        <div class="field"><label for="w3d-mat-scan">SURFACE</label><select id="w3d-mat-scan" data-mat="scan" title="A scanned surface (CC0, Poly Haven and ambientCG): colour, normal, ambient occlusion, roughness and metalness at its real size"><option value="">NONE</option>${SCANS.map(sc => `<option value="${sc.id}" title="${sc.source} ${sc.asset} · ${sc.size} MM">${sc.name}</option>`).join('')}</select></div>
+        <div class="field mat-map"><label for="w3d-mat-scan">SURFACE</label><select id="w3d-mat-scan" data-mat="scan" title="A scanned surface (CC0, Poly Haven and ambientCG) or a texture set you imported: colour, normal, ambient occlusion, roughness and metalness at its real size"><option value="">NONE</option>${SCANS.map(sc => `<option value="${sc.id}" title="${sc.source} ${sc.asset} · ${sc.size} MM">${sc.name}</option>`).join('')}<optgroup label="IMPORTED" data-id="mat-set-list" hidden></optgroup></select><button data-id="mat-set-load" aria-label="Import texture set" title="Import texture set: pick a set's images, a .zip of them or a .glb (maps from Material Maker, ambientCG, Poly Haven, Substance and others are recognised by their file names)">${icon('texset-load')}</button><button data-id="mat-set-flip" aria-label="Flip normal green" title="Flip the imported set's normal map between DirectX and OpenGL (use it when bumps look like dents)" disabled>${icon('normal-flip')}</button></div>
+        <input data-id="mat-set-file" type="file" accept="image/*,.zip,.glb" multiple hidden>
         ${MAP_SLOTS.map(([k, label]) => `<div class="field mat-map"><label>${label}</label><select data-mapname="${k}" aria-label="${label} map" title="An image you load, or one of the older generated textures (Legacy procedural)"><option value="">NONE</option><optgroup label="LEGACY PROCEDURAL">${PROC_TEXTURES.map(([p, name]) => `<option value="proc:${p}">${name}</option>`).join('')}</optgroup><option value="image" disabled>IMAGE</option></select><button data-mapload="${k}" title="Load an image (PNG, JPEG) as the ${label.toLowerCase()} map">${icon('matcap-load')}</button><button data-mapclear="${k}" title="Take the ${label.toLowerCase()} map off">${icon('delete')}</button></div>`).join('')}
         <input data-id="mat-tex-file" type="file" accept="image/*" hidden>
         ${TEXTURE_FIELDS.map(([k, label, lo, hi, step]) => `<div class="field"><label for="w3d-mat-${k}">${label}</label><input id="w3d-mat-${k}" data-mat="${k}" type="number" step="${step}" min="${lo}" max="${hi}" value="0"></div>`).join('')}
@@ -14682,6 +14684,7 @@ export async function mount(root, backend) {
         pick.value = !c.mat[k] ? '' : procKind(c.mat[k]) ? c.mat[k] : 'image';
         root.querySelector(`[data-mapclear="${k}"]`).disabled = !c.mat[k];
       }
+      $('mat-set-flip').disabled = !scanOf(c.mat.scan)?.imported;
       for (const input of $$('[data-mat]')) if (input !== document.activeElement) input.value = c.mat[input.dataset.mat] ?? TEXTURE_DEFAULTS[input.dataset.mat] ?? WEAR_DEFAULTS[input.dataset.mat] ?? '';
       const g = ids.reduce((sum, id) => sum + massOf(bodyOf(id)?.volume ?? 0, c.mat.density), 0);
       $('mat-mass').textContent = showMass(g, prefs.units.mass);
@@ -14715,6 +14718,23 @@ export async function mount(root, backend) {
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
       Object.assign(c.mat, { [slot]: cv.toDataURL('image/jpeg', 0.9), [`${slot}Name`]: file.name.toUpperCase() });
       sync();
+    };
+    // Import texture set: the files become a set of this file's own, and the material takes it.
+    c.importSet = async files => {
+      setHud('READING THE TEXTURE SET…');
+      const got = await importTextureSet(files);
+      const set = registerScan({ id: newScanId(got.name), name: got.name, source: 'Imported', asset: got.roles.join(' '), size: 300, holes: got.holes, color: got.color, normal: got.normal, arm: got.arm });
+      fillScanMenu();
+      c.edit('scan', set.id);
+      setHud('SET MATERIAL · ⏎ TO KEEP');
+      toast(`${set.name} IMPORTED · ${got.roles.map(r => r.toUpperCase()).join(', ')}`);
+    };
+    c.flipSetNormal = async () => {
+      const set = scanOf(c.mat.scan);
+      if (!set?.imported) return;
+      registerScan({ ...set, normal: await flipNormalGreen(set.normal) });
+      c.edit('scan', set.id);
+      toast('NORMAL MAP FLIPPED');
     };
     c.setTexture = (slot, url) => { Object.assign(c.mat, { [slot]: url || null, [`${slot}Name`]: undefined }); sync(); };
     c.clearTexture = (slot = 'texture') => { Object.assign(c.mat, { [slot]: null, [`${slot}Name`]: undefined }); sync(); };
@@ -20017,7 +20037,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), scanSets: customScans().filter(sc => [...materials.values()].some(m => m.scan === sc.id)).map(({ imported, ...sc }) => sc), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -20036,9 +20056,19 @@ export async function mount(root, backend) {
     out.getContext('2d').drawImage(src, 0, 0, out.width, out.height);
     return out.toDataURL('image/png');
   }
+  /** The SURFACE menu's IMPORTED group: the texture sets this file brought in. */
+  function fillScanMenu() {
+    const group = $('mat-set-list'), sets = customScans();
+    group.hidden = !sets.length;
+    group.replaceChildren(...sets.map(sc => { const o = document.createElement('option'); o.value = sc.id; o.textContent = sc.name; o.title = `Imported · ${sc.asset.toUpperCase()}`; return o; }));
+  }
   async function restoreAppState() {
     const st = backend.appState ? await backend.appState() : null;
     org = Organise.from(st?.organise);
+    // Imported texture sets first: the materials that use them are checked against them.
+    clearCustomScans();
+    for (const sc of Array.isArray(st?.scanSets) ? st.scanSets : []) if (!checkScanSet(sc).length) registerScan(sc);
+    fillScanMenu();
     materials.clear(); materialOf.clear(); for (const m of bodyMats.values()) m.dispose(); bodyMats.clear();
     for (const m of Array.isArray(st?.materials) ? st.materials : []) if (Number.isInteger(m?.id) && !checkMaterial({ ...newMaterial(m.id), ...m }).length) materials.set(m.id, { ...newMaterial(m.id), ...m });
     for (const [b, m] of Array.isArray(st?.materialOf) ? st.materialOf : []) if (materials.has(m)) materialOf.set(b, m);
@@ -20828,6 +20858,9 @@ export async function mount(root, backend) {
   let mapSlot = 'texture';
   for (const b of $$('[data-mapload]')) b.onclick = () => { mapSlot = b.dataset.mapload; $('mat-tex-file').click(); };
   $('mat-tex-file').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f && cmd?.id === 'material') { try { await cmd.loadTexture(f, mapSlot); } catch { toast('THAT IMAGE COULD NOT BE READ'); } } };
+  $('mat-set-load').onclick = () => $('mat-set-file').click();
+  $('mat-set-file').onchange = async e => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length && cmd?.id === 'material') { try { await cmd.importSet(files); } catch (err) { setHud('SET MATERIAL · ⏎ TO KEEP'); toast(String(err?.message ?? 'THAT SET COULD NOT BE READ').toUpperCase()); } } };
+  $('mat-set-flip').onclick = () => cmd?.id === 'material' && cmd.flipSetNormal().catch(() => toast('THE NORMAL MAP COULD NOT BE FLIPPED'));
   for (const b of $$('[data-mapclear]')) b.onclick = () => cmd?.id === 'material' && cmd.clearTexture(b.dataset.mapclear);
   for (const s of $$('select[data-mapname]')) s.onchange = () => cmd?.id === 'material' && cmd.setTexture(s.dataset.mapname, s.value);
   for (const input of $$('[data-mat]')) input.addEventListener('input', () => { if (cmd?.id === 'material' && !cmd.edit(input.dataset.mat, input.value)) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); });
@@ -21831,7 +21864,7 @@ export async function mount(root, backend) {
     studioState() {
       if(cmd)return null;
       const visible=current.filter(b=>org.shows(b.id)&&b.indices?.length);
-      const material=id=>{const m=materials.get(materialOf.get(id));return m?structuredClone(m):null;};
+      const material=id=>{const m=materials.get(materialOf.get(id));if(!m)return null;const copy=structuredClone(m),set=scanOf(m.scan);/* Studio is another page: an imported set travels with its material. */if(set?.imported)copy.scanSet={...set};return copy;};
       const records=visible.map(b=>({id:String(b.id),master:b.id,name:label(b.id),revision:b.revision,positions:b.positions,indices:b.indices,normals:b.normals,material:material(b.id)}));
       for(const n of instances.filter(n=>!n.curve&&!n.hidden&&current.some(b=>b.id===n.master))){
         const b=current.find(b=>b.id===n.master),matrix=matrixOf(n);
