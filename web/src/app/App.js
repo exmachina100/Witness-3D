@@ -508,7 +508,7 @@ const SHELL = `
         ${[['exposure', 'EXPOSURE', 0.1, 4, 0.05, 'Brightness of the picture.'], ['bloom', 'BLOOM', 0, 1, 0.05, 'Glow around the brightest points.'], ['sharpen', 'SHARPEN', 0, 1, 0.05, 'Sharper edges and texture.'], ['vignette', 'VIGNETTE', 0, 1, 0.05, 'Darker corners.'], ['grain', 'GRAIN', 0, 1, 0.05, 'Film grain.']].map(([k, label, lo, hi, step, tip]) => `<div class="field" data-shade-for="rendered traced"><label for="w3d-fin-${k}">${label}</label><input id="w3d-fin-${k}" data-fin="${k}" type="range" min="${lo}" max="${hi}" step="${step}" value="${FINISH_DEFAULTS[k]}" title="${tip}"></div>`).join('')}
         <div class="field"><label for="w3d-ao-radius">AO RADIUS</label><input id="w3d-ao-radius" data-id="ao-radius" type="range" min="1" max="60" step="1" value="15" title="Reach of the ambient occlusion shadow."></div>
         <div class="field"><label for="w3d-ao-falloff">AO FALLOFF</label><input id="w3d-ao-falloff" data-id="ao-falloff" type="range" min="0.05" max="1" step="0.05" value="0.5" title="Fade of the ambient occlusion shadow. A lower value gives a tighter shadow."></div>
-        <button data-id="render-reset" class="wide" title="Reset rotation, intensity, AO radius and AO falloff.">RESET TO DEFAULT</button>
+        <button data-id="render-reset" class="wide" title="Reset to default">RESET TO DEFAULT</button>
       </div>
       <div class="stepper"><span>GRID</span><button data-id="grid-dec" aria-label="Smaller grid step">−</button><input data-id="grid" type="number" min="0.001" max="1000" step="any" value="2.5" title="Snap to grid size, in millimetres (type a size, or step with − and +)" aria-label="Snap to grid size"><button data-id="grid-inc" aria-label="Larger grid step">+</button></div>
         </div>
@@ -1735,7 +1735,7 @@ export function plasticityInspector(root) {
   const camReset = document.createElement('button');
   camReset.dataset.id = 'camera-reset';
   camReset.className = 'wide';
-  camReset.title = 'Field of view and squish back to their defaults';
+  camReset.title = 'Reset to default';
   camReset.textContent = 'RESET TO DEFAULT';
   const camera = inspectorSection('CAMERA', q('[data-id="fov"]')?.parentElement, q('[data-id="fov-value"]'), q('[data-id="squish"]')?.parentElement, q('[data-id="squish-value"]'), q('[data-id="cam-select"]')?.parentElement, q('[data-id="dof"]')?.parentElement, q('[data-id="dof-fstop"]')?.parentElement, camReset);
   const gridStep = q('[data-id="grid"]')?.parentElement;
@@ -1753,7 +1753,7 @@ export function plasticityInspector(root) {
     + `<label class="field"><span>MASS</span><select data-id="units-mass" title="Mass unit for the selection's and the materials' mass">${[['g', 'GRAM'], ['kg', 'KILOGRAM'], ['oz', 'OUNCE'], ['lb', 'POUND']].map(([u, name]) => `<option value="${u}">${name}</option>`).join('')}</select></label>`
     + `<label class="field"><span>GRID SIZE</span><input data-id="units-grid-size" type="number" min="10" max="100000" step="10" value="400" title="How far the grid reaches across, in millimetres"></label>`
     + `<label class="field"><span>LINE EVERY</span><input data-id="units-line-every" type="number" min="1" max="100" step="1" value="10" title="A major grid line every this many grid steps"></label>`
-    + `<button data-id="units-reset" class="wide" title="Length, mass, grid size and line spacing back to their defaults">RESET TO DEFAULT</button>`;
+    + `<button data-id="units-reset" class="wide" title="Reset to default">RESET TO DEFAULT</button>`;
   const units = inspectorSection('UNITS', unitsBox);
   const snapping = q('[data-id="snapping"]')?.closest('details');
   // Snapping as Plasticity's panel has it: Object snapping, then the Object snaps one per kind,
@@ -2006,6 +2006,12 @@ export function iconOnlyButton(b) {
   if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', name);
   b.classList.remove('lbl');
   b.classList.add('io');
+  // The motion it makes on hover in Focus (the bar's families): what the button does.
+  const w = words.toLowerCase();
+  b.dataset.m ??= /reset|undo|redo/.test(w) ? 'history' : /cancel|discard|delete|remove|clear|stop/.test(w) ? (/stop/.test(w) ? 'stop' : 'edit')
+    : /^ok|finish|run|keep|save|set|new|add|more|fewer/.test(w) ? (/run/.test(w) ? 'play' : 'solid') : /load|export|import|swap|duplicate/.test(w) ? 'copy'
+    : /pick|origin|pivot|guide/.test(w) ? 'move' : /material/.test(w) ? 'surface' : /preferences|key/.test(w) ? 'shade' : /ask/.test(w) ? 'ask' : 'view';
+  if (/redo/.test(w)) b.dataset.k = 'redo';
   return true;
 }
 function iconOnlyButtons(root) {
@@ -22027,6 +22033,11 @@ export async function mount(root, backend) {
     requestAnimationFrame(place);
   }
   for (const b of $$('.fbar .fb')) b.addEventListener('animationend', () => b.classList.remove('f-ping', 'f-kick'));
+  // Icon-only panel and dialog buttons: the same kick on click and ping when switched on.
+  root.addEventListener('click', e => { const b = e.target.closest('button.io[data-m="history"]'); if (b) { b.classList.remove('f-kick'); void b.offsetWidth; b.classList.add('f-kick'); } });
+  root.addEventListener('animationend', e => { if (e.target.matches?.('button.io')) e.target.classList.remove('f-ping', 'f-kick'); });
+  new MutationObserver(ms => { for (const m of ms) { const b = m.target; if (b.matches('button.io') && b.getAttribute('aria-pressed') === 'true' && m.oldValue !== 'true') { b.classList.remove('f-ping'); void b.offsetWidth; b.classList.add('f-ping'); } } })
+    .observe(root, { subtree: true, attributes: true, attributeFilter: ['aria-pressed'], attributeOldValue: true });
   for (const b of $$('.fbar [data-m="history"]')) b.addEventListener('click', () => { b.classList.remove('f-kick'); void b.offsetWidth; b.classList.add('f-kick'); });
   // Focus bar tooltips: the name, and the key in the accent, after a short pause (the title is held
   // back while it shows, so the browser's own does not appear over it).
@@ -22036,8 +22047,9 @@ export async function mount(root, backend) {
     root.append(tip);
     let timer = 0, held = null;
     const hide = () => { clearTimeout(timer); tip.classList.remove('show'); if (held) { held.title = held.dataset.ftitle; held = null; } };
-    $('fbar').addEventListener('pointerover', e => {
-      const b = e.target.closest('.fb');
+    const over = e => {
+      const b = e.target.closest(e.currentTarget === root ? 'button.io' : '.fb');
+      if (e.currentTarget === root && (!b || !document.documentElement.matches('[data-layout="focus"]'))) return;
       if (!b || b === held) return;
       hide();
       held = b; b.dataset.ftitle = b.title; b.title = '';
@@ -22047,10 +22059,15 @@ export async function mount(root, backend) {
         if (key) { const k = document.createElement('b'); k.textContent = key; tip.append(k); }
         const r = b.getBoundingClientRect();
         tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2))}px`;
-        tip.style.top = `${r.bottom + 8}px`;
+        tip.style.top = `${r.bottom + 8 + tip.offsetHeight > innerHeight - 8 ? r.top - 8 - tip.offsetHeight : r.bottom + 8}px`;
         tip.classList.add('show');
       }, 380);
-    });
+    };
+    $('fbar').addEventListener('pointerover', over);
+    // Icon-only buttons in panels and dialogs get the same tooltip in Focus.
+    root.addEventListener('pointerover', over);
+    root.addEventListener('pointerdown', e => { if (e.target.closest('button.io')) hide(); });
+    root.addEventListener('pointerout', e => { if (held && e.target.closest('button.io') === held && !held.contains(e.relatedTarget)) hide(); });
     $('fbar').addEventListener('pointerleave', hide);
     $('fbar').addEventListener('pointerdown', hide);
   }
