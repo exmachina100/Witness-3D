@@ -57,6 +57,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { plasticityGizmo } from './gizmoLook.js';
 import { rhinoMatch } from './rhinoNames.js';
 import { printCheck } from '../printCheck.js';
+import { evaluate as evalExpr, resolve as resolveVars, checkName as checkVarName, cleanVariables, dependencies as exprDeps } from '../variables.js';
 import { measureContinuity, continuityTally, CONTINUITY_COLOURS, CONTINUITY_NAMES, CONTINUITY_LEVELS } from '../continuityOverlay.js';
 import { BACKGROUNDS, gradientTexture, lightingScene } from './lighting.js';
 import { FINISH_DEFAULTS, TONE_MAPS, toneMappingOf } from './finish.js';
@@ -384,6 +385,7 @@ const SHELL = `
       <button role="tab" data-id="tab-outliner" aria-selected="true" title="Outliner">${icon('tab-outliner')}<span class="sr-only">OUTLINER</span></button>
       <button role="tab" data-id="tab-history" aria-selected="false" title="History">${icon('tab-history')}<span class="sr-only">HISTORY</span><span data-id="history-count">00</span></button>
       <button role="tab" data-id="tab-materials" aria-selected="false" title="Materials: the ones in use, and the library to drag onto a body">${icon('tab-materials')}<span class="sr-only">MATERIALS</span></button>
+      <button role="tab" data-id="tab-variables" aria-selected="false" title="Variables: named numbers for any number field; type = in a field to use them (=wall*2)">${icon('tab-variables')}<span class="sr-only">VARIABLES</span></button>
       <button role="tab" data-id="tab-assets" aria-selected="false" title="Assets: bodies kept to use in any file, and asset packs to load or share; click one to insert it, or drag it into the view">${icon('tab-assets')}<span class="sr-only">ASSETS</span></button>
     </div>
     <input class="outliner-search" data-id="outliner-search" type="search" placeholder="SEARCH" aria-label="Search the outliner" title="Show only the rows whose name has this (Ctrl+F over the outliner; Escape clears)" hidden>
@@ -396,6 +398,13 @@ const SHELL = `
       <div data-id="asset-packs"></div>
       <span class="label">ASSETS</span>
       <div class="mats-grid asset-grid" data-id="asset-grid"></div>
+    </div>
+    <div class="list vars-tab" data-id="variables-tab" hidden>
+      <span class="label">VARIABLES</span>
+      <p class="hint vars-hint">TYPE <b>=</b> IN ANY NUMBER FIELD TO USE THEM: <b>=wall*2</b>. A FIELD SET THAT WAY FOLLOWS ITS VARIABLES WHILE THE COMMAND RUNS.</p>
+      <div class="vars-head"><span>NAME</span><span>VALUE OR EXPRESSION</span><span>=</span></div>
+      <div data-id="vars-list"></div>
+      <button class="vars-add" data-id="vars-add" title="Add a variable">${icon('var-add')}<span>ADD VARIABLE</span></button>
     </div>
     <div class="list mats-tab" data-id="materials-tab" hidden>
       <span class="label">USED MATERIALS</span>
@@ -5330,6 +5339,9 @@ export async function mount(root, backend) {
     $('tab-history').setAttribute('aria-selected', name === 'history');
     $('tab-materials').setAttribute('aria-selected', name === 'materials');
     $('tab-assets').setAttribute('aria-selected', name === 'assets');
+    $('tab-variables').setAttribute('aria-selected', name === 'variables');
+    $('variables-tab').hidden = name !== 'variables';
+    if (name === 'variables') renderVariables();
     $('outliner').hidden = name !== 'outliner';
     $('history').hidden = name !== 'history';
     $('materials-tab').hidden = name !== 'materials';
@@ -5341,6 +5353,154 @@ export async function mount(root, backend) {
   $('tab-history').onclick = () => tab('history');
   $('tab-materials').onclick = () => tab('materials');
   $('tab-assets').onclick = () => tab('assets');
+  $('tab-variables').onclick = () => tab('variables');
+
+  // --- variables (beyond Plasticity; variables.js) -----------------------------
+  // Named numbers kept in the file. Typing = in a number field opens a one-line expression box over
+  // it; Enter sets the field and binds it, so editing a variable redoes the open command's preview.
+  let variables = [], varValues = {}, varErrors = {};
+  const escv = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  const fmtNum = v => String(Math.round(v * 1e6) / 1e6);
+  function variablesChanged({ rerender = true } = {}) {
+    ({ values: varValues, errors: varErrors } = resolveVars(variables));
+    if (rerender) renderVariables(); else showVarValues();
+    reflowBound();
+    backupDue = unsaved = true;
+  }
+  function showVarValues() {
+    for (const row of $('vars-list').querySelectorAll('.vars-row')) {
+      const n = row.dataset.name, out = row.querySelector('output');
+      const err = varErrors[n];
+      out.textContent = err ? '!' : n in varValues ? fmtNum(varValues[n]) : '—';
+      out.title = err ? err.toUpperCase() : 'ITS VALUE NOW';
+      row.classList.toggle('bad', !!err);
+    }
+  }
+  function renderVariables() {
+    const list = $('vars-list');
+    list.innerHTML = variables.map((v, i) => `<div class="vars-row" data-name="${escv(v.name)}" data-i="${i}"><input class="vn" value="${escv(v.name)}" spellcheck="false" aria-label="Name" title="The name used in fields, as =${escv(v.name)}"><input class="ve" value="${escv(v.expr)}" spellcheck="false" aria-label="Value or expression" title="A number, or an expression of other variables"><output></output><button class="drop" aria-label="Delete" title="Delete this variable">${icon('delete')}</button></div>`).join('') || '<p class="hint">NO VARIABLES YET</p>';
+    for (const row of list.querySelectorAll('.vars-row')) {
+      const i = Number(row.dataset.i);
+      const vn = row.querySelector('.vn'), ve = row.querySelector('.ve');
+      vn.onchange = () => {
+        const name = vn.value.trim(), bad = checkVarName(name) ?? (variables.some((v, j) => j !== i && v.name === name) ? `${name} is taken` : null);
+        if (bad) { toast(bad.toUpperCase()); vn.value = variables[i].name; return; }
+        const old = variables[i].name;
+        variables[i].name = name;
+        // Expressions that used the old name follow the new one.
+        const re = new RegExp(`\\b${old}\\b`, 'g');
+        for (const v of variables) v.expr = v.expr.replace(re, name);
+        for (const f of root.querySelectorAll('input[data-expr]')) f.dataset.expr = f.dataset.expr.replace(re, name);
+        variablesChanged();
+      };
+      ve.oninput = () => { variables[i].expr = ve.value; variablesChanged({ rerender: false }); };
+      row.querySelector('.drop').onclick = () => { variables.splice(i, 1); variablesChanged(); };
+    }
+    showVarValues();
+  }
+  $('vars-add').onclick = () => {
+    let n = 1;
+    while (variables.some(v => v.name === `v${n}`)) n++;
+    variables.push({ name: `v${n}`, expr: '10' });
+    variablesChanged();
+    const rows = $('vars-list').querySelectorAll('.vars-row .vn');
+    rows[rows.length - 1]?.select();
+  };
+  /** Set a number field to `value` as if typed, so its command's own handlers run. */
+  function setFieldValue(f, value) {
+    f.value = fmtNum(value);
+    f.dispatchEvent(new Event('input', { bubbles: true }));
+    f.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function bindField(f, expr) {
+    f.dataset.expr = expr;
+    f.classList.add('bound');
+    f.dataset.titleWas ??= f.title ?? '';
+    f.title = `${expr.toUpperCase()} · TYPE = TO EDIT, A NUMBER TO UNBIND${f.dataset.titleWas ? ` · ${f.dataset.titleWas}` : ''}`;
+  }
+  function unbindField(f) {
+    delete f.dataset.expr;
+    f.classList.remove('bound');
+    if (f.dataset.titleWas !== undefined) { f.title = f.dataset.titleWas; delete f.dataset.titleWas; }
+  }
+  /** Every bound field still on screen, set again from its expression. */
+  function reflowBound() {
+    for (const f of root.querySelectorAll('input[data-expr]')) {
+      if (!f.offsetParent) continue;
+      try {
+        const v = evalExpr(f.dataset.expr, varValues);
+        if (Math.abs(v - parseFloat(f.value)) > 1e-9 || f.value === '') setFieldValue(f, v);
+      } catch { /* the field keeps its last value until the variable is fixed */ }
+    }
+  }
+  /** The fields bound in the panels on screen: [{ id, expr }], for history to keep. */
+  const boundFields = () => [...root.querySelectorAll('input[data-expr]')].filter(f => f.offsetParent && f.dataset.id).map(f => ({ id: f.dataset.id, expr: f.dataset.expr }));
+  let exprBox = null;
+  function openExprBox(f) {
+    exprBox?.close(false);
+    const box = document.createElement('div');
+    box.className = 'expr-box';
+    box.innerHTML = `<input type="text" spellcheck="false" aria-label="Expression"><output></output><div class="expr-vars"></div>`;
+    const r = f.getBoundingClientRect(), host = root.querySelector('.w3d') ?? root, hr = host.getBoundingClientRect();
+    Object.assign(box.style, { left: `${r.left - hr.left}px`, top: `${r.top - hr.top}px`, minWidth: `${Math.max(180, r.width)}px` });
+    host.append(box);
+    const inp = box.querySelector('input'), out = box.querySelector('output');
+    inp.value = f.dataset.expr ?? '=';
+    box.querySelector('.expr-vars').innerHTML = Object.keys(varValues).map(n => `<button data-v="${escv(n)}" title="${escv(n)} = ${fmtNum(varValues[n])}">${escv(n)}</button>`).join('') || '<span>NO VARIABLES · ADD THEM IN THE VARIABLES TAB</span>';
+    const show = () => {
+      if (/^\s*=?\s*$/.test(inp.value)) { out.textContent = f.dataset.expr ? '⏎ UNBINDS' : ''; out.classList.remove('bad'); return; }
+      try { out.textContent = `= ${fmtNum(evalExpr(inp.value, varValues))}`; out.classList.remove('bad'); }
+      catch (err) { out.textContent = err.message.toUpperCase(); out.classList.add('bad'); }
+    };
+    const close = keep => {
+      if (exprBox !== api) return;
+      exprBox = null;
+      box.remove();
+      if (keep !== null) f.focus();
+    };
+    const api = { close };
+    exprBox = api;
+    inp.oninput = show;
+    inp.onkeydown = e => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); close(false); }
+      else if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        const text = inp.value.trim();
+        if (/^=?$/.test(text)) { unbindField(f); close(true); return; }
+        const expr = text.startsWith('=') ? text : `=${text}`;
+        try {
+          const v = evalExpr(expr, varValues);
+          close(true);
+          setFieldValue(f, v);
+          // A plain number stays a number; anything with a name or an operator stays bound.
+          if (/^=\s*-?[\d.]+(e[+-]?\d+)?\s*$/i.test(expr)) unbindField(f); else bindField(f, expr);
+        } catch (err) { out.textContent = err.message.toUpperCase(); out.classList.add('bad'); }
+      }
+    };
+    inp.onblur = () => setTimeout(() => { if (!box.contains(document.activeElement)) close(null); }, 120);
+    box.querySelector('.expr-vars').onmousedown = e => {
+      const b = e.target.closest('[data-v]');
+      if (!b) return;
+      e.preventDefault();
+      const at = inp.selectionStart ?? inp.value.length;
+      inp.value = inp.value.slice(0, at) + b.dataset.v + inp.value.slice(inp.selectionEnd ?? at);
+      inp.setSelectionRange(at + b.dataset.v.length, at + b.dataset.v.length);
+      show();
+    };
+    show();
+    inp.focus();
+    inp.setSelectionRange(inp.value.length, inp.value.length);
+  }
+  root.addEventListener('keydown', e => {
+    const f = e.target;
+    if (e.key !== '=' || e.ctrlKey || e.metaKey || e.altKey || !(f instanceof HTMLInputElement) || (f.type !== 'number' && !f.dataset.unit) || f.disabled || f.readOnly) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openExprBox(f);
+  }, true);
+  // Typing a number into a bound field unbinds it.
+  root.addEventListener('input', e => { if (e.isTrusted && e.target instanceof HTMLInputElement && e.target.dataset.expr !== undefined) unbindField(e.target); }, true);
   $('asset-load').onclick = () => $('asset-file').click();
   $('asset-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadAssetPack(f); };
   $('asset-export').onclick = () => exportAssetPack();
@@ -6938,6 +7098,9 @@ export async function mount(root, backend) {
   function endCmd(state) {
     const c = cmd;
     cmd = null;
+    if (c) c.bound = boundFields();
+    for (const f of root.querySelectorAll('input[data-expr]')) unbindField(f);
+    exprBox?.close(null);
     c?.cleanup?.();
     if (failedParts.length) showFailed([]);
     failBanner(null);
@@ -20169,7 +20332,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), variables, ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -20221,6 +20384,9 @@ export async function mount(root, backend) {
     nextMeasure = Math.max(Number.isInteger(st?.nextMeasure) ? st.nextMeasure : 1, ...measures.map(m => m.id + 1));
     drawMeasures();
     links = LinkGraph.from(st?.links);
+    variables = cleanVariables(st?.variables);
+    ({ values: varValues, errors: varErrors } = resolveVars(variables));
+    if (!$('variables-tab').hidden) renderVariables();
     org.prune(current.map(b => b.id));
     materialsChanged();
     organised();
