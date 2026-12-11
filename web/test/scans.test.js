@@ -44,3 +44,49 @@ test('GLB embeds a scan as colour, normal, metallicRoughness and occlusion with 
     assert.ok(json.images.every(i => i.mimeType === 'image/jpeg'));
     assert.ok(json.meshes[0].primitives[0].attributes.TEXCOORD_0 != null);
 });
+
+test('see-through scans carry their holes in a PNG colour file; the rest are JPEGs', async () => {
+    const { SCANS } = await import('../src/app/scans.js');
+    const { MATERIAL_LIBRARY } = await import('../src/app/shading.js');
+    const holes = SCANS.filter(s => s.holes).map(s => s.id);
+    assert.deepEqual(holes, ['perforated', 'wire-mesh', 'fine-mesh', 'expanded-metal']);
+    for (const s of SCANS) assert.ok(s.color.endsWith(s.holes ? '-color.png' : '-color.jpg'), s.id);
+    // The mesh presets use them; only the hex grille is still generated.
+    const mesh = MATERIAL_LIBRARY.filter(m => m.category === 'MESH');
+    assert.deepEqual(mesh.filter(m => !m.scan).map(m => m.name), ['HEX GRILLE']);
+    for (const m of mesh.filter(m => m.scan)) assert.ok(holes.includes(m.scan), m.name);
+});
+
+test('an imported texture set joins the scans for the session and is checked', async () => {
+    const { checkScanSet, clearCustomScans, customScans, newScanId, registerScan, scanOf } = await import('../src/app/scans.js');
+    const px = 'data:image/jpeg;base64,AAAA';
+    const id = newScanId('My Oak 2K!');
+    assert.equal(id, 'set:my-oak-2k');
+    const set = registerScan({ id, name: 'My oak', size: 300, color: px, normal: px, arm: px, holes: true });
+    assert.equal(set.name, 'MY OAK');
+    assert.equal(scanOf(id), set);
+    assert.ok(set.imported && set.holes);
+    assert.equal(newScanId('My Oak 2K!'), 'set:my-oak-2k-2');
+    // A material may use it; one that names a set this file doesn't have is refused.
+    assert.deepEqual(checkMaterial(newMaterial(1, { scan: id })), []);
+    assert.equal(checkMaterial(newMaterial(1, { scan: 'set:gone' })).length, 1);
+    // Wrong records: a built-in id, a web address for a picture, no size.
+    assert.ok(checkScanSet({ ...set, id: 'oak' }).length);
+    assert.ok(checkScanSet({ ...set, color: 'https://example.com/a.jpg' }).length);
+    assert.ok(checkScanSet({ ...set, size: 0 }).length);
+    assert.throws(() => registerScan({ ...set, normal: null }));
+    assert.deepEqual(customScans().map(s => s.id), [id]);
+    clearCustomScans();
+    assert.equal(scanOf(id), null);
+});
+
+test("an imported set's pictures are read for export without fetch", async () => {
+    const { clearCustomScans, dataUrlBytes, loadScanBytes, registerScan, scanBytes } = await import('../src/app/scans.js');
+    const px = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 7]).toString('base64')}`;
+    assert.deepEqual([...dataUrlBytes(px)], [0xff, 0xd8, 7]);
+    assert.equal(dataUrlBytes('./scans/oak-color.jpg'), null);
+    registerScan({ id: 'set:bytes', name: 'B', size: 100, color: px, normal: px, arm: px });
+    await loadScanBytes('set:bytes');
+    assert.equal(scanBytes(px)[2], 7);
+    clearCustomScans();
+});
