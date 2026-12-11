@@ -361,3 +361,22 @@ html[data-layout="focus"] .seam-readout.f-release { animation: f-release .36s ea
   html[data-layout="focus"] .seam-readout { transition: none; }
   html[data-layout="focus"] .seam-readout.f-settle, html[data-layout="focus"] .seam-readout.f-catch, html[data-layout="focus"] .seam-readout.f-release { animation: none; }
 }
+
+/* --- parametric panels in Focus: cards with soft corners, pill buttons, the marker as a pill --- */
+html[data-layout="focus"] .vars-sets { border-bottom: 0; padding: 8px; border: 1px solid var(--f-line); border-radius: var(--f-r); }
+html[data-layout="focus"] .vars-sets select, html[data-layout="focus"] .vars-sets input, html[data-layout="focus"] .vars-row input.vn, html[data-layout="focus"] .vars-row input.ve, html[data-layout="focus"] .vars-row .vmore input { border-radius: 7px; }
+html[data-layout="focus"] .vars-row .vmore { border-left: 0; border-radius: var(--f-r); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+html[data-layout="focus"] .vars-row .vslide::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -5px; transition: transform 0.25s var(--f-spring); }
+html[data-layout="focus"] .vars-row .vslide:active::-webkit-slider-thumb { transform: scale(1.35); }
+html[data-layout="focus"] .vars-sync { border-radius: var(--f-r); border-color: var(--f-line); padding: 10px; }
+html[data-layout="focus"] .vars-sync[data-state="stale"] { border-color: var(--accent); }
+html[data-layout="focus"] .vars-sync .vs-acts button { border-radius: 999px; height: 26px; transition: transform 0.25s var(--f-spring); }
+html[data-layout="focus"] .vars-sync .vs-acts button:active:not(:disabled) { transform: scale(0.96); }
+/* The one dark fill Focus keeps: the apply bar (here, Update when there is something to update). */
+html[data-layout="focus"] .vars-sync[data-state="stale"] .vs-go:not(:disabled), html[data-layout="focus"] .vars-sync[data-state="failed"] .vs-go:not(:disabled) { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+html[data-layout="focus"] .vars-sync[data-state="stale"] .vs-go:not(:disabled) svg, html[data-layout="focus"] .vars-sync[data-state="failed"] .vs-go:not(:disabled) svg { stroke: var(--ground); }
+html[data-layout="focus"] .vars-add { border-radius: 999px; }
+html[data-layout="focus"] .hist .hist-edit, html[data-layout="focus"] .hist .hist-roll, html[data-layout="focus"] .hist .hist-off, html[data-layout="focus"] .hist .hist-on { border-radius: 999px; width: 24px; height: 22px; }
+html[data-layout="focus"] .hist.marker::after, html[data-layout="focus"] .hist-start.marker::after { border-radius: 999px; padding: 2px 7px; }
+html[data-layout="focus"] .hist.parked { border-radius: var(--f-r); }
+@media (prefers-reduced-motion: reduce) { html[data-layout="focus"] .vars-sync .vs-acts button, html[data-layout="focus"] .vars-row .vslide::-webkit-slider-thumb { transition: none; } }

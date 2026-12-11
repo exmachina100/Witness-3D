@@ -465,17 +465,17 @@ const ICONS = {
     // Add a variable: a plus beside a short value line.
     'var-add': `<path d="M4 12h16" stroke-dasharray="2 2"/><path ${A} d="M12 6v12M6 12h12"/>`,
     // Update the model from its variables: two arrows chasing round a step line (Fusion's compute).
-    'model-update': `<path d="M4 20h16" stroke-dasharray="2 2"/><path d="M6 11a6 6 0 0 1 10.5-4"/><path ${A} d="M18 11a6 6 0 0 1-10.5 4M16.5 3v4h-4M7.5 19v-4h4"/>`,
+    'model-update': `<path d="M5.5 10.5A6.5 6.5 0 0 1 17 7.5"/><path d="M17 4v3.5h-3.5"/><path ${A} d="M18.500 13.500A6.500 6.500 0 0 1 7 16.500M7 20v-3.500h3.500"/>`,
     // Update on every change: the same arrows with a small lightning tick.
-    'model-auto': `<path d="M6 12a6 6 0 0 1 10.5-4"/><path d="M16.5 4v4h-4"/><path ${A} d="M13 11l-3 4h4l-3 4"/>`,
+    'model-auto': `<path d="M5.5 11A6.5 6.5 0 0 1 17 7.5M17 4v3.500h-3.500"/><path d="M18.500 13A6.500 6.500 0 0 1 16 17.500"/><path ${A} d="M11.500 11l-3 4.500h3.500l-1.500 4.500"/>`,
     // Roll the model back to here: a step line with the rollback marker (a bar with a grip) under it.
-    'step-roll': `<path d="M4 6h16M4 10h16" stroke-dasharray="2 2"/><path ${A} d="M3 15h18M10 13v4M14 13v4"/><path d="M4 20h16" stroke-dasharray="1 3"/>`,
+    'step-roll': `<path d="M7 6h13M7 10h13"/><path ${A} d="M3 15h18M3 12.5l3.5 2.5L3 17.5z"/><path d="M7 20h13" stroke-dasharray="1.5 2.5"/>`,
     // Suppress a step: the step line struck through by a slash.
-    'step-off': `<path d="M4 12h16" stroke-dasharray="2 2"/><path ${A} d="M6 18L18 6"/>`,
+    'step-off': `<path d="M4 8h16M4 16h16" stroke-dasharray="2 2"/><path d="M4 12h5M15 12h5"/><path ${A} d="M8 17L16 7"/>`,
     // Bring a suppressed step back: the step line with an arrow back into it.
-    'step-on': `<path d="M4 16h16" stroke-dasharray="2 2"/><path ${A} d="M12 4v9M8 9l4 4 4-4"/>`,
+    'step-on': `<path d="M4 8h16M4 16h16" stroke-dasharray="2 2"/><path d="M11 12h9"/><path ${A} d="M4 12h6M7.5 9.5L10 12l-2.5 2.5"/>`,
     // A variable's range: a slider track with its knob in the accent.
-    'var-range': `<path d="M4 12h16"/><path d="M4 9v6M20 9v6" stroke-dasharray="1 1"/><circle ${A} cx="10" cy="12" r="2.5"/>`,
+    'var-range': `<path d="M3 12h4M13 12h8"/><path d="M3 9.500v5M21 9.500v5"/><circle ${A} cx="10" cy="12" r="3"/>`,
     // Save the variables as a named set: two stacked value cards, the front one in the accent.
     'var-set': `<rect x="7" y="4" width="13" height="10" rx="1" stroke-dasharray="2 2"/><rect ${A} x="4" y="9" width="13" height="10" rx="1"/><path d="M7 13h7M7 16h4"/>`,
     // Edit a history step: a pencil over a step line.

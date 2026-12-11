@@ -969,7 +969,7 @@ input.scrubbing { border-color: var(--accent); }
 .cont-legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; }
 /* Variables tab and the = expression box (beyond Plasticity). */
 .vars-tab .vars-hint { margin: 4px 0 10px; line-height: 1.5; }
-.vars-head, .vars-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 44px 18px 18px; gap: 6px; align-items: center; }
+.vars-head, .vars-row { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1.7fr) 34px 18px 18px; gap: 6px; align-items: center; }
 .vars-head { font-size: 10px; letter-spacing: .08em; opacity: .55; margin-bottom: 4px; }
 .vars-row { margin-bottom: 4px; }
 .vars-row input { min-width: 0; width: 100%; box-sizing: border-box; font: inherit; font-family: var(--mono, monospace); }
@@ -1070,3 +1070,39 @@ input.bound { box-shadow: inset 0 -2px 0 var(--accent); font-style: italic; }
 .vars-sync[data-state="held"] .vs-text { color: #c9a227; }
 .hist.held .tag { color: #c9a227; border-color: #c9a227; }
 .hist.held .tag::before { content: '≤ '; }
+
+/* --- parametric panels, design pass (Classic; Focus restyles in focus.css) --- */
+.vars-tab .vars-hint { margin: 0 0 6px; opacity: .7; }
+.vars-sets { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) 22px 22px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+.vars-sets .vs-label, .vars-head { font-size: 9.5px; letter-spacing: .1em; opacity: .55; }
+.vars-head span:last-child { text-align: right; grid-column: 3; }
+.vars-row { row-gap: 3px; }
+.vars-row output { font-variant-numeric: tabular-nums; }
+.vars-row input.vn, .vars-row input.ve { height: 24px; padding: 0 6px; }
+.vars-row .vslide, .fnone { -webkit-appearance: none; appearance: none; height: 14px; background: none; cursor: ew-resize; }
+.vars-row .vslide::-webkit-slider-runnable-track { height: 2px; background: var(--rule); }
+.vars-row .vslide::-moz-range-track { height: 2px; background: var(--rule); }
+.vars-row .vslide::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 10px; margin-top: -4px; border-radius: 50%; background: var(--ground, #0b0b0c); border: 2px solid var(--accent); transition: transform .12s; }
+.vars-row .vslide::-moz-range-thumb { width: 7px; height: 7px; border-radius: 50%; background: var(--ground, #0b0b0c); border: 2px solid var(--accent); }
+.vars-row .vslide:active::-webkit-slider-thumb { transform: scale(1.25); }
+.vars-row .vmore { padding: 6px 8px 8px; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.vars-row .vmore input { height: 22px; padding: 0 6px; min-width: 0; width: 100%; box-sizing: border-box; }
+.vars-sync { display: grid; grid-template-columns: 8px minmax(0, 1fr); align-items: center; column-gap: 8px; row-gap: 6px; padding: 8px; }
+.vars-sync .vs-dot { width: 6px; height: 6px; border-radius: 50%; background: #4caf7a; }
+.vars-sync[data-state="stale"] .vs-dot { background: var(--accent); }
+.vars-sync[data-state="held"] .vs-dot { background: #c9a227; }
+.vars-sync[data-state="failed"] .vs-dot { background: #d23f31; }
+.vars-sync[data-state="busy"] .vs-dot { background: var(--accent); animation: vs-pulse .8s ease-in-out infinite; }
+@keyframes vs-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .vars-sync[data-state="busy"] .vs-dot { animation: none; } .vars-row .vslide::-webkit-slider-thumb { transition: none; } }
+.vars-sync .vs-acts { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: 6px; }
+.vars-sync .vs-acts button { justify-content: center; height: 24px; border: 1px solid var(--rule); }
+.vars-sync .vs-auto[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.vars-sync[data-state="stale"] .vs-go:not(:disabled), .vars-sync[data-state="failed"] .vs-go:not(:disabled) { border-color: var(--accent); }
+/* History rows: the step's buttons take the tag's place on hover, so the name keeps its width. */
+.hist:hover .tag, .hist:focus-within .tag { display: none; }
+.hist.parked:hover .tag { display: inline; }
+.hist .hist-edit, .hist .hist-roll, .hist .hist-off, .hist .hist-on { width: 22px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; }
+.hist .hist-edit:hover, .hist .hist-roll:hover, .hist .hist-off:hover, .hist .hist-on:hover { opacity: 1; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.hist.marker::after, .hist-start.marker::after { content: 'ROLLBACK'; right: 8px; bottom: -7px; font: 8px/1 var(--font-data); letter-spacing: .12em; padding: 2px 5px; color: var(--ground, #0b0b0c); border-radius: 2px; }
+.hist.marker { margin-bottom: 8px; }

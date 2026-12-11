@@ -416,20 +416,24 @@ const SHELL = `
     </div>
     <div class="list vars-tab" data-id="variables-tab" hidden>
       <span class="label">VARIABLES</span>
-      <p class="hint vars-hint">TYPE <b>=</b> IN ANY NUMBER FIELD TO USE THEM: <b>=wall*2</b>. A STEP MADE WITH A BOUND FIELD FOLLOWS ITS VARIABLES: CHANGE ONE AND THE MODEL IS REDONE FROM THAT STEP.</p>
+      <p class="hint vars-hint" title="A step made with a field set from an expression follows its variables: change one and the model is redone from that step. Units work in expressions: 25mm, 2.5cm, 1in, 90deg">TYPE <b>=</b> IN A NUMBER FIELD: <b>=wall*2</b></p>
       <div class="vars-sets" title="Sets: named values of the variables (configurations). Pick one to put its values on the variables">
+        <span class="vs-label">SET</span>
         <select data-id="vars-set" aria-label="Variable set"></select>
-        <input data-id="vars-set-name" aria-label="Set name" spellcheck="false" placeholder="SET NAME" title="The picked set's name">
-        <button data-id="vars-set-save" title="Save the variables' values now as a new set (or into the picked set with Shift)">${icon('var-set')}<span class="sr-only">SAVE SET</span></button>
+        <input data-id="vars-set-name" aria-label="Set name" spellcheck="false" placeholder="NAME" title="The picked set's name">
+        <button data-id="vars-set-save" title="Save the variables' values now as a new set (Shift+click: into the picked set)">${icon('var-set')}<span class="sr-only">SAVE SET</span></button>
         <button data-id="vars-set-drop" title="Delete the picked set (the variables keep their values)">${icon('delete')}<span class="sr-only">DELETE SET</span></button>
       </div>
-      <div class="vars-head"><span>NAME</span><span>VALUE OR EXPRESSION</span><span>=</span></div>
+      <div class="vars-head"><span>NAME</span><span>EXPRESSION</span><span>VALUE</span></div>
       <div data-id="vars-list"></div>
       <button class="vars-add" data-id="vars-add" title="Add a variable">${icon('var-add')}<span>ADD VARIABLE</span></button>
       <div class="vars-sync" data-id="vars-sync" data-state="ok">
-        <span class="vs-text" data-id="vars-sync-text">MODEL UP TO DATE</span>
-        <button class="vs-auto" data-id="vars-auto" aria-pressed="true" title="Update the model on every change of a variable (off: changes wait for UPDATE MODEL)">${icon('model-auto')}<span class="sr-only">AUTO UPDATE</span></button>
-        <button class="vs-go" data-id="vars-update" title="Update the model: redo every step whose bound values changed, and the steps after it">${icon('model-update')}<span>UPDATE MODEL</span></button>
+        <span class="vs-dot" aria-hidden="true"></span>
+        <span class="vs-text" data-id="vars-sync-text" role="status">MODEL UP TO DATE</span>
+        <div class="vs-acts">
+          <button class="vs-auto" data-id="vars-auto" aria-pressed="true" title="Auto: update the model on every change of a variable (off: changes wait for Update)">${icon('model-auto')}<span>AUTO</span></button>
+          <button class="vs-go" data-id="vars-update" title="Update the model: redo every step whose bound values changed, and the steps after it">${icon('model-update')}<span>UPDATE</span></button>
+        </div>
       </div>
     </div>
     <div class="list mats-tab" data-id="materials-tab" hidden>
@@ -5656,7 +5660,7 @@ export async function mount(root, backend) {
   function renderSets() {
     varSets ??= [];
     const pick = $('vars-set');
-    pick.innerHTML = `<option value="-1">${varSets.length ? 'PICK A SET' : 'NO SETS YET'}</option>` + varSets.map((c, k) => `<option value="${k}">${escv(c.name)}</option>`).join('');
+    pick.innerHTML = `<option value="-1">${varSets.length ? 'PICK…' : 'NONE YET'}</option>` + varSets.map((c, k) => `<option value="${k}">${escv(c.name)}</option>`).join('');
     pick.value = String(pickedSet);
     $('vars-set-name').value = varSets[pickedSet]?.name ?? '';
     $('vars-set-name').disabled = $('vars-set-drop').disabled = pickedSet < 0;
