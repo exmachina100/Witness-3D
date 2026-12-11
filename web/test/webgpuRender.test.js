@@ -25,3 +25,17 @@ test('WebGL stays the default renderer for Rendered', () => {
     assert.deepEqual(f.options, ['webgl', 'webgpu']);
     assert.equal(readPrefs(null).performance.renderer, 'webgl');
 });
+
+test('the WebGPU picture keeps bright colours through the 8-bit hand-over', async () => {
+    const { encodeHdr, decodeHdr, DECODE_HDR_GLSL } = await import('../src/app/webgpuRender.js');
+    // What an 8-bit canvas does to the encoded value.
+    const via8bit = c => decodeHdr(Math.round(encodeHdr(c) * 255) / 255);
+    assert.equal(decodeHdr(encodeHdr(0)), 0);
+    for (const c of [0.02, 0.18, 0.5, 1, 2, 4, 8]) {
+        const back = via8bit(c);
+        assert.ok(Math.abs(back - c) / c < 0.06, `${c} -> ${back}`);
+    }
+    // Brighter stays brighter (bloom needs values above 1).
+    assert.ok(via8bit(4) > via8bit(2) && via8bit(2) > 1);
+    assert.match(DECODE_HDR_GLSL, /vec3 decodeHdr\(vec3 e\)/);
+});

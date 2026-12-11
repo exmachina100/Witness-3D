@@ -18,6 +18,16 @@ export function webgpuBlocker(nav = globalThis.navigator) {
     return '';
 }
 
+/**
+ * The WebGPU picture reaches WebGL through an 8-bit canvas. To keep the bright parts (bloom and the
+ * tone curve need them), linear colour c is sent as e = (c / (1 + c))^(1/2.2) and read back with
+ * decodeHdr. WebGL then finishes it with the same Finisher as the WebGL picture.
+ */
+export const HDR_GAMMA = 2.2;
+export const encodeHdr = c => Math.pow(c / (1 + c), 1 / HDR_GAMMA);
+export const decodeHdr = e => { const x = Math.min(Math.pow(e, HDR_GAMMA), 0.9995); return x / (1 - x); };
+export const DECODE_HDR_GLSL = `vec3 decodeHdr(vec3 e) { vec3 x = min(pow(e, vec3(${HDR_GAMMA.toFixed(1)})), vec3(0.9995)); return x / (1.0 - x); }`;
+
 export class WebGPURendered {
     constructor() {
         this.state = 'none';
@@ -54,7 +64,8 @@ export class WebGPURendered {
             if (r.backend?.isWebGLBackend) throw new Error('WebGPU is not available, only its WebGL stand-in.');
             r.setPixelRatio(1);
             r.shadowMap.enabled = true;
-            r.toneMapping = THREE.ACESFilmicToneMapping;
+            // The tone curve and exposure are applied by the WebGL finish, as for the WebGL picture.
+            r.toneMapping = THREE.NoToneMapping;
             // A lost GPU (driver reset, sleep, a crash) ends WebGPU for this session: Rendered goes back to WebGL.
             r.onDeviceLost = info => this.fail(`The GPU device was lost (${info?.message ?? 'no reason given'}).`);
             this.renderer = r;
@@ -76,7 +87,7 @@ export class WebGPURendered {
     /** The post-processing chain for `camera` (made again when the camera object changes). */
     build(camera) {
         const { GPU, TSL } = this;
-        const { pass, mrt, output, normalView, diffuseColor, add, vec4, packNormalToRGB, unpackRGBToNormal, sample, renderOutput } = TSL;
+        const { pass, mrt, output, normalView, diffuseColor, add, vec3, vec4, pow, max, packNormalToRGB, unpackRGBToNormal, sample } = TSL;
         this.pipeline?.dispose?.();
         const pipeline = new GPU.RenderPipeline(this.renderer);
         const scenePass = pass(this.scene, camera);
@@ -93,28 +104,36 @@ export class WebGPURendered {
         gi.sliceCount.value = 3;
         gi.stepCount.value = 8;
         const lit = vec4(add(color.rgb.mul(gi.getAONode().r), diffuse.rgb.mul(gi.getGINode().rgb)), color.a);
-        // Tone curve and screen colours first, then smooth edges (FXAA works on screen colours).
+        // Linear colour encoded for the 8-bit hand-over (encodeHdr), then smooth edges: FXAA wants
+        // colours spaced like screen colours, which the encoding gives.
+        const c = max(lit.rgb, vec3(0));
         pipeline.outputColorTransform = false;
-        pipeline.outputNode = this.fxaa(renderOutput(lit));
+        pipeline.outputNode = this.fxaa(vec4(pow(c.div(c.add(1)), vec3(1 / HDR_GAMMA)), 1));
         this.pipeline = pipeline;
         this.gi = gi;
         this.camera = camera;
     }
 
-    /** Copies, adds and drops mesh copies so this scene holds the solids as they are now. */
-    sync(meshes) {
+    /**
+     * Copies, adds and drops mesh copies so this scene holds the solids as they are now. `textured(mesh)`
+     * gives a textured body's stand-in ({ geometry, material } with UVs and standard maps, the one
+     * Path traced uses), because the WebGL box-mapping shader does not run on WebGPU.
+     */
+    sync(meshes, textured = () => null) {
         const keep = new Set(meshes);
         for (const [src, copy] of this.copies) if (!keep.has(src)) { this.scene.remove(copy); this.copies.delete(src); }
         for (const src of meshes) {
             let copy = this.copies.get(src);
-            if (!copy || copy.geometry !== src.geometry) {
+            const look = textured(src);
+            const geometry = look?.geometry ?? src.geometry;
+            if (!copy || copy.geometry !== geometry) {
                 if (copy) this.scene.remove(copy);
-                copy = new THREE.Mesh(src.geometry, src.material);
+                copy = new THREE.Mesh(geometry, src.material);
                 copy.matrixAutoUpdate = false;
                 this.copies.set(src, copy);
                 this.scene.add(copy);
             }
-            copy.material = src.material;
+            copy.material = look?.material ?? src.material;
             copy.matrix.copy(src.matrixWorld);
             copy.matrixWorldNeedsUpdate = true;
             copy.visible = src.visible && [].concat(src.material).some(m => m.visible);
@@ -136,7 +155,7 @@ export class WebGPURendered {
     /**
      * Draws one frame of the solids at `width`×`height` and returns the picture as a texture for the
      * WebGL viewport, or null when it can't draw.
-     * `look`: { sun, floor, environment, envIntensity, envRotation, background, backgroundBlur, exposure, giStrength }.
+     * `look`: { sun, floor, environment, envIntensity, envRotation, background, backgroundBlur, giStrength, textured }.
      */
     render(camera, meshes, width, height, look, { keepTarget = false } = {}) {
         if (this.state !== 'ready') return null;
@@ -144,7 +163,7 @@ export class WebGPURendered {
             const r = this.renderer;
             if (!keepTarget && (this.canvas.width !== width || this.canvas.height !== height)) r.setSize(width, height, false);
             if (this.camera !== camera || !this.pipeline) this.build(camera);
-            this.sync(meshes);
+            this.sync(meshes, look.textured);
             const s = this.scene, sun = look.sun;
             // The key light as the viewport's (direction, power, colour, shadow box).
             this.key.position.copy(sun.position); this.key.target.position.copy(sun.target.position);
@@ -166,7 +185,6 @@ export class WebGPURendered {
             if (look.envRotation) s.environmentRotation.copy(look.envRotation);
             s.background = look.background ?? null;
             s.backgroundBlurriness = look.backgroundBlur ?? 0;
-            r.toneMappingExposure = look.exposure ?? 1;
             if (this.gi) this.gi.giIntensity.value = 10 * (look.giStrength ?? 0.5);
             this.pipeline.render();
             this.texture.needsUpdate = true;

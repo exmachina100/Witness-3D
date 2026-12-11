@@ -16,6 +16,7 @@ import { kelvinToHex, sunPosition } from './studio/instrument-math.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { Finisher } from './finish.js';
+import { DECODE_HDR_GLSL } from './webgpuRender.js';
 import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
@@ -511,14 +512,27 @@ export class ViewportRender {
         const meshes = this.meshes();
         this.updateShadow(meshes);
         const r = this.renderer, w = r.domElement.width, h = r.domElement.height;
-        const tex = gpu.render(camera, meshes, w, h, { ...look, sun: this.sun, floor: this.floor, giStrength: this.bounceStrength });
+        const tex = gpu.render(camera, meshes, w, h, { ...look, sun: this.sun, floor: this.floor, giStrength: this.bounceStrength, textured: m => this.traceLook(m) });
         if (!tex) { this.say(`WEBGPU STOPPED · ${gpu.reason} · RENDERED USES WEBGL`); return false; }
         const target = r.getRenderTarget();
         r.setRenderTarget(null);
-        // A quad of its own: a bad copy from the other GPU context must not break the kept-frame blit.
-        this.gpuBlit ??= new FullScreenQuad(this.blit.material.clone());
+        // The WebGPU picture comes encoded (webgpuRender.js encodeHdr): decoded to linear colours in a
+        // picture of its own, then finished like the WebGL picture (tone curve, exposure, bloom, vignette).
+        this.gpuBlit ??= new FullScreenQuad(new THREE.ShaderMaterial({
+            uniforms: { tDiffuse: { value: null } },
+            vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+            fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; ${DECODE_HDR_GLSL} void main() { gl_FragColor = vec4(decodeHdr(texture2D(tDiffuse, vUv).rgb), 1.0); }`,
+            depthTest: false, depthWrite: false,
+        }));
+        if (!this.gpuLinear || this.gpuLinear.width !== w || this.gpuLinear.height !== h) {
+            this.gpuLinear?.dispose();
+            this.gpuLinear = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
+        }
         this.gpuBlit.material.uniforms.tDiffuse.value = tex;
+        r.setRenderTarget(this.gpuLinear);
         this.gpuBlit.render(r);
+        r.setRenderTarget(null);
+        this.finish.render(this.gpuLinear.texture, w, h);
         // The first frames are checked: a copy that comes through as pure black (the backdrop never is)
         // means this browser can't hand the WebGPU picture to WebGL, so Rendered goes back to WebGL.
         if ((gpu.checked ?? 0) < 6) {
@@ -770,7 +784,7 @@ export class ViewportRender {
 
     dispose() {
         this.disposeComposer();
-        this.blit.dispose(); this.blit.material.dispose(); this.gpuBlit?.dispose(); this.gpuBlit?.material.dispose();
+        this.blit.dispose(); this.blit.material.dispose(); this.gpuBlit?.dispose(); this.gpuBlit?.material.dispose(); this.gpuLinear?.dispose();
         this.finish.dispose();
         this.guide?.dispose(); this.guideMat.dispose();
         this.tracer?.dispose();
