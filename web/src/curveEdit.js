@@ -907,6 +907,40 @@ export function removeKnotAt(c, at) {
  * shape with. Every knot gains a repeat, which keeps the curve exactly; the poles are solved for
  * in homogeneous coordinates so rational curves (arcs, circles) stay exact too.
  */
+/**
+ * FAIR (beyond Plasticity, Rhino's Fair): smooth a NURBS curve's control polygon so its curvature
+ * flows evenly, keeping it within `tolerance` (mm) of where it was. The two control points at each
+ * end of an open curve stay put, so the ends keep their position and tangent (G1) to what they meet.
+ * Returns { curve, moved, before, after }: the largest distance moved and the curvature variation
+ * (sum of squared curvature change along the curve) before and after.
+ */
+export function fairCurve(c, tolerance = 0.05, { iterations = 900 } = {}) {
+    if (c.kind !== 'nurbs') throw new Error('rebuild the curve first; fairing works on control points');
+    const n = c.poles.length, closed = c.knots && c.periodic;
+    if (n < 5) throw new Error('too few control points to fair (five or more)');
+    const variation = k => { const comb = curvatureComb(k, 200); let s = 0; for (let i = 1; i < comb.length; i++) s += (comb[i].k - comb[i - 1].k) ** 2; return s; };
+    const original = c;
+    const away = k => { const { points } = samples(k, 120); return Math.max(...points.map(p => distanceTo(original, p))); };
+    let poles = c.poles.map(p => [...p]), best = c, moved = 0;
+    const lo = closed ? 0 : 2, hi = closed ? n : n - 2;
+    for (let it = 0; it < iterations; it++) {
+        const next = poles.map(p => [...p]);
+        for (let i = lo; i < hi; i++) {
+            const at = j => poles[closed ? (j + n) % n : Math.max(0, Math.min(n - 1, j))];
+            // A step down the fourth difference: the polygon's bending energy.
+            for (let d = 0; d < 2; d++) next[i][d] -= 0.01 * (at(i - 2)[d] - 4 * at(i - 1)[d] + 6 * at(i)[d] - 4 * at(i + 1)[d] + at(i + 2)[d]);
+        }
+        const trial = { ...c, poles: next };
+        if (it % 3 === 2 || it === iterations - 1) {
+            const d = away(trial);
+            if (d > tolerance) break;
+            best = trial; moved = d;
+        }
+        poles = next;
+    }
+    return { curve: best, moved, before: variation(c), after: variation(best) };
+}
+
 export function raiseDegree(c) {
     const n = asNurbs(c), p = n.degree, q = p + 1;
     if (q > 7) throw new Error('7 is the highest degree');

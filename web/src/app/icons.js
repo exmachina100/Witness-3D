@@ -447,6 +447,8 @@ const ICONS = {
     'var-add': `<path d="M4 12h16" stroke-dasharray="2 2"/><path ${A} d="M12 6v12M6 12h12"/>`,
     // Edit a history step: a pencil over a step line.
     'step-edit': `<path d="M4 20h7" stroke-dasharray="2 2"/><path ${A} d="M14 5l5 5-9 9H5v-5z"/>`,
+    // Fair: a wobbly curve and the smooth one through it.
+    'fair': `<path d="M3 15c2-4 3 2 5-2s3 1 5-3 3 2 5-1 2 0 3-1" stroke-dasharray="2 1.5"/><path ${A} d="M3 15c6-8 12-8 18-6"/>`,
     'tab-assets': `<path d="M5 8l7-4 7 4v8l-7 4-7-4z"/><path ${A} d="M5 8l7 4 7-4M12 12v8"/>`,
     'pack-load': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 3v8M9 8l3 3 3-3"/>`,
     'pack-export': `<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path ${A} d="M12 12V3M9 6l3-3 3 3"/>`,
