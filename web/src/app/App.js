@@ -20275,6 +20275,14 @@ export async function mount(root, backend) {
     curveMat.normal.color.set(light ? 0x55534e : look.theme === 'soft' ? 0xaab0ba : look.theme === 'tech-dark' ? 0xa9a79f : 0x9a968c);
     for (const m of [curveMat.hover, overlayMat.hover, vertexMat.hover, cpMat.hover, alignHandleMat.dot]) m.color.set(light ? 0x111111 : 0xffffff);
     vertexMat.normal.color.set(light ? 0x55534e : 0x9a968c); cpMat.normal.color.set(light ? 0x3a3936 : 0x9a968c);
+    // Control points: Classic takes Plasticity's colours (purple, pale yellow under the pointer,
+    // yellow when selected; its open-source control-point colours); Focus keeps its own quiet
+    // grey with the accent for the selected ones. On a light ground the hover stays dark.
+    if (look.layout !== 'focus') {
+      cpMat.normal.color.set(0xa000aa);
+      if (!light) cpMat.hover.color.set(0xffff88);
+      cpMat.selected.color.set(light ? COLORS.accent : 0xffff00);
+    } else cpMat.selected.color.set(COLORS.accent);
     netLine.color.set(light ? 0x6f6d66 : 0x9a968c);
     combMat.color.set(light ? 0x2a2a28 : 0xffffff); combMat.opacity = light ? 0.55 : 0.7;
     for (const m of [overlayMat.hoverFace, phantom.add.face, regionMat.normal, regionMat.hover]) m.color.set(ink);

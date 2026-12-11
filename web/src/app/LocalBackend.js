@@ -17,8 +17,8 @@ import { bossShape, ribShape } from '../partFeatures.js';
 import { facePoles } from '../facePoles.js';
 import { faceUvn } from '../faceUvn.js';
 import { deformBodies, deformReblend, warpBodies } from '../deformBody.js';
-import { filletFaces, rechamfer, refilletFaces, removeFaces, turnFlatFace } from '../removeFace.js';
-import { featureOf, moveFeatureFaces, offsetFeatureFaces, withCutsFilled } from '../featureFaces.js';
+import { filletFaces, rechamfer, refilletFaces, removeFaces, turnFilletedFace, turnFlatFace } from '../removeFace.js';
+import { featureOf, moveFeatureFaces, offsetFeatureFaces, turnRoundWall, withCutsFilled } from '../featureFaces.js';
 import { circleEdgeCaps, moveEdges, moveFlatFaces } from '../moveEdges.js';
 import { dropUnused } from '../radialMesh.js';
 import { offsetCurvedFaces } from '../offsetCurved.js';
@@ -64,6 +64,17 @@ import { copyFaces, dropFaces, joinSheets, unjoin, unjoinFaces } from '../Join.j
 import { hiddenLines } from '../Drawing.js';
 
 const v3 = a => new THREE.Vector3(...a);
+
+/** A ball's or a through hole's faces moved as the whole ball or cylinder; where that does not
+ *  apply or cannot close, a whole round wall moved between the flat faces at its ends. */
+function featureOrWall(shape, faces, offset, how) {
+    let made = null, why = null;
+    try { made = moveFeatureFaces(shape, faces, offset, how); } catch (e) { why = e; }
+    if (made) return made;
+    const wall = turnRoundWall(shape, faces, offset, how);
+    if (!wall && why) throw why;
+    return wall;
+}
 
 export class LocalBackend {
     info = { kernel: 'OPENCASCADE · WASM', units: 'mm' };
@@ -563,12 +574,15 @@ export class LocalBackend {
         if (Math.abs(angle) > 1e-12) {
             // A ball's or a through hole's faces turn as the whole sphere or cylinder (featureFaces.js).
             if (faces.some(f => !facePlane(shape, f))) {
-                const turned = moveFeatureFaces(shape, faces, offset, { pivot: req.pivot, axis: req.axis, angle });
+                const how = { pivot: req.pivot, axis: req.axis, angle };
+                // A boss, a pin, a blind hole: the whole round wall turns between the flat faces at its ends.
+                const turned = featureOrWall(shape, faces, offset, how);
                 if (turned) return turned;
             }
             // Several faces turn together on bodies with flat faces and straight edges.
             if (faces.length !== 1) { const r = moveFlatFaces(shape, faces, { offset, pivot: req.pivot, axis: req.axis, angle }); return r && { shape: r }; }
-            const turn = (s, f) => turnFlatFace(s, f, { pivot: req.pivot, axis: req.axis, angle, offset });
+            // Fillets running into the face come off, the face turns, and they are rounded again.
+            const turn = (s, f) => { const how = { pivot: req.pivot, axis: req.axis, angle, offset }; return turnFilletedFace(s, f, how) ?? turnFlatFace(s, f, how); };
             // A face with dimples or bored holes in it turns whole, the cuts made again where they were.
             return { shape: withCutsFilled(shape, faces[0], turn) ?? turn(shape, faces[0]) };
         }
@@ -576,9 +590,9 @@ export class LocalBackend {
         if (planes.some(p => !p)) {
             // A ball's or a through hole's faces: the sphere or cylinder moved and the body cut or
             // joined again, the faces round them following (featureFaces.js).
-            const moved = moveFeatureFaces(shape, faces, offset);
+            const moved = featureOrWall(shape, faces, offset);
             if (moved) return moved.shape === shape ? null : moved;
-            throw new Error('the browser demo moves flat faces, a ball\'s faces and a hole bored through; the desktop app moves any face');
+            throw new Error('the browser demo moves flat faces, a ball\'s faces and whole round walls; the desktop app moves any face');
         }
         const across = planes.map(p => offset[0] * p.normal.x + offset[1] * p.normal.y + offset[2] * p.normal.z);
         // Faces moved different distances across themselves: each plane carried, corners where they meet.

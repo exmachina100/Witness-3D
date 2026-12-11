@@ -1,9 +1,9 @@
 // Move Face and Offset Face on a ball's or a through hole's faces in the browser build (src/featureFaces.js).
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
-import { boolean, box, bounds, loadKernel, numbered, oc, volume } from '../src/Kernel.js';
-import { featureOf, moveFeatureFaces, offsetFeatureFaces, withCutsFilled } from '../src/featureFaces.js';
-import { turnFlatFace } from '../src/removeFace.js';
+import { blendEdges, boolean, box, bounds, loadKernel, numbered, numberedEdges, oc, volume } from '../src/Kernel.js';
+import { featureOf, moveFeatureFaces, offsetFeatureFaces, turnRoundWall, withCutsFilled } from '../src/featureFaces.js';
+import { filletFaces, turnFilletedFace, turnFlatFace } from '../src/removeFace.js';
 
 before(async () => { await loadKernel() });
 
@@ -160,3 +160,79 @@ for (const [name, tool, kinds] of [
         }
     });
 }
+
+// A fillet running smoothly into the turned face comes off, the face turns, and the edge is rounded again.
+test('the top turns with a fillet along one of its own edges, rounded again at its radius', () => {
+    const topEdges = s => numberedEdges(s).map((e, n) => [e, n]).filter(([e]) => { const c = new (oc().BRepAdaptor_Curve)(e), a = c.Value(c.FirstParameter()), b = c.Value(c.LastParameter()); return Math.abs(a.Z() - 50) < 1e-9 && Math.abs(b.Z() - 50) < 1e-9 }).map(([, n]) => n);
+    const topOf = s => faces(s).findIndex(f => { const a = new (oc().BRepAdaptor_Surface)(f, true); return a.GetType() === oc().GeomAbs_SurfaceType.GeomAbs_Plane && Math.abs(a.Plane().Location().Z() - 50) < 1e-9 && Math.abs(a.Plane().Axis().Direction().Z()) > 0.99 });
+    for (const which of [[0], [0, 1, 2, 3]]) {
+        const s = blendEdges(block(), which.map(k => topEdges(block())[k]), 5);
+        assert.equal(filletFaces(s).length >= which.length, true);
+        for (const axis of [[1, 0, 0], [0, 1, 0]]) for (const angle of [Math.PI / 18, -Math.PI / 18]) {
+            const made = turnFilletedFace(s, topOf(s), { pivot: [25, 25, 50], axis, angle });
+            assert.ok(made, 'the fillet was seen');
+            assert.equal(numbered(made, 'TopAbs_SOLID').length, 1);
+            assert.equal(filletFaces(made).length, filletFaces(s).length);
+            // No face is left on the old top plane, and the body's size has changed little (the turn is about the middle).
+            assert.equal(topOf(made), -1);
+            close(volume(made), volume(s), 0.03 * volume(s));
+        }
+    }
+    assert.equal(turnFilletedFace(block(), 5, { pivot: [25, 25, 50], axis: [1, 0, 0], angle: 0.1 }), null);
+});
+
+test('rounded corners at every wall stay one face each when the top turns either way', () => {
+    const upright = s => numberedEdges(s).map((e, n) => [e, n]).filter(([e]) => { const c = new (oc().BRepAdaptor_Curve)(e); return Math.abs(c.Value(c.FirstParameter()).Z() - c.Value(c.LastParameter()).Z()) > 1 }).map(([, n]) => n);
+    const s = blendEdges(block(), upright(block()), 8);
+    const top = faces(s).findIndex(f => { const a = new (oc().BRepAdaptor_Surface)(f, true); return a.GetType() === oc().GeomAbs_SurfaceType.GeomAbs_Plane && Math.abs(a.Plane().Location().Z() - 50) < 1e-9 && Math.abs(a.Plane().Axis().Direction().Z()) > 0.99 });
+    for (const axis of [[1, 0, 0], [0, 1, 0]]) for (const angle of [0.26, -0.26]) {
+        const made = turnFlatFace(s, top, { pivot: [25, 25, 50], axis, angle });
+        assert.equal(faces(made).length, faces(s).length);
+        assert.equal(ofType(made, 'GeomAbs_Cylinder').length, 4);
+        close(volume(made), volume(s), 1e-3);
+    }
+});
+
+// Whole round walls between flat ends (turnRoundWall).
+const rod = (c, r, h, dir = [0, 0, 1]) => new (oc().BRepPrimAPI_MakeCylinder)(new (oc().gp_Ax2)(new (oc().gp_Pnt)(...c), new (oc().gp_Dir)(...dir)), r, h).Shape();
+const lean = { pivot: [25, 25, 50], axis: [1, 0, 0], angle: 0.17 };
+// bounds() is loose on round faces; the corners say where the flat ends are.
+const heights = s => numbered(s, 'TopAbs_VERTEX').map(x => oc().BRep_Tool.Pnt(oc().TopoDS.Vertex(x)).Z());
+const roundWall = s => ofType(s, 'GeomAbs_Cylinder');
+
+test('a lone cylinder\'s wall turns between its caps, the caps kept flat where they were', () => {
+    const s = rod([25, 25, 0], 10, 50), out = turnRoundWall(s, roundWall(s), [0, 0, 0], lean).shape;
+    assert.equal(faces(out).length, 3);
+    assert.equal(numbered(out, 'TopAbs_SOLID').length, 1);
+    const z = heights(out);
+    close(Math.min(...z), 0, 1e-6); close(Math.max(...z), 50, 1e-6);
+    assert.ok(Math.abs(volume(out) - volume(s)) > 1);
+});
+
+test('a boss on a block turns and slides, its top and the block\'s top still flat', () => {
+    const s = boolean(block(), rod([25, 25, 50], 8, 20), 'union'), n = faces(s).length;
+    const turned = turnRoundWall(s, roundWall(s), [0, 0, 0], lean).shape;
+    assert.equal(faces(turned).length, n);
+    assert.equal(numbered(turned, 'TopAbs_SOLID').length, 1);
+    close(Math.max(...heights(turned)), 70, 1e-6);
+    const slid = turnRoundWall(s, roundWall(s), [5, 0, 0]).shape;
+    assert.equal(faces(slid).length, n);
+    close(volume(slid), volume(s));
+    assert.equal(turnRoundWall(s, roundWall(s), [0, 0, 3]).shape, s);
+});
+
+test('a blind hole\'s wall turns and slides, its floor kept at its depth', () => {
+    const s = boolean(block(), rod([25, 25, 30], 8, 30), 'difference'), n = faces(s).length;
+    const turned = turnRoundWall(s, roundWall(s), [0, 0, 0], lean).shape;
+    assert.equal(faces(turned).length, n);
+    assert.equal(numbered(turned, 'TopAbs_SOLID').length, 1);
+    const slid = turnRoundWall(s, roundWall(s), [5, 0, 0]).shape;
+    assert.equal(faces(slid).length, n);
+    close(volume(slid), volume(s));
+});
+
+test('a part of a round (a half-round end, a fillet) is not a whole wall', () => {
+    const s = boolean(box({ x: 0, y: 0, z: 0 }, { x: 50, y: 20, z: 20 }), rod([50, 10, 0], 10, 20), 'union');
+    assert.equal(turnRoundWall(s, roundWall(s), [0, 0, 0], lean), null);
+    assert.equal(turnRoundWall(s, roundWall(s), [3, 0, 0]), null);
+});
