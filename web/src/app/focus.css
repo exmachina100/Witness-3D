@@ -187,8 +187,10 @@ html[data-layout="focus"] .fbar .fb.f-ping::after { content: ""; position: absol
 @keyframes f-ping { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.5); } }
 
 /* The tooltip: the name, then the key in the accent, after a short pause. */
-html[data-layout="focus"] .ftip { position: fixed; z-index: 50; pointer-events: none; padding: 5px 8px; border-radius: 6px; background: var(--f-press); color: var(--f-on-press); font-size: 9.5px; letter-spacing: 0.08em; white-space: nowrap; opacity: 0; transform: translateY(4px); transition: opacity 0.15s, transform 0.2s var(--f-spring); }
+html[data-layout="focus"] .ftip { position: fixed; z-index: 10002; pointer-events: none; padding: 5px 8px; border-radius: 6px; background: var(--f-press); color: var(--f-on-press); font-size: 9.5px; letter-spacing: 0.08em; white-space: nowrap; opacity: 0; transform: translateY(4px); transition: opacity 0.15s, transform 0.2s var(--f-spring); }
 html[data-layout="focus"] .ftip.show { opacity: 1; transform: none; }
+/* Solid ink, so the tooltip reads over a dialog or a panel too (the pressed tint shows through). */
+html[data-layout="focus"][data-tone] .ftip { background: var(--tx, var(--ink)); color: var(--ground); }
 html[data-layout="focus"] .ftip b { color: var(--accent); font-weight: 400; margin-left: 8px; }
 
 /* The dock: selection and Command Bar | verb tabs and tools | snapping and XYZ, one card. */
@@ -244,6 +246,42 @@ html[data-layout="focus"] .fdock .fb[data-m="view"]:hover .ac { animation: f-fla
 @keyframes f-blink { 0% { opacity: 0.2; } 50% { opacity: 1; } 100% { opacity: 0.4; } }
 @keyframes f-scan { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes f-spin { to { transform: rotate(360deg); } }
+/* Icon-only buttons in panels and dialogs (button.io) are the bar's buttons: the same 30 px rounded
+   key, hover lift, press dip, accent ping when switched on, the Focus tooltip, and a motion that
+   says what the button does (data-m, set in App.js iconOnlyButton). OK stays the dark bar. */
+html[data-layout="focus"] button.io.io.io { position: relative; width: 30px; height: 30px; min-width: 30px; min-height: 30px; padding: 0 !important; display: inline-grid; place-items: center; border: 1px solid transparent !important; border-radius: 8px !important; background: none !important; box-shadow: none !important; color: var(--ink); cursor: pointer; transition: transform 0.18s var(--f-spring), background-color 0.15s, border-color 0.15s, color 0.15s; }
+html[data-layout="focus"] button.io.io.io > .ico, html[data-layout="focus"] button.io.io.io > svg { width: 16px; height: 16px; overflow: visible; }
+html[data-layout="focus"] button.io.io.io:hover:not(:disabled) { transform: translateY(-1px); background: var(--hover) !important; border-color: transparent !important; }
+html[data-layout="focus"] button.io.io.io:active:not(:disabled) { transform: scale(0.88); transition-duration: 0.06s; }
+html[data-layout="focus"] button.io.io.io:disabled { opacity: 0.35; cursor: default; }
+html[data-layout="focus"] button.io.io.io:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+html[data-layout="focus"] button.io.io.io[aria-pressed="true"] { background: var(--f-press) !important; color: var(--f-on-press); }
+html[data-layout="focus"] button.io.io.io svg .ac { transform-box: fill-box; transform-origin: center; }
+html[data-layout="focus"] button.io.io.io.f-ping::after { content: ""; position: absolute; inset: 0; border-radius: 8px; border: 1px solid var(--accent); animation: f-ping 0.42s ease-out forwards; pointer-events: none; }
+html[data-layout="focus"] button.io.io.io[data-m="history"]:hover svg { transition: transform 0.3s var(--f-spring); transform: rotate(-25deg); }
+html[data-layout="focus"] button.io.io.io[data-m="history"].f-kick svg { animation: f-swing 0.42s var(--f-spring); }
+html[data-layout="focus"] button.io.io.io[data-m="history"][data-k="redo"]:hover svg { transform: rotate(25deg); }
+html[data-layout="focus"] button.io.io.io[data-m="edit"]:hover svg { animation: f-wobble 0.45s ease-in-out; }
+html[data-layout="focus"] button.io.io.io[data-m="solid"]:hover .ac, html[data-layout="focus"] button.io.io.io[data-m="solid"]:hover svg:not(:has(.ac)) { animation: f-pull 0.45s var(--f-spring); }
+html[data-layout="focus"] button.io.io.io[data-m="surface"]:hover .ac { animation: f-wave 0.6s ease-in-out; }
+html[data-layout="focus"] button.io.io.io[data-m="copy"]:hover .ac { transition: transform 0.25s var(--f-spring); transform: translate(2px, -2px); }
+html[data-layout="focus"] button.io.io.io[data-m="shade"]:hover svg { animation: f-turn 0.5s var(--f-spring); }
+html[data-layout="focus"] button.io.io.io[data-m="ask"]:hover svg { animation: f-twinkle 0.6s var(--f-spring); }
+html[data-layout="focus"] button.io.io.io[data-m="view"]:hover .ac { animation: f-flash 0.4s; }
+html[data-layout="focus"] button.io.io.io[data-m="move"]:hover .ac { transition: transform 0.25s var(--f-spring); transform: scale(1.22); }
+html[data-layout="focus"] button.io.io.io[data-m="play"]:hover svg { transition: transform 0.25s var(--f-spring); transform: translateX(2px); }
+html[data-layout="focus"] button.io.io.io[data-m="stop"]:hover svg { transition: transform 0.25s var(--f-spring); transform: scale(0.85); }
+/* A row of icon buttons (agent, chips) sits like the bar: no boxed group behind it. */
+html[data-layout="focus"] .cmd-dialog .seg.icons:has(> button.io.io.io), html[data-layout="focus"] .cmd-dialog .chips:has(> button.io.io.io:only-child) { background: none !important; box-shadow: none !important; border: 0 !important; padding: 0; gap: 2px; display: flex; flex-wrap: wrap; }
+html[data-layout="focus"] .right button.io.io.io.wide { margin-left: auto; }
+/* Cancel next to OK: the bar's key, and a little shake (Esc means no). */
+html[data-layout="focus"] .cmd-dialog .cd-foot button.io.io.io[data-id="cd-cancel"] { flex: 0 0 36px; width: 36px; height: 36px; border-color: var(--f-line) !important; }
+html[data-layout="focus"] .cmd-dialog .cd-foot button.io.io.io[data-id="cd-cancel"]:hover svg { animation: f-wobble 0.4s ease-in-out; }
+html[data-layout="focus"] .cmd-dialog .cd-foot button.io.io.io[data-id="cd-ok"] { width: auto; height: 36px; flex: 1 1 auto; border-radius: 8px !important; background: var(--tx, var(--ink)) !important; color: var(--ground); }
+html[data-layout="focus"] .cmd-dialog .cd-foot button.io.io.io[data-id="cd-ok"]:hover:not(:disabled) { background: var(--tx, var(--ink)) !important; filter: brightness(1.25); transform: none; }
+html[data-layout="focus"] .cmd-dialog .cd-foot button.io.io.io[data-id="cd-ok"]:hover svg { animation: f-pull 0.4s var(--f-spring); }
+html[data-layout="focus"] .cmd-dialog .cd-foot button.io.io.io[data-id="cd-ok"]:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { html[data-layout="focus"] button.io, html[data-layout="focus"] button.io * { animation: none !important; transition: none !important; } html[data-layout="focus"] button.io:hover, html[data-layout="focus"] button.io:active { transform: none !important; } }
 /* The tool rail, lying flat in the DRAW tab: same families, strips open upward. */
 html[data-layout="focus"] .fdock .rail { position: static !important; display: flex; flex-direction: row; max-height: none; overflow: visible; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 0; gap: 1px; }
 html[data-layout="focus"] .fdock .rail .grip { display: none; }
