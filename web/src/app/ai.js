@@ -73,10 +73,13 @@ export function reply(message) {
     return { text: text || 'No command came back.' };
 }
 
-/** Send requests with the official SDK and the user's key. Loaded only when first used. */
-export async function claude(apiKey) {
+/**
+ * Send requests to Claude with the official SDK and the user's key. Loaded only when first used.
+ * `send(body, { signal })`; `model` replaces the request's model. Other models: aiProviders.js.
+ */
+export async function claude(apiKey, model = MODEL) {
     const { default: Anthropic } = await import('@anthropic-ai/sdk');
     // The key is the user's own and stays on their machine; the app is the only client.
     const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
-    return body => client.beta.messages.create(body);
+    return (body, { signal } = {}) => client.beta.messages.create({ ...body, model: model || body.model }, signal ? { signal } : undefined);
 }

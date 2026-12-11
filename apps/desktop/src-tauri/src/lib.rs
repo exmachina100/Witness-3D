@@ -1279,24 +1279,28 @@ fn bridge_status(bridge: State<'_, Option<bridge::Bridge>>) -> (usize, usize) {
     bridge.as_ref().map_or((0, 0), |b| b.status())
 }
 
-/// Where the user's Anthropic API key is kept: the app's config folder, never the repo or a document.
-fn key_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+/// Where the user's API key for `provider` is kept: the app's config folder, never the repo or a
+/// document. `provider` is "openai" (any OpenAI-compatible API) or anything else for Claude.
+fn key_file(app: &tauri::AppHandle, provider: Option<&str>) -> Result<PathBuf, String> {
+    let name = if provider == Some("openai") { "openai-api-key" } else { "anthropic-api-key" };
     Ok(app
         .path()
         .app_config_dir()
         .map_err(|e| e.to_string())?
-        .join("anthropic-api-key"))
+        .join(name))
 }
 
-/// The key for AI commands: ANTHROPIC_API_KEY if set, else the one saved with `set_ai_key`.
+/// The key for AI commands: ANTHROPIC_API_KEY (or OPENAI_API_KEY) if set, else the one saved with
+/// `set_ai_key`.
 #[tauri::command]
-fn ai_key(app: tauri::AppHandle) -> Result<Option<String>, String> {
-    if let Ok(k) = std::env::var("ANTHROPIC_API_KEY") {
+fn ai_key(app: tauri::AppHandle, provider: Option<String>) -> Result<Option<String>, String> {
+    let var = if provider.as_deref() == Some("openai") { "OPENAI_API_KEY" } else { "ANTHROPIC_API_KEY" };
+    if let Ok(k) = std::env::var(var) {
         if !k.is_empty() {
             return Ok(Some(k));
         }
     }
-    Ok(std::fs::read_to_string(key_file(&app)?)
+    Ok(std::fs::read_to_string(key_file(&app, provider.as_deref())?)
         .ok()
         .map(|k| k.trim().to_string())
         .filter(|k| !k.is_empty()))
@@ -1304,8 +1308,8 @@ fn ai_key(app: tauri::AppHandle) -> Result<Option<String>, String> {
 
 /// Save the key (readable by this user only), or forget it when empty.
 #[tauri::command]
-fn set_ai_key(app: tauri::AppHandle, key: String) -> Result<(), String> {
-    let path = key_file(&app)?;
+fn set_ai_key(app: tauri::AppHandle, key: String, provider: Option<String>) -> Result<(), String> {
+    let path = key_file(&app, provider.as_deref())?;
     if key.trim().is_empty() {
         let _ = std::fs::remove_file(&path);
         return Ok(());

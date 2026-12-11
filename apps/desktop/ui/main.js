@@ -135,9 +135,10 @@ const rust = {
   sharedClipboard: () => tauri.core.invoke('shared_clipboard'),
   loadClipboard: () => tauri.core.invoke('load_clipboard'),
   setMeshQuality: quality => tauri.core.invoke('set_mesh_quality', { quality }),
-  // The Anthropic key for AI commands lives in the app's config folder (or ANTHROPIC_API_KEY).
-  aiKey: () => tauri.core.invoke('ai_key'),
-  setAiKey: key => tauri.core.invoke('set_ai_key', { key }),
+  // The API keys for AI commands live in the app's config folder (or ANTHROPIC_API_KEY).
+  // `provider` is 'claude' (the default) or 'openai' (any OpenAI-compatible API): one key file each.
+  aiKey: provider => tauri.core.invoke('ai_key', { provider }),
+  setAiKey: (key, provider) => tauri.core.invoke('set_ai_key', { key, provider }),
   // The Blender bridge: tell Live Link the model changed; both answer [connected, live].
   sceneChanged: outline => tauri.core.invoke('bridge_changed', { outline: outline ?? null }),
   bridgeStatus: () => tauri.core.invoke('bridge_status'),

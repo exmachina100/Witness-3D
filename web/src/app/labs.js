@@ -116,8 +116,8 @@ export const LABS_PANELS = `
     <div class="sec" data-panel="labs-agent" hidden>
       <span class="hint" data-id="ag-hint">SAY WHAT TO DO WITH THE SURFACES</span>
       <div class="ag-key" data-id="ag-keyrow" hidden>
-        <span class="hint" data-id="ag-keynote">YOUR ANTHROPIC API KEY</span>
-        <input data-id="ag-key" type="password" autocomplete="off" spellcheck="false" placeholder="PASTE YOUR ANTHROPIC API KEY" title="Your key. The app keeps it on this computer, not in the file.">
+        <span class="hint" data-id="ag-keynote">YOUR API KEY</span>
+        <input data-id="ag-key" type="password" autocomplete="off" spellcheck="false" placeholder="PASTE YOUR API KEY" title="Your key. The app keeps it on this computer, not in the file.">
         <button data-id="ag-savekey" title="Keep the key and go on">SAVE KEY</button>
       </div>
       <textarea data-id="ag-prompt" rows="3" spellcheck="false" placeholder="E.G. MAKE THE SEAM BETWEEN THE TWO SHEETS G3 AND REPORT THE NUMBERS" title="What the agent should do; it measures with Seam Check before and after (Ctrl+Enter runs)"></textarea>

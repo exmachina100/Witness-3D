@@ -116,6 +116,16 @@ export const PREF_FIELDS = {
         { key: 'bridge', label: 'BRIDGE ENABLE', type: 'bool', value: true, restart: true, desktop: true },
         { key: 'bridgePort', label: 'BRIDGE PORT', type: 'number', value: 8981, min: 1024, max: 65535, step: 1, restart: true, desktop: true },
     ],
+    // AI: the model the Ask box (Ctrl+K) and the LABS agent use (aiProviders.js). Claude, any
+    // OpenAI-compatible API, or a model on this computer. Keys are not preferences: see App.js.
+    ai: [
+        { key: 'provider', label: 'CONNECTION', type: 'choice', value: 'claude', options: ['claude', 'openai', 'local'] },
+        { key: 'claudeModel', label: 'CLAUDE MODEL', type: 'text', value: 'claude-opus-5-5', max: 120 },
+        { key: 'openaiUrl', label: 'OPENAI API URL', type: 'text', value: 'https://api.openai.com/v1', max: 300 },
+        { key: 'openaiModel', label: 'OPENAI API MODEL', type: 'text', value: '', max: 120 },
+        { key: 'localUrl', label: 'LOCAL MODEL URL', type: 'text', value: 'http://127.0.0.1:11434/v1', max: 300 },
+        { key: 'localModel', label: 'LOCAL MODEL', type: 'text', value: '', max: 120 },
+    ],
     // MCP: AI clients (Claude, GPT and others) work in the open document through the Witness 3D MCP
     // server on this computer (web/mcp/server.mjs, docs/mcp.md). Ours: Plasticity has no MCP.
     mcp: [

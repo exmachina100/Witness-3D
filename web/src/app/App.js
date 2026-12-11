@@ -124,7 +124,8 @@ import { KEY_DEFAULTS, SHADING_MODES, ViewportRender, setShading, shadingOf } fr
 import { mountInstruments } from './studio/instruments.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, WEAR_DEFAULTS, WEAR_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, presetCredit, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
-import { claude, describe, MODEL, reply, request } from './ai.js';
+import { claude, describe, reply, request } from './ai.js';
+import { PROVIDERS, chatSender, connection, discover, listModels } from './aiProviders.js';
 import { icon } from './icons.js';
 import { limitEdges, mergeShortEdges, polygonize, removeSmallParts, to3mf, toGlb, toObj, toStl } from '../meshExport.js';
 import { flatten, toDxf, toSvg } from '../drawingExport.js';
@@ -565,8 +566,22 @@ const SHELL = `
       <div class="palette-foot">RIGHT-CLICK A COMMAND TO SET ITS KEY</div>
     </div>
     <div class="palette ask" data-id="ask" hidden>
-      <div class="palette-title" data-id="ask-title">ASK · ONE COMMAND, PREVIEWED FIRST</div>
-      <input data-id="ask-input" placeholder="E.G. ROUND THE TOP EDGES BY 4 MM" autocomplete="off" spellcheck="false">
+      <div class="ask-head">
+        <div class="palette-title" data-id="ask-title">ASK</div>
+        <button class="ask-conn" data-id="ask-conn" aria-expanded="false" title="Change the AI connection">${icon('plug')}<span data-id="ask-conn-name"></span></button>
+      </div>
+      <div class="ask-setup" data-id="ask-setup" hidden>
+        <div class="seg" role="radiogroup" aria-label="AI connection">${PROVIDERS.map(p => `<button role="radio" data-askprov="${p.id}" aria-checked="false">${p.label}</button>`).join('')}</div>
+        <label data-id="ask-url-row"><span>URL</span><input data-id="ask-url" autocomplete="off" spellcheck="false"></label>
+        <label><span>MODEL</span><input data-id="ask-model" list="w3d-ask-models" autocomplete="off" spellcheck="false"><datalist id="w3d-ask-models" data-id="w3d-ask-models"></datalist>
+          <button data-id="ask-discover" title="Find the models">${icon('search')}</button></label>
+        <label data-id="ask-key-row"><span>KEY</span><input data-id="ask-key" type="password" autocomplete="off" spellcheck="false" title="Your key. The app keeps it on this computer, not in the file."></label>
+        <div class="ask-found" data-id="ask-found"></div>
+      </div>
+      <div class="ask-row">
+        <input data-id="ask-input" placeholder="E.G. ROUND THE TOP EDGES BY 4 MM" autocomplete="off" spellcheck="false">
+        <button class="ask-stop" data-id="ask-stop" title="Stop the AI" hidden>${icon('stop')}</button>
+      </div>
       <div class="ask-out" data-id="ask-out"></div>
     </div>
     <div class="toast" data-id="toast" hidden></div>
@@ -5021,8 +5036,13 @@ export async function mount(root, backend) {
   // What was selected when the command now finishing began: its sources, for Ctrl+T.
   let opSources = null, sourceAt = null, sourceSel = null, overlaysOff = false;
   const keepSources = () => { opSources = sel.list().map(it => ({ ...it })); };
+  /** Who makes the steps now, when it is not the user: 'AI' or 'MCP' (also `cmd.by`). */
+  let stepBy = null;
   function record(text, id, tag = label(id)) { pushStep({ text, id, tag, sources: opSources ?? [] }); }
   function pushStep(entry) {
+    // A step an AI made has its own name: AI · … from the Ask box, MCP · … from an AI client.
+    const by = cmd?.by ?? stepBy;
+    if (by && typeof entry.text === 'string' && !/^(AI|MCP) · /.test(entry.text)) entry.text = `${by} · ${entry.text}`;
     backupDue = unsaved = true;
     setTimeout(drawConstraintMarks, 0);   // constraints are made or let go next to a step
     if (typeof entry.id === 'number' && !entry.local && !entry.live) setTimeout(() => relink([`b:${entry.id}`]), 0);
@@ -7458,6 +7478,7 @@ export async function mount(root, backend) {
   function endCmd(state) {
     const c = cmd;
     cmd = null;
+    if (c?.by && !stepBy) { stepBy = c.by; setTimeout(() => { if (stepBy === c.by) stepBy = null; }, 0); }
     c?.cleanup?.();
     if (c?.seamTimer) { clearTimeout(c.seamTimer); hideReadout(); }
     if (failedParts.length) showFailed([]);
@@ -7578,13 +7599,13 @@ export async function mount(root, backend) {
     dropStep() { history.pop(); renderHistory(); },
     /** The viewport as the user sees it, a PNG in base64 for the agent. */
     capture: () => previewPng(1024).split(',')[1],
-    // The user's own Anthropic key, as the Ask box (Ctrl+K) keeps it.
+    // The AI connection and the user's own key, as the Ask box (Ctrl+K) keeps them.
     ai: {
-      hasKey: async () => !!(send || (backend.aiKey ? await backend.aiKey() : session.get('w3d-anthropic-key'))),
-      keyNote: () => (backend.setAiKey ? 'YOUR ANTHROPIC API KEY · SAVED FOR THIS USER ON THIS COMPUTER, NEVER IN THE FILE' : 'YOUR ANTHROPIC API KEY · KEPT IN THIS TAB ONLY'),
-      sender: async () => { const t = await sender(); if (!t) throw new Error('add an Anthropic API key first'); return t; },
-      async saveKey(k) { if (backend.setAiKey) await backend.setAiKey(k); else session.set('w3d-anthropic-key', k); send = backend.ai ?? null; },
-      async forgetKey() { send = backend.ai ?? null; if (backend.setAiKey) await backend.setAiKey(''); else session.set('w3d-anthropic-key', ''); },
+      hasKey: () => aiReady(),
+      keyNote: () => { const c = aiConn(); return !c.key || !c.model ? 'SET THE AI CONNECTION IN THE ASK BOX (CTRL+K)' : `YOUR ${c.label} KEY · ${backend.setAiKey ? 'SAVED ON THIS COMPUTER ONLY' : 'KEPT IN THIS TAB ONLY'}`; },
+      sender: async () => { const t = await sender(); if (!t) throw new Error(AI_NOT_SET); return t; },
+      saveKey: k => setAiKey(k),
+      forgetKey: () => setAiKey(''),
     },
   });
   // Edge Align's continuity circle and partial dots, drawn over everything.
@@ -20162,7 +20183,7 @@ export async function mount(root, backend) {
   }
   // Preferences: Plasticity's window of settings, by section; each change applies and is kept at once.
   // The bridge settings live with the desktop app and take effect the next time it starts.
-  const PREF_SECTIONS = { navigation: 'NAVIGATION', spaceMouse: 'SPACEMOUSE', appearance: 'APPEARANCE', commands: 'COMMANDS', units: 'UNITS', performance: 'PERFORMANCE', backup: 'BACKUP', network: 'NETWORK', mcp: 'MCP' };
+  const PREF_SECTIONS = { navigation: 'NAVIGATION', spaceMouse: 'SPACEMOUSE', appearance: 'APPEARANCE', commands: 'COMMANDS', units: 'UNITS', performance: 'PERFORMANCE', backup: 'BACKUP', network: 'NETWORK', ai: 'AI', mcp: 'MCP' };
   // Performance: the facets the bodies are drawn with, as last asked of the backend.
   let facetQuality = 1, aoShader = false, zoomBoost = 1, zoomTimer = 0, zoomBusy = false;
   /**
@@ -20956,71 +20977,141 @@ export async function mount(root, backend) {
   // --- AI text commands (Ctrl+K) ------------------------------------------------
   // A sentence becomes one registered tool, started with its preview exactly as if its key had
   // been pressed; Enter or right-click keeps it, Escape drops it. See ai.js.
-  let asking = null, lastAsk = null, send = backend.ai ?? null;
+  let asking = null, lastAsk = null, send = backend.ai ?? null, sendFor = '';
   const session = {
     get: k => { try { return sessionStorage.getItem(k); } catch { return null; } },
     set: (k, v) => { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch { /* storage off */ } },
   };
+  // The connection Preferences › AI (and the Ask box) names: Claude, an OpenAI-compatible API or a
+  // local model (aiProviders.js). Each API has its own key; a local model has none.
+  const aiConn = () => connection(prefs.ai);
+  const aiKeyName = c => (c.id === 'claude' ? 'w3d-anthropic-key' : 'w3d-openai-key');
+  async function aiKey(c = aiConn()) {
+    if (!c.key) return '';
+    return (backend.aiKey ? await backend.aiKey(c.id) : session.get(aiKeyName(c))) || '';
+  }
+  async function setAiKey(k, c = aiConn()) {
+    if (backend.setAiKey) await backend.setAiKey(k, c.id); else session.set(aiKeyName(c), k);
+    if (!backend.ai) send = null;
+  }
+  /** The AI has what it needs: a key where the connection takes one, and a model name. */
+  const aiReady = async (c = aiConn()) => !!backend.ai || (!!c.model && (!c.key || !!(await aiKey(c))));
   async function sender() {
-    if (send) return send;
-    const key = backend.aiKey ? await backend.aiKey() : session.get('w3d-anthropic-key');
-    if (!key) return null;
-    return send = await claude(key);
+    if (backend.ai) return backend.ai;
+    const c = aiConn(), key = await aiKey(c);
+    if ((c.key && !key) || !c.model) return null;
+    const sig = [c.id, c.url, c.model, key].join('|');
+    if (send && sendFor === sig) return send;
+    sendFor = sig;
+    return send = c.id === 'claude' ? await claude(key, c.model) : chatSender({ url: c.url, key, model: c.model });
   }
-  function askMode(mode, note = '') {
-    asking.mode = mode;
-    const input = $('ask-input');
-    input.value = '';
-    input.type = mode === 'key' ? 'password' : 'text';
-    input.placeholder = mode === 'key' ? 'PASTE YOUR ANTHROPIC API KEY' : 'E.G. ROUND THE TOP EDGES BY 4 MM';
-    $('ask-title').textContent = mode === 'key'
-      ? (backend.setAiKey ? 'API KEY · SAVED FOR THIS USER ON THIS COMPUTER' : 'API KEY · KEPT IN THIS TAB ONLY')
-      : `ASK · ${MODEL.toUpperCase()} · ONE COMMAND, PREVIEWED FIRST`;
-    $('ask-out').textContent = note;
-    input.focus();
+  const AI_NOT_SET = 'set the AI connection first';
+  /** Draw the Ask box's connection row and its setup fields from the preferences. */
+  async function showAskConn() {
+    const c = aiConn();
+    $('ask-conn-name').textContent = c.model ? `${c.label} · ${c.model.toUpperCase()}` : c.label;
+    for (const b of $$('[data-askprov]')) b.setAttribute('aria-checked', String(b.dataset.askprov === c.id));
+    $('ask-url-row').hidden = c.id === 'claude';
+    $('ask-key-row').hidden = !c.key;
+    $('ask-url').value = c.url;
+    $('ask-model').value = c.model;
+    $('ask-key').value = '';
+    $('ask-key').placeholder = c.key && await aiKey(c) ? 'SAVED' : (backend.setAiKey ? 'SAVED ON THIS COMPUTER ONLY' : 'KEPT IN THIS TAB ONLY');
   }
+  function askSetup(open, note) {
+    $('ask-setup').hidden = !open;
+    $('ask-conn').setAttribute('aria-expanded', String(open));
+    if (note !== undefined) $('ask-out').textContent = note;
+    if (!open) $('ask-found').textContent = '';
+  }
+  function setAi(key, v) { prefs = setPref(prefs, 'ai', key, v); keepPrefs('ai'); if (!backend.ai) send = null; }
+  $('ask-conn').onclick = () => { askSetup($('ask-setup').hidden); if ($('ask-setup').hidden) $('ask-input').focus(); };
+  for (const b of $$('[data-askprov]')) b.onclick = () => { setAi('provider', b.dataset.askprov); $('ask-found').textContent = ''; $('w3d-ask-models').replaceChildren(); showAskConn(); };
+  $('ask-url').onchange = () => { const c = aiConn(); if (c.id !== 'claude') setAi(`${c.id}Url`, $('ask-url').value); showAskConn(); };
+  $('ask-model').onchange = () => { setAi(`${aiConn().id}Model`, $('ask-model').value); showAskConn(); };
+  $('ask-key').onchange = async () => { const k = $('ask-key').value.trim(); if (k) { await setAiKey(k); $('ask-out').textContent = 'KEY SAVED.'; showAskConn(); } };
+  /** Discover: the local servers that answer (or this API's model list), each model one click. */
+  $('ask-discover').onclick = async () => {
+    const c = aiConn(), out = $('ask-found');
+    if (c.id === 'claude') { out.textContent = 'TYPE THE CLAUDE MODEL NAME.'; return; }
+    out.textContent = 'SEARCHING';
+    const found = c.id === 'local' ? await discover({ extra: c.url }) : [{ name: c.label, url: c.url, models: await listModels({ url: c.url, key: await aiKey(c), timeout: 6000 }) }].filter(f => f.models.length);
+    if (aiConn().id !== c.id) return;
+    $('w3d-ask-models').replaceChildren(...found.flatMap(f => f.models).map(m => Object.assign(document.createElement('option'), { value: m })));
+    if (!found.length) { out.textContent = c.id === 'local' ? 'NO LOCAL MODEL SERVER ANSWERED. START OLLAMA OR LM STUDIO.' : 'NO MODEL LIST CAME BACK. TYPE THE MODEL NAME.'; return; }
+    out.replaceChildren(...found.flatMap(f => f.models.slice(0, 24).map(m => {
+      const b = document.createElement('button');
+      b.textContent = `${f.name} · ${m}`.toUpperCase();
+      b.onclick = () => { if (c.id === 'local') setAi('localUrl', f.url); setAi(`${c.id}Model`, m); showAskConn(); askSetup(false, ''); $('ask-input').focus(); };
+      return b;
+    })));
+  };
+  for (const id of ['ask-url', 'ask-model', 'ask-key']) $(id).addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); $(id).blur(); $('ask-input').focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); askSetup(false); $('ask-input').focus(); }
+  });
   async function openAsk() {
     if (cmd) await finish();
-    asking = { mode: 'prompt', busy: false };
+    asking = { busy: false, stop: null };
     $('ask').hidden = false;
-    askMode(send || (backend.aiKey ? await backend.aiKey() : session.get('w3d-anthropic-key')) ? 'prompt' : 'key');
+    $('ask-input').value = '';
+    $('ask-title').textContent = 'ASK';
+    $('ask-stop').hidden = true;
+    await showAskConn();
+    // First use: the connection comes before the first request.
+    const ready = await aiReady();
+    askSetup(!ready, ready ? '' : 'SET THE AI CONNECTION. CLAUDE AND THE OPENAI API USE YOUR KEY. A LOCAL MODEL USES NO KEY.');
+    $('ask-input').focus();
   }
-  function closeAsk() { asking = null; $('ask').hidden = true; $('ask-input').blur(); }
+  function closeAsk() { asking?.stop?.abort(); asking = null; $('ask').hidden = true; $('ask-input').blur(); }
+  /** Stop the AI: the request ends now. Steps that are complete stay; Undo removes them. */
+  function stopAsk() { asking?.stop?.abort(); }
+  $('ask-stop').onclick = stopAsk;
   /** Ask for `prompt` and start the tool that comes back. Returns { tool, args, text }. */
-  async function ask(prompt) {
+  async function ask(prompt, { signal } = {}) {
     const t = await sender();
-    if (!t) throw new Error('add an Anthropic API key first');
+    if (!t) throw new Error(AI_NOT_SET);
     const described = describe({ bodies: current, curves: curveList, hidden: current.map(b => b.id).filter(id => !org.shows(id)), context: api.context(), toUser });
-    const r = reply(await t(request(prompt, described)));
+    const r = reply(await t(request(prompt, described), { signal }));
+    if (signal?.aborted) throw new DOMException('stopped', 'AbortError');
     lastAsk = { prompt, ...r, started: false };
-    if (r.tool) { await api.run(r.tool, r.args); lastAsk.started = true; }
+    if (r.tool) {
+      await api.run(r.tool, r.args);
+      lastAsk.started = true;
+      // The step this command records is the AI's: History names it AI · <tool>.
+      if (cmd) cmd.by = 'AI';
+    }
     return lastAsk;
   }
   async function submitAsk() {
     const text = $('ask-input').value.trim();
     if (!text || asking.busy) return;
-    if (asking.mode === 'key') {
-      if (backend.setAiKey) await backend.setAiKey(text); else session.set('w3d-anthropic-key', text);
-      send = backend.ai ?? null;
-      return askMode('prompt', 'KEY SAVED. NOW SAY WHAT TO DO.');
-    }
+    if (!(await aiReady())) return askSetup(true, 'SET THE AI CONNECTION FIRST.');
     asking.busy = true;
-    $('ask-out').textContent = 'THINKING';
+    asking.stop = new AbortController();
+    $('ask-stop').hidden = false;
+    askSetup(false, 'THINKING');
+    const mine = asking;
     try {
-      const r = await ask(text);
+      const r = await ask(text, { signal: asking.stop.signal });
+      if (asking !== mine) return;
       if (!r.tool) { $('ask-out').textContent = r.text.toUpperCase(); return; }
       closeAsk();
       toast(`${toolInfo(r.tool)?.label ?? r.tool.toUpperCase()} FROM “${text.toUpperCase()}” · ADJUST, THEN ⏎ TO KEEP`);
     } catch (e) {
-      // A rejected key goes back to asking for one.
-      if (e?.status === 401) { send = backend.ai ?? null; if (backend.setAiKey) await backend.setAiKey(''); else session.set('w3d-anthropic-key', ''); return askMode('key', 'THAT KEY WAS NOT ACCEPTED.'); }
+      if (asking !== mine) return;
+      if (e?.name === 'AbortError' || mine.stop?.signal.aborted) { $('ask-out').textContent = 'STOPPED.'; return; }
+      // A rejected key goes back to the connection fields.
+      if (e?.status === 401) { await setAiKey(''); await showAskConn(); return askSetup(true, 'THE KEY IS NOT CORRECT.'); }
       $('ask-out').textContent = say(e);
-    } finally { if (asking) asking.busy = false; }
+    } finally { if (asking === mine) { asking.busy = false; asking.stop = null; $('ask-stop').hidden = true; } }
   }
   $('ask-input').addEventListener('keydown', e => {
     e.stopPropagation();
     if (e.key === 'Enter') { e.preventDefault(); submitAsk(); }
-    else if (e.key === 'Escape') { e.preventDefault(); closeAsk(); }
+    // Escape stops a request that runs; a second Escape closes the box.
+    else if (e.key === 'Escape') { e.preventDefault(); if (asking?.busy) stopAsk(); else closeAsk(); }
   });
 
   // --- MCP: AI clients through the Witness 3D MCP server (web/mcp, Preferences › MCP) ---------
@@ -21159,6 +21250,7 @@ export async function mount(root, backend) {
     // A registry tool: started as Ask starts it, then kept, or left for the user to confirm.
     const steps = history.length;
     await api.run(name, args);
+    if (cmd) cmd.by = 'MCP';
     if (prefs.mcp.confirm === 'ask') {
       toast(`${toolInfo(name)?.label ?? name.toUpperCase()} FROM AN AI CLIENT · ⏎ TO KEEP, ESC TO DISCARD`);
       while (cmd) await new Promise(r => setTimeout(r, 150));
