@@ -88,3 +88,17 @@ test('faceMark finds a face again after a small move', async () => {
     const moved = { ...body, positions: body.positions.map((v, i) => i % 3 === 2 ? v + 0.1 : v), faceIds: [1, 1, 0, 0] };
     assert.equal(findFace(moved, m), 0);
 });
+
+test('one sheet holds several seams, and a body lists its nodes', () => {
+    const g = new LinkGraph();
+    const a = g.add({ kind: 'edge-align', out: { body: 1 }, ins: [{ body: 2 }], options: { side: 'left' } });
+    // Another edge of the same sheet: kept beside the first; the same edge again replaces it.
+    const b = g.add({ kind: 'edge-align', out: { body: 1 }, ins: [{ body: 3 }], options: { side: 'right' } }, () => true, l => l.options.side !== 'right');
+    assert.equal(g.count, 2);
+    const c = g.add({ kind: 'edge-align', out: { body: 1 }, ins: [{ body: 4 }], options: { side: 'right' } }, () => true, l => l.options.side !== 'right');
+    assert.deepEqual(g.links.map(l => l.id), [a.id, c.id]);
+    g.add({ kind: 'bridge-surface', out: { body: 9 }, ins: [{ body: 1 }, { body: 5 }] });
+    assert.deepEqual(g.nodesOf({ body: 1 }).map(n => [n.link.kind, n.role]), [['edge-align', 'out'], ['edge-align', 'out'], ['bridge-surface', 'in']]);
+    assert.deepEqual(g.nodesOf({ body: 7 }), []);
+    assert.equal(b.id, 2);
+});

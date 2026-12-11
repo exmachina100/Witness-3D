@@ -44,3 +44,67 @@ swings), inflections, and with a reference body the furthest and mean distance t
 Radii come from finite differences, so they read slightly small on tight bends (a r20 cylinder
 sampled all the way round reads 19.88 mm). Distances are to the reference's display facets, so they
 carry its facet tolerance.
+
+## Heal Slivers (2026-12-11)
+
+`heal_slivers { body, width?, heal? }` (LABS: Heal Slivers) finds the faces narrower than `width`
+(0.1 mm unless given; a face's width is its area over half its outline's length, read from the
+display facets) and removes them with Remove Face so the neighbours close over the gap, all together
+when the kernel can and otherwise one at a time. It reports what was removed and what could not be,
+with the kernel's reason. In the app the slivers found are selected so they show before Enter
+removes them. Checked: a 0.05 mm step left on a block by a boolean is found (0.0499 mm wide) and
+healed (8 faces back to 6).
+
+## Quality Gate (2026-12-11)
+
+`quality_gate { bodies?, checks?, shutlines?, keep_outs?, rules? }` (LABS: Quality Gate) runs the
+release checks of AI roadmap stage F and reports each as passed or failed with the face and number
+at fault (`web/src/qualityGate.js`). Not a Plasticity tool; it sits in the LABS family in both
+layouts.
+
+| Check | What is measured | Default rule |
+|---|---|---|
+| draft | every face's angle to the pull direction; faces under the minimum; undercuts (material stands in the way of the pull) | `min_draft_deg` 1, `pull` z up |
+| wall | the thinnest way through a solid, by a ray through the material from each facet | `min_wall_mm` 1 |
+| radius | the tightest radius of each curved face | `min_radius_mm` 0.5 |
+| gap, flush | between two panels: the outlines of their outside faces where they run side by side; gap in the surface, flush across it | `gap_mm` 3.5 ± `gap_tolerance_mm` 0.5, `flush_tolerance_mm` 0.5 |
+| clearance | the closest two bodies come | `min_clearance_mm` 5 |
+
+In the app: LABS › Quality Gate checks the selected bodies, or every body when nothing is
+selected. X, Y and Z set the pull direction. With two bodies selected the pair is measured as a
+shutline when the panels run side by side, as a keep-out when they do not. The faces at fault are
+selected so they show in the viewport, and the rules typed in the dialog are remembered.
+
+Measured on the display facets, so curved faces read a little tight (a radius 8 cylinder reads
+about 7.9) and the wall and clearance numbers are as fine as the facets. Clearance compares each
+body's points with the other's facets, so two edges crossing in mid-air can read a little wide.
+
+### From the command line and in GitHub Actions
+
+```
+node web/mcp/gate.mjs part.step [--rules rules.json] [--json]
+```
+
+opens the STEP file on the browser build's kernel, runs the gate and exits 1 when a check fails
+(2 when it could not run). `rules.json` holds any of the rules above plus, optionally, `checks`,
+`bodies`, `shutlines` and `keep_outs` (bodies are numbered 1, 2, … in the order the file's pieces
+open; `pull` is in the user's axes, z up):
+
+```json
+{ "min_wall_mm": 1.5, "pull": [0, 0, 1], "shutlines": [[1, 2]], "keep_outs": [[1, 3]] }
+```
+
+```
+FAIL wall body 1 face 4: 2 faces on walls under 1 mm; thinnest 0.6 mm at face 4
+PASS clearance body 1 and 2: closest 32 mm (at least 5 wanted)
+FAILED: 1 check
+```
+
+As a workflow step, after `npm ci` in `web/`:
+
+```yaml
+- run: node web/mcp/gate.mjs release/part.step --rules release/rules.json
+```
+
+Not built from stage F: STEP AP242 and USD release exports (the kernel writes AP214 STEP; glTF is
+in Export Mesh).
