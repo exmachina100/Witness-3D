@@ -294,6 +294,8 @@ const ICONS = {
     // Drawing layouts: one view as the camera sees it; a sheet of four views with a title block.
     'drawing-view': `<rect x="3" y="4" width="18" height="16"/><path ${A} d="M8 15l4-7 4 7z"/>`,
     'drawing-sheet': `<rect x="3" y="4" width="18" height="16"/><path d="M3 16h18M12 4v12M3 10h18"/><path ${A} d="M5.5 6.5h4v2h-4zM14.5 12h4v2h-4z"/>`,
+    // Remesh: an uneven triangle patch on the left becoming an even quad grid in accent.
+    remesh: `<path d="M3 5l6 2-2 7-4-3zM9 7l-2 7 5 1M3 11l1 8 3-5"/><path ${A} d="M13 5h8v14h-8zM17 5v14M13 12h8"/>`,
     image: `<rect x="3" y="5" width="18" height="14"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle ${A} cx="16" cy="9" r="1.6"/>`,
     'depth-normal': `<rect x="4" y="8" width="10" height="10"/><path ${A} d="M10 4h10v10h-6"/>`,
     'depth-front': `<rect x="4" y="8" width="10" height="10"/><path ${A} d="M10 4h10v10H10z"/>`,
