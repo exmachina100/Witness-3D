@@ -1,4 +1,4 @@
-// Studio instruments for the Focus layout: parameters as on-screen objects instead of rows of
+// Studio instruments (both layouts, each in its own style via studio.css): parameters as on-screen objects instead of rows of
 // sliders. A lens dial for the camera (focal ring with prime detents, EV ring), a light ball for the
 // key light (drag the sun over the ball, intensity and colour temperature arcs) and a material card
 // for the picked body (roughness, metal, clearcoat, transmission arcs round a swatch). Each one only

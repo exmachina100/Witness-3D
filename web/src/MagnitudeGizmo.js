@@ -137,10 +137,12 @@ export class MagnitudeGizmo extends THREE.Group {
         const now = performance.now(), dt = Math.min(0.033, (now - (this._t || now)) / 1000);
         this._t = now;
         if (!MagnitudeGizmo.feel) { if (this._s !== 1) { this._s = 1; this._sv = 0; this._scaleKnob(); } return; }
-        const target = this.busy ? 0.84 : this.state === 'hover' ? 1.32 : 1;
+        const firm = MagnitudeGizmo.style === 'firm';
+        const target = this.busy ? (firm ? 0.9 : 0.84) : this.state === 'hover' ? (firm ? 1.18 : 1.32) : 1;
         if (Math.abs(this._s - target) < 1e-3 && Math.abs(this._sv) < 1e-2) return;
         // Underdamped (about 0.35 of critical), so a release overshoots once and settles.
-        this._sv += (-(this._s - target) * 420 - this._sv * 14) * dt;
+        // Focus (soft) overshoots once; Classic (firm) is near critical, a click without the bounce.
+        this._sv += (-(this._s - target) * 420 - this._sv * (firm ? 34 : 14)) * dt;
         this._s = Math.max(0.5, this._s + this._sv * dt);
         this._scaleKnob();
     }
@@ -293,6 +295,8 @@ export class MagnitudeGizmo extends THREE.Group {
 /** A typed value: a number, where a trailing '-' negates ("4-" is -4), as in Plasticity. */
 /** Physical feel on or off for every dot (the app turns it on in the Focus layout, off with reduced motion). */
 MagnitudeGizmo.feel = false;
+/** 'soft' (Focus: swells and bounces) or 'firm' (Classic: smaller, no overshoot). */
+MagnitudeGizmo.style = 'firm';
 
 export function typed(text) {
     if (text === '' || text === '-' || text === '.') return undefined;

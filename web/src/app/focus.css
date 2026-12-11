@@ -285,11 +285,11 @@ html[data-layout="focus"] .cmd-dialog .cd-foot [data-id="cd-ok"]:hover { filter:
 html[data-layout="focus"] .cmd-dialog .cd-foot [data-id="cd-ok"]:active { transform: scale(0.97); }
 html[data-layout="focus"] .cmd-dialog .cd-foot [data-id="cd-ok"] kbd { background: none !important; border: 0 !important; box-shadow: none !important; color: inherit; opacity: 0.7; }
 /* Loft's numbered sections: dotted leaders to 01 02 03 at the right of the frame. */
-.fcallouts { display: none; }
-html[data-layout="focus"] .fcallouts { display: block; position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 html[data-layout="focus"] .fco { position: absolute; display: flex; align-items: center; gap: 8px; height: 0; animation: f-hint-in 0.3s ease both; }
 html[data-layout="focus"] .fco i { flex: 1; border-top: 1px dotted var(--muted); }
-html[data-layout="focus"] .fco b { font: 500 10px var(--font-data, monospace); letter-spacing: 0.12em; color: var(--tx, var(--ink)); }
+html[data-layout="focus"] .fco.last i { border-top-style: dotted; }
+html[data-layout="focus"] .fco { gap: 8px; }
+html[data-layout="focus"] .fco b { font: 500 10px var(--font-data, monospace); letter-spacing: 0.12em; color: var(--tx, var(--ink)); padding: 0; border: 0; background: none; }
 html[data-layout="focus"] .fco.last b { color: var(--accent); }
 html[data-layout="focus"] .fco.last i { border-top-color: var(--accent); }
 @keyframes f-hint-in { from { opacity: 0; } }
