@@ -221,6 +221,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "cadmpeg-asm"
+version = "0.6.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "838e21bde14586e0220789357b14c5ba03acb30933bef330e2a9622a54051088"
+dependencies = [
+ "cadmpeg-core",
+ "cadmpeg-ir",
+ "serde",
+ "serde-value",
+]
+
+[[package]]
 name = "cadmpeg-codec-rhino"
 version = "0.6.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -237,6 +249,17 @@ dependencies = [
  "sha1 0.11.0",
  "sha2 0.11.1",
  "tempfile",
+]
+
+[[package]]
+name = "cadmpeg-codec-sat"
+version = "0.6.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e91bdeb35f73b8f074e2c66cae83a929661ea857b76b590d4ef15cef3a951e2"
+dependencies = [
+ "cadmpeg-asm",
+ "cadmpeg-core",
+ "cadmpeg-ir",
 ]
 
 [[package]]
@@ -4343,7 +4366,10 @@ name = "w3d-kernel"
 version = "0.1.0"
 dependencies = [
  "cadmpeg-codec-rhino",
+ "cadmpeg-codec-sat",
  "cadmpeg-codec-step",
+ "cadmpeg-core",
+ "cadmpeg-ir",
  "glam",
  "opencascade",
  "opensubdiv-rs",

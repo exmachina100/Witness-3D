@@ -876,6 +876,11 @@ pub trait Kernel {
         Err(KernelError::Invalid("this kernel cannot read .3dm"))
     }
 
+    /// An ACIS .sat or .sab file as one shape. Kernels without a reader refuse.
+    fn read_sat(&self, _path: &std::path::Path) -> Result<Self::Solid, KernelError> {
+        Err(KernelError::Invalid("this kernel cannot read SAT files"))
+    }
+
     /// Evaluate a Catmull-Clark subdivision surface from a cage.
     /// Returns the refined mesh and bicubic B-spline patches representing the limit surface.
     fn subdivide_cage(&self, cage: &SubdCage, options: &SubdivOptions) -> Result<SubdivResult<Self::Solid>, KernelError>;

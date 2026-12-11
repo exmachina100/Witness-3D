@@ -658,6 +658,22 @@ impl<K: Kernel> Document<K> {
     /// shape kept beside the boolean it took part in).
     pub fn keep_in_last_step(&mut self, solid: K::Solid) -> BodyId { self.add_unrecorded(solid) }
 
+    /// Bodies and curves from another file put into this document (File menu, Recent Files: "Files
+    /// can be dragged into the current session"), as one undoable step. They get new ids, in order.
+    pub fn commit_appended(&mut self, solids: Vec<K::Solid>, curves: Vec<Curve>) -> Result<(Vec<BodyId>, Vec<CurveId>), KernelError> {
+        if solids.is_empty() && curves.is_empty() { return Err(KernelError::NoOp) }
+        for c in &curves { c.check()?; }
+        self.checkpoint();
+        let bodies = solids.into_iter().map(|s| self.add_unrecorded(s)).collect();
+        let curves = curves.into_iter().map(|c| {
+            let id = self.state.next_curve;
+            self.state.next_curve += 1;
+            self.state.curves.insert(id, Rc::new(c));
+            id
+        }).collect();
+        Ok((bodies, curves))
+    }
+
     fn add_unrecorded(&mut self, solid: K::Solid) -> BodyId {
         let id = self.state.next_id;
         self.state.next_id += 1;

@@ -17,7 +17,7 @@ const W3D = [{ name: 'Witness 3D', extensions: ['w3d'] }];
 // STEP, and IGES on the desktop (the browser's OpenCascade build has no IGES).
 const STEP = [{ name: 'STEP', extensions: ['step', 'stp'] }, { name: 'IGES', extensions: ['igs', 'iges'] }];
 // File › Import also reads DXF drawings, as curves (web/src/dxf.js), and PNG and JPEG reference images.
-const IMPORT = [{ name: 'STEP, IGES, DXF, SVG, meshes, images', extensions: ['step', 'stp', 'igs', 'iges', 'dxf', 'svg', 'obj', 'stl', '3mf', 'fbx', 'png', 'jpg', 'jpeg'] }, ...STEP, { name: 'Meshes', extensions: ['obj', 'stl', '3mf', 'fbx'] }, { name: 'SVG', extensions: ['svg'] }, { name: 'DXF', extensions: ['dxf'] }, { name: 'Reference images', extensions: ['png', 'jpg', 'jpeg'] }];
+const IMPORT = [{ name: 'STEP, IGES, 3DM, SAT, DXF, SVG, meshes, images', extensions: ['step', 'stp', 'igs', 'iges', '3dm', 'sat', 'sab', 'dxf', 'svg', 'obj', 'stl', '3mf', 'fbx', 'png', 'jpg', 'jpeg'] }, ...STEP, { name: 'Rhino', extensions: ['3dm'] }, { name: 'ACIS', extensions: ['sat', 'sab'] }, { name: 'Meshes', extensions: ['obj', 'stl', '3mf', 'fbx'] }, { name: 'SVG', extensions: ['svg'] }, { name: 'DXF', extensions: ['dxf'] }, { name: 'Reference images', extensions: ['png', 'jpg', 'jpeg'] }];
 const baseName = p => p.split(/[\\/]/).pop();
 let filePath = null; // where Save writes without asking
 
@@ -181,6 +181,8 @@ const rust = {
     filePath = path;
     return { name: baseName(path), scene };
   },
+  // A recent file dragged into the session: its bodies and curves added to the open document.
+  appendFile: path => tauri.core.invoke('append_file', { path }),
   get filePath() { return filePath; },
   // File › Save As Startup Scene: the scene New File and launch start from, in the app's config folder.
   saveStartupScene: () => tauri.core.invoke('save_startup_scene'),

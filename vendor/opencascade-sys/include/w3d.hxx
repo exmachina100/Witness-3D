@@ -6077,7 +6077,9 @@ inline Handle(Geom_BSplineSurface) w3d_refit(const Handle(Geom_Surface) &surface
   return w3d_refit_fn([&](double u, double v) { return surface->Value(u, v).XYZ(); }, u0, u1, v0, v1, du, dv, su, sv);
 }
 
-// The furthest `b`'s surface strays from `a`'s over `a`'s face `index` (the same parameters on both).
+// The furthest `b`'s surface strays from `a`'s over `a`'s face `index`. Points at the same parameters
+// are compared first; where they differ (an exact rational spline of a cylinder does not run at the
+// angle's pace) the distance is to the nearest point of `b`'s surface, so a same-shape face reads 0.
 inline double w3d_face_deviation(const TopoDS_Shape &a, const TopoDS_Shape &b, int32_t index) {
   TopTools_IndexedMapOfShape ma, mb;
   TopExp::MapShapes(a, TopAbs_FACE, ma);
@@ -6092,7 +6094,13 @@ inline double w3d_face_deviation(const TopoDS_Shape &a, const TopoDS_Shape &b, i
   for (int i = 0; i <= n; i++)
     for (int j = 0; j <= n; j++) {
       double u = u0 + (u1 - u0) * i / n, v = v0 + (v1 - v0) * j / n;
-      worst = std::max(worst, sa.Value(u, v).Distance(sb.Value(u, v)));
+      const gp_Pnt p = sa.Value(u, v);
+      double d = p.Distance(sb.Value(u, v));
+      if (d > 1e-9) {
+        GeomAPI_ProjectPointOnSurf near(p, sb.Surface().Surface());
+        if (near.NbPoints() > 0) d = std::min(d, near.LowerDistance());
+      }
+      worst = std::max(worst, d);
     }
   return worst;
 }
@@ -6143,6 +6151,14 @@ inline TopoDS_Face w3d_face_on(const TopoDS_Face &f, const Handle(Geom_Surface) 
     // The edge's tolerance covers how far its curve now lies from the new surface.
     double off = 0.0;
     ShapeAnalysis_Edge().CheckSameParameter(e, off, 64);
+    if (off > 1e-7 && !BRep_Tool::Degenerated(e)) {
+      // An exact rational spline of a round face runs at another pace than the angle, so the
+      // edge's curve on it is matched to the edge again; else the face meshes off its edges.
+      B.SameParameter(e, false);
+      BRepLib::SameParameter(e, 1e-4);
+      off = 0.0;
+      ShapeAnalysis_Edge().CheckSameParameter(e, off, 64);
+    }
     const double et = std::max(t, off * 1.05);
     B.UpdateEdge(e, et);
     B.UpdateVertex(TopExp::FirstVertex(e), et);

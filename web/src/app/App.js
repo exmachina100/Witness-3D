@@ -20190,6 +20190,13 @@ export async function mount(root, backend) {
     for (const b of menu.querySelectorAll('[data-recent]')) {
       const path = decodeURIComponent(b.dataset.recent);
       b.onclick = () => { closePMenu(); openFile(path); };
+      // Manual, Recent Files: "Files can be dragged into the current session". A drop on the
+      // viewport adds the file's bodies and curves to the open document.
+      if (backend.appendFile) {
+        b.draggable = true;
+        b.ondragstart = e => { e.dataTransfer.setData('application/x-w3d-recent', path); e.dataTransfer.effectAllowed = 'copy'; };
+        b.ondragend = () => closePMenu();
+      }
       // The preview: the file's picture and where it is, beside the menu while the pointer is on its name.
       b.onpointerenter = b.onfocus = () => {
         let pv = menu.querySelector('.pm-preview');
@@ -20690,7 +20697,7 @@ export async function mount(root, backend) {
   scene.add(dropRing);
   canvas.addEventListener('dragover', e => {
     const asset = e.dataTransfer.types.includes('application/x-w3d-asset');
-    if ([...e.dataTransfer.items].some(i => i.kind === 'file') || e.dataTransfer.types.includes('application/x-w3d-material') || asset) e.preventDefault();
+    if ([...e.dataTransfer.items].some(i => i.kind === 'file') || e.dataTransfer.types.includes('application/x-w3d-material') || e.dataTransfer.types.includes('application/x-w3d-recent') || asset) e.preventDefault();
     if (!asset) return;
     const at = assetDropAt(e);
     dropRing.visible = !!at;
@@ -20709,6 +20716,8 @@ export async function mount(root, backend) {
       const at = assetDropAt(e);
       return insertAsset(asset, at?.point ?? null, at?.normal ?? null);
     }
+    const recentPath = e.dataTransfer.getData('application/x-w3d-recent');
+    if (recentPath) { e.preventDefault(); return appendFile(recentPath); }
     const f0 = [...e.dataTransfer.files].find(f => f.name.toLowerCase().endsWith(PACK_EXT));
     if (f0) { e.preventDefault(); return loadAssetPack(f0); }
     const mat = e.dataTransfer.getData('application/x-w3d-material');
@@ -21467,6 +21476,22 @@ export async function mount(root, backend) {
     record(`IMPORT IGES ${file.name.toUpperCase()}`, r.id);
     await showScene(r.scene);
     toast(`IMPORTED ${file.name.toUpperCase()}`);
+  }
+  /** A saved document's bodies and curves added to the open one (a recent file dropped on the viewport). One undo step. */
+  function appendFile(path) {
+    return fileAction(async () => {
+      if (!backend.appendFile) return toast('NOT IN THE BROWSER');
+      if (cmd) await finish();
+      const r = await backend.appendFile(path);
+      const name = path.split(/[\\/]/).pop().toUpperCase();
+      sel.clear();
+      record(`APPEND ${name}`, r.ids[0] ?? null, `${r.ids.length + r.curves.length} OBJECT${r.ids.length + r.curves.length === 1 ? '' : 'S'}`);
+      await showScene(r.scene);
+      if (r.curves.length) await curvesChanged(r.curves);
+      for (const id of r.ids) sel.add({ kind: 'solid', body: id });
+      selectionChanged({ quiet: true });
+      toast(`ADDED ${name}`);
+    });
   }
   /** What the desktop's Import dialog gave: a kernel import done there, or a file's text or bytes to read here. */
   async function importPicked(r) {
