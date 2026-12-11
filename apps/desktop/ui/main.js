@@ -232,6 +232,13 @@ const rust = {
     if (/\.(stl|3mf|fbx|obj|svg)$/i.test(path)) return { bytes: new Uint8Array(await tauri.core.invoke('read_import', { path })), name: baseName(path) };
     return tauri.core.invoke('import_step', { path });
   },
+  // The MCP import and export tools name the file themselves: no dialog.
+  async importPath(path) {
+    if (/\.dxf$/i.test(path)) return { dxf: await tauri.core.invoke('read_dxf', { path }), name: baseName(path) };
+    if (/\.(stl|3mf|fbx|obj|svg)$/i.test(path)) return { bytes: new Uint8Array(await tauri.core.invoke('read_import', { path })), name: baseName(path) };
+    return tauri.core.invoke('import_step', { path });
+  },
+  exportPath: (id, path) => tauri.core.invoke('export_step', { id, path, motion: null, mirror: null }),
   async exportStep(id, { motion = null, mirror = null, name = `body-${id}` } = {}) {
     const path = await tauri.dialog.save({ defaultPath: `witness3d-${name}.step`, filters: STEP });
     if (!path) return null;

@@ -19,10 +19,12 @@ import { FILE_TOOLS } from './labsMcp.js';
 import { MODEL_TOOLS } from './headlessTools.js';
 
 import { readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
+import { MEASURE_DESCRIPTION, MEASURE_SCHEMA, measure } from '../src/measureTool.js';
+import { EXPORT_FORMATS } from '../src/app/mcpLink.js';
 import { createRecorder, readRecipe } from './recipe.js';
 
-export const SERVER_INFO = { name: 'witness-3d', version: '0.2.0' };
+export const SERVER_INFO = { name: 'witness-3d', version: '0.3.0' };
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 /** Tool groups, as Preferences › MCP and `--tools` name them. */
@@ -50,6 +52,51 @@ fileTools.push({
     async run(s) { const list = await s.backend.redo(); s.show(list); return { bodies: list.map(b => b.id) }; },
 });
 
+const EXPORT_EXT = { stp: 'step', igs: 'iges' };
+fileTools.push({
+    name: 'import',
+    description: 'Add a STEP or IGES file (absolute path) to the model as a new body. One undo step. (open_step replaces the model instead. With the app attached, import also reads DXF, SVG, STL, 3MF, FBX and OBJ.)',
+    input_schema: { type: 'object', properties: { path: { type: 'string', description: 'absolute path of the file' } }, required: ['path'] },
+    async run(s, a) {
+        const path = resolve(a.path), bytes = new Uint8Array(await readFile(path));
+        const before = new Set(s.scene.map(b => b.id));
+        let r;
+        if (/\.(step|stp)$/i.test(path)) r = await s.backend.importStepData(bytes);
+        else if (/\.(igs|iges)$/i.test(path)) r = await s.backend.importIGESData(bytes);
+        else throw new Error('headless import reads STEP and IGES; attach the app for DXF, SVG and mesh files');
+        await s.committed(r.scene, 'import', r.id);
+        return { imported: basename(path), made: r.scene.map(b => b.id).filter(id => !before.has(id)) };
+    },
+}, {
+    name: 'export',
+    description: `Write bodies to a file (absolute path). The format comes from format or the extension of path: ${EXPORT_FORMATS.join(', ')}. Without bodies, every body goes in one file.`,
+    input_schema: { type: 'object', properties: { path: { type: 'string' }, format: { type: 'string', enum: EXPORT_FORMATS }, bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids' } }, required: ['path'] },
+    async run(s, a) {
+        const path = resolve(a.path), ext = path.split('.').pop().toLowerCase();
+        const format = EXPORT_EXT[a.format ?? ext] ?? String(a.format ?? ext).toLowerCase();
+        if (!EXPORT_FORMATS.includes(format)) throw new Error(`format must be one of ${EXPORT_FORMATS.join(', ')}; "${format}" is not`);
+        const ids = a.bodies?.length ? a.bodies : s.scene.map(b => b.id);
+        for (const id of ids) if (!s.scene.some(b => b.id === id)) throw new Error(`there is no body ${id}`);
+        if (!ids.length) throw new Error('the model is empty; there is nothing to export');
+        let data, triangles;
+        if (format === 'step' || format === 'iges') data = s.backend.exportData(ids, format);
+        else {
+            const { toObj, toStl, toGlb, to3mf } = await import('../src/meshExport.js');
+            const meshes = (await s.backend.meshBodies(ids, {})).map(m => ({ name: `BODY ${m.id}`, sheet: !!s.scene.find(b => b.id === m.id)?.sheet, positions: m.positions, indices: m.indices }));
+            triangles = meshes.reduce((n, m) => n + m.indices.length / 3, 0);
+            data = { obj: toObj, stl: toStl, glb: toGlb, '3mf': to3mf }[format](meshes);
+        }
+        await writeFile(path, data);
+        return { saved: path, format, bodies: ids, bytes: data.length, ...(triangles !== undefined && { triangles }) };
+    },
+});
+const MEASURE_TOOL = {
+    name: 'measure',
+    description: MEASURE_DESCRIPTION,
+    input_schema: MEASURE_SCHEMA,
+    async run(s, a) { return measure(s.scene.length ? s.scene : (await s.backend.bodies?.()) ?? [], a); },
+};
+
 // The recipe tools need the session's recorder and the other tools: createWitnessMcp fills `run`.
 const RECIPE_TOOLS = [
     {
@@ -67,6 +114,7 @@ const RECIPE_TOOLS = [
 /** The headless tools, each with its group. */
 export const HEADLESS_TOOLS = [
     ...MODEL_TOOLS.map(t => ({ ...t, group: 'model' })),
+    { ...MEASURE_TOOL, group: 'model' },
     ...LABS_TOOLS.filter(t => t.name !== 'describe_model').map(t => ({ ...t, group: t.name === 'undo_last' ? 'model' : 'labs' })),
     ...fileTools.map(t => ({ ...t, group: t.name === 'redo' ? 'model' : 'files' })),
     ...RECIPE_TOOLS.map(t => ({ ...t, group: 'files' })),
@@ -81,6 +129,7 @@ const STATUS_TOOL = {
 const INSTRUCTIONS = `Witness 3D, a CAD modeller with Plasticity's tools. Units are millimetres; coordinates x right, y back, z up.
 Start with describe_model to find body ids and face and edge numbers or refs; check results with describe_model again (and screenshot when the app is attached).
 Attached to the app, each registry tool starts the command as a user would and keeps it (one undo step) unless the app asks the user to confirm; run_command runs any palette command by its id (list_commands).
+measure answers questions about the model (distance, angle, area, volume, size); import and export read and write files by their extension. Attached, organize groups, renames, hides and locks.
 Headless, tools act on the server's own model: open_step or build from primitives, then save_step. save_recipe writes the steps so run_recipe can make the model again.
 LABS surfacing targets: gap 0.001 mm, angle 0.05 deg, G2 0.5 %, fit 0.05 mm; seam_check before and after any surfacing change.`;
 
@@ -163,6 +212,25 @@ export function createWitnessMcp({ backend = null, link = null, groups = GROUPS,
             if (attached()) {
                 const t = link.tools.find(x => x.name === name);
                 if (!t || !allowed(t)) return fail(id, -32602, `no tool called ${name}`);
+                // The app has no file system (a browser page): the server reads and writes the files.
+                try {
+                    if (name === 'import') {
+                        const path = resolve(String(args.path ?? ''));
+                        const data = await readFile(path);
+                        return ok(id, await link.call(name, { path, name: basename(path), data: data.toString('base64') }));
+                    }
+                    if (name === 'export') {
+                        const path = resolve(String(args.path ?? ''));
+                        const r = await link.call(name, { ...args, path });
+                        let j = null;
+                        try { j = JSON.parse(r.content?.[0]?.text); } catch { /* an error text */ }
+                        if (r.isError || typeof j?.base64 !== 'string') return ok(id, r);
+                        const bytes = Buffer.from(j.base64, 'base64');
+                        await writeFile(path, bytes);
+                        delete j.base64;
+                        return ok(id, { content: [{ type: 'text', text: JSON.stringify({ saved: path, bytes: bytes.length, ...j }) }], isError: false });
+                    }
+                } catch (e) { return ok(id, { content: [{ type: 'text', text: String(e?.message ?? e) }], isError: true }); }
                 return ok(id, await link.call(name, args));
             }
             await ready;

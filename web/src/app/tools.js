@@ -409,3 +409,21 @@ export function schema() {
         return { name: t.id, description: t.summary, input_schema: { type: 'object', properties, required, additionalProperties: false } };
     });
 }
+
+/**
+ * How each argument of a call to tool `id` was read, one line each: the setting it went to, or
+ * why it went to none. An AI that gets this with an error sees which answer went to which question.
+ */
+export function argReport(id, args = {}) {
+    const def = schema().find(t => t.name === id);
+    if (!def) return [`there is no tool called "${id}"`];
+    const props = def.input_schema.properties, names = Object.keys(props);
+    const show = v => { const t = JSON.stringify(v); return t.length > 60 ? `${t.slice(0, 57)}...` : t; };
+    const lines = Object.entries(args).map(([k, v]) => (props[k]
+        ? `${k} = ${show(v)}: ${props[k].description ?? 'a setting'}`
+        : `${k} = ${show(v)}: NOT USED, ${id} has no "${k}"`));
+    const missing = (def.input_schema.required ?? []).filter(k => !(k in args));
+    if (missing.length) lines.push(`missing: ${missing.join(', ')}`);
+    if (lines.some(l => /NOT USED|^missing/.test(l))) lines.push(`${id} takes: ${names.join(', ')}`);
+    return lines;
+}

@@ -80,8 +80,10 @@ import { filterFillets } from '../filletFilter.js';
 import { navAction, navHints, orbitMode } from '../navPresets.js';
 import { MagnitudeGizmo, typed } from '../MagnitudeGizmo.js';
 import { CurveHandle, pointAlong } from '../CurveHandle.js';
-import { TOOLS, check, schema, tool as toolInfo, withDefaults } from './tools.js';
-import { MCP_GROUPS, clientConfigs, connectMcp, mcpError, mcpResult } from './mcpLink.js';
+import { TOOLS, argReport, check, schema, tool as toolInfo, withDefaults } from './tools.js';
+import { EXPORT_FORMATS, MCP_GROUPS, clientConfigs, connectMcp, mcpError, mcpResult } from './mcpLink.js';
+import { MEASURE_DESCRIPTION, MEASURE_SCHEMA, itemOf, measure, measureLine } from '../measureTool.js';
+import { ORGANIZE_DESCRIPTION, ORGANIZE_SCHEMA, organisation, organize } from './organizeTool.js';
 import { LABS_TOOLS, labsSession } from '../labsTools.js';
 import { ACTIONS, COMMAND, VIEWPORT, keyFor, keyOf, useKeys } from './keymap.js';
 import { adjacent, edgeLoop, edgeRing, tangentChain, topology } from './edgeLoops.js';
@@ -20431,7 +20433,10 @@ export async function mount(root, backend) {
   const MCP_CLIENTS = [
     ['claudeCode', 'CLAUDE CODE', 'Run in a terminal'],
     ['claudeDesktop', 'CLAUDE DESKTOP', 'Add to claude_desktop_config.json (Settings › Developer › Edit config)'],
-    ['other', 'CURSOR, VS CODE, WINDSURF AND OTHERS', 'Add to the client\'s mcp.json'],
+    ['other', 'CURSOR, WINDSURF, LM STUDIO, CLINE AND OTHERS', 'Add to the client\'s mcp.json'],
+    ['codex', 'CODEX CLI (OPENAI)', 'Add to ~/.codex/config.toml'],
+    ['gemini', 'GEMINI CLI (GOOGLE)', 'Add to ~/.gemini/settings.json'],
+    ['vscode', 'VS CODE (COPILOT)', 'Add to .vscode/mcp.json'],
     ['http', 'OVER HTTP (ANY CLIENT THAT TAKES A URL)', 'Start the server once, then give clients the URL and token'],
   ];
   function mcpConfigs() {
@@ -21006,6 +21011,8 @@ export async function mount(root, backend) {
     return send = c.id === 'claude' ? await claude(key, c.model) : chatSender({ url: c.url, key, model: c.model });
   }
   const AI_NOT_SET = 'set the AI connection first';
+  /** Tools the Ask box offers beside the registry: they read the model and change nothing. */
+  const ASK_READ_TOOLS = [{ name: 'measure', description: `${MEASURE_DESCRIPTION} With no items, it measures the selection.`, input_schema: MEASURE_SCHEMA }];
   /** Draw the Ask box's connection row and its setup fields from the preferences. */
   async function showAskConn() {
     const c = aiConn();
@@ -21073,8 +21080,23 @@ export async function mount(root, backend) {
     const t = await sender();
     if (!t) throw new Error(AI_NOT_SET);
     const described = describe({ bodies: current, curves: curveList, hidden: current.map(b => b.id).filter(id => !org.shows(id)), context: api.context(), toUser });
-    const r = reply(await t(request(prompt, described), { signal }));
-    if (signal?.aborted) throw new DOMException('stopped', 'AbortError');
+    // A question is answered with measure: its result goes back to the model, which then says the
+    // number in a sentence. A modelling tool ends the turns: it starts with its preview.
+    const turns = [], selection = sel.list().map(itemOf).filter(Boolean);
+    let msg = null, measured = null;
+    for (let turn = 0; turn < 4; turn++) {
+      msg = await t(request(prompt, described, { tools: ASK_READ_TOOLS, history: turns }), { signal });
+      if (signal?.aborted) throw new DOMException('stopped', 'AbortError');
+      const call = msg.content.find(b => b.type === 'tool_use');
+      if (call?.name !== 'measure') break;
+      const out = { type: 'tool_result', tool_use_id: call.id };
+      try { measured = measure(current, call.input ?? {}, { selection }); out.content = JSON.stringify(measured); }
+      catch (e) { out.content = String(e?.message ?? e); out.is_error = true; }
+      turns.push({ role: 'assistant', content: msg.content }, { role: 'user', content: [out] });
+    }
+    let r = reply(msg);
+    // The model stopped on measure or said nothing after it: the measured value is the answer.
+    if (r.tool === 'measure' || (!r.tool && measured && (!r.text || r.text === 'No command came back.'))) r = { text: measured ? measureLine(measured) : 'The measurement did not work.' };
     lastAsk = { prompt, ...r, started: false };
     if (r.tool) {
       await api.run(r.tool, r.args);
@@ -21128,6 +21150,10 @@ export async function mount(root, backend) {
     add('model', [
       { name: 'describe_model', description: 'The model as it is now: bodies with their faces and edges (numbers and refs, points in mm, x right, y back, z up), the drawn curves, the selection and the construction plane.', inputSchema: MCP_NO_ARGS },
       ...schema().map(t => ({ name: t.name, description: t.description + kept, inputSchema: t.input_schema })),
+      { name: 'measure', description: `${MEASURE_DESCRIPTION} With no items, it measures the selection.`, inputSchema: MEASURE_SCHEMA },
+      { name: 'organize', description: ORGANIZE_DESCRIPTION, inputSchema: ORGANIZE_SCHEMA },
+      { name: 'import', description: 'Read a file from this computer into the open document, as File › Import does: STEP, IGES, DXF, SVG, STL, 3MF, FBX or OBJ, by its extension. One undo step.', inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'absolute path of the file' } }, required: ['path'] } },
+      { name: 'export', description: `Write bodies to a file on this computer. The format comes from format or the extension of path: ${EXPORT_FORMATS.join(', ')}. Without bodies, every shown body goes in one file.`, inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'absolute path of the file to write' }, format: { type: 'string', enum: EXPORT_FORMATS }, bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids' } }, required: ['path'] } },
       { name: 'undo', description: 'Undo the last step in the history.', inputSchema: MCP_NO_ARGS },
       { name: 'redo', description: 'Redo the last undone step.', inputSchema: MCP_NO_ARGS },
     ]);
@@ -21164,7 +21190,49 @@ export async function mount(root, backend) {
   function mcpModel() {
     const d = describe({ bodies: current, curves: curveList, hidden: current.map(b => b.id).filter(id => !org.shows(id)), context: api.context(), toUser });
     for (const b of d.bodies) { b.faces?.forEach((f, n) => { f.face = n; }); if (Array.isArray(b.edges)) b.edges.forEach((e, n) => { e.edge = n; }); }
+    d.outliner = organisation(org, mcpKnown());
     return d;
+  }
+  const mcpKnown = () => ({ bodies: current.map(b => b.id), curves: curveList.map(c => c.id) });
+  const EXPORT_EXT = { stp: 'step', igs: 'iges' };
+  /** MCP export: the file's bytes for the server to write (base64), or on the desktop a STEP or IGES file written here. */
+  async function mcpExport(args = {}) {
+    const ext = String(args.path ?? '').split('.').pop().toLowerCase();
+    const format = EXPORT_EXT[args.format ?? ext] ?? String(args.format ?? ext).toLowerCase();
+    if (!EXPORT_FORMATS.includes(format)) throw new Error(`format must be one of ${EXPORT_FORMATS.join(', ')}; "${format}" is not`);
+    const ids = args.bodies?.length ? args.bodies : current.map(b => b.id).filter(id => org.shows(id));
+    for (const id of ids) if (!current.some(b => b.id === id)) throw new Error(`there is no body ${id}`);
+    if (!ids.length) throw new Error('there is nothing to export');
+    const b64 = data => { const u = typeof data === 'string' ? new TextEncoder().encode(data) : data; let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(t); };
+    if (format === 'step' || format === 'iges') {
+      if (backend.exportData) return mcpResult({ format, bodies: ids, base64: b64(backend.exportData(ids, format)) });
+      if (!backend.exportPath) throw new Error(`${format} export is not in this build`);
+      if (ids.length !== 1) throw new Error(`the desktop app writes one body for each ${format} file: give one body`);
+      await backend.exportPath(ids[0], args.path);
+      return mcpResult({ format, bodies: ids, saved: args.path });
+    }
+    const made = await backend.meshBodies(ids, {});
+    const look = id => { const m = materials.get(materialOf.get(id)); return m ? { color: m.color, roughness: m.roughness, metalness: m.metalness, opacity: m.opacity, mat: m } : {}; };
+    const meshes = made.map(m => ({ name: label(m.id), ...look(m.id), sheet: !!current.find(b => b.id === m.id)?.sheet, positions: m.positions, indices: m.indices }));
+    if (format === 'glb') await Promise.all(meshes.map(m => loadScanBytes(m.mat?.scan)));
+    const data = { obj: toObj, stl: toStl, glb: toGlb, '3mf': to3mf }[format](meshes);
+    return mcpResult({ format, bodies: ids, triangles: meshes.reduce((n, m) => n + m.indices.length / 3, 0), base64: b64(data) });
+  }
+  /** MCP import: the file the server read (name and base64 bytes), or on the desktop the path itself. */
+  async function mcpImport(args = {}, before) {
+    const name = String(args.name ?? args.path ?? '').split(/[\\/]/).pop();
+    if (!/\.(step|stp|igs|iges|dxf|svg|stl|3mf|fbx|obj)$/i.test(name)) throw new Error(`${name || 'that file'} is not a type that Import reads: STEP, IGES, DXF, SVG, STL, 3MF, FBX, OBJ`);
+    if (cmd) await finish();
+    const steps = history.length;
+    stepBy = 'MCP';
+    try {
+      if (backend.importPath && args.path) await importPicked(await backend.importPath(args.path));
+      else {
+        if (typeof args.data !== 'string') throw new Error('the file did not arrive; the MCP server reads it and sends it');
+        await importFile(new File([Uint8Array.from(atob(args.data), ch => ch.charCodeAt(0))], name));
+      }
+    } finally { stepBy = null; }
+    return mcpResult({ imported: name, steps: history.length - steps, ...mcpSummary(before) });
   }
   const mcpSummary = before => ({ bodies: current.map(b => b.id), made: current.map(b => b.id).filter(id => !before.has(id)), curves: curveList.length, history: history.length });
   /** MCP render_shot: set the look, wait for the frame (or the samples), return the PNG, put the view back. */
@@ -21210,6 +21278,17 @@ export async function mount(root, backend) {
     if (!mcpTools().some(t => t.name === name)) throw new Error(`${name} is switched off in Preferences › MCP`);
     const before = new Set(current.map(b => b.id));
     if (name === 'describe_model') return mcpResult(mcpModel());
+    if (name === 'measure') return mcpResult(measure(current, args, { selection: sel.list().map(itemOf).filter(Boolean) }));
+    if (name === 'organize') {
+      let out = null;
+      stepBy = 'MCP';
+      try { orgOp(String(args.action).toUpperCase(), () => { out = organize(org, args, mcpKnown()); }); } finally { stepBy = null; }
+      organised();
+      renderOutliner();
+      return mcpResult(out);
+    }
+    if (name === 'export') return mcpExport(args);
+    if (name === 'import') return mcpImport(args, before);
     if (name === 'undo' || name === 'redo') { await doAction(name); return mcpResult(mcpSummary(before)); }
     if (name === 'select') { api.select(args.items ?? []); return mcpResult({ selection: api.context() }); }
     if (name === 'set_view') { setView(args.view, { animate: false }); return mcpResult({ view: args.view }); }
@@ -21234,7 +21313,12 @@ export async function mount(root, backend) {
     if (name === 'screenshot') return mcpResult({ width: renderer.domElement.width, height: renderer.domElement.height }, previewPng(Math.max(128, Math.min(1600, args.size ?? 768))));
     if (name === 'list_commands') return mcpResult(ENTRIES.map(e => ({ id: e.action, name: e.label })));
     if (name === 'run_command') {
-      if (!ENTRIES.some(e => e.action === args.id)) throw new Error(`no palette command ${args.id}; see list_commands`);
+      if (!ENTRIES.some(e => e.action === args.id)) {
+        // The commands most like the id that was sent, so the next call can be right.
+        const want = String(args.id ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+        const near = ENTRIES.map(e => { const hay = `${e.action} ${e.label}`.toLowerCase(); return [want.reduce((n, w) => n + (hay.includes(w) ? 2 : w.length > 3 && hay.includes(w.slice(0, 3)) ? 1 : 0), 0), e]; }).filter(([n]) => n).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([, e]) => `${e.action} (${e.label})`);
+        throw new Error(`no palette command "${args.id}". ${near.length ? `Nearest: ${near.join(', ')}` : 'See list_commands'}`);
+      }
       if (cmd) await finish();
       await doAction(args.id);
       return mcpResult({ running: cmd?.id ?? null, ...mcpSummary(before) });
@@ -21249,13 +21333,15 @@ export async function mount(root, backend) {
     }
     // A registry tool: started as Ask starts it, then kept, or left for the user to confirm.
     const steps = history.length;
-    await api.run(name, args);
+    // An error says how each argument was read: which answer went to which question.
+    const readAs = () => `. Arguments as read: ${argReport(name, args).join('; ')}`;
+    try { await api.run(name, args); } catch (e) { throw new Error(`${name}: ${e?.message ?? e}${readAs()}`); }
     if (cmd) cmd.by = 'MCP';
     if (prefs.mcp.confirm === 'ask') {
       toast(`${toolInfo(name)?.label ?? name.toUpperCase()} FROM AN AI CLIENT · ⏎ TO KEEP, ESC TO DISCARD`);
       while (cmd) await new Promise(r => setTimeout(r, 150));
     } else if (cmd) await finish();
-    if (cmd) { const id = cmd.id; abort(); throw new Error(`${id} could not finish with those arguments; nothing changed`); }
+    if (cmd) { const id = cmd.id; abort(); throw new Error(`${id} could not finish with those arguments; nothing changed${readAs()}`); }
     return mcpResult({ kept: history.length > steps, ...mcpSummary(before) });
   }
   /** Start, stop or refresh the link as Preferences › MCP says. */
@@ -21540,6 +21626,10 @@ export async function mount(root, backend) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    await importFile(file);
+  });
+  /** Import one picked file by its extension (File › Import, and the MCP import tool). */
+  async function importFile(file) {
     if (/\.(png|jpe?g)$/i.test(file.name)) return importImage(file, file.name);
     if (/\.(step|stp)$/i.test(file.name)) return importStepData(file);
     if (/\.(igs|iges)$/i.test(file.name)) return importIGESData(file);
@@ -21549,7 +21639,7 @@ export async function mount(root, backend) {
     if (/\.fbx$/i.test(file.name)) return importMeshes(await readFbx(await file.arrayBuffer()), file.name);
     if (/\.svg$/i.test(file.name)) return importSvg(await file.text(), file.name);
     await importDxf(await file.text(), file.name);
-  });
+  }
 
   // Import button was removed from top bar - handled via P-Menu / palette instead
 
