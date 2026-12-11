@@ -89,6 +89,15 @@ satisfy, sides }`, and its recipe runs the command's own steps again on the newe
 curve cut at its corners, gaps bridged, five sides or more as patches round a centre, Quad sided,
 profile guides, which are extra curve inputs after the sides), then replaces the sheet in place.
 
+## Thicken Face adopts the live link (2026-12-11)
+
+Thicken with faces picked (Thicken Face) makes a new solid and leaves the body the faces are on, so
+it can follow that body. With LIVE on (L, the chip shows only while faces are picked) the solid is
+linked to the body: any edit of the body finds the faces again by where they lie (`faceMark`) and
+makes the solid again in place (`remakeInto`), one undo step. A whole sheet thickened becomes the
+solid itself, so there is nothing left to follow and L says so. Beyond Plasticity; off by default.
+
+
 ## Extend Sheet up to a body adopts the live link (2026-12-11)
 
 Extend Sheet with a body to reach (Ctrl+click) has a LIVE chip (L). With it on, and Modify on, the
