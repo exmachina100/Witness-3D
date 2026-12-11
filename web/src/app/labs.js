@@ -28,7 +28,7 @@ export const LABS_KEYS = {
     'seam-check': [['CLICK', 'ADD AN EDGE'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
     'surface-check': [['CLICK', 'A FACE, OR A BODY TO MEASURE AGAINST'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
     'heal-slivers': [['ENTER', 'REMOVE THE SLIVERS'], ['ESC', 'CANCEL']],
-    'quality-gate': [['X', 'PULL ALONG X'], ['Y', 'PULL ALONG Y'], ['Z', 'PULL ALONG Z'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
+    'quality-gate': [['X', 'PULL X'], ['Y', 'PULL Y'], ['Z', 'PULL Z'], ['ENTER', 'DONE'], ['ESC', 'DONE']],
     'seam-solver': [['TAB', 'CONTINUITY'], ['ENTER', 'KEEP AND MEASURE'], ['ESC', 'CANCEL']],
     'g3-blend': [['TAB', 'CONTINUITY'], ['ENTER', 'KEEP AND MEASURE'], ['ESC', 'CANCEL']],
     'class-a-fit': [['ENTER', 'KEEP THE PATCH'], ['ESC', 'CANCEL']],
@@ -68,17 +68,17 @@ export const LABS_PANELS = `
       <div class="sf-rows" data-id="hs-rows" role="list" aria-label="Slivers found"></div>
     </div>
     <div class="sec" data-panel="quality-gate" hidden>
-      <span class="hint" data-id="qg-hint">CHECKS THE SELECTED BODIES, OR EVERY BODY</span>
-      <div class="seg" role="group" aria-label="Pull direction"><button data-qgpull="x" aria-pressed="false" title="The tool pulls off along X (X)">X</button><button data-qgpull="y" aria-pressed="false" title="The tool pulls off along Y (Y)">Y</button><button data-qgpull="z" aria-pressed="true" title="The tool pulls off along Z (Z)">Z</button></div>
+      <span class="hint" data-id="qg-hint">SELECT BODIES, OR CHECK ALL</span>
+      <div class="seg" role="group" aria-label="Pull direction"><button data-qgpull="x" aria-pressed="false" title="Pull direction X (X)">X</button><button data-qgpull="y" aria-pressed="false" title="Pull direction Y (Y)">Y</button><button data-qgpull="z" aria-pressed="true" title="Pull direction Z (Z)">Z</button></div>
       <div class="sf-rows" data-id="qg-rows" role="list" aria-label="Checks"></div>
-      <details class="advanced"><summary title="The limits each check is held to">RULES</summary>
-        <div class="field" title="Faces closer than this to the pull direction fail"><label for="w3d-qg-draft">MIN DRAFT °</label><input id="w3d-qg-draft" data-id="qg-draft" type="number" step="0.5" min="0" value="${GATE_RULES.min_draft_deg}"></div>
-        <div class="field" title="The thinnest wall a solid may have (mm)"><label for="w3d-qg-wall">MIN WALL</label><input id="w3d-qg-wall" data-id="qg-wall" type="number" step="0.1" min="0" value="${GATE_RULES.min_wall_mm}"></div>
-        <div class="field" title="The tightest radius a curved face may have (mm)"><label for="w3d-qg-radius">MIN RADIUS</label><input id="w3d-qg-radius" data-id="qg-radius" type="number" step="0.1" min="0" value="${GATE_RULES.min_radius_mm}"></div>
-        <div class="field" title="With two panels selected side by side: the gap wanted between them (mm)"><label for="w3d-qg-gap">GAP</label><input id="w3d-qg-gap" data-id="qg-gap" type="number" step="0.1" min="0" value="${GATE_RULES.gap_mm}"></div>
-        <div class="field" title="How far the gap may be off (mm)"><label for="w3d-qg-gaptol">GAP ±</label><input id="w3d-qg-gaptol" data-id="qg-gaptol" type="number" step="0.1" min="0" value="${GATE_RULES.gap_tolerance_mm}"></div>
-        <div class="field" title="How far one panel may stand proud of the other (mm)"><label for="w3d-qg-flush">FLUSH ±</label><input id="w3d-qg-flush" data-id="qg-flush" type="number" step="0.1" min="0" value="${GATE_RULES.flush_tolerance_mm}"></div>
-        <div class="field" title="With two bodies selected that are not side by side: the closest they may come (mm)"><label for="w3d-qg-clear">CLEARANCE</label><input id="w3d-qg-clear" data-id="qg-clear" type="number" step="0.5" min="0" value="${GATE_RULES.min_clearance_mm}"></div>
+      <details class="advanced"><summary title="The limit for each check">RULES</summary>
+        <div class="field" title="Minimum draft angle"><label for="w3d-qg-draft">MIN DRAFT °</label><input id="w3d-qg-draft" data-id="qg-draft" type="number" step="0.5" min="0" value="${GATE_RULES.min_draft_deg}"></div>
+        <div class="field" title="Minimum wall thickness (mm)"><label for="w3d-qg-wall">MIN WALL</label><input id="w3d-qg-wall" data-id="qg-wall" type="number" step="0.1" min="0" value="${GATE_RULES.min_wall_mm}"></div>
+        <div class="field" title="Minimum radius (mm)"><label for="w3d-qg-radius">MIN RADIUS</label><input id="w3d-qg-radius" data-id="qg-radius" type="number" step="0.1" min="0" value="${GATE_RULES.min_radius_mm}"></div>
+        <div class="field" title="Nominal gap between two panels (mm)"><label for="w3d-qg-gap">GAP</label><input id="w3d-qg-gap" data-id="qg-gap" type="number" step="0.1" min="0" value="${GATE_RULES.gap_mm}"></div>
+        <div class="field" title="Gap tolerance (mm)"><label for="w3d-qg-gaptol">GAP ±</label><input id="w3d-qg-gaptol" data-id="qg-gaptol" type="number" step="0.1" min="0" value="${GATE_RULES.gap_tolerance_mm}"></div>
+        <div class="field" title="Flush tolerance (mm)"><label for="w3d-qg-flush">FLUSH ±</label><input id="w3d-qg-flush" data-id="qg-flush" type="number" step="0.1" min="0" value="${GATE_RULES.flush_tolerance_mm}"></div>
+        <div class="field" title="Minimum distance between two bodies (mm)"><label for="w3d-qg-clear">CLEARANCE</label><input id="w3d-qg-clear" data-id="qg-clear" type="number" step="0.5" min="0" value="${GATE_RULES.min_clearance_mm}"></div>
       </details>
     </div>
     <div class="sec" data-panel="class-a-fit" hidden>
@@ -408,7 +408,7 @@ export function createLabs(ctx) {
         const buttons = () => { for (const btn of document.querySelectorAll('[data-qgpull]')) btn.setAttribute('aria-pressed', String(btn.dataset.qgpull === c.pull)); };
         c.run = async () => {
             const mine = ++c.sent, rules = { pull: PULL[c.pull] };
-            for (const [id, k] of Object.entries(FIELDS)) { const v = +$(id).value; if (!(v >= 0)) { $('qg-hint').textContent = 'TYPE NUMBERS OF 0 OR MORE'; return; } rules[k] = v; }
+            for (const [id, k] of Object.entries(FIELDS)) { const v = +$(id).value; if (!(v >= 0)) { $('qg-hint').textContent = 'TYPE 0 OR MORE'; return; } rules[k] = v; }
             try { localStorage.setItem('w3d-gate-rules', JSON.stringify({ ...rules, pull: undefined, pull_axis: c.pull })); } catch { /* not kept */ }
             buttons();
             $('qg-hint').textContent = 'CHECKING…';
@@ -421,8 +421,12 @@ export function createLabs(ctx) {
                 ctx.sel.clear();
                 for (const k of r.checks) if (k.ok === false && k.face !== null && k.check !== 'clearance') ctx.sel.add({ kind: 'face', body: k.body, n: k.face });
                 ctx.selectionChanged?.({ quiet: true });
-                $('qg-rows').innerHTML = r.checks.map(k => `<div class="sf-row" role="listitem" title="${ctx.label(k.body)}${k.other !== undefined ? ` AND ${ctx.label(k.other)}` : ''}"><span>${NAME[k.check]} · ${ctx.label(k.body)}</span><b${k.ok === false ? ' class="bad"' : ''}>${k.text.toUpperCase().replace(/FACE (\d+)/g, (_, n) => `FACE ${+n + 1}`)}${k.ok === null ? '' : k.ok ? ' ✓' : ' ✗'}</b></div>`).join('');
-                $('qg-hint').textContent = r.ok ? `PASSED · ${r.checks.filter(k => k.ok).length} CHECKS` : `${r.failed} CHECK${r.failed === 1 ? '' : 'S'} FAILED · THE FACES AT FAULT ARE SELECTED`;
+                // Short values in the rows; the full sentence is the tooltip.
+                const short = k => k.value === null ? '—'
+                    : k.check === 'draft' ? (k.undercut ? `${k.undercut} UNDERCUT` : k.low ? `${k.low} < ${k.limit}°` : `≥ ${k.limit}°`)
+                    : `${k.value} mm`;
+                $('qg-rows').innerHTML = r.checks.map(k => `<div class="sf-row" role="listitem" title="${k.text[0].toUpperCase()}${k.text.slice(1).replace(/face (\d+)/g, (_, n) => `face ${+n + 1}`)}."><span>${NAME[k.check]} · ${ctx.label(k.body)}${k.other !== undefined ? ` + ${ctx.label(k.other)}` : ''}</span><b${k.ok === false ? ' class="bad"' : ''}>${short(k)}${k.ok === null ? '' : k.ok ? ' ✓' : ' ✗'}</b></div>`).join('');
+                $('qg-hint').textContent = r.ok ? 'PASSED' : `${r.failed} FAILED`;
                 ctx.setState('updated');
                 ctx.setHud(`QUALITY GATE · ${r.ok ? 'PASSED' : `${r.failed} FAILED`}`);
             } catch (e) { if (ctx.current() === c) { $('qg-rows').innerHTML = ''; ctx.setState('failed'); ctx.toast(ctx.say(e)); } }
