@@ -1,6 +1,6 @@
 # LABS tools for AI agents
 
-The LABS surfacing tools (Seam Check, Seam Solver, G3 Blend, Class-A Fit, Patch Layout) are one
+The LABS surfacing tools (Seam Check, Surface Check, Seam Solver, G3 Blend, Class-A Fit, Patch Layout) are one
 registry, `web/src/labsTools.js`, used three ways:
 
 1. **Surfacing Agent in the app** (LABS rail, last icon). Type a request; Claude works through it with
@@ -33,3 +33,14 @@ Claude Desktop (`claude_desktop_config.json`):
 Tools: `open_step`, `describe_model`, `seam_check`, `seam_solve`, `g3_blend`, `class_a_fit`,
 `patch_layout`, `undo_last`, `save_step`. Every tool returns measured numbers as JSON. Paths are
 absolute. `undo_last` only undoes steps made since the file was opened.
+
+## Surface Check (2026-12-11)
+
+`surface_check { body, face, reference? }` (LABS rail and tray: Surface Check) measures one face on a
+41 × 41 grid and changes nothing: curvature zones (% flat, convex, concave, saddle, single-curved),
+the tightest radius, highlight smoothness (the biggest change in the normal's turn from one step to
+the next, target 1° or less; a crease or flat spot shows here), ripples (how often the turn rate
+swings), inflections, and with a reference body the furthest and mean distance to its facets.
+Radii come from finite differences, so they read slightly small on tight bends (a r20 cylinder
+sampled all the way round reads 19.88 mm). Distances are to the reference's display facets, so they
+carry its facet tolerance.

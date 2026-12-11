@@ -33,3 +33,16 @@ export function materialFor(THREE,preset,overrides={}, {bakedUV=false}={}){
  return {mat,maps};
 }
 export function disposeMaterial(bundle){bundle?.mat.dispose();bundle?.maps.forEach(t=>t.dispose());}
+/**
+ * The editor's values put straight onto a material that `materialFor` made, with no new maps or
+ * geometry: what a slider shows while it is being dragged.
+ */
+export function tuneMaterial(THREE,mat,preset,overrides={}){
+ const p=newMaterial(1,{...preset,...overrides}),sc=p.scanSet??scanOf(p.scan);
+ mat.color.set(p.color);if(sc)mat.color.multiplyScalar(scanGain(sc));
+ mat.roughness=p.roughness;mat.metalness=p.metalness;mat.clearcoat=p.clearcoat;
+ // Turning transmission or clearcoat on from zero changes the shader, so it is rebuilt then.
+ if((mat.transmission>0)!==(p.transmission>0))mat.needsUpdate=true;
+ mat.transmission=p.transmission;
+ return mat;
+}
