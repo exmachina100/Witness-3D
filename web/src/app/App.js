@@ -20047,7 +20047,20 @@ export async function mount(root, backend) {
 
   // P-Menu: the file menu under the app's name (Plasticity's P at the top left).
   let recent = store.get('w3d-recent', []);
-  const remember = path => { if (!path) return; recent = [path, ...recent.filter(p => p !== path)].slice(0, 8); store.set('w3d-recent', recent); };
+  // Plasticity's Recent Files: "Hovering shows a preview with thumbnails". A small picture of the
+  // model is kept for each recent file when it is opened or saved here.
+  let recentThumbs = store.get('w3d-recent-thumbs', {});
+  const remember = path => {
+    if (!path) return;
+    recent = [path, ...recent.filter(p => p !== path)].slice(0, 8);
+    store.set('w3d-recent', recent);
+    try {
+      const shot = assetThumb(current.map(b => b.id).filter(id => org.shows(id)), 160);
+      if (shot) recentThumbs[path] = shot;
+      recentThumbs = Object.fromEntries(Object.entries(recentThumbs).filter(([k]) => recent.includes(k)));
+      store.set('w3d-recent-thumbs', recentThumbs);
+    } catch { /* no picture: the name still lists */ }
+  };
   const P_NEEDS = { 'file:new': 'newDocument', 'file:open': 'open', 'import:step': 'importStep', 'file:save': 'save', 'file:save-as': 'saveAs', 'file:save-version': 'saveVersion', 'file:save-startup': 'saveStartupScene', 'asset:insert': 'listAssets', 'app:quit': 'quit' };
   function openPMenu() {
     const menu = $('pmenu');
@@ -20063,7 +20076,22 @@ export async function mount(root, backend) {
     menu.hidden = false;
     $('pmenu-open').setAttribute('aria-expanded', 'true');
     for (const b of menu.querySelectorAll('[data-pm]')) b.onclick = () => { closePMenu(); doAction(b.dataset.pm); };
-    for (const b of menu.querySelectorAll('[data-recent]')) b.onclick = () => { closePMenu(); openFile(decodeURIComponent(b.dataset.recent)); };
+    for (const b of menu.querySelectorAll('[data-recent]')) {
+      const path = decodeURIComponent(b.dataset.recent);
+      b.onclick = () => { closePMenu(); openFile(path); };
+      // The preview: the file's picture and where it is, beside the menu while the pointer is on its name.
+      b.onpointerenter = b.onfocus = () => {
+        let pv = menu.querySelector('.pm-preview');
+        if (!pv) { pv = document.createElement('div'); pv.className = 'pm-preview'; menu.append(pv); }
+        pv.replaceChildren();
+        if (recentThumbs[path]) { const img = document.createElement('img'); img.src = recentThumbs[path]; img.alt = ''; pv.append(img); }
+        else { const none = document.createElement('div'); none.className = 'pm-noshot'; none.textContent = 'NO PREVIEW'; pv.append(none); }
+        const where = document.createElement('span'); where.textContent = path; pv.append(where);
+        pv.style.top = `${b.offsetTop}px`;
+        pv.hidden = false;
+      };
+      b.onpointerleave = b.onblur = () => { const pv = menu.querySelector('.pm-preview'); if (pv) pv.hidden = true; };
+    }
     const v = backend.version ? backend.version() : Promise.resolve(null);
     v.then(n => { const el = $('pm-version'); if (el) el.textContent = `WITNESS 3D ${n ? `V${n}` : '· BROWSER'}`; }, () => {});
   }

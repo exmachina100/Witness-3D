@@ -104,8 +104,12 @@ their rows rest on the 2026-11-24 reading until re-read.
   - Import SVG (the manual's Import table lists SVG): paths, lines, polylines, polygons, rectangles,
     circles and ellipses come in as curves on the XY plane, in the drawing's real size, with group
     and shape transforms. Text, images and use are not read and the message says how many.
+  - Recent Files preview ("Hovering shows a preview with thumbnails"): the P-Menu shows a picture
+    of the file and its path beside the name while the pointer is on it. The picture is made when
+    the file is opened or saved here; a file from before this has no picture yet. Look of
+    Plasticity's preview is unknown (inferred). Drag of a recent file into the session: not done.
   - Still differing from that re-read: the View Cube (ours is an axis ball without faces, edges
-    and corners), Recent Files previews, import of STL / FBX / 3MF / SAT / 3dm,
+    and corners), import of STL / FBX / 3MF / SAT / 3dm,
     Create Instance on a group, Viewport: Toggle Meshes.
 
 ## 1. Sketching and primitive tools

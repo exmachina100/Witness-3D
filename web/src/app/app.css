@@ -505,6 +505,14 @@ input[type="range"] { accent-color: var(--accent); }
 .pmenu button:hover:not(:disabled) { background: var(--ink); color: var(--on-accent); }
 .pmenu button:disabled { color: var(--dim); }
 .pmenu kbd { font: inherit; opacity: 0.6; }
+/* Recent Files: the preview beside the menu while the pointer is on a file's name. */
+.pmenu .pm-preview { position: absolute; left: calc(100% + 6px); width: 176px; padding: 8px; display: grid; gap: 6px; background: var(--raised); border: 1px solid var(--rule); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.pmenu .pm-preview[hidden] { display: none; }
+.pmenu .pm-preview img { width: 160px; height: 160px; display: block; }
+.pmenu .pm-preview .pm-noshot { width: 160px; height: 60px; display: grid; place-items: center; color: var(--dim); border: 1px dashed var(--rule); }
+.pmenu .pm-preview span { color: var(--dim); font-size: 10px; overflow-wrap: anywhere; }
+html[data-layout="focus"] .pmenu .pm-preview { border-radius: 12px; }
+html[data-layout="focus"] .pmenu .pm-preview img { border-radius: 8px; }
 .pmenu .pm-title, .pmenu .pm-none { padding: 8px 14px 4px; color: var(--muted); font-size: 10px; }
 .pmenu hr { border: 0; border-top: 1px solid var(--rule-soft); margin: 4px 0; }
 .prefs { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 32px)); height: min(460px, calc(100vh - 96px)); display: flex; flex-direction: column; z-index: 21; background: var(--raised); border: 1px solid var(--rule); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); font-size: 11px; }
