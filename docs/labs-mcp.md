@@ -108,3 +108,25 @@ As a workflow step, after `npm ci` in `web/`:
 
 Not built from stage F: STEP AP242 and USD release exports (the kernel writes AP214 STEP; glTF is
 in Export Mesh).
+
+## Rib and Boss (2026-12-11)
+
+AI roadmap stage G (part engineering on the B-side), first part. Not Plasticity tools; LABS only,
+in both layouts. Browser build and headless server; the desktop build says they are not in it yet.
+
+- **Rib** (`rib { body, from, to, wall, pull?, thickness?, draft? }`): click two points on the
+  inside wall. The rib stands HEIGHT above the first point, along the wall's normal there, and
+  grows down to the wall, so it follows a curved wall and never shows on the other side. Root
+  thickness 0.6 × WALL, all four sides drafted (default 1°).
+- **Boss** (`boss { body, at, hole, wall, pull?, outer?, draft? }`): click one point. A drafted
+  tube with wall 0.6 × WALL at the root and a drafted hole that stops at the part's wall.
+
+Both refuse a feature that the draft makes thinner than 0.4 mm at its top. A rib and a boss made
+with the defaults pass the Quality Gate's draft, wall and radius checks (`web/src/partFeatures.js`,
+tests in `web/test/partFeatures.test.js`).
+
+The Quality Gate now reads the draft of round faces from the surface itself when the facets read
+low, and allows 0.02° (or 5% of the minimum) for facet precision.
+
+Shell from an A-surface is Plasticity's Thicken, which is already in the app. Not built from
+stage G: locator pins, snap fits, hems, and the root fillet on ribs.
