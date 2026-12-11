@@ -80,3 +80,12 @@ test('the camera key follows orbiting, zooming and resizing', async () => {
     c.fov = 30; c.updateProjectionMatrix();
     assert.notEqual(cameraKey(c, 800, 600), moved);
 });
+
+test('the stage key light starts as Witness Studio\'s (3, 6, 4) white light and warms with kelvin', async () => {
+    const { KEY_DEFAULTS, keyColor } = await import('../src/app/viewportRender.js');
+    const { sunPosition } = await import('../src/app/studio/instrument-math.js');
+    const p = sunPosition(KEY_DEFAULTS.azimuth, KEY_DEFAULTS.elevation, Math.hypot(3, 6, 4));
+    for (const [i, v] of [3, 6, 4].entries()) assert.ok(Math.abs(p[i] - v) < 0.02, `${p}`);
+    assert.equal(keyColor(KEY_DEFAULTS.kelvin), '#ffffff');
+    assert.match(keyColor(3200), /^#ff[0-9a-f]{4}$/);
+});

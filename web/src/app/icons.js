@@ -324,6 +324,14 @@ const ICONS = {
     'env-sunset': `<path d="M3 17h18M7 21h10"/><path ${A} d="M7 17a5 5 0 0 1 10 0"/><path ${A} d="M12 6v3M5 9.5l2 2M19 9.5l-2 2"/>`,
     // Decal: a label laid on a surface, one corner peeling up, an image mark on it.
     decal: `<path d="M3 17l4-12h14l-4 12z"/><path ${A} d="M8 13l2-3 2 2 2-3 2 4"/><path d="M17 17l1.5 3.5L21 17"/>`,
+    // Instruments (viewport, Rendered and Path traced). Lens: the dial's rings round the glass, a tick at the set focal length.
+    'inst-lens': `<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path ${A} d="M12 3.5a8.5 8.5 0 0 1 7.4 4.3M18 6l1.6 1.9"/>`,
+    // Light: the ball with the sun dragged over it.
+    'inst-light': `<circle cx="12" cy="13" r="7"/><path d="M7.5 16.5a6 6 0 0 0 9 0"/><circle ${A} cx="15.5" cy="8.5" r="2.2"/><path ${A} d="M15.5 3.5v1.2M20 8.5h-1.2M18.7 5.3l-.9.9"/>`,
+    // Material: the swatch with its value arcs.
+    'inst-material': `<circle cx="12" cy="14" r="4.5"/><path ${A} d="M4.5 12a7.5 7.5 0 0 1 15 0"/><path d="M7.5 11a4.5 4.5 0 0 1 9-1"/>`,
+    // Reset: an arrow turning back to the start.
+    'reset': `<path d="M5 12a7 7 0 1 0 2.2-5.1"/><path class="ac" d="M4 4v4.5h4.5"/>`,
     'cam-save': `<path d="M3 8h4l2-3h5l2 3h1v11H3z"/><circle cx="10" cy="13" r="3"/><path ${A} d="M17 2v6l2-1.5L21 8V2z"/>`,
     'cam-delete': `<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><path ${A} d="M4 20L20 4"/>`,
     'dof': `<circle cx="12" cy="12" r="3"/><circle ${A} cx="5" cy="12" r="2.5" stroke-dasharray="1.5 1.5"/><circle ${A} cx="19" cy="12" r="2.5" stroke-dasharray="1.5 1.5"/>`,

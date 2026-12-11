@@ -118,7 +118,8 @@ import { P_MENU, RADIALS, mergeKeys, parseRadial, shortLabel, showKey, sliceAt, 
 import { formatLength, fromUnit, parseAngle, parseLength, showLength, showMass, showVolume, toUnit } from '../units.js';
 import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
-import { SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
+import { KEY_DEFAULTS, SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
+import { mountInstruments } from './studio/instruments.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, WEAR_DEFAULTS, WEAR_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, presetCredit, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
 import { claude, describe, MODEL, reply, request } from './ai.js';
@@ -481,6 +482,11 @@ const SHELL = `
         <div class="field" data-bg-for="gradient" hidden><label for="w3d-bg-top">TOP / BOTTOM</label><span class="bg-cols"><input id="w3d-bg-top" data-id="bg-top" type="color" value="#3a3d44" title="Gradient top colour"><input data-id="bg-bottom" type="color" value="#121315" title="Gradient bottom colour" aria-label="Gradient bottom colour"></span></div>
         <div class="field" data-bg-for="environment" hidden><label for="w3d-bg-blur">BACKGROUND BLUR</label><input id="w3d-bg-blur" data-id="bg-blur" type="range" min="0" max="1" step="0.05" value="0.3" title="How soft the environment looks behind the model (lighting is unchanged)"></div>
         <div class="field" data-shade-for="rendered traced"><label for="w3d-stage">STAGE</label><select id="w3d-stage" data-id="stage" title="Stage (Rendered and Path traced): Studio is Witness Studio's grey floor and key light; Shadow only keeps the viewport floor clear"><option value="studio" title="Grey floor fading out, key light from the front right: the Studio look">STUDIO</option><option value="shadow" title="Only the shadow, on a clear ground">SHADOW ONLY</option></select></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label>KEY LIGHT</label><button class="pick" data-id="key-reset" aria-label="Reset key light" title="Key light back to Witness Studio's: front right, above, white">${icon('reset')}</button></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-az">ROUND</label><input id="w3d-key-az" data-id="key-az" type="range" min="0" max="360" step="0.5" value="36.9" title="Key light direction round the model, in degrees (the light ball's sun, left and right)"></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-el">HEIGHT</label><input id="w3d-key-el" data-id="key-el" type="range" min="5" max="90" step="0.5" value="50.2" title="Key light height above the floor, in degrees (the light ball's sun, rim to centre)"></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-int">POWER</label><input id="w3d-key-int" data-id="key-int" type="range" min="0" max="4" step="0.05" value="2" title="Key light intensity (the light ball's INT ring)"></div>
+        <div class="field key-field" data-shade-for="rendered traced" data-stage-for="studio"><label for="w3d-key-k">KELVIN</label><input id="w3d-key-k" data-id="key-k" type="range" min="2000" max="10000" step="50" value="6600" title="Key light colour temperature in kelvin (the light ball's K ring): 3200 tungsten, 5600 daylight, 6600 white"></div>
         <div class="field" data-shade-for="rendered traced"><label>EDGES</label><button class="pick" data-id="render-edges" aria-pressed="false" aria-label="Edges in the render" title="Edges in the render (Rendered and Path traced): draw the model's edge lines over the picture. Off for a clean product shot">${icon('view-edges')}</button></div>
         <div class="field" data-shade-for="traced"><label>DENOISE</label><button class="pick" data-id="denoise" aria-pressed="true" aria-label="Denoise" title="Denoise (Path traced): filter the grain out while samples build up, keeping edges sharp">${icon('denoise')}</button></div>
         <div class="field" data-shade-for="rendered traced"><label for="w3d-fin-tone">TONE CURVE</label><select id="w3d-fin-tone" data-fin="toneMap" title="Tone curve: how bright light rolls off to white (Rendered and Path traced)">${TONE_MAPS.map(t => `<option value="${t.id}" title="${t.name}: ${t.use}">${t.name.toUpperCase()}</option>`).join('')}</select></div>
@@ -501,6 +507,7 @@ const SHELL = `
       <div class="field" data-dof-row hidden><label for="w3d-dof-fstop">F-STOP</label><select id="w3d-dof-fstop" data-id="dof-fstop" title="Aperture: a low f-number blurs more (at the model's real size)">${[1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22].map(f => `<option value="${f}"${f === 2.8 ? ' selected' : ''}>F/${f}</option>`).join('')}</select></div>
     </div>
     <div class="nav" data-id="nav" aria-label="View navigation"></div>
+    <div class="inst-zone" data-id="inst-zone"><div class="studio-toolbar inst-bar" data-id="inst-bar" role="toolbar" aria-label="Instruments"></div></div>
     <div class="vshade" data-id="vshade" role="toolbar" aria-label="Viewport shading">
       <div class="vs-seg" role="group" aria-label="Shading mode">${SHADING_MODES.map(m => `<button data-shading="${m.id}" aria-pressed="${m.id === 'solid'}" aria-label="${m.name}" title="${m.name}: ${m.use}">${icon(`shade-${m.id}`)}</button>`).join('')}</div>
       <button data-id="shade-more" class="vs-more" aria-expanded="false" aria-haspopup="dialog" aria-label="Shading options" title="Shading options: environment, ground shadow, reflections and path-tracing samples">${icon('unfold')}</button>
@@ -3150,7 +3157,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio', renderEdges: false };
+  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio', renderEdges: false, key: { ...KEY_DEFAULTS } };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -3725,8 +3732,11 @@ export async function mount(root, backend) {
   function litBackground(traced = false) {
     if (view.background === 'gradient') return (gradientBg = gradientTexture(view.bgTop, view.bgBottom, gradientBg));
     if (view.background === 'environment') return traced ? traceEnvironment(view.environment) : environmentMap(view.environment);
+    // On the Studio stage the plain backdrop is Witness Studio's own dark grey, which its floor fades into.
+    if (view.stage === 'studio' && (view.renderLevel === 'rendered' || view.renderLevel === 'traced')) return studioBackdrop;
     return plainBackground;
   }
+  const studioBackdrop = new THREE.Color(0x25272d);
   // Your own matcaps (kept for next time in this browser or app), each a swatch after the built-in
   // shaders as in Plasticity's list; the shader 'custom:<n>' shows the n-th. And the HDR environment
   // (this session).
@@ -3871,6 +3881,7 @@ export async function mount(root, backend) {
     composer.render();
   }
 
+  let syncInstruments = null;
   function applyView() {
     const mine = matcapAt(view.shader);
     if ((view.shader.startsWith('custom') || view.shader.startsWith('matcap:')) && !mine) view.shader = 'ceramic-dark';
@@ -3903,6 +3914,7 @@ export async function mount(root, backend) {
     syncGrid?.();
     showDecals();
     if (viewRender && viewRender.stage !== view.stage) { viewRender.stage = view.stage; viewRender.restart(); }
+    if (viewRender && Object.keys(view.key).some(k => viewRender.key[k] !== view.key[k])) { viewRender.key = { ...view.key }; viewRender.kept.key = ''; }
     for (const m of faceMats()) {
       // Transparent materials show at half strength outside render mode, as Plasticity does.
       const own = m.userData.opacity ?? 1, opacity = view.xray ? 0.25 : own < 1 ? (view.render ? own : 0.5) : 1;
@@ -3934,7 +3946,9 @@ export async function mount(root, backend) {
       $('hdr-custom').setAttribute('aria-pressed', String(view.environment === 'hdr'));
       if (envMaps.hdr) $('hdr-custom').title = `Your HDR environment: ${hdrName}`;
     }
-    for (const el of $$('[data-shade-for]')) el.hidden = !el.dataset.shadeFor.split(' ').includes(shading);
+    for (const el of $$('[data-shade-for]')) el.hidden = !el.dataset.shadeFor.split(' ').includes(shading) || (!!el.dataset.stageFor && el.dataset.stageFor !== view.stage);
+    root.dataset.shading = shading;
+    syncInstruments?.();
     $('render-options').hidden = !view.render;
     const opt = !view.render && sh.option ? SHADER_OPTIONS[sh.option] : null;
     if (composer) composer.passes[1].enabled = view.ao;
@@ -6965,6 +6979,7 @@ export async function mount(root, backend) {
   }
   function showTool(id) {
     toolbar.setActive(id);
+    queueMicrotask(() => syncInstruments?.());
     for (const b of $$('.fdock [data-fdrun]')) b.setAttribute('aria-pressed', String(!!id && [`tool:${id}`, `start:${id}`, id].includes(b.dataset.fdrun)));
     focusToolId = id;
     renderFpath();
@@ -20754,6 +20769,7 @@ export async function mount(root, backend) {
   const turntable = { on: false, last: 0 };
   function setTurntable(on) {
     turntable.on = on; turntable.last = 0;
+    syncInstruments?.();
     $('nav')?.classList.toggle('f-spinning', on);
     navMore.querySelector('[data-fnav="turntable"]')?.setAttribute('aria-pressed', String(on));
   }
@@ -21263,6 +21279,8 @@ export async function mount(root, backend) {
     view.finish[input.dataset.fin] = input.tagName === 'SELECT' ? input.value : parseFloat(input.value);
     applyView();
   });
+  // The controls start on the view's own values (the tone curve is ACES, not the list's first entry).
+  for (const input of $$('[data-fin]')) input.value = view.finish[input.dataset.fin];
   $('bg-select').addEventListener('change', e => { view.background = e.target.value; applyView(); viewRender?.restart(); });
   $('bg-top').addEventListener('input', e => { view.bgTop = e.target.value; applyView(); viewRender?.restart(); });
   $('bg-bottom').addEventListener('input', e => { view.bgBottom = e.target.value; applyView(); viewRender?.restart(); });
@@ -22252,6 +22270,65 @@ export async function mount(root, backend) {
     const b = e.currentTarget; b.disabled = true;
     try { await openWorkspace('studio'); } catch (err) { toast(String(err.message ?? err)); } finally { b.disabled = false; }
   };
+  // Instruments in the viewport (Rendered and Path traced): the light ball aims, dims and tints the
+  // Studio stage's key light, the lens dial sets the focal length, exposure and turntable, and the
+  // material card turns Set Material's values, as in Witness Studio. They are the first controls
+  // for light and camera (the user's ask, 2026-12-11); each drives a row of the right panel, so
+  // every value is there as a number too.
+  const keyInputs = { 'key-az': 'azimuth', 'key-el': 'elevation', 'key-int': 'intensity', 'key-k': 'kelvin' };
+  for (const [id, k] of Object.entries(keyInputs)) {
+    $(id).value = view.key[k];
+    $(id).addEventListener('input', e => { view.key[k] = parseFloat(e.target.value); applyView(); });
+  }
+  $('key-reset').onclick = () => {
+    view.key = { ...KEY_DEFAULTS };
+    for (const [id, k] of Object.entries(keyInputs)) $(id).value = view.key[k];
+    applyView();
+    instruments.light.draw();
+  };
+  const turnBox = document.createElement('input');
+  turnBox.type = 'checkbox';
+  turnBox.addEventListener('change', () => setTurntable(turnBox.checked));
+  const instInputs = {
+    fov: $('fov'), exposure: root.querySelector('[data-fin="exposure"]'), rotate: turnBox,
+    'key-az': $('key-az'), 'key-el': $('key-el'), 'key-int': $('key-int'), 'key-k': $('key-k'),
+    'mat-color': root.querySelector('[data-mat="color"]'), 'mat-rough': root.querySelector('[data-mat="roughness"]'), 'mat-metal': root.querySelector('[data-mat="metalness"]'),
+    'mat-coat': root.querySelector('[data-mat="clearcoat"]'), 'mat-trans': root.querySelector('[data-mat="transmission"]'),
+  };
+  const instruments = mountInstruments($('inst-zone'), id => instInputs[id], {
+    nameOf: () => (cmd?.id === 'material' ? cmd.mat.name : ''),
+    picked: () => cmd?.id === 'material',
+    icons: { lens: icon('inst-lens'), light: icon('inst-light') },
+  });
+  for (const b of Object.values(instruments.toggles)) b.className = 'inst-toggle';
+  // Which instruments stand open is kept for next time; the first time, both do.
+  let instOpen = { lens: true, light: true };
+  try { instOpen = { ...instOpen, ...JSON.parse(localStorage.getItem('w3d-instruments') ?? '{}') }; } catch {}
+  for (const key of ['lens', 'light']) {
+    const b = instruments.toggles[key], box = instruments[key].box;
+    box.hidden = !instOpen[key];
+    b.setAttribute('aria-pressed', String(!!instOpen[key]));
+    b.addEventListener('click', () => { instOpen[key] = !box.hidden; try { localStorage.setItem('w3d-instruments', JSON.stringify(instOpen)); } catch {} });
+  }
+  // Material: starts Set Material on the selection (its card rises with the command) or keeps it.
+  const matToggle = document.createElement('button');
+  matToggle.className = 'inst-toggle';
+  matToggle.dataset.inst = 'material';
+  matToggle.title = 'Material card: Set Material on the selected solids, with roughness, metal, clearcoat and transmission rings (M)';
+  matToggle.setAttribute('aria-label', 'Material card');
+  matToggle.setAttribute('aria-pressed', 'false');
+  matToggle.innerHTML = icon('inst-material');
+  matToggle.onclick = () => { if (cmd?.id === 'material') cmd.finish(); else startMaterial(); };
+  $('inst-bar').append(matToggle);
+  syncInstruments = () => {
+    turnBox.checked = turntable.on;
+    matToggle.setAttribute('aria-pressed', String(cmd?.id === 'material'));
+    instruments.sync();
+    if (!instruments.lens.box.hidden) instruments.lens.draw();
+    if (!instruments.light.box.hidden) instruments.light.draw();
+  };
+  api.instruments = instruments;
+  syncInstruments();
   mcpReady = true;
   syncMcp();
   return api;

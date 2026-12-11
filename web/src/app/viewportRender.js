@@ -12,6 +12,7 @@
 //  - Path traced: three-gpu-pathtracer (MIT, vendored) accumulates samples of the solids while the
 //    view is still; while it moves, or while a command edits the model, Rendered shows instead.
 // Neither mode changes the model, the selection or the materials.
+import { kelvinToHex, sunPosition } from './studio/instrument-math.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { Finisher } from './finish.js';
@@ -46,6 +47,11 @@ export function shadowKey(meshes, groundShadow = true) {
 export function cameraKey(camera, width = 0, height = 0) {
     return `${camera.uuid}:${width}x${height}:${camera.matrixWorld.elements.join(',')}:${camera.projectionMatrix.elements.join(',')}`;
 }
+
+/** Witness Studio's key light: from the front right and above ((3, 6, 4) from the model), white. */
+export const KEY_DEFAULTS = { azimuth: 36.9, elevation: 50.2, intensity: 2, kelvin: 6600 };
+/** The key light's colour for a temperature: white at the default, warmer below, cooler above. */
+export const keyColor = kelvin => (kelvin === KEY_DEFAULTS.kelvin ? '#ffffff' : kelvinToHex(kelvin));
 
 export const SHADING_MODES = [
     { id: 'wire', name: 'Wireframe', key: 'Shift+Z', use: 'edges only, faces hidden' },
@@ -128,6 +134,9 @@ export class ViewportRender {
         // Stage: 'studio' (Witness Studio's look: a soft grey floor that fades out, a key light from
         // the front right casting the shadow) or 'shadow' (only a shadow on an invisible ground).
         this.stage = 'studio';
+        // The Studio stage's key light, as Witness Studio's panel and light ball set it: where it comes
+        // from (degrees round the model and above the floor), how strong, and its colour temperature.
+        this.key = { ...KEY_DEFAULTS };
         this.shadowFloor = this.floor.material;
         this.studioFloor = new THREE.MeshStandardMaterial({ color: 0x55575c, roughness: 0.45, transparent: true, depthWrite: false, alphaMap: fadeTexture() });
         this.maxSamples = 256;
@@ -176,11 +185,22 @@ export class ViewportRender {
 
     /** Draws the ground shadow again only when the solids changed (it doesn't depend on the view). */
     updateShadow(meshes) {
-        const key = `${shadowKey(meshes, this.groundShadow)}:${this.stage}`;
+        if (this.stage === 'studio') { this.sun.intensity = this.key.intensity; this.sun.color.set(keyColor(this.key.kelvin)); }
+        const key = `${shadowKey(meshes, this.groundShadow)}:${this.stage}:${this.key.azimuth}:${this.key.elevation}`;
         if (key === this.shadowState) return this.frame;
         this.shadowState = key;
         this.frame = this.fitShadow(meshes);
-        for (const m of meshes) m.castShadow = true;
+        // On the Studio stage the key light's shadow falls on the solids too (on themselves and on
+        // each other), with a defined edge, as in Witness Studio; Shadow only keeps the soft blob
+        // under the model and leaves the solids as Material preview lights them.
+        const studio = this.stage === 'studio';
+        const type = studio ? THREE.PCFShadowMap : THREE.VSMShadowMap;
+        if (this.renderer.shadowMap.type !== type) {
+            this.renderer.shadowMap.type = type;
+            this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
+            this.scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+        }
+        for (const m of meshes) { m.castShadow = true; m.receiveShadow = studio; }
         this.renderer.shadowMap.needsUpdate = true;
         return this.frame;
     }
@@ -190,7 +210,7 @@ export class ViewportRender {
         const s = this.scene, bg = s.background;
         const look = x => `${x.uuid}:${x.version}:${x.visible}:${x.color?.getHexString()}:${x.emissive?.getHexString()}:${x.roughness}:${x.metalness}:${x.opacity}`;
         return meshes.map(m => `${m.visible}:${[].concat(m.material).map(look).join(',')}`).join('|')
-            + `|${s.environment?.uuid}:${s.environmentIntensity}:${s.environmentRotation.y}:${bg?.isColor ? bg.getHexString() : `${bg?.uuid}:${bg?.version}`}:${s.backgroundBlurriness}`;
+            + `|${this.sun.intensity}:${this.sun.color.getHexString()}|${s.environment?.uuid}:${s.environmentIntensity}:${s.environmentRotation.y}:${bg?.isColor ? bg.getHexString() : `${bg?.uuid}:${bg?.version}`}:${s.backgroundBlurriness}`;
     }
 
     /** Meshes of the model as shown now. */
@@ -207,12 +227,12 @@ export class ViewportRender {
         this.active = on ? mode : null;
         this.sun.visible = on;
         this.renderer.shadowMap.enabled = on;
-        this.renderer.shadowMap.type = THREE.VSMShadowMap;
+        this.renderer.shadowMap.type = this.stage === 'studio' ? THREE.PCFShadowMap : THREE.VSMShadowMap;
         this.renderer.shadowMap.autoUpdate = false;
         this.shadowState = '';
         this.kept.key = '';
         this.scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
-        if (!on) { this.floor.visible = false; this.disposeComposer(); }
+        if (!on) { this.floor.visible = false; this.disposeComposer(); for (const m of this.meshes()) m.receiveShadow = false; }
     }
 
     disposeComposer() {
@@ -245,8 +265,9 @@ export class ViewportRender {
         this.floor.position.set(f.center.x, f.floorY - 1e-3 * f.radius, f.center.z);
         this.floor.scale.setScalar(f.radius * (studio ? 30 : 8));
         // Studio's key light: up and to the front right (its (3, 6, 4) from a model of size 1).
-        if (studio) f.position.copy(f.center).add(new THREE.Vector3(3, 6, 4).normalize().multiplyScalar(3.5 * f.radius));
-        this.sun.intensity = studio ? 2 : 0;
+        if (studio) f.position.copy(f.center).add(new THREE.Vector3(...sunPosition(this.key.azimuth, this.key.elevation, 1)).multiplyScalar(3.5 * f.radius));
+        this.sun.intensity = studio ? this.key.intensity : 0;
+        this.sun.color.set(studio ? keyColor(this.key.kelvin) : '#ffffff');
         this.sun.position.copy(f.position);
         this.sun.target.position.copy(f.center);
         this.sun.target.updateMatrixWorld();
@@ -254,8 +275,9 @@ export class ViewportRender {
         cam.left = cam.bottom = -2 * f.radius; cam.right = cam.top = 2 * f.radius;
         cam.near = 0.1 * f.radius; cam.far = 8 * f.radius;
         cam.updateProjectionMatrix();
-        this.sun.shadow.bias = -1e-4;
-        this.sun.shadow.normalBias = 0.01 * f.radius;
+        this.sun.shadow.radius = studio ? 2.5 : 18;
+        this.sun.shadow.bias = studio ? -4e-4 : -1e-4;
+        this.sun.shadow.normalBias = (studio ? 0.004 : 0.01) * f.radius;
         return f;
     }
 
@@ -404,7 +426,7 @@ export class ViewportRender {
 
     /** A key that changes when the traced scene must be built again (geometry, placement, floor, light). */
     sceneKey(meshes, env) {
-        return meshes.map(m => `${m.uuid}:${m.geometry.uuid}:${m.matrixWorld.elements.map(v => v.toFixed(4)).join(',')}:${this.traceLook(m)?.key ?? ''}`).join('|') + `|${env?.uuid}|${this.groundShadow}|${this.stage}`;
+        return meshes.map(m => `${m.uuid}:${m.geometry.uuid}:${m.matrixWorld.elements.map(v => v.toFixed(4)).join(',')}:${this.traceLook(m)?.key ?? ''}`).join('|') + `|${env?.uuid}|${this.groundShadow}|${this.stage}|${Object.values(this.key).join(':')}`;
     }
 
     /** A key that changes when only the materials' looks change (no new BVH needed). */
@@ -464,7 +486,7 @@ export class ViewportRender {
             s.add(floor);
             if (studio) {
                 // The same key light as Rendered, so the traced shadow falls the same way.
-                const sun = new THREE.DirectionalLight(0xffffff, this.sun.intensity);
+                const sun = new THREE.DirectionalLight(this.sun.color, this.sun.intensity);
                 sun.position.copy(this.sun.position);
                 sun.target.position.copy(f.center);
                 s.add(sun, sun.target);
