@@ -74,6 +74,9 @@ export const PREF_FIELDS = {
         // Off by default: in Plasticity as our user runs it, selecting a solid or curve shows no Move
         // handles until G is pressed (the manual lists Move as on; the user's Plasticity says off).
         { key: 'autoMove', label: 'MOVE', type: 'bool', value: false },
+        // Beyond Plasticity (an idea from Serpentine3D): selected faces get Move's handles (a face
+        // gumball: drag an arrow to move the face, a ring to turn it) instead of Push Face's dot.
+        { key: 'autoMoveFace', label: 'FACE GUMBALL (MOVE HANDLES ON SELECTED FACES)', type: 'bool', value: false },
         // Ours, beyond Plasticity (no history there): results made with LIVE on follow their inputs.
         // Off by default so commands behave as Plasticity's; each command's LIVE chip starts from it.
         { key: 'liveLinks', label: 'LIVE LINKS (RESULTS FOLLOW THEIR INPUTS)', type: 'bool', value: false },
@@ -102,6 +105,8 @@ export const PREF_FIELDS = {
         { key: 'renderQuality', label: 'GPU RENDERING QUALITY (PIXEL RATIO)', type: 'number', value: 2, min: 0.5, max: 2 },
         { key: 'facetQuality', label: 'CPU FACET QUALITY', type: 'number', value: 1, min: 0.25, max: 4 },
         { key: 'aoShader', label: 'AMBIENT OCCLUSION IN SHADER MODE', type: 'bool', value: false },
+        // Beyond Plasticity (an idea from Serpentine3D): close in, the facets get finer, up to 4x.
+        { key: 'zoomFacets', label: 'FINER FACETS WHEN ZOOMED IN', type: 'bool', value: true },
     ],
     // Plasticity's Backup: open documents are copied for emergencies and offered back after a crash.
     backup: [

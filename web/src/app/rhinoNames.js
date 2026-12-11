@@ -30,7 +30,7 @@ export const RHINO_NAMES = {
   SplitFace: 'tool:imprint', WireCut: 'tool:cut', Slab: 'tool:thicken', Thicken: 'tool:thicken',
   // transform
   Move: 'tool:move', Copy: 'duplicate', Rotate: 'tool:rotate', Rotate3D: 'tool:rotate', Scale: 'tool:scale', Scale1D: 'tool:scale',
-  Mirror: 'tool:mirror', Array: 'tool:rect-array', ArrayPolar: 'tool:radial-array', ArrayCrv: 'tool:curve-array', Orient: 'place', Orient3Pt: 'place',
+  Mirror: 'tool:mirror', Array: 'tool:rect-array', ArrayPolar: 'tool:radial-array', ArrayCrv: 'tool:curve-array', ArrayOnSrf: 'tool:face-array', Orient: 'place', Orient3Pt: 'place',
   Group: 'group', Ungroup: 'ungroup', Hide: 'hide', Show: 'unhide-all', Lock: 'lock', UnlockAll: 'unlock-all', Isolate: 'isolate',
   Block: 'create-instance', Insert: 'create-instance', ExplodeBlock: 'realize-instance',
   // analysis and output

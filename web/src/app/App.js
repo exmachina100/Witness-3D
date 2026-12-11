@@ -6811,7 +6811,7 @@ export async function mount(root, backend) {
     if (sheetEdge() && on.autoExtendSheet && backend.previewExtendSheet) startExtendSheet({ auto: true });
     else if (edgeGroups().length) { if (on.autoFillet) startFillet({ auto: true }); }
     else if (regionsOnly()) { if (on.autoExtrude) startExtrude({ auto: true }); }
-    else if (faceBody() !== null) { if (on.autoOffset) startOffset({ auto: true }); }
+    else if (faceBody() !== null) { if (on.autoMoveFace) startTransform('move', { auto: true }); else if (on.autoOffset) startOffset({ auto: true }); }
     // 2026.2: Move comes up on selected solids and curves, its handles ready to drag.
     else if (on.autoMove && sel.size && sel.list().every(it => it.kind === 'solid' || it.kind === 'curve')) startTransform('move', { auto: true });
     if (cmd?.auto) quietUntilUsed(cmd);
@@ -19580,7 +19580,34 @@ export async function mount(root, backend) {
   // The bridge settings live with the desktop app and take effect the next time it starts.
   const PREF_SECTIONS = { navigation: 'NAVIGATION', spaceMouse: 'SPACEMOUSE', appearance: 'APPEARANCE', commands: 'COMMANDS', units: 'UNITS', performance: 'PERFORMANCE', backup: 'BACKUP', network: 'NETWORK', mcp: 'MCP' };
   // Performance: the facets the bodies are drawn with, as last asked of the backend.
-  let facetQuality = 1, aoShader = false;
+  let facetQuality = 1, aoShader = false, zoomBoost = 1, zoomTimer = 0, zoomBusy = false;
+  /**
+   * Finer facets when zoomed in (Preferences › Performance, beyond Plasticity): once the view has
+   * been still a moment, the facet quality steps up (2x, 4x) while the view spans a small part of
+   * the model, and back down when it takes in the whole of it. Only between commands.
+   */
+  function zoomFacetsSoon() {
+    clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(async () => {
+      if (!prefs.performance.zoomFacets && zoomBoost === 1) return;
+      if (zoomBusy || cmd || !backend.setMeshQuality || !current.length) return;
+      const box = new THREE.Box3();
+      for (const m of bodies.children) if (m.visible) box.expandByObject(m);
+      if (box.isEmpty()) return;
+      const size = box.getSize(new THREE.Vector3()).length();
+      // How much of the scene the view spans across its height at the orbit centre.
+      const span = camera.isOrthographicCamera ? (camera.top - camera.bottom) / camera.zoom
+        : 2 * camera.position.distanceTo(controls.target) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const ratio = size / Math.max(1e-6, span);
+      const want = !prefs.performance.zoomFacets ? 1 : ratio > 8 ? 4 : ratio > 3 ? 2 : 1;
+      if (want === zoomBoost) return;
+      const q = Math.min(4, facetQuality * want);
+      zoomBusy = true;
+      try { const list = await backend.setMeshQuality(q); zoomBoost = want; if (!cmd) showScene(list); }
+      catch { /* keep the facets as they are */ }
+      zoomBusy = false;
+    }, 600);
+  }
   // Plasticity's Units: the model stays in millimetres; length fields show and take the chosen
   // unit (with arithmetic and unit suffixes, units.js), so code reading and writing them still
   // sees millimetres.
@@ -19659,6 +19686,7 @@ export async function mount(root, backend) {
     if (perf.aoShader !== aoShader) { aoShader = perf.aoShader; view.ao = aoShader; applyView(); }
     if (perf.facetQuality !== facetQuality && backend.setMeshQuality) {
       facetQuality = perf.facetQuality;
+      zoomBoost = 1;
       backend.setMeshQuality(facetQuality).then(list => showScene(list)).catch(e => toast(say(e)));
     }
     // With Arcball off the view stands upright again.
@@ -21596,6 +21624,7 @@ export async function mount(root, backend) {
   };
   $('vtitle-x').onclick = () => { if ($('vtitle').dataset.kind === 'plane') doAction('plane:world'); else setOrtho(false); };
   controls.addEventListener('change', viewTitle);
+  controls.addEventListener('change', zoomFacetsSoon);
   $('fov').value = prefs.navigation.fov; $('fov-value').textContent = `${prefs.navigation.fov}°`;
   $('fov').oninput = () => { prefs = setPref(prefs, 'navigation', 'fov', $('fov').value); keepPrefs('navigation'); $('fov-value').textContent = `${prefs.navigation.fov}°`; };
   $('vh-overlays').onclick = () => doAction('overlays:toggle');
