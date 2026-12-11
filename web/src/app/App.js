@@ -97,7 +97,8 @@ import { ALIGN_CONTINUITY, alignAnalysis, alignRequest, readEdgeFaces, sideOf, s
 import { PROJECT_CONTINUITY, projectAlignRequest } from '../projectAlign.js';
 import { constrainedSurface, splineSheetData } from '../constrainedSurface.js';
 import { parseObj, polySplines } from '../meshPatches.js';
-import { groupOrder, outboxRequest } from './outbox.js';
+import { groupOrder, outboxRequest, polyhedronData } from './outbox.js';
+import { fbxMeshes, fbxUnitMm, read3mf, readStl } from '../meshImport.js';
 import { square, squareAnalysis, quadSides, loopCorners, splitClosedAtCorners, bridgeGaps } from '../square.js';
 import { nSidedFill } from '../nSided.js';
 import { combTeeth, isoLines, onFace } from '../isoCombs.js';
@@ -572,7 +573,7 @@ const SHELL = `
     <div class="sr-only" data-id="announcement" role="status" aria-atomic="true"></div>
     <div class="loading" data-id="loading">${bootHTML()}</div>
     <div class="recover" data-id="recover" role="alertdialog" aria-label="Recover a backup" hidden></div>
-    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.svg,.obj,.png,.jpg,.jpeg" hidden>
+    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.svg,.obj,.stl,.3mf,.fbx,.png,.jpg,.jpeg" hidden>
   </main>
 
   <aside class="right" aria-label="Inspector">
@@ -19911,8 +19912,9 @@ export async function mount(root, backend) {
       case 'export': if (arg === 'mesh' || arg === 'drawing') await startTool(`export-${arg}`); else if (arg === 'iges') exportSelectedIGES(); else exportSelected(); return true;
       case 'import': {
         if (!backend.importStep && !backend.importStepData && !backend.addCurves) { toast('NOT IN THE BROWSER'); return true; }
-        // In the browser, import is handled via file input in the palette or drag-drop
-        openPalette(false, 'IMPORT');
+        // The desktop asks for the file itself; the browser asks through its file input.
+        if (backend.importStep) await fileAction(async () => importPicked(await backend.importStep()));
+        else $('import-file').click();
         return true;
       }
       // Unjoin Curve (Alt+J), and Unjoin with only curves selected: joined curves back into the
@@ -21309,6 +21311,43 @@ export async function mount(root, backend) {
   // Backend capability checks are done in openPMenu() via P_NEEDS and doAction() handles them directly.
   /** A DXF drawing's curves added on the XY plane as one undo step, then selected. */
   /** Import an SVG drawing (Plasticity's Import table lists SVG): its shapes as curves on the XY plane. */
+  /**
+   * Mesh files (the manual's Import table lists STL, FBX and 3MF): each mesh comes in as a body of
+   * flat faces, a solid when it is closed, through the same route as a plain mesh from Blender's
+   * Outbox. One undo step; the bodies are named as in the file. Plasticity keeps a mesh object;
+   * a faceted body is this app's match for it (inferred).
+   */
+  async function importMeshes(list, name) {
+    if (!backend.commitOutbox) throw new Error('mesh import is not in this build');
+    if (cmd) await finish();
+    const res = await backend.commitOutbox({ items: list.map(m => ({ mesh: polyhedronData(m) })) });
+    const ids = res.ids.filter(id => id != null);
+    if (!ids.length) throw new Error(res.errors.find(Boolean) ?? 'the mesh could not be made');
+    const before = org.snapshot();
+    res.ids.forEach((id, i) => { if (id != null && list[i].name) org.renameObject(id, list[i].name); });
+    pushStep({ text: `IMPORT ${name.toUpperCase()}`, id: ids[0], tag: `${ids.length} OBJECT${ids.length === 1 ? '' : 'S'}`, sources: [], org: { before, after: org.snapshot() } });
+    await showScene(res.scene);
+    organised();
+    renderOutliner();
+    sel.clear();
+    for (const id of ids) sel.add({ kind: 'solid', body: id });
+    selectionChanged({ quiet: true });
+    const failed = res.ids.length - ids.length;
+    toast(`IMPORTED ${name.toUpperCase()}${failed ? ` · NOT MADE: ${failed}` : ''}`);
+  }
+  /** An FBX file's meshes, each where its node puts it, through three's loader. */
+  async function readFbx(buffer) {
+    const { FBXLoader } = await import('three/addons/loaders/FBXLoader.js');
+    const root = new FBXLoader().parse(buffer, '');
+    root.updateMatrixWorld(true);
+    const list = [];
+    root.traverse(o => {
+      if (!o.isMesh || !o.geometry?.attributes?.position) return;
+      const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+      list.push({ name: o.name, positions: g.attributes.position.array, index: g.index?.array ?? null });
+    });
+    return fbxMeshes(list, fbxUnitMm(new Uint8Array(buffer)));
+  }
   async function importSvg(text, name) {
     const { curves, skipped, units } = readSvg(text);
     if (!curves.length) return toast(`NO CURVES IN ${name.toUpperCase()}`);
@@ -21350,7 +21389,28 @@ export async function mount(root, backend) {
     await showScene(r.scene);
     toast(`IMPORTED ${file.name.toUpperCase()}`);
   }
-  if (backend.igesSupported === false) $('import-file').accept = '.step,.stp,.dxf,.svg,.obj,.png,.jpg,.jpeg';
+  /** What the desktop's Import dialog gave: a kernel import done there, or a file's text or bytes to read here. */
+  async function importPicked(r) {
+    if (!r) return;
+    const name = r.name ?? '';
+    if (r.dxf !== undefined) return importDxf(r.dxf, name);
+    if (r.image) return importImage(r.image, name);
+    if (r.bytes) {
+      const bytes = r.bytes instanceof Uint8Array ? r.bytes : new Uint8Array(r.bytes);
+      if (/\.stl$/i.test(name)) return importMeshes(readStl(bytes, name.replace(/\.[^.]+$/, '')), name);
+      if (/\.3mf$/i.test(name)) return importMeshes(await read3mf(bytes), name);
+      if (/\.fbx$/i.test(name)) return importMeshes(await readFbx(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)), name);
+      if (/\.svg$/i.test(name)) return importSvg(new TextDecoder().decode(bytes), name);
+      if (/\.obj$/i.test(name)) { if (cmd) await finish(); return startPolySplines({ mesh: parseObj(new TextDecoder().decode(bytes)), name }); }
+      throw new Error('this file type is not read');
+    }
+    if (cmd) abort();
+    sel.clear();
+    record('IMPORT', r.id);
+    await showScene(r.scene);
+    toast('IMPORTED');
+  }
+  if (backend.igesSupported === false) $('import-file').accept = '.step,.stp,.dxf,.svg,.obj,.stl,.3mf,.fbx,.png,.jpg,.jpeg';
   $('import-file').onchange = e => fileAction(async () => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -21359,6 +21419,9 @@ export async function mount(root, backend) {
     if (/\.(step|stp)$/i.test(file.name)) return importStepData(file);
     if (/\.(igs|iges)$/i.test(file.name)) return importIGESData(file);
     if (/\.obj$/i.test(file.name)) { if (cmd) await finish(); return startPolySplines({ mesh: parseObj(await file.text()), name: file.name }); }
+    if (/\.stl$/i.test(file.name)) return importMeshes(readStl(new Uint8Array(await file.arrayBuffer()), file.name.replace(/\.[^.]+$/, '')), file.name);
+    if (/\.3mf$/i.test(file.name)) return importMeshes(await read3mf(new Uint8Array(await file.arrayBuffer())), file.name);
+    if (/\.fbx$/i.test(file.name)) return importMeshes(await readFbx(await file.arrayBuffer()), file.name);
     if (/\.svg$/i.test(file.name)) return importSvg(await file.text(), file.name);
     await importDxf(await file.text(), file.name);
   });

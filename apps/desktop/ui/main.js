@@ -17,7 +17,7 @@ const W3D = [{ name: 'Witness 3D', extensions: ['w3d'] }];
 // STEP, and IGES on the desktop (the browser's OpenCascade build has no IGES).
 const STEP = [{ name: 'STEP', extensions: ['step', 'stp'] }, { name: 'IGES', extensions: ['igs', 'iges'] }];
 // File › Import also reads DXF drawings, as curves (web/src/dxf.js), and PNG and JPEG reference images.
-const IMPORT = [{ name: 'STEP, IGES, DXF, images', extensions: ['step', 'stp', 'igs', 'iges', 'dxf', 'png', 'jpg', 'jpeg'] }, ...STEP, { name: 'DXF', extensions: ['dxf'] }, { name: 'Reference images', extensions: ['png', 'jpg', 'jpeg'] }];
+const IMPORT = [{ name: 'STEP, IGES, DXF, SVG, meshes, images', extensions: ['step', 'stp', 'igs', 'iges', 'dxf', 'svg', 'obj', 'stl', '3mf', 'fbx', 'png', 'jpg', 'jpeg'] }, ...STEP, { name: 'Meshes', extensions: ['obj', 'stl', '3mf', 'fbx'] }, { name: 'SVG', extensions: ['svg'] }, { name: 'DXF', extensions: ['dxf'] }, { name: 'Reference images', extensions: ['png', 'jpg', 'jpeg'] }];
 const baseName = p => p.split(/[\\/]/).pop();
 let filePath = null; // where Save writes without asking
 
@@ -227,6 +227,8 @@ const rust = {
       const bytes = await tauri.core.invoke('read_image', { path });
       return { image: new Blob([bytes], { type: /\.png$/i.test(path) ? 'image/png' : 'image/jpeg' }), name: baseName(path) };
     }
+    // Meshes and SVG drawings are read in the UI, as in the browser, from the file's bytes.
+    if (/\.(stl|3mf|fbx|obj|svg)$/i.test(path)) return { bytes: new Uint8Array(await tauri.core.invoke('read_import', { path })), name: baseName(path) };
     return tauri.core.invoke('import_step', { path });
   },
   async exportStep(id, { motion = null, mirror = null, name = `body-${id}` } = {}) {

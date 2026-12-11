@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ExtrudeFactory } from '../ExtrudeFactory.js';
 import { NoOpError } from '../GeometryFactory.js';
-import { hasSurfaceInflection, THROAT, arrayMotions, importSTEP, import3DM, importIGES, blendEdges, blendEdgesWithYBlend, boolean, booleanWithHistory, extrudeFace, bounds, box, count, draftFaces, faceSheet, imprintEdgesWithHistory, imprintWithHistory, planeSheet, regions, unifyWithHistory, dissolveEdgesWithHistory, boundaryEdges, splitWithHistory, draftWithHistory, exportSTEP, export3DM, exportIGES, facePlane, fingerprints, mirror, mirror as mirrorShape, numbered, numberedEdges, oc, primitive, shellFaces, stepFaces, tessellate, transform, volume, filletShell } from '../Kernel.js';
+import { facePlanes as planesOf, hasSurfaceInflection, THROAT, arrayMotions, importSTEP, import3DM, importIGES, blendEdges, blendEdgesWithYBlend, boolean, booleanWithHistory, extrudeFace, bounds, box, count, draftFaces, faceSheet, imprintEdgesWithHistory, imprintWithHistory, planeSheet, regions, unifyWithHistory, dissolveEdgesWithHistory, boundaryEdges, splitWithHistory, draftWithHistory, exportSTEP, export3DM, exportIGES, facePlane, fingerprints, mirror, mirror as mirrorShape, numbered, numberedEdges, oc, primitive, shellFaces, stepFaces, tessellate, transform, volume, filletShell } from '../Kernel.js';
 import { curveIsOpen, curveRegions, cutSheets, extrudeCurve, loft, loftFaces, loftGuided, loftSheet, loftSheetGuided, formFace, offsetFlatFaces, pipe, regionFace, revolve, revolveCurve, simplifyFlat, splineSamples, sweep, sweepCurve, sweepGuided } from '../Forms.js';
 import { curveFromNurbs, ends, join, loops, MEET, nurbsLoop } from '../curves.js';
 import { isoparam, meetCurves, projectCurveCurve, projectCurves, projectedEdges, sectionCurves } from '../Project.js';
@@ -129,10 +129,7 @@ export class LocalBackend {
         const index = mesh.index.array, faceIndex = mesh.getAttribute('faceIndex').array;
         const faceIds = new Uint32Array(index.length / 3);
         for (let t = 0; t < faceIds.length; t++) faceIds[t] = faceIndex[index[3 * t]];
-        const facePlanes = Array.from({ length: count(shape, 'TopAbs_FACE') }, (_, i) => {
-            const p = facePlane(shape, i);
-            return p ? { origin: p.origin.toArray(), normal: p.normal.toArray() } : null;
-        });
+        const facePlanes = planesOf(shape).map(p => p ? { origin: p.origin.toArray(), normal: p.normal.toArray() } : null);
         return { id, positions: mesh.getAttribute('position').array, indices: Array.from(index), faceIds, facePlanes, edges: polylines, volume: isSheet(shape) ? 0 : volume(shape), sheet: isSheet(shape), faceRefs: [], edgeRefs: [], revision: 0 };
     }
 

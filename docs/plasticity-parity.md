@@ -111,8 +111,18 @@ their rows rest on the 2026-11-24 reading until re-read.
     of the file and its path beside the name while the pointer is on it. The picture is made when
     the file is opened or saved here; a file from before this has no picture yet. Look of
     Plasticity's preview is unknown (inferred). Drag of a recent file into the session: not done.
+  - Import STL, 3MF and FBX (the manual's Import table): each mesh comes in as a body of flat
+    faces, a solid when the mesh is closed, named as in the file, in one undo step. STL binary and
+    text; 3MF with units, build items and components; FBX through three's loader with its unit
+    scale. The most triangles is 20,000 (19,800 take about 10 s in the browser). Plasticity keeps
+    a mesh object; a faceted body is this app's match for it (inferred). The desktop reads the
+    file's bytes with a new `read_import` command (not compiled or run here).
+  - File › Import opens the file dialog again (the action only opened the command palette), and
+    the desktop dialog also lists SVG, OBJ, STL, 3MF and FBX.
+  - Bodies of thousands of faces: edges are numbered by a middle-point key and face planes are read
+    in one pass, so a 4,900 face body shows in 2 s where it took 36 s.
   - Still differing from that re-read: the View Cube (ours is an axis ball without faces, edges
-    and corners), import of STL / FBX / 3MF / SAT / 3dm,
+    and corners), import of SAT / 3dm,
     Create Instance on a group, Viewport: Toggle Meshes.
 
 ## 1. Sketching and primitive tools
