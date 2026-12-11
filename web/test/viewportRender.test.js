@@ -80,3 +80,47 @@ test('the camera key follows orbiting, zooming and resizing', async () => {
     c.fov = 30; c.updateProjectionMatrix();
     assert.notEqual(cameraKey(c, 800, 600), moved);
 });
+
+test('the stage key light starts as Witness Studio\'s (3, 6, 4) white light and warms with kelvin', async () => {
+    const { KEY_DEFAULTS, keyColor } = await import('../src/app/viewportRender.js');
+    const { sunPosition } = await import('../src/app/studio/instrument-math.js');
+    const p = sunPosition(KEY_DEFAULTS.azimuth, KEY_DEFAULTS.elevation, Math.hypot(3, 6, 4));
+    for (const [i, v] of [3, 6, 4].entries()) assert.ok(Math.abs(p[i] - v) < 0.02, `${p}`);
+    assert.equal(keyColor(KEY_DEFAULTS.kelvin), '#ffffff');
+    assert.match(keyColor(3200), /^#ff[0-9a-f]{4}$/);
+});
+
+test('the moving view\'s resolution follows the frame rate and settles', async () => {
+    const { nextScale, MIN_SCALE } = await import('../src/app/viewportRender.js');
+    assert.equal(nextScale(1, 16), 1, 'a GPU that keeps up stays at full size');
+    assert.ok(nextScale(1, 120) < 1, 'a slow frame lowers it');
+    assert.equal(nextScale(MIN_SCALE, 500), MIN_SCALE, 'a pause is not a slow frame');
+    let k = 1;
+    for (let i = 0; i < 40; i++) k = nextScale(k, 200);
+    assert.equal(k, MIN_SCALE, 'never below the floor');
+    for (let i = 0; i < 40; i++) k = nextScale(k, 10);
+    assert.equal(k, 1, 'and back to full size when there is room');
+    assert.equal(nextScale(0.7, 28), 0.7, 'steady between the two thresholds');
+});
+
+test('real-time depth of field blurs more at a lower f-number and the same at any model size', async () => {
+    const { bokehAperture } = await import('../src/app/viewportRender.js');
+    assert.ok(bokehAperture(1.4, 50) > bokehAperture(2.8, 50) && bokehAperture(2.8, 50) > bokehAperture(8, 50));
+    assert.ok(Math.abs(bokehAperture(2.8, 50) * 50 - bokehAperture(2.8, 5000) * 5000) < 1e-12);
+});
+
+test('moving view: smooth edges unless the GPU is at its lowest scale', async () => {
+    const { moveSamples, MIN_SCALE } = await import('../src/app/viewportRender.js');
+    assert.equal(moveSamples(1), 4);
+    assert.equal(moveSamples(0.7), 2);
+    assert.equal(moveSamples(MIN_SCALE), 0);
+});
+
+test('bounce light: the sample pattern turns every still frame', async () => {
+    const { bounceTurn, BOUNCE_DEFAULT, BouncePass } = await import('../src/app/bouncePass.js');
+    const turns = new Set(Array.from({ length: 16 }, (_, n) => bounceTurn(n).toFixed(4)));
+    assert.equal(turns.size, 16);
+    assert.ok([...turns].every(t => t >= 0 && t < 2 * Math.PI));
+    const pass = new BouncePass(new THREE.PerspectiveCamera(), { depthTexture: null, normalTexture: null });
+    assert.equal(pass.strength, BOUNCE_DEFAULT);
+});

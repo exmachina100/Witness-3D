@@ -6,6 +6,7 @@ import '@fontsource/space-grotesk/700.css';
 import '../../../web/src/app/app.css';
 import '../../../web/src/app/theme.css';
 import '../../../web/src/app/focus.css';
+import '../../../web/src/app/studio/instruments.css';
 import { mount } from '../../../web/src/app/App.js';
 
 const tauri = window.__TAURI__;

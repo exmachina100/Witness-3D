@@ -138,3 +138,25 @@ test('the top face with dimples in it turns whole, the dimples cut again where t
 test('a face without cuts in it is left to the plain turn', () => {
     assert.equal(withCutsFilled(block(), 5, () => { throw new Error('not called') }), null);
 });
+
+// The top of a block whose walls stand square to it turns as its own outline carried on: a rounded
+// corner, an inside corner and a bored hole all follow, each wall keeping its surface.
+for (const [name, tool, kinds] of [
+    ['a fillet between two walls', () => boolean(box({ x: -1, y: -1, z: -10 }, { x: 8, y: 8, z: 100 }), new (oc().BRepPrimAPI_MakeCylinder)(new (oc().gp_Ax2)(new (oc().gp_Pnt)(8, 8, -20), new (oc().gp_Dir)(0, 0, 1)), 8, 140).Shape(), 'difference'), { GeomAbs_Cylinder: 1 }],
+    ['an inside corner', () => box({ x: -1, y: -1, z: -10 }, { x: 20, y: 20, z: 100 }), { GeomAbs_Cylinder: 0 }],
+    ['a hole bored through', () => new (oc().BRepPrimAPI_MakeCylinder)(new (oc().gp_Ax2)(new (oc().gp_Pnt)(25, 25, -20), new (oc().gp_Dir)(0, 0, 1)), 6, 140).Shape(), { GeomAbs_Cylinder: 1 }],
+]) {
+    test(`the top turns with ${name} beside it`, () => {
+        const s = boolean(block(), tool(), 'difference');
+        const top = faces(s).findIndex(f => { const a = new (oc().BRepAdaptor_Surface)(f, true); return a.GetType() === oc().GeomAbs_SurfaceType.GeomAbs_Plane && Math.abs(a.Plane().Location().Z() - 50) < 1e-9 && Math.abs(a.Plane().Axis().Direction().Z()) > 0.99 });
+        for (const angle of [Math.PI / 12, -Math.PI / 12]) {
+            const turn = { pivot: [25, 25, 50], axis: [0, 1, 0], angle };
+            const made = turnFlatFace(s, top, turn);
+            const want = boolean(turnFlatFace(block(), 5, turn), tool(), 'difference');
+            close(volume(made), volume(want), 0.01);
+            assert.equal(numbered(made, 'TopAbs_SOLID').length, 1);
+            assert.equal(faces(made).length, faces(s).length);
+            assert.equal(ofType(made, 'GeomAbs_Cylinder').length, kinds.GeomAbs_Cylinder);
+        }
+    });
+}

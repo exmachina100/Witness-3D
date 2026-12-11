@@ -22,6 +22,8 @@ export const GATE_RULES = {
     min_clearance_mm: 5,
 };
 
+/** Facets are single precision and chords of round faces lean a little less than the face: a face this close under the minimum draft passes (degrees, or 5% of the minimum when that is more). */
+const DRAFT_SLACK = 0.02;
 /** Most rays or points one check sends, so a heavy mesh still answers in a moment. */
 const SAMPLES = 2500;
 const DEG = 180 / Math.PI;
@@ -70,8 +72,25 @@ export function draftMap(body, pull = GATE_RULES.pull, minDraft = GATE_RULES.min
     const d = unit(pull), F = facets(body), faces = new Map();
     const eps = 1e-6 * Math.max(1, ...F.map(f => Math.max(Math.abs(f.mid[0]), Math.abs(f.mid[1]), Math.abs(f.mid[2]))));
     const cast = new Set(sampled(F));
+    // On a round face the facets lean a little more and a little less than the face in turn, so the
+    // draft is read from normals smoothed over each face: every corner takes the area-weighted
+    // normal of the facets of its face that meet there, and a facet the mean of its corners.
+    const key = (face, q) => `${face}|${Math.round(q[0] * 1e4)},${Math.round(q[1] * 1e4)},${Math.round(q[2] * 1e4)}`;
+    const corner = new Map();
+    for (const f of F) for (const q of [f.a, f.b, f.c]) {
+        const k = key(f.face, q), n = corner.get(k) ?? [0, 0, 0];
+        n[0] += f.n[0] * f.area; n[1] += f.n[1] * f.area; n[2] += f.n[2] * f.area;
+        corner.set(k, n);
+    }
+    const smooth = f => {
+        const n = [0, 0, 0];
+        for (const q of [f.a, f.b, f.c]) { const c = corner.get(key(f.face, q)), l = len(c) || 1; n[0] += c[0] / l; n[1] += c[1] / l; n[2] += c[2] / l; }
+        const l = len(n);
+        return l > 1e-9 ? [n[0] / l, n[1] / l, n[2] / l] : f.n;
+    };
     for (const f of F) {
-        const s = dot(f.n, d), draft = Math.asin(Math.min(1, Math.abs(s))) * DEG;
+        const ns = smooth(f);
+        const s = dot(ns, d), draft = Math.asin(Math.min(1, Math.abs(s))) * DEG;
         let rec = faces.get(f.face);
         if (!rec) faces.set(f.face, rec = { face: f.face, draft_deg: Infinity, up: 0, down: 0, state: 'ok', at: f.mid, undercutArea: 0, area: 0 });
         rec.area += f.area;
@@ -90,7 +109,7 @@ export function draftMap(body, pull = GATE_RULES.pull, minDraft = GATE_RULES.min
     }
     const out = [...faces.values()].sort((a, b) => a.face - b.face).map(r => ({
         face: r.face, draft_deg: r.draft_deg, side: r.up >= r.down ? '+' : '-',
-        state: r.state === 'undercut' ? 'undercut' : r.draft_deg < minDraft - 1e-9 ? 'low' : 'ok', at: r.at,
+        state: r.state === 'undercut' ? 'undercut' : r.draft_deg < minDraft - Math.max(DRAFT_SLACK, minDraft * 0.05) ? 'low' : 'ok', at: r.at,
     }));
     const bad = out.filter(f => f.state !== 'ok');
     return {
@@ -229,6 +248,33 @@ export function clearance(a, b) {
     return x.min <= y.min ? x : y;
 }
 
+/**
+ * Round faces that read under the draft on their facets, read again from the surface itself
+ * (the backend's face normals on a grid over the face): the ones that pass there are passed.
+ */
+async function exactDraft(backend, body, d, R) {
+    const low = d.faces.filter(f => f.state === 'low' && !body.facePlanes?.[f.face]);
+    if (!low.length || !backend?.faceUvn) return d;
+    const pull = unit(R.pull), n = 9, grid = [];
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) grid.push([a / (n - 1), b / (n - 1), 0], [a / (n - 1), b / (n - 1), 1]);
+    for (const f of low) {
+        try {
+            const { points } = await backend.faceUvn({ body: body.id, face: f.face, map: true, points: grid });
+            let least = Infinity;
+            for (let i = 0; i < points.length; i += 2) {
+                const v = sub(points[i + 1], points[i]), l = len(v);
+                if (l > 1e-9) least = Math.min(least, Math.asin(Math.min(1, Math.abs(dot(v, pull)) / l)) * DEG);
+            }
+            if (Number.isFinite(least)) { f.draft_deg = least; if (least >= R.min_draft_deg - Math.max(DRAFT_SLACK, R.min_draft_deg * 0.05)) f.state = 'ok'; }
+        } catch { /* the facet reading stands */ }
+    }
+    const bad = d.faces.filter(f => f.state !== 'ok');
+    return {
+        faces: d.faces, low: d.faces.filter(f => f.state === 'low').length, undercut: d.undercut,
+        worst: bad.sort((a, b) => (a.state === b.state ? a.draft_deg - b.draft_deg : a.state === 'undercut' ? -1 : 1))[0] ?? null,
+    };
+}
+
 const r4 = v => (v === null || v === undefined ? null : Math.round(v * 1e4) / 1e4);
 const pt = p => (p ? p.map(v => Math.round(v * 100) / 100) : null);
 
@@ -247,7 +293,7 @@ export async function runGate(backend, scene, rules = {}, { bodies = null, shutl
     const list = bodies ? bodies.map(body) : scene;
     for (const b of list) {
         if (checks.includes('draft')) {
-            const d = draftMap(b, R.pull, R.min_draft_deg), w = d.worst;
+            const d = await exactDraft(backend, b, draftMap(b, R.pull, R.min_draft_deg), R), w = d.worst;
             out.push({
                 check: 'draft', body: b.id, ok: !w, value: r4(w ? w.draft_deg : Math.min(...d.faces.map(f => f.draft_deg))), limit: R.min_draft_deg, face: w?.face ?? null, at: pt(w?.at), low: d.low, undercut: d.undercut,
                 text: w ? `${d.undercut ? `${d.undercut} undercut face${d.undercut === 1 ? '' : 's'}` : ''}${d.undercut && d.low ? ', ' : ''}${d.low ? `${d.low} face${d.low === 1 ? '' : 's'} under ${R.min_draft_deg}° draft` : ''}; worst is face ${w.face} (${w.state === 'undercut' ? 'undercut' : `${r4(w.draft_deg)}°`})` : `every face has ${R.min_draft_deg}° draft or more and none is undercut`,

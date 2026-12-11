@@ -12,11 +12,14 @@
 //  - Path traced: three-gpu-pathtracer (MIT, vendored) accumulates samples of the solids while the
 //    view is still; while it moves, or while a command edits the model, Rendered shows instead.
 // Neither mode changes the model, the selection or the materials.
+import { kelvinToHex, sunPosition } from './studio/instrument-math.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { Finisher } from './finish.js';
 import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { BouncePass, BOUNCE_DEFAULT, bounceTurn } from './bouncePass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 /** How long the view must be still before the reflections are drawn (ms). */
@@ -46,6 +49,42 @@ export function shadowKey(meshes, groundShadow = true) {
 export function cameraKey(camera, width = 0, height = 0) {
     return `${camera.uuid}:${width}x${height}:${camera.matrixWorld.elements.join(',')}:${camera.projectionMatrix.elements.join(',')}`;
 }
+
+/** While the view moves the solids are drawn no smaller than this share of the canvas (each way). */
+export const MIN_SCALE = 0.4;
+
+/**
+ * Multisample count for the moving view at a share `scale` of the canvas. Full size gets 4. A reduced
+ * view gets 2, because its pixels are larger and stair-steps show more. The lowest scale gets none:
+ * that GPU has no time to spare.
+ */
+export function moveSamples(scale) {
+    if (scale >= 1) return 4;
+    return scale > MIN_SCALE + 0.05 ? 2 : 0;
+}
+/**
+ * The next moving-frame scale from the last one and the time the last frame took: down when a frame
+ * runs past 36 ms (under about 28 a second), back up when it has room (under 20 ms), in steps that
+ * settle instead of hunting; a long gap (the first frame after a pause) is not a slow frame.
+ */
+export function nextScale(scale, ms) {
+    if (!(ms > 0) || ms > 400) return scale;
+    if (ms > 36) return Math.max(MIN_SCALE, +(scale * Math.max(0.7, Math.sqrt(30 / ms))).toFixed(3));
+    if (ms < 20 && scale < 1) return Math.min(1, +(scale * 1.08).toFixed(3));
+    return scale;
+}
+
+/**
+ * The real-time depth of field's strength for an f-number: the blur grows with the distance from
+ * the focus plane and reaches about 1% of the picture's width one model radius away at f/2.8
+ * (half that at f/5.6), so a product shot has a soft background without losing the subject.
+ */
+export const bokehAperture = (fStop, radius) => 0.01 * (2.8 / Math.max(0.5, fStop)) / Math.max(1e-6, radius);
+
+/** Witness Studio's key light: from the front right and above ((3, 6, 4) from the model), white. */
+export const KEY_DEFAULTS = { azimuth: 36.9, elevation: 50.2, intensity: 2, kelvin: 6600 };
+/** The key light's colour for a temperature: white at the default, warmer below, cooler above. */
+export const keyColor = kelvin => (kelvin === KEY_DEFAULTS.kelvin ? '#ffffff' : kelvinToHex(kelvin));
 
 export const SHADING_MODES = [
     { id: 'wire', name: 'Wireframe', key: 'Shift+Z', use: 'edges only, faces hidden' },
@@ -128,9 +167,18 @@ export class ViewportRender {
         // Stage: 'studio' (Witness Studio's look: a soft grey floor that fades out, a key light from
         // the front right casting the shadow) or 'shadow' (only a shadow on an invisible ground).
         this.stage = 'studio';
+        // The Studio stage's key light, as Witness Studio's panel and light ball set it: where it comes
+        // from (degrees round the model and above the floor), how strong, and its colour temperature.
+        this.key = { ...KEY_DEFAULTS };
+        // Diffuse bounce light between near surfaces (0 = off), see bouncePass.js.
+        this.bounceStrength = BOUNCE_DEFAULT;
         this.shadowFloor = this.floor.material;
         this.studioFloor = new THREE.MeshStandardMaterial({ color: 0x55575c, roughness: 0.45, transparent: true, depthWrite: false, alphaMap: fadeTexture() });
         this.maxSamples = 256;
+        // The moving view's buffer and its share of the canvas (dynamic resolution, see renderMoving).
+        this.moveTarget = null;
+        this.moveScale = 1;
+        this.lastMoving = 0;
         this.composer = null;
         this.ssr = null;
         this.ssrCamera = null;
@@ -176,11 +224,22 @@ export class ViewportRender {
 
     /** Draws the ground shadow again only when the solids changed (it doesn't depend on the view). */
     updateShadow(meshes) {
-        const key = `${shadowKey(meshes, this.groundShadow)}:${this.stage}`;
+        if (this.stage === 'studio') { this.sun.intensity = this.key.intensity; this.sun.color.set(keyColor(this.key.kelvin)); }
+        const key = `${shadowKey(meshes, this.groundShadow)}:${this.stage}:${this.key.azimuth}:${this.key.elevation}`;
         if (key === this.shadowState) return this.frame;
         this.shadowState = key;
         this.frame = this.fitShadow(meshes);
-        for (const m of meshes) m.castShadow = true;
+        // On the Studio stage the key light's shadow falls on the solids too (on themselves and on
+        // each other), with a defined edge, as in Witness Studio; Shadow only keeps the soft blob
+        // under the model and leaves the solids as Material preview lights them.
+        const studio = this.stage === 'studio';
+        const type = studio ? THREE.PCFShadowMap : THREE.VSMShadowMap;
+        if (this.renderer.shadowMap.type !== type) {
+            this.renderer.shadowMap.type = type;
+            this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
+            this.scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+        }
+        for (const m of meshes) { m.castShadow = true; m.receiveShadow = studio; }
         this.renderer.shadowMap.needsUpdate = true;
         return this.frame;
     }
@@ -190,7 +249,7 @@ export class ViewportRender {
         const s = this.scene, bg = s.background;
         const look = x => `${x.uuid}:${x.version}:${x.visible}:${x.color?.getHexString()}:${x.emissive?.getHexString()}:${x.roughness}:${x.metalness}:${x.opacity}`;
         return meshes.map(m => `${m.visible}:${[].concat(m.material).map(look).join(',')}`).join('|')
-            + `|${s.environment?.uuid}:${s.environmentIntensity}:${s.environmentRotation.y}:${bg?.isColor ? bg.getHexString() : `${bg?.uuid}:${bg?.version}`}:${s.backgroundBlurriness}`;
+            + `|${this.sun.intensity}:${this.sun.color.getHexString()}|${s.environment?.uuid}:${s.environmentIntensity}:${s.environmentRotation.y}:${bg?.isColor ? bg.getHexString() : `${bg?.uuid}:${bg?.version}`}:${s.backgroundBlurriness}`;
     }
 
     /** Meshes of the model as shown now. */
@@ -207,12 +266,12 @@ export class ViewportRender {
         this.active = on ? mode : null;
         this.sun.visible = on;
         this.renderer.shadowMap.enabled = on;
-        this.renderer.shadowMap.type = THREE.VSMShadowMap;
+        this.renderer.shadowMap.type = this.stage === 'studio' ? THREE.PCFShadowMap : THREE.VSMShadowMap;
         this.renderer.shadowMap.autoUpdate = false;
         this.shadowState = '';
         this.kept.key = '';
         this.scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
-        if (!on) { this.floor.visible = false; this.disposeComposer(); }
+        if (!on) { this.floor.visible = false; this.disposeComposer(); for (const m of this.meshes()) m.receiveShadow = false; }
     }
 
     disposeComposer() {
@@ -220,8 +279,9 @@ export class ViewportRender {
         this.composer.passes.forEach(p => p.dispose?.());
         this.composer.renderTarget1.dispose();
         this.composer.renderTarget2.dispose();
-        this.composer = null; this.ssr = null; this.ao = null; this.ssrCamera = null;
+        this.composer = null; this.ssr = null; this.ao = null; this.bounce = null; this.bokeh = null; this.ssrCamera = null;
         this.acc?.target.dispose(); this.acc = null;
+        this.moveTarget?.dispose(); this.moveTarget = null;
     }
 
     /** Hides everything but the solids (and the floor and lights) while fn runs. */
@@ -245,8 +305,9 @@ export class ViewportRender {
         this.floor.position.set(f.center.x, f.floorY - 1e-3 * f.radius, f.center.z);
         this.floor.scale.setScalar(f.radius * (studio ? 30 : 8));
         // Studio's key light: up and to the front right (its (3, 6, 4) from a model of size 1).
-        if (studio) f.position.copy(f.center).add(new THREE.Vector3(3, 6, 4).normalize().multiplyScalar(3.5 * f.radius));
-        this.sun.intensity = studio ? 2 : 0;
+        if (studio) f.position.copy(f.center).add(new THREE.Vector3(...sunPosition(this.key.azimuth, this.key.elevation, 1)).multiplyScalar(3.5 * f.radius));
+        this.sun.intensity = studio ? this.key.intensity : 0;
+        this.sun.color.set(studio ? keyColor(this.key.kelvin) : '#ffffff');
         this.sun.position.copy(f.position);
         this.sun.target.position.copy(f.center);
         this.sun.target.updateMatrixWorld();
@@ -254,8 +315,9 @@ export class ViewportRender {
         cam.left = cam.bottom = -2 * f.radius; cam.right = cam.top = 2 * f.radius;
         cam.near = 0.1 * f.radius; cam.far = 8 * f.radius;
         cam.updateProjectionMatrix();
-        this.sun.shadow.bias = -1e-4;
-        this.sun.shadow.normalBias = 0.01 * f.radius;
+        this.sun.shadow.radius = studio ? 2.5 : 18;
+        this.sun.shadow.bias = studio ? -4e-4 : -1e-4;
+        this.sun.shadow.normalBias = (studio ? 0.004 : 0.01) * f.radius;
         return f;
     }
 
@@ -282,7 +344,7 @@ export class ViewportRender {
      * One Rendered frame of the solids (reflections and ground shadow), without the overlays.
      * fast: the view is moving, so the reflections wait (the shadow is kept from before).
      */
-    beauty(camera, meshes, { fast = false } = {}) {
+    beauty(camera, meshes, { fast = false, dof = null } = {}) {
         const r = this.renderer;
         const f = this.updateShadow(meshes);
         const w = r.domElement.width, h = r.domElement.height;
@@ -306,13 +368,20 @@ export class ViewportRender {
             this.ao.blendIntensity = 1;
             this.composer.addPass(this.ao);
             this.aoRadius = 0;
+            // Bounce light: near surfaces light each other with their colour.
+            this.bounce = new BouncePass(camera, this.ao);
+            this.composer.addPass(this.bounce);
+            // Depth of field in real time: what is nearer or farther than the focus distance blurs.
+            this.bokeh = new BokehPass(this.scene, camera, { focus: 1, aperture: 0, maxblur: 0.012 });
+            this.bokeh.enabled = false;
+            this.composer.addPass(this.bokeh);
             // Left linear: the finish draws it to the screen.
             this.ssrCamera = camera;
             this.kept.key = '';
         }
         if (this.composer.renderTarget1.width !== w || this.composer.renderTarget1.height !== h) { this.composer.setSize(w, h); this.kept.key = ''; }
         const now = performance.now();
-        const key = `${this.camKey}#${this.shadowState.length}:${this.shadowState === this.kept.shadow}#${this.looksKey(meshes)}`;
+        const key = `${this.camKey}#${this.shadowState.length}:${this.shadowState === this.kept.shadow}#${this.looksKey(meshes)}#${dof ? `${dof.fStop}:${dof.focusDistance.toFixed(3)}` : ''}#${this.bounceStrength}`;
         if (!this.acc || this.acc.target.width !== w || this.acc.target.height !== h) {
             this.acc?.target.dispose();
             this.acc = { target: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), n: 0, quad: this.acc?.quad ?? new FullScreenQuad(new THREE.ShaderMaterial({
@@ -353,6 +422,19 @@ export class ViewportRender {
                 this.ssr.depthRenderMaterial.uniforms.cameraNear.value = camera.near;
                 this.ssr.depthRenderMaterial.uniforms.cameraFar.value = camera.far;
             }
+            this.bounce.enabled = this.bounceStrength > 0;
+            this.bounce.strength = this.bounceStrength;
+            this.bounce.radius = Math.max(1e-3, (f?.radius ?? 1) * 0.6);
+            this.bounce.turn = bounceTurn(n);
+            this.bokeh.enabled = !!dof;
+            if (dof) {
+                const u = this.bokeh.uniforms;
+                u.focus.value = dof.focusDistance;
+                u.aperture.value = bokehAperture(dof.fStop, f?.radius ?? dof.focusDistance);
+                u.aspect.value = camera.aspect;
+                u.nearClip.value = camera.near;
+                u.farClip.value = camera.far;
+            }
             if (n > 0) camera.setViewOffset(w, h, jx, jy, w, h);
             else camera.updateProjectionMatrix();
             try { this.solidsOnly(() => this.composer.render()); } finally {
@@ -380,18 +462,50 @@ export class ViewportRender {
         r.setRenderTarget(target);
     }
 
+    /**
+     * One frame of a moving view. The solids go to a buffer whose size follows the frame rate
+     * (dynamic resolution: full size on a GPU that keeps up, down to MIN_SCALE on one that doesn't),
+     * then to the screen through the finish, so the tone curve, exposure and bloom are the still
+     * picture's; the overlays are drawn over it at the canvas's own resolution.
+     */
+    renderMoving(camera) {
+        const r = this.renderer, now = performance.now();
+        const w = r.domElement.width, h = r.domElement.height;
+        if (this.lastMoving) this.moveScale = nextScale(this.moveScale, now - this.lastMoving);
+        this.lastMoving = now;
+        const k = this.moveScale;
+        const mw = Math.max(1, Math.round(w * k)), mh = Math.max(1, Math.round(h * k));
+        // Edges stay smooth while the view moves (multisampled); see moveSamples.
+        const samples = moveSamples(k);
+        if (!this.moveTarget || this.moveTarget.width !== mw || this.moveTarget.height !== mh || this.moveTarget.samples !== samples) {
+            this.moveTarget?.dispose();
+            this.moveTarget = new THREE.WebGLRenderTarget(mw, mh, { type: THREE.HalfFloatType, samples });
+        }
+        const target = r.getRenderTarget();
+        r.setRenderTarget(this.moveTarget);
+        r.clear();
+        this.solidsOnly(() => r.render(this.scene, camera));
+        r.setRenderTarget(null);
+        this.finish.render(this.moveTarget.texture, mw, mh);
+        r.setRenderTarget(target);
+        this.overlays(camera);
+    }
+
     /** Draws a Rendered frame with overlays. Returns false when it couldn't (the caller draws as usual). */
-    renderRendered(camera, { busy = false } = {}) {
+    renderRendered(camera, { busy = false, dof = null } = {}) {
         try {
             const meshes = this.meshes();
             if (this.moving(camera, busy)) {
-                // Moving: no reflections, so the solids and overlays go in one pass with the kept shadow.
+                // Moving: no reflections (they wait for a still view); the solids are drawn with the
+                // kept shadow at a resolution that holds the frame rate, through the same finish as
+                // the still picture, and the overlays go over them at full sharpness.
                 this.kept.key = '';
                 this.updateShadow(meshes);
-                this.renderer.render(this.scene, camera);
+                this.renderMoving(camera);
                 return true;
             }
-            this.beauty(camera, meshes);
+            this.lastMoving = 0;
+            this.beauty(camera, meshes, { dof });
             this.overlays(camera);
             return true;
         } catch (e) {
@@ -404,7 +518,7 @@ export class ViewportRender {
 
     /** A key that changes when the traced scene must be built again (geometry, placement, floor, light). */
     sceneKey(meshes, env) {
-        return meshes.map(m => `${m.uuid}:${m.geometry.uuid}:${m.matrixWorld.elements.map(v => v.toFixed(4)).join(',')}:${this.traceLook(m)?.key ?? ''}`).join('|') + `|${env?.uuid}|${this.groundShadow}|${this.stage}`;
+        return meshes.map(m => `${m.uuid}:${m.geometry.uuid}:${m.matrixWorld.elements.map(v => v.toFixed(4)).join(',')}:${this.traceLook(m)?.key ?? ''}`).join('|') + `|${env?.uuid}|${this.groundShadow}|${this.stage}|${Object.values(this.key).join(':')}`;
     }
 
     /** A key that changes when only the materials' looks change (no new BVH needed). */
@@ -464,7 +578,7 @@ export class ViewportRender {
             s.add(floor);
             if (studio) {
                 // The same key light as Rendered, so the traced shadow falls the same way.
-                const sun = new THREE.DirectionalLight(0xffffff, this.sun.intensity);
+                const sun = new THREE.DirectionalLight(this.sun.color, this.sun.intensity);
                 sun.position.copy(this.sun.position);
                 sun.target.position.copy(f.center);
                 s.add(sun, sun.target);

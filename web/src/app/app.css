@@ -505,6 +505,14 @@ input[type="range"] { accent-color: var(--accent); }
 .pmenu button:hover:not(:disabled) { background: var(--ink); color: var(--on-accent); }
 .pmenu button:disabled { color: var(--dim); }
 .pmenu kbd { font: inherit; opacity: 0.6; }
+/* Recent Files: the preview beside the menu while the pointer is on a file's name. */
+.pmenu .pm-preview { position: absolute; left: calc(100% + 6px); width: 176px; padding: 8px; display: grid; gap: 6px; background: var(--raised); border: 1px solid var(--rule); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.pmenu .pm-preview[hidden] { display: none; }
+.pmenu .pm-preview img { width: 160px; height: 160px; display: block; }
+.pmenu .pm-preview .pm-noshot { width: 160px; height: 60px; display: grid; place-items: center; color: var(--dim); border: 1px dashed var(--rule); }
+.pmenu .pm-preview span { color: var(--dim); font-size: 10px; overflow-wrap: anywhere; }
+html[data-layout="focus"] .pmenu .pm-preview { border-radius: 12px; }
+html[data-layout="focus"] .pmenu .pm-preview img { border-radius: 8px; }
 .pmenu .pm-title, .pmenu .pm-none { padding: 8px 14px 4px; color: var(--muted); font-size: 10px; }
 .pmenu hr { border: 0; border-top: 1px solid var(--rule-soft); margin: 4px 0; }
 .prefs { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 32px)); height: min(460px, calc(100vh - 96px)); display: flex; flex-direction: column; z-index: 21; background: var(--raised); border: 1px solid var(--rule); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); font-size: 11px; }
@@ -586,6 +594,17 @@ input[type="range"] { accent-color: var(--accent); }
 .measure-tag.live { border-style: dashed; }
 .measure-tag.picked { color: var(--accent); border-color: var(--accent); }
 .measure-tag[hidden] { display: none; }
+/* Measure Continuity: a mark at each sample along the seam, and the largest value on the comb. */
+.measure-mark { position: absolute; z-index: 6; transform: translate(-50%, -50%); width: 14px; height: 14px; display: grid; place-items: center; border-radius: 50%; background: rgba(15, 15, 17, 0.85); border: 1px solid currentColor; pointer-events: auto; }
+.measure-mark svg { width: 10px; height: 10px; }
+.measure-mark svg, .measure-mark svg .ac { stroke: currentColor; fill: none; stroke-width: 2.4; }
+.measure-mark.ok { color: #6cbf5f; }
+.measure-mark.flat, .measure-mark.near { color: #e2b93b; }
+.measure-mark.fail { color: #e5484d; }
+.measure-mark[hidden] { display: none; }
+.measure-tag.max { border-style: dotted; }
+.measure-tag.cont { transform: translate(-50%, 12px); }
+html[data-layout="focus"] .measure-mark { background: var(--float, rgba(15, 15, 17, 0.85)); border-width: 1.5px; }
 .plane-pill { display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 7px; border: 1px solid var(--rule); border-radius: 999px; background: var(--ground); color: var(--muted); font-size: 10px; }
 .plane-pill:hover { color: var(--ink); border-color: var(--ink); }
 .plane-pill .ico { width: 14px; height: 14px; }
@@ -972,6 +991,15 @@ input.scrubbing { border-color: var(--accent); }
 .asset-row { display: block; width: 100%; text-align: left; padding: 3px 0 3px 20px; color: var(--muted); font-size: 10px; }
 .asset-row:hover { color: var(--ink); }
 .asset-tile img.sw { object-fit: contain; background: #1b1b1e; }
+.mats-online { margin-top: 6px; }
+.online-tile { cursor: pointer; position: relative; }
+.online-tile img.sw { object-fit: contain; background: #242424; }
+.online-tile .nm { text-transform: none !important; letter-spacing: 0.02em; }
+.online-tile.have .nm::after { content: ' ●'; color: var(--accent); }
+.online-tile.busy { opacity: 0.55; cursor: progress; }
+.online-tile.busy img.sw { animation: online-fetch 0.9s ease-in-out infinite alternate; }
+@keyframes online-fetch { to { filter: brightness(1.5); } }
+@media (prefers-reduced-motion: reduce) { .online-tile.busy img.sw { animation: none; } }
 .asset-tile .asset-none { display: grid; place-items: center; background: #1b1b1e; color: var(--muted); }
 .asset-tile .asset-none .ico { width: 28px; height: 28px; }
 .assets-tab .pm-none { color: var(--muted); font-size: 10px; }
