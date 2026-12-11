@@ -100,6 +100,7 @@ import { PROJECT_CONTINUITY, projectAlignRequest } from '../projectAlign.js';
 import { constrainedSurface, splineSheetData } from '../constrainedSurface.js';
 import { parseObj, polySplines } from '../meshPatches.js';
 import { parseStl, remesh } from '../remesh.js';
+import { shrinkWrap } from '../shrinkWrap.js';
 import { groupOrder, outboxRequest, polyhedronData } from './outbox.js';
 import { loadRhino, readThreeDm, writeThreeDm } from '../threeDm.js';
 import { weld } from '../meshPatches.js';
@@ -703,6 +704,9 @@ const SHELL = `
       <div class="field" title="Separate pieces smaller across (their bounding box's diagonal) than this are left out; 0 keeps them all"><label for="w3d-mx-small">REMOVE SMALL FEATURES</label><input id="w3d-mx-small" data-id="mx-small" type="number" step="0.5" min="0" value="0"></div>
       <div class="chips" data-id="mx-inflect-row" hidden><button data-id="mx-inflect" aria-pressed="false" title="Inflect: finer tessellation for bodies whose curvature reverses">INFLECT</button></div>
       <div class="chips"><button data-id="mx-radial" aria-pressed="false" title="Simplify Radial Surfaces: cylinders and cones as strips running along their axis, for cleaner edge flow">SIMPLIFY RADIAL SURFACES</button></div>
+      <div class="chips"><button data-id="mx-wrap" aria-pressed="false" title="Wrap: one watertight mesh round all the bodies, closing gaps and overlaps, for printing (beyond Plasticity)">WRAP</button></div>
+      <div class="field" data-id="mx-wrap-voxel-row" title="Wrap detail: the voxel size in mm; 0 picks about 1/120 of the model's size" hidden><label for="w3d-mx-wvox">WRAP DETAIL</label><input id="w3d-mx-wvox" data-id="mx-wvox" type="number" step="0.1" min="0" value="0"></div>
+      <div class="field" data-id="mx-wrap-off-row" title="How far the wrap stands off the surface (mm); gaps under about twice this are closed" hidden><label for="w3d-mx-woff">WRAP OFFSET</label><input id="w3d-mx-woff" data-id="mx-woff" type="number" step="0.05" min="0" value="0.2"></div>
       <div class="chips"><button data-id="mx-check" aria-pressed="true" title="Print Check: before writing STL or 3MF, check watertight, manifold, overhang, thinnest wall and size; a problem asks for a second Enter (beyond Plasticity)">PRINT CHECK</button><button data-id="mx-check-show" aria-pressed="false" title="Paint the faces that overhang or are too thin red in the viewport">SHOW</button></div>
       <div class="field" data-id="mx-check-wall-row" title="The thinnest wall the printer holds (mm)"><label for="w3d-mx-wall">MIN WALL</label><input id="w3d-mx-wall" data-id="mx-wall" type="number" step="0.1" min="0.05" value="1"></div>
       <div class="field" data-id="mx-check-over-row" title="Faces leaning out past this angle from vertical need supports (degrees)"><label for="w3d-mx-over">OVERHANG °</label><input id="w3d-mx-over" data-id="mx-over" type="number" step="5" min="0" max="89" value="45"></div>
@@ -15370,6 +15374,10 @@ export async function mount(root, backend) {
       $('mx-convex-row').hidden = c.format !== 'obj' || c.topology !== 'ngons';
       const printable = ['stl', '3mf'].includes(c.format);
       for (const id of ['mx-check', 'mx-check-show', 'mx-check-wall-row', 'mx-check-over-row']) ($(id).closest('.chips') ?? $(id)).hidden = !printable;
+      const wrapping = ['stl', '3mf', 'obj'].includes(c.format);
+      $('mx-wrap').closest('.chips').hidden = !wrapping;
+      const wrapOn = wrapping && $('mx-wrap').getAttribute('aria-pressed') === 'true';
+      $('mx-wrap-voxel-row').hidden = $('mx-wrap-off-row').hidden = !wrapOn;
       if (!printable) $('mx-check-list').hidden = true;
     };
     for (const b of $$('[data-mxup]')) b.onclick = () => { c.up = b.dataset.mxup; sync(); };
@@ -15409,6 +15417,7 @@ export async function mount(root, backend) {
     };
     const recheck = () => { c.checked = false; c.report = null; okButton.textContent = 'EXPORT'; $('mx-check-list').hidden = true; overlay.clear(); };
     for (const id of ['mx-wall', 'mx-over', 'mx-tol', 'mx-angle', 'mx-small', 'mx-min', 'mx-width']) $(id).addEventListener('input', recheck);
+    $('mx-wrap').onclick = () => { $('mx-wrap').setAttribute('aria-pressed', String($('mx-wrap').getAttribute('aria-pressed') !== 'true')); c.checked = false; sync(); recheck(); };
     $('mx-check').onclick = () => { $('mx-check').setAttribute('aria-pressed', String($('mx-check').getAttribute('aria-pressed') !== 'true')); recheck(); };
     $('mx-check-show').onclick = () => { $('mx-check-show').setAttribute('aria-pressed', String($('mx-check-show').getAttribute('aria-pressed') !== 'true')); drawFlags(); };
     c.cleanup = () => { overlay.clear(); scene.remove(overlay); okButton.textContent = 'EXPORT'; };
@@ -15438,6 +15447,13 @@ export async function mount(root, backend) {
           const ix = at.determinant() < 0 ? m.indices.map((_, i) => m.indices[i - (i % 3) + [0, 2, 1][i % 3]]) : m.indices;
           meshes.push({ name: instanceLabel(n.id), ...look(n.master), sheet: sheet(n.master), ...sized(pos, ix) });
         }
+        let wrapNote = '';
+        if (['stl', '3mf', 'obj'].includes(c.format) && $('mx-wrap').getAttribute('aria-pressed') === 'true' && meshes.length) {
+          const w = shrinkWrap(meshes, { voxel: num('mx-wvox') || 0, offset: num('mx-woff') || 0 });
+          if (!w.indices.length) throw new Error('the wrap came out empty; try a smaller WRAP DETAIL');
+          meshes.splice(0, meshes.length, { ...meshes[0], name: 'WRAP', sheet: false, positions: w.positions, indices: w.indices, polygons: undefined });
+          wrapNote = ` · WRAPPED AT ${len(w.voxel.toFixed(2))} ${U()} DETAIL`;
+        }
         const triangles = meshes.reduce((n, m) => n + m.indices.length / 3, 0), polygons = meshes.reduce((n, m) => n + (m.polygons?.length ?? m.indices.length / 3), 0);
         // Print Check (STL and 3MF, beyond Plasticity): problems stop the first Enter and show the
         // report; a second Enter (EXPORT ANYWAY) writes the file.
@@ -15457,7 +15473,7 @@ export async function mount(root, backend) {
         if (c.format === 'glb') await Promise.all(meshes.map(m => loadScanBytes(m.mat?.scan)));
         const msg = await backend.saveExport(name, c.format === 'obj' ? toObj(meshes, undefined, { scale: num('mx-scale') || 1, up: c.up }) : await write(meshes));
         endCmd(msg ? 'committed' : 'cancelled');
-        if (msg) toast(`${msg} · ${c.format === 'obj' && c.topology !== 'tris' ? `${polygons} POLYGONS` : `${triangles} TRIANGLES`}`);
+        if (msg) toast(`${msg} · ${c.format === 'obj' && c.topology !== 'tris' ? `${polygons} POLYGONS` : `${triangles} TRIANGLES`}${wrapNote}`);
       } catch (e) { reportDialogError(e); }
     };
     c.abort = () => endCmd('cancelled');

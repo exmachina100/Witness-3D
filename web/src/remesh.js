@@ -33,7 +33,7 @@ function topology(tris) {
 }
 
 /** Closest point on triangle abc to p (Ericson, Real-Time Collision Detection 5.1.5). */
-function closestOnTriangle(p, a, b, c) {
+export function closestOnTriangle(p, a, b, c) {
   const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
   const d1 = dot(ab, ap), d2 = dot(ac, ap);
   if (d1 <= 0 && d2 <= 0) return a;
