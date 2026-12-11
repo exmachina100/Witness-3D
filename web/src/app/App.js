@@ -214,10 +214,10 @@ const KEYS = {
   'offset-curve': [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['V / C', 'GAP FILL'], ['S', 'BOTH SIDES'], ['F', 'FREESTYLE: CLICK'], ['O', 'SLOT'], ['I', 'COMBINED'], ['⏎ / RMB', 'OK']],
   'fillet-curve': [['DRAG DOT', 'IN ROUND · OUT CHAMFER'], ['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['⏎ / RMB', 'OK']],
   'remove-face': [['⇧ CLICK', 'FACES'], ['⏎ / RMB', 'OK']],
-  cut: [['CLICK', 'TARGETS, THEN CUTTERS'], ['⇧ CLICK', 'MORE TARGETS'], ['P', 'CONSTRUCTION PLANE'], ['S', 'SCREEN SPACE'], ['E', 'EXTEND'], ['C', 'CUT CURVE'], ['⏎ / RMB', 'OK']],
+  cut: [['CLICK', 'TARGETS, THEN CUTTERS'], ['⇧ CLICK', 'MORE TARGETS'], ['P', 'CONSTRUCTION PLANE'], ['S', 'SCREEN SPACE'], ['E', 'EXTEND'], ['C', 'CUT CURVE'], ['L', 'LIVE LINK (SHEETS)'], ['⏎ / RMB', 'OK']],
   draft: [['A', 'ANGLE'], ['D', 'OFFSET'], ['TAB', 'GROW'], ['⇧ CLICK', 'FACES'], ['CLICK LINE', 'CURVE TAPER'], ['⏎ / RMB', 'OK']],
   imprint: [['⇧ CLICK', 'FACES · CURVES'], ['⇧ ALT CLICK', 'BODY THAT IMPRINTS'], ['X Y Z', 'VECTOR'], ['S', 'SCREEN SPACE'], ['T', 'IMPRINT TOOL'], ['C', 'COMPLETION'], ['⏎ / RMB', 'OK']],
-  project: [['⇧ CLICK', 'SOLID · CURVES'], ['X Y Z', 'VECTOR'], ['S', 'SCREEN SPACE'], ['⏎ / RMB', 'OK']],
+  project: [['⇧ CLICK', 'SOLID · CURVES'], ['X Y Z', 'VECTOR'], ['S', 'SCREEN SPACE'], ['L', 'LIVE LINK (BODIES MEET)'], ['⏎ / RMB', 'OK']],
   'bridge-surface': [['⇧ CLICK', 'TWO EDGES, OR TWO CROSSING SHEETS'], ['T', 'TENSION'], ['A', 'ADD WALL PAIR'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
   'extend-sheet': [['CLICK', "A SHEET'S EDGES"], ['DRAG', 'THE DOT'], ['D', 'DISTANCE'], ['CTRL+CLICK', 'A BODY TO REACH'], ['TAB', 'NATURAL · LINEAR · SOFT · REFLECTIVE'], ['⏎ / RMB', 'OK']],
   thicken: [['CLICK', 'A SHEET'], ['ALT CLICK', 'FACES (THICKEN FACE)'], ['D', 'FRONT FROM CURSOR'], ['B', 'BACK'], ['S', 'LOCK DISTANCES'], ['⏎ / RMB', 'OK']],
@@ -961,6 +961,7 @@ const SHELL = `
       <div class="field"><label>CURVES</label><output data-id="cut-curves">0</output></div>
       <div class="field"><label>FACES</label><output data-id="cut-faces">0</output></div>
       <div class="chips"><button data-id="cut-plane" aria-pressed="false"><kbd>P</kbd>PLANE</button><button data-id="cut-screen" aria-pressed="false" title="Screen space: the curves cut straight into the view (S)"><kbd>S</kbd>SCREEN SPACE</button><button data-id="cut-extend" aria-pressed="false" title="Extend: open curves carry straight on past their ends, so a short one cuts right through (E)"><kbd>E</kbd>EXTEND</button></div>
+      <div class="chips"><button data-id="cut-live" aria-pressed="false" title="Live (L): one-face sheets cut by faces or curves stay linked to their cutters, and are trimmed again when a cutter changes (beyond Plasticity)"><kbd>L</kbd>LIVE</button></div>
       <div class="field"><label>PIECES</label><output data-id="cut-pieces">—</output></div>
     </div>
     <div class="sec" data-panel="draft" hidden>
@@ -1007,6 +1008,7 @@ const SHELL = `
         <button data-proj="screen" title="Screen space: along the view (S)" aria-pressed="false"><kbd>S</kbd>SCREEN SPACE</button>
       </div>
       <div class="field"><label>DIRECTION</label><output data-id="proj-dir">—</output></div>
+      <div class="chips"><button data-id="proj-live" aria-pressed="false" title="Live (L): the curves where two bodies meet stay linked to both bodies and are drawn again when either changes (beyond Plasticity)"><kbd>L</kbd>LIVE</button></div>
       <div class="field"><label>CURVES</label><output data-id="proj-count">0</output></div>
     </div>
     <div class="sec" data-panel="patch" hidden>
@@ -2216,7 +2218,7 @@ export async function mount(root, backend) {
   function nodeText(l, role) {
     const g = l.options?.continuity, name = `${LINK_NAMES[l.kind] ?? l.kind.toUpperCase()}${typeof g === 'string' ? ` ${g}` : ''}`;
     const from = [...new Set(l.ins.map(refName))].join(' ');
-    return role === 'out' ? `${name} · ${from}` : `${name} · → ${label(l.out.body)}`;
+    return role === 'out' ? `${name} · ${from}` : `${name} · → ${refName(l.out)}`;
   }
   /** Light the edges link `l` reads (and the edge it holds), or none. */
   function lightNode(l) {
@@ -13261,11 +13263,16 @@ export async function mount(root, backend) {
     showTool('cut');
     setState('none');
     for (const k of ['plane', 'screen', 'extend']) $(`cut-${k}`).setAttribute('aria-pressed', 'false');
+    // LIVE (L, beyond Plasticity): the sheets cut stay linked to their cutters (trim links).
+    c.live = !!backend.commitRetrim && liveByDefault();
+    $('cut-live').hidden = !backend.commitRetrim;
+    $('cut-live').setAttribute('aria-pressed', String(c.live));
     // Screen Space (S): the curves swept along the view, as it is when the cut is made.
     c.request = () => ({ bodies: c.bodies, curves: c.curves, tools: { faces: c.faces, plane: c.plane ? { origin: cplane.origin.toArray(), normal: cplane.normal.toArray() } : null, shapes: c.extend ? cutExtensions(c.curves) : [], ...(c.screen && { dir: camera.getWorldDirection(new THREE.Vector3()).toArray() }) } });
     c.key = action => {
       // C again: Cut Curve, as in Plasticity (C, C), on the selected curves.
       if (action === 'curve') { endCmd(null); startCutCurve(); return true; }
+      if (action === 'live') { if (!backend.commitRetrim) return true; c.live = !c.live; $('cut-live').setAttribute('aria-pressed', String(c.live)); return true; }
       if (action !== 'plane' && action !== 'screen' && action !== 'extend') return false;
       c[action] = !c[action];
       $(`cut-${action}`).setAttribute('aria-pressed', c[action]);
@@ -13320,10 +13327,24 @@ export async function mount(root, backend) {
       if (c.stage === 'targets') { if (!c.bodies.length) return setHud('SELECT TARGET BODIES FIRST'); return c.pick('cutters'); }
       if (!c.bodies.length || !(c.curves.length || c.faces.length || c.plane)) { setState('failed'); return toast($('cut-hint').textContent); }
       try {
-        const { ids, scene: list } = await backend.commitCut(c.request());
+        const req = c.request(), live = c.live, extend = c.extend;
+        // What the trim links will read: the cutter faces by where they lie, the curves by id.
+        const cutIns = live ? [...req.tools.faces.map(f => ({ body: f.body, face: faceMark(bodyOf(f.body), f.face) })).filter(r => r.face), ...req.curves.map(id => ({ curve: [id] }))] : [];
+        const { ids, scene: list } = await backend.commitCut(req);
         endCmd('committed');
         record(`CUT${c.plane ? ` BY PLANE ${cplane.name}` : ''}${c.curves.length ? ` ×${c.curves.length} CURVE${c.screen ? ' SCREEN' : ''}${c.extend ? ' EXTENDED' : ''}` : ''}${c.faces.length ? ` ×${c.faces.length} FACE` : ''}`, ids[0], `${ids.length} PIECES`);
         await showScene(list);
+        if (live && cutIns.length) {
+          let n = 0;
+          for (const id of ids) {
+            const b = bodyOf(id);
+            if (!b?.sheet || new Set(b.faceIds ?? []).size !== 1 || cutIns.some(r => r.body === id)) continue;
+            const keepAt = boxOfBody(b).getCenter(new THREE.Vector3()).toArray();
+            const l = addLink({ kind: 'trim', out: { body: id }, ins: cutIns, options: { keepAt, extend, ...(req.tools.dir && { dir: req.tools.dir }) } });
+            if (l) { l.badgeAt = keepAt; n++; }
+          }
+          toast(n ? `${n} SHEET${n > 1 ? 'S' : ''} LINKED TO ${n > 1 ? 'THEIR' : 'ITS'} CUTTERS (LIVE TRIM)` : 'LIVE TRIM HOLDS SHEETS OF ONE FACE: NOTHING LINKED');
+        }
         sel.clear();
         for (const b of ids) sel.add({ kind: 'solid', body: b });
         selectionChanged({ quiet: true });
@@ -13333,6 +13354,37 @@ export async function mount(root, backend) {
     c.cleanup = () => clearPreview();
     c.onSelection();
   }
+  // Live Intersect: the curve where two bodies meet, drawn again where they meet now.
+  LINK_NAMES.intersect = 'INTERSECT';
+  linkRecipes.intersect = async l => {
+    const old = headOf(l.out.curve, curveExists);
+    if (old == null) throw new Error('the curve is gone');
+    const out = await backend.previewProject({ mode: 'body-body', bodies: l.ins.map(r => r.body) });
+    if (!out) return null;
+    if (out.length !== l.options.count) throw new Error(`the bodies now meet in ${out.length} curve${out.length === 1 ? '' : 's'}, not ${l.options.count}`);
+    const { ids } = await backend.replaceCurves([old], [out[l.options.index]]);
+    pushStep({ text: 'INTERSECT (LIVE)', id: ids[0], tag: curveLabel(ids[0]), sources: [], constrained: true, live: true });
+    await loadCurves();
+    return null;
+  };
+  // Live Trim: the sheet taken back to its whole surface and cut again by its cutters where they
+  // are now, the piece that was kept kept (commitRetrim; the browser build has it).
+  LINK_NAMES.trim = 'TRIM';
+  linkRecipes.trim = async l => {
+    if (!backend.commitRetrim) throw new Error('live trim is not in this build yet');
+    const faces = [], curves = [];
+    for (const r of l.ins) {
+      if (r.body != null) { const f = findFace(bodyOf(r.body), r.face); if (f < 0) throw new Error('a cutting face can no longer be found'); faces.push({ body: r.body, face: f }); }
+      else { const id = headOf(r.curve, curveExists); if (id == null) throw new Error('a cutting curve is gone'); curves.push(id); }
+    }
+    const { scene: list } = await backend.commitRetrim({ body: l.out.body, curves, tools: { faces, shapes: l.options.extend ? cutExtensions(curves) : [], ...(l.options.dir && { dir: l.options.dir }) }, keepAt: l.options.keepAt });
+    await showScene(list);
+    const b = bodyOf(l.out.body);
+    if (b?.positions?.length) l.badgeAt = l.options.keepAt = boxOfBody(b).getCenter(new THREE.Vector3()).toArray();
+    let k = 0;
+    for (const r of l.ins) if (r.body != null) r.face = faceMark(bodyOf(r.body), faces[k++].face) ?? r.face;
+    return `TRIM · ${faces.length + curves.length} CUTTER${faces.length + curves.length > 1 ? 'S' : ''}`;
+  };
 
   /**
    * Cut's Extend (E): for each open curve, a straight line on from each end along its tangent there
@@ -13488,6 +13540,9 @@ export async function mount(root, backend) {
   function startProject() {
     if (!backend.previewProject) return toast('PROJECT IS NOT IN THIS BUILD YET');
     const c = cmd = { id: 'project', method: 'normal', axis: null, flip: false, screen: false, both: false, hide: false, out: null, req: null, sent: 0, shown: 0 };
+    // LIVE (L, beyond Plasticity): where two bodies meet stays linked to them (intersect links).
+    c.live = !!backend.replaceCurves && liveByDefault();
+    $('proj-live').setAttribute('aria-pressed', String(c.live));
     lastTool = 'project';
     showTool('project');
     setState('none');
@@ -13534,6 +13589,7 @@ export async function mount(root, backend) {
         b.disabled = !curveBody || ((k === 'both' || k === 'hide') && c.method !== 'vector' && !c.screen);
       }
       $('proj-mode').textContent = c.req ? MODES[c.req.mode] : '—';
+      $('proj-live').disabled = c.req?.mode !== 'body-body' || !backend.replaceCurves;
       $('proj-dir').textContent = curveBody ? dirName() : '—';
       setTarget(c.req?.mode === 'curve-body' || c.req?.mode === 'outline' ? label(c.req.body) : c.req?.mode === 'body-body' ? c.req.bodies.map(label).join(' · ') : c.req ? c.req.curves.map(curveLabel).join(' · ') : '—');
       if (!c.req) {
@@ -13546,6 +13602,7 @@ export async function mount(root, backend) {
       c.preview();
     };
     c.key = action => {
+      if (action === 'live') { c.live = !c.live; $('proj-live').setAttribute('aria-pressed', String(c.live)); return true; }
       if (action === 'screen') c.screen = !c.screen;
       else if (action.startsWith('axis-')) {
         const a = action.slice(5);
@@ -13574,7 +13631,11 @@ export async function mount(root, backend) {
       try {
         const { ids: made } = await backend.addCurves(c.out);
         endCmd('committed');
-        record(`PROJECT ×${made.length} ${MODES[c.req.mode]}`, made[0], curveLabel(made[0]));
+        record(`PROJECT ×${made.length} ${MODES[c.req.mode]}${c.live && c.req.mode === 'body-body' ? ' · LIVE' : ''}`, made[0], curveLabel(made[0]));
+        if (c.live && c.req.mode === 'body-body' && backend.replaceCurves) {
+          const ins = c.req.bodies.map(body => ({ body }));
+          made.forEach((id, index) => addLink({ kind: 'intersect', out: { curve: [id] }, ins, options: { index, count: made.length } }));
+        }
         await curvesChanged(made);
       } catch (e) { setState('failed'); toast(say(e)); }
     };
@@ -21674,6 +21735,8 @@ export async function mount(root, backend) {
   $('cut-pick-cutters').onclick = () => cmd?.id === 'cut' && cmd.pick('cutters');
   $('cut-screen').onclick = () => cmd?.id === 'cut' && cmd.key('screen');
   $('cut-extend').onclick = () => cmd?.id === 'cut' && cmd.key('extend');
+  $('cut-live').onclick = () => cmd?.id === 'cut' && cmd.key('live');
+  $('proj-live').onclick = () => cmd?.id === 'project' && cmd.key('live');
   $('bs-t').addEventListener('input', () => cmd?.id === 'bridge-surface' && cmd.preview());
   $('bs-w').addEventListener('input', () => cmd?.id === 'bridge-surface' && cmd.preview());
   for (const b of $$('[data-bsshape]')) b.onclick = () => cmd?.id === 'bridge-surface' && cmd.set('shape', b.dataset.bsshape);

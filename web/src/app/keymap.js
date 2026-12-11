@@ -181,9 +181,9 @@ export const COMMAND = {
     bridge: { t: 'tension', d: 'tension', tab: 'continuity', q: 'trim', x: 'axis-x', y: 'axis-y', z: 'axis-z', c: 'constrain' },
     hole: { t: 'through' },
     // Cut: P cuts with the construction plane as well; S sweeps the curves along the view, E extends them.
-    cut: { p: 'plane', c: 'curve', s: 'screen', e: 'extend' },
+    cut: { p: 'plane', c: 'curve', s: 'screen', e: 'extend', l: 'live' },
     // Project (manual): S projects along the view (screen space); X, Y and Z pick a vector axis, again flips it.
-    project: { s: 'screen', x: 'axis-x', y: 'axis-y', z: 'axis-z' },
+    project: { s: 'screen', x: 'axis-x', y: 'axis-y', z: 'axis-z', l: 'live' },
     // Imprint Curve Body (manual): the same direction keys, and C cycles Completion.
     imprint: { s: 'screen', x: 'axis-x', y: 'axis-y', z: 'axis-z', c: 'complete', t: 'tool' },
     // Bridge Surface: T types the tension.

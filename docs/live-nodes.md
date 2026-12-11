@@ -28,3 +28,11 @@ Additions to `live-editing.md` from the Skeema promo round (2026-12-11). All bey
 ## Linked tint (beyond parity)
 
 - While a body that is part of a live link is picked (the linked result, or one of its inputs), the link's result carries a light teal tint, so it shows which sheet follows. Off while a command runs and once the link is applied or unlinked. Both layouts (drawn in the viewport). App.js `drawOverlays`, `overlayMat.linked`; test API `__w3d.tinted`.
+
+## Live Trim and Intersect (beyond parity; browser build)
+
+- **Cut › LIVE (L)**: one-face sheets cut by faces of other bodies or by curves stay linked to their cutters (`trim` links, one per piece). When a cutter changes, each piece is taken back to its whole surface (Untrim) and cut again where the cutters are now, keeping the piece that was kept (nearest by centre of area), in place, one undo step "(LIVE)". Backend `commitRetrim` (LocalBackend; the desktop build has no retrim yet, so the chip is hidden there). Plane cutters are not linked (a plane does not change).
+- **Cut now trims one-face sheets in the browser** (Plasticity's Cut does): the pieces are the faces the sheet is split into, the largest keeping the id. Sheets of several faces say to unjoin first.
+- **Project › LIVE (L)** with two bodies (WHERE BODIES MEET): each curve made is an `intersect` link reading both bodies; when either changes the curve is drawn again where they meet now (one undo step). If they then meet in a different number of curves, the link lets go with a message. Both builds (previewProject + replaceCurves).
+- In NODES these show as TRIM (red dot) on the piece and under FEEDS on the cutter, and INTERSECT under FEEDS on both bodies.
+- E2E: a sheet cut by a wall at x = 8 gave pieces 0–8.2 and 8.1–20; moving the wall 4 mm gave 0–12.2 and 12.1–20 with both links kept; the meet curve followed the same move.

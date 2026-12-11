@@ -1065,6 +1065,15 @@ export function splitWithHistory(shape, tools) {
     if (!mk.IsDone() || mk.HasErrors()) throw new Error('the body could not be cut there');
     const pieces = [];
     for (const ex = new o.TopExp_Explorer(mk.Shape(), o.TopAbs_ShapeEnum.TopAbs_SOLID, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) pieces.push(o.TopoDS.Solid(ex.Current()));
+    // A sheet of one face (Plasticity's Cut trims sheets too): its pieces are the faces it is split into.
+    if (!pieces.length && count(shape, 'TopAbs_SOLID') === 0) {
+        if (count(shape, 'TopAbs_FACE') !== 1) throw new Error('cutting a sheet of several faces is not in this build yet; unjoin it and cut its faces');
+        for (const ex = new o.TopExp_Explorer(mk.Shape(), o.TopAbs_ShapeEnum.TopAbs_FACE, o.TopAbs_ShapeEnum.TopAbs_SHAPE); ex.More(); ex.Next()) pieces.push(o.TopoDS.Face(ex.Current()));
+        if (pieces.length < 2) throw new Error('the cutter does not cross the sheet');
+        const area = f => { const g = new o.GProp_GProps(); o.BRepGProp.SurfaceProperties(f, g, false, false); return g.Mass(); };
+        pieces.sort((a, b) => area(b) - area(a));
+        return { pieces, history: trace([shape], pieces[0], s => successors(mk, s)) };
+    }
     if (pieces.length < 2) throw new Error('the curve does not cut the body; draw it across the solid');
     // The biggest piece keeps the body's id, so its faces carry their refs.
     pieces.sort((a, b) => volume(b) - volume(a));
