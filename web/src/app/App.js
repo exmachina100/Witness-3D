@@ -2234,7 +2234,7 @@ export async function mount(root, backend) {
     if (!list.length) return;
     for (const l of list) links.drop(l);
     toast(list.length > 1 ? `${list.length} NODES APPLIED · THE SHAPE STAYS AS IT IS` : 'NODE APPLIED · THE SHAPE STAYS AS IT IS');
-    lightNode(null); drawConstraintMarks(); seamBar(); renderNodes();
+    lightNode(null); drawConstraintMarks(); drawOverlays(); seamBar(); renderNodes();
   }
   /** Delete nodes: unlinked, and the bodies they made deleted (one undo step). */
   async function deleteNodes(list) {
@@ -6640,6 +6640,8 @@ export async function mount(root, backend) {
     face: new THREE.MeshBasicMaterial({ color: COLORS.accent, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     // Plasticity 2026.2's failure diagnostics: the face at fault in magenta, the faces it meets in
     // yellow, a red dot where it goes wrong.
+    // A sheet a live link holds, while it or what it follows is picked (beyond Plasticity).
+    linked: new THREE.MeshBasicMaterial({ color: 0x2fd3b0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     failedFace: new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     failedNear: new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     failedBody: thickness(new THREE.LineBasicMaterial({ color: 0xff2bd6, depthTest: false }), 'edge'),
@@ -6699,9 +6701,14 @@ export async function mount(root, backend) {
   function drawOverlays() {
     for (const m of bodies.children) for (const o of m.children.filter(o => o.userData.overlay)) dispose(o);
     const put = (id, obj) => bodyMesh(id)?.add(obj);
+    // The linked tint: the results of the live links the picked bodies are part of, so it shows
+    // which sheet follows (the picked sheet itself when a link holds it).
+    const pickedBodies = new Set(sel.list().map(it => it.body).filter(x => x != null));
+    const tinted = new Set(!cmd && links.count ? links.links.filter(l => l.out.body != null && (pickedBodies.has(l.out.body) || l.ins.some(r => pickedBodies.has(r.body)))).map(l => l.out.body) : []);
     for (const m of bodies.children) {
       const id = m.userData.id, b = bodyOf(id);
       if (!b) continue;
+      if (tinted.has(id)) { const t = faceMesh(b, [...new Set(b.faceIds ?? [])], overlayMat.linked); t.userData.linkedTint = true; put(id, t); }
       if (sel.has({ kind: 'solid', body: id })) put(id, edgeLines(b, b.edges.map((_, n) => n), overlayMat.selected));
       const faces = sel.list('face').filter(it => it.body === id).map(it => it.n);
       if (faces.length) put(id, faceMesh(b, faces, overlayMat.face));
@@ -22358,6 +22365,8 @@ export async function mount(root, backend) {
     get bodies() { return current },
     /** The live links (tests). */
     get links() { return links.links },
+    /** Bodies showing the linked tint (tests). */
+    get tinted() { return bodies.children.filter(m => m.children.some(o => o.userData.linkedTint)).map(m => m.userData.id) },
     get curves() { return curveList },
     get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve })) },
     get measures() { return measures.map(m => ({ ...m, value: measureShape(m).value })) },

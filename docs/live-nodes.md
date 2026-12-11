@@ -24,3 +24,7 @@ Additions to `live-editing.md` from the Skeema promo round (2026-12-11). All bey
 - A third shipped radial menu, **Display mode** (`radial:display-mode`, in the F palette; right-click it there to set a key): shader slices shown as their swatches (Ceramic dark, Metal carpaint, Dark shiny, Zebra, Reflection zebra, Isophote, Gaussian curvature), Render, X-ray, Edges and **Shader options** (Classic opens the SHADER MODE section, Focus its shading popover). The slice of what is on now carries a green ring, in every radial menu (selection modes and view toggles too).
 - New actions `shader:<id>` for every shader mode and `shader:options`, usable in radial menu files and as keys.
 - Parity: Plasticity ships Selection mode and Viewport settings and loads others from JSON; this menu's contents and the on-mark are ours (after Skeema's display ring). No default key, so nothing of Plasticity's is displaced.
+
+## Linked tint (beyond parity)
+
+- While a body that is part of a live link is picked (the linked result, or one of its inputs), the link's result carries a light teal tint, so it shows which sheet follows. Off while a command runs and once the link is applied or unlinked. Both layouts (drawn in the viewport). App.js `drawOverlays`, `overlayMat.linked`; test API `__w3d.tinted`.
