@@ -1012,6 +1012,12 @@ input.scrubbing { border-color: var(--accent); }
 .cmd-dialog .cd-alert .ico .ac { stroke: #ff4d5e; }
 .cmd-dialog .cd-reason { margin: 0; padding: 6px 10px; font-size: 10.5px; line-height: 1.35; color: var(--muted); border-top: 1px solid var(--rule); }
 .toast { cursor: pointer; }
+/* LABS Surface Check: one measurement per row. */
+.sf-rows { display: flex; flex-direction: column; gap: 4px; font-size: 10.5px; }
+.sf-row { display: flex; justify-content: space-between; gap: 10px; }
+.sf-row span { color: var(--muted); }
+.sf-row b { font-weight: 500; text-align: right; }
+.sf-row b.bad { color: #ff4d5e; }
 /* UI consistency pass: a button that carries a name leads with its icon (.lbl, set where the icon
    is added), one size and gap everywhere. */
 button.lbl > .ico { width: 14px; height: 14px; margin: 0 6px 0 0 !important; vertical-align: -3px; flex: none; }

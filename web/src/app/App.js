@@ -148,14 +148,14 @@ import { bridgeMaterial } from './bridgeMaterial.js';
 import { bootHTML } from './boot.js';
 import { fastBody, loadFaceSplines } from '../fastSheets.js';
 import { cascadeBackend, edgeSide } from '../liveCascade.js';
-import { DETENT, g1Detent } from '../poleDetent.js';
+import { DETENT, g1Detent, g2Detent } from '../poleDetent.js';
 import { LinkGraph, edgeMark, faceMark, findEdge, findFace, headOf, keyOf as linkKey } from '../links.js';
 import { nearestSides, readoutText, seamReadout, sideParams } from '../seamReadout.js';
 import { EdgeMagnet } from '../edgeMagnet.js';
 import { SOLVER_CONTINUITY, seamSolveRequest } from '../seamSolver.js';
 import { g3Blend } from '../g3Blend.js';
 import { falloff as poleFalloff } from '../poleFalloff.js';
-import { surfacePoint } from '../splineEval.js';
+import { movedSpline, surfacePoint } from '../splineEval.js';
 import { scrubFields } from './scrub.js';
 import { ViewHistory } from './viewHistory.js';
 import { NonProp } from './nonProp.js';
@@ -211,16 +211,16 @@ const KEYS = {
   place: [['CLICK', 'FROM, THEN TO'], ['S', 'SCALE'], ['A', 'ANGLE'], ['D', 'OFFSET'], ['F', 'FLIP'], ['I', 'INSTANCE'], ['X Y Z', 'AXIS'], ['Q W ⇧E ⇧Q B', 'BOOLEAN'], ['CLICK', 'PLACE ANOTHER'], ['⏎ / RMB', 'OK']],
   'rebuild-face': [['M', 'METHOD'], ['T', 'TOLERANCE'], ['D', 'DEGREE'], ['S', 'SPANS'], ['E', 'EXTEND'], ['H', 'SHRINK'], ['⇧ CLICK', 'FACES'], ['⏎ / RMB', 'OK']],
   'fillet-vertex': [['DRAG DOT', 'IN ROUND · OUT CHAMFER'], ['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['⏎ / RMB', 'OK']],
-  'offset-curve': [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['V / C', 'GAP FILL'], ['S', 'BOTH SIDES'], ['F', 'FREESTYLE: CLICK'], ['O', 'SLOT'], ['I', 'COMBINED'], ['⏎ / RMB', 'OK']],
+  'offset-curve': [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['V / C', 'GAP FILL'], ['S', 'LOCK DISTANCES'], ['F', 'FREESTYLE: CLICK'], ['O', 'SLOT'], ['I', 'COMBINED'], ['⏎ / RMB', 'OK']],
   'fillet-curve': [['DRAG DOT', 'IN ROUND · OUT CHAMFER'], ['D', 'FILLET DISTANCE'], ['C', 'CHAMFER DISTANCE'], ['⏎ / RMB', 'OK']],
   'remove-face': [['⇧ CLICK', 'FACES'], ['⏎ / RMB', 'OK']],
   cut: [['CLICK', 'TARGETS, THEN CUTTERS'], ['⇧ CLICK', 'MORE TARGETS'], ['P', 'CONSTRUCTION PLANE'], ['S', 'SCREEN SPACE'], ['E', 'EXTEND'], ['C', 'CUT CURVE'], ['L', 'LIVE LINK (SHEETS)'], ['⏎ / RMB', 'OK']],
   draft: [['A', 'ANGLE'], ['D', 'OFFSET'], ['TAB', 'GROW'], ['⇧ CLICK', 'FACES'], ['CLICK LINE', 'CURVE TAPER'], ['⏎ / RMB', 'OK']],
   imprint: [['⇧ CLICK', 'FACES · CURVES'], ['⇧ ALT CLICK', 'BODY THAT IMPRINTS'], ['X Y Z', 'VECTOR'], ['S', 'SCREEN SPACE'], ['T', 'IMPRINT TOOL'], ['C', 'COMPLETION'], ['⏎ / RMB', 'OK']],
   project: [['⇧ CLICK', 'SOLID · CURVES'], ['X Y Z', 'VECTOR'], ['S', 'SCREEN SPACE'], ['L', 'LIVE LINK (BODIES MEET)'], ['⏎ / RMB', 'OK']],
-  'bridge-surface': [['⇧ CLICK', 'TWO EDGES, OR TWO CROSSING SHEETS'], ['T', 'TENSION'], ['A', 'ADD WALL PAIR'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
+  'bridge-surface': [['⇧ CLICK', 'TWO EDGES, OR TWO SHEETS (APART OR CROSSING)'], ['T', 'TENSION'], ['A', 'ADD WALL PAIR'], ['L', 'LIVE LINK'], ['⏎ / RMB', 'OK']],
   'extend-sheet': [['CLICK', "A SHEET'S EDGES"], ['DRAG', 'THE DOT'], ['D', 'DISTANCE'], ['CTRL+CLICK', 'A BODY TO REACH'], ['L', 'LIVE LINK'], ['TAB', 'NATURAL · LINEAR · SOFT · REFLECTIVE'], ['⏎ / RMB', 'OK']],
-  thicken: [['CLICK', 'A SHEET'], ['ALT CLICK', 'FACES (THICKEN FACE)'], ['D', 'FRONT FROM CURSOR'], ['B', 'BACK'], ['S', 'LOCK DISTANCES'], ['⏎ / RMB', 'OK']],
+  thicken: [['CLICK', 'A SHEET'], ['ALT CLICK', 'FACES (THICKEN FACE)'], ['D', 'FRONT FROM CURSOR'], ['B', 'BACK'], ['S', 'LOCK DISTANCES'], ['L', 'LIVE LINK (FACES)'], ['⏎ / RMB', 'OK']],
   pipe: [['⇧ CLICK', 'CURVES OR EDGES'], ['D', 'SIZE (DOT)'], ['⇧T', 'THICKNESS'], ['T', 'KEEP TOOLS'], ['A', 'ANGLE'], ['V', 'VERTEX COUNT'], ['L', 'LIVE LINK'], ['⇧1 ⇧2', 'DISTANCES'], ['C', 'PROFILE'], ['⏎ / RMB', 'OK']],
   patch: [['⇧ CLICK', 'CURVES · EDGES'], ['T', 'TANGENT TO FACES'], ['Q', 'QUAD-SIDED'], ['⏎ / RMB', 'OK']],
   hole: [['CLICK', 'A FLAT FACE'], ['T', 'THROUGH ALL'], ['TYPE', 'SIZE IN PANEL'], ['⏎ / RMB', 'OK']],
@@ -360,7 +360,7 @@ const FOCUS_TOOLS = {
   edit: ['tool:offset-curve', 'tool:fillet-curve', 'tool:bridge', 'bridge-edge', 'extend', 'cut-curve', 'trim', '|', 'align-curve', 'rebuild', 'deform-curve', 'slide', 'insert-knot', '|', 'join', 'explode', 'unjoin:faces', 'tool:remove-face', 'remove-fillets', 'dissolve'],
   transform: ['tool:move', 'tool:rotate', 'tool:scale', '|', 'duplicate', 'tool:mirror', 'place', 'copy-place', 'paste-place', '|', 'tool:rect-array', 'tool:radial-array', 'tool:curve-array', '|', 'create-instance', 'realize-instance'],
   analyze: ['measure:distance', 'measure:radius', 'measure:continuity', 'dimension', '|', 'view:curvature', 'view:surface-curvature', 'view:zebra', 'view:draft', 'view:reflection-zebra', 'section'],
-  labs: ['start:seam-check', 'start:seam-solver', 'start:g3-blend', 'start:class-a-fit', 'start:patch-layout', 'start:labs-agent', '|', 'ask'],
+  labs: ['start:seam-check', 'start:surface-check', 'start:seam-solver', 'start:g3-blend', 'start:class-a-fit', 'start:patch-layout', 'start:labs-agent', '|', 'ask'],
 };
 function focusDockHTML() {
   const tab = ([id, name, ico, tip], i) => `<button role="tab" class="fd-tab" data-fdtab="${id}" aria-selected="${i === 1}" title="${tip}">${icon(ico)}<span>${name}</span></button>`;
@@ -737,7 +737,7 @@ const SHELL = `
       <div class="field"><label for="w3d-oc-d">DISTANCE</label><input id="w3d-oc-d" data-id="oc-d" type="number" step="0.5" value="5"></div>
       <span class="label">GAP FILL</span>
       <div class="chips"><button data-id="oc-linear" aria-pressed="true">LINEAR</button><button data-id="oc-round" aria-pressed="false">ROUND</button><button data-id="oc-natural" aria-pressed="false">NATURAL</button></div>
-      <div class="chips"><button data-id="oc-lock" aria-pressed="false" title="Lock distances: offset both sides (S)"><kbd>S</kbd>BOTH SIDES</button><button data-id="oc-free" aria-pressed="false" title="Freestyle: click where the offset goes (F)"><kbd>F</kbd>FREESTYLE</button><button data-id="oc-slot" aria-pressed="false" title="Slot: an open curve offset both ways and closed round its ends (O)"><kbd>O</kbd>SLOT</button><button data-id="oc-combine" aria-pressed="false" title="Combined: closed offsets merge where they overlap (I)"><kbd>I</kbd>COMBINED</button></div>
+      <div class="chips"><button data-id="oc-lock" aria-pressed="false" title="Lock distances: offset both sides (S)"><kbd>S</kbd>LOCK DISTANCES</button><button data-id="oc-free" aria-pressed="false" title="Freestyle: click where the offset goes (F)"><kbd>F</kbd>FREESTYLE</button><button data-id="oc-slot" aria-pressed="false" title="Slot: an open curve offset both ways and closed round its ends (O)"><kbd>O</kbd>SLOT</button><button data-id="oc-combine" aria-pressed="false" title="Combined: closed offsets merge where they overlap (I)"><kbd>I</kbd>COMBINED</button></div>
     </div>
     <div class="sec" data-panel="offset-edge" hidden>
       <span class="hint" data-id="oe-hint">—</span>
@@ -1063,7 +1063,7 @@ const SHELL = `
       <div class="field"><label for="w3d-th-b">BACK</label><input id="w3d-th-b" data-id="th-b" type="number" step="0.5" min="0" value="0"></div>
       <div class="field"><label>TOTAL</label><output data-id="th-total">1 MM</output></div>
       <div class="field"><label>FACES</label><output data-id="th-faces">—</output></div>
-      <div class="chips"><button class="chip" data-id="th-lock" aria-pressed="false" title="Lock distances: the back the same as the front (S)"><kbd>S</kbd>LOCK DISTANCES</button></div>
+      <div class="chips"><button class="chip" data-id="th-lock" aria-pressed="false" title="Lock distances: the back the same as the front (S)"><kbd>S</kbd>LOCK DISTANCES</button><button data-id="th-live" aria-pressed="false" hidden title="Live link (L): the solid thickened off picked faces is made again in place whenever their body is edited, kept in the file; its badge updates or unlinks (beyond Plasticity; default in Preferences › Commands)">LIVE</button></div>
     </div>
     <div class="sec" data-panel="pipe" hidden>
       <span class="hint" data-id="pipe-hint">—</span>
@@ -2755,6 +2755,18 @@ export async function mount(root, backend) {
     }
     const steps = await remakeInto(l, 'commitPatch', { ...l.options.req, curves, edges });
     return { text: 'PATCH', steps };
+  };
+  // Thicken Face with LIVE on: the solid grown off a body's faces is made again in place when that
+  // body changes, its faces found again by where they lie.
+  LINK_NAMES.thicken = 'THICKEN FACE';
+  linkRecipes.thicken = async l => {
+    const src = l.ins[0], sb = bodyOf(src.body), faces = l.options.faces.map(m => findFace(sb, m));
+    if (faces.some(f => f < 0) || new Set(faces).size !== faces.length) throw new Error('the thickened faces can no longer be found');
+    const steps = await remakeInto(l, 'commitThicken', { ...l.options.req, body: src.body, faces: [...faces].sort((x, y) => x - y) });
+    const now = bodyOf(src.body);
+    l.options.faces = faces.map((f, i) => (now && faceMark(now, f)) ?? l.options.faces[i]);
+    l.badgeAt = l.options.faces[0].at;
+    return { text: `THICKEN FACE ×${faces.length}`, steps };
   };
   // Edge Align (Align Surface) with LIVE on: the same seam kept with all of Align's options.
   LINK_NAMES['edge-align'] = 'EDGE ALIGN';
@@ -8364,23 +8376,39 @@ export async function mount(root, backend) {
     if (prefs.commands.liveLinks && !followers) {
       const hit = liveReadout(body, fast.moved, false);
       const r = hit?.r, hold = r && (c.detent ? r.angle <= DETENT.releaseAngle : r.angle <= DETENT.catchAngle && r.angle > 0.01) && r.gap <= DETENT.gap;
-      if (hold) {
-        const sum = new Map(moves.map(([f, n, d]) => [`${f}:${n}`, [f, n, [...d]]]));
-        for (const [n, d] of g1Detent(hit.s, hit.n.ka, hit.t, hit.n.kb)) {
+      const sum = new Map(moves.map(([f, n, d]) => [`${f}:${n}`, [f, n, [...d]]]));
+      const take = list => {
+        for (const [n, d] of list) {
           const k = `${hit.face}:${n}`, m = sum.get(k) ?? [hit.face, n, [0, 0, 0]];
           for (let i = 0; i < 3; i++) m[2][i] += d[i];
           sum.set(k, m);
         }
+      };
+      const g1 = hold ? g1Detent(hit.s, hit.n.ka, hit.t, hit.n.kb) : [];
+      take(g1);
+      // G2 detent, one step on: with the seam in G1 (held, or dragged there) and the curvature
+      // across it nearly the neighbour's, the third row is moved so it is the neighbour's.
+      let hold2 = false;
+      if (r && r.gap <= DETENT.gap && (hold || r.ok.g1)) {
+        const level = hold ? movedSpline(hit.s, g1) : hit.s;
+        const bend = hold ? seamReadout(level, hit.t, { ka: hit.n.ka, kb: hit.n.kb }).bend : r.bend;
+        hold2 = c.detent2 ? bend <= DETENT.releaseBend : bend <= DETENT.catchBend && bend > 0.5;
+        const g2 = hold2 ? g2Detent(level, hit.n.ka, hit.t, hit.n.kb) : [];
+        if (hold2 && !g2.length) hold2 = false;
+        take(g2);
+      }
+      if (hold || hold2) {
         const snapped = [...sum.values()], f2 = fastBody(bodyOf(body), splines, snapped);
         if (f2) { c.poleMoves = snapped; shownFast = f2; c.poleRows = movedNets(body, snapped); paintShownPoints(); }
       }
       if (!!hold !== !!c.detent) { c.detent = !!hold; feelPulse(readout?.el, hold ? 'f-catch' : 'f-release'); if (hold) toast('G1 DETENT · PULL FURTHER TO LET GO'); }
+      if (hold2 !== !!c.detent2) { c.detent2 = hold2; feelPulse(readout?.el, hold2 ? 'f-catch' : 'f-release'); if (hold2) toast('G2 DETENT · PULL FURTHER TO LET GO'); }
     }
     clearPreview();
     showPreviewBody(shownFast.body);
     for (const b of c.cascadeShown ?? []) showPreviewBody(b);
     // With sheets linked to it, the readout measures the seam they keep as they follow.
-    if (!liveCascade(c, body, shownFast.moved, stamp)) { const h = liveReadout(body, shownFast.moved); if (h && c.detent) readout.el.textContent = `DETENT · ${readout.el.textContent}`; }
+    if (!liveCascade(c, body, shownFast.moved, stamp)) { const h = liveReadout(body, shownFast.moved); if (h && (c.detent || c.detent2)) readout.el.textContent = `DETENT · ${readout.el.textContent}`; }
     const exactMoves = c.poleMoves;
     clearTimeout(c.exactTimer);
     c.exactTimer = setTimeout(() => {
@@ -13991,6 +14019,7 @@ export async function mount(root, backend) {
         return setHud(missing);
       }
       Object.assign(c, t);
+      $('th-live').hidden = !c.faces.length;
       setTarget(label(c.body));
       placeDot();
       c.preview();
@@ -13998,6 +14027,7 @@ export async function mount(root, backend) {
     c.key = action => {
       if (action === 'front') { c.gizmo?.activate(lastPointer); return true; }
       if (action === 'lock') { setLock(!c.lock); return true; }
+      if (action === 'live') { if (c.faces.length) $('th-live').click(); else toast('LIVE LINKS THICKEN FACE; A WHOLE SHEET BECOMES THE SOLID ITSELF'); return true; }
       const field = { back: ['th-b', 'BACK'] }[action];
       if (!field) return false;
       if (c.lock) setLock(false);
@@ -14008,9 +14038,17 @@ export async function mount(root, backend) {
     c.finish = async () => {
       if (!target()) { setState('failed'); return toast($('th-hint').textContent); }
       try {
-        const { id, scene: list } = await backend.commitThicken(c.request());
+        const req = c.request(), src = bodyOf(c.body);
+        const live = c.live && req.faces.length > 0 && !!src;
+        const marks = live ? req.faces.map(f => faceMark(src, f)) : [];
+        const { id, scene: list } = await backend.commitThicken(req);
         endCmd('committed');
-        record(describe(), id);
+        const linked = live && marks.every(Boolean) && id !== req.body;
+        record(`${describe()}${linked ? ' · LIVE' : ''}`, id);
+        if (linked) {
+          const { body, faces, ...rest } = req;
+          setTimeout(() => { const l = addLink({ kind: 'thicken', out: { body: id }, ins: [{ body }], options: { req: rest, faces: marks } }); if (l) { l.badgeAt = marks[0].at; drawConstraintMarks(); } }, 0);
+        }
         await showScene(list);
         sel.replace({ kind: 'solid', body: id });
         selectionChanged({ quiet: true });
@@ -14018,6 +14056,10 @@ export async function mount(root, backend) {
     };
     c.abort = () => endCmd('cancelled');
     c.cleanup = () => { clearPreview(); showFailed([]); c.gizmo?.dispose(); $('th-b').disabled = false; };
+    c.live = liveByDefault();
+    c.setLive = on => { c.live = on; $('th-live').setAttribute('aria-pressed', String(!!on)); };
+    c.setLive(c.live);
+    $('th-live').onclick = () => { if (cmd === c) { c.setLive(!c.live); toast(c.live ? 'LIVE: THE THICKENED SOLID FOLLOWS ITS FACES' : 'LIVE OFF'); } };
     c.onSelection();
   }
 
@@ -14263,15 +14305,49 @@ export async function mount(root, backend) {
       return out.some(b => !b) ? null : out;
     }, list => {
       for (const b of list) showPreviewBody(b, phantom.add.face, phantom.add.edge).renderOrder = 5;
-      $('bs-hint').textContent = crossing() ? (list.length > 1 ? `WHERE EACH PAIR CROSSES · ${list.length} PAIRS · A ADDS ANOTHER` : 'WHERE THE SHEETS CROSS · A ADDS A WALL PAIR') : `TANGENT TO BOTH FACES · TENSION ${num('bs-t')}`;
+      $('bs-hint').textContent = crossing() ? (list.length > 1 ? `WHERE EACH PAIR CROSSES · ${list.length} PAIRS · A ADDS ANOTHER` : 'WHERE THE SHEETS CROSS · A ADDS A WALL PAIR') : `${c.viaSheets ? 'THE SHEETS DO NOT CROSS: THEIR FACING EDGES BRIDGED · ' : ''}TANGENT TO BOTH FACES · TENSION ${num('bs-t')}`;
       setHud(text() + (list.length > 1 ? ` ×${list.length}` : ''));
     }, 'bs-hint');
+    // Plasticity's Bridge Surface between separated surfaces: two sheets that do not cross are
+    // bridged from the edge of one to the edge of the other that face each other most closely
+    // (which edges Plasticity picks is not documented: inferred), with Tension as for two edges.
+    const facingEdges = (a, b) => {
+      const ea = bodyOf(a)?.edges ?? [], eb = bodyOf(b)?.edges ?? [];
+      const ends = l => { const n = l.length / 3, m = 3 * Math.floor(n / 2); return [l.slice(0, 3), l.slice(m, m + 3), l.slice(-3)]; };
+      const d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+      let best = null, bd = Infinity;
+      ea.forEach((la, i) => {
+        if (!la || la.length < 6) return;
+        const [a0, am, a1] = ends(la);
+        eb.forEach((lb, j) => {
+          if (!lb || lb.length < 6) return;
+          const [b0, bm, b1] = ends(lb);
+          const score = d(am, bm) + Math.min(d(a0, b0) + d(a1, b1), d(a0, b1) + d(a1, b0)) / 2;
+          if (score < bd) { bd = score; best = [{ kind: 'edge', body: a, n: i }, { kind: 'edge', body: b, n: j }]; }
+        });
+      });
+      return best;
+    };
     c.onSelection = () => {
       drawOverlays();
       c.edges = sel.list('edge');
       c.sheets = sel.bodies.filter(id => current.find(b => b.id === id)?.sheet);
-      sync();
       if (new Set(c.sheets).size !== c.sheets.length) c.sheets = [...new Set(c.sheets)];
+      c.viaSheets = false;
+      if (c.sheets.length === 2 && !c.edges.length) {
+        const key = c.sheets.join('/');
+        if (c.apartKey !== key) {
+          c.apartKey = key; c.apart = undefined;
+          const pair = [...c.sheets];
+          Promise.resolve().then(() => backend.previewSheetBridge(sheetRequest(pair))).then(b => !!b, () => false).then(cross => {
+            if (cmd !== c || c.apartKey !== key) return;
+            c.apart = cross ? null : facingEdges(...pair);
+            c.onSelection();
+          });
+        }
+        if (c.apart) { c.edges = c.apart; c.viaSheets = true; }
+      } else c.apartKey = null;
+      sync();
       if (crossing()) { c.adding = false; setTarget(pairs().map(p => p.map(label).join('×')).join(' · ')); return c.preview(); }
       if (c.sheets.length >= 2 && c.edges.length !== 2) {
         const missing = 'SELECT ONE MORE SHEET TO MAKE THE PAIR';
@@ -14281,7 +14357,7 @@ export async function mount(root, backend) {
       }
       setTarget(c.edges.length ? c.edges.map(e => label(e.body)).join(' · ') : '—');
       if (c.edges.length !== 2) {
-        const missing = 'SELECT TWO EDGES OF SHEETS OR SOLIDS, OR TWO SHEETS THAT CROSS';
+        const missing = 'SELECT TWO EDGES OF SHEETS OR SOLIDS, OR TWO SHEETS (APART OR CROSSING)';
         $('bs-hint').textContent = missing;
         clearPreview();
         return setHud(missing);
@@ -16622,6 +16698,8 @@ export async function mount(root, backend) {
     if (!backend.commitUnify) return toast('DELETE REDUNDANT TOPOLOGY IS NOT IN THIS BUILD YET');
     try {
       const { faces, edges, scene: list } = await backend.commitUnify({ bodies: ids });
+      // Nothing merged: no step is left behind for Ctrl+Z to step over.
+      if (!faces && !edges && backend.undo) { await showScene(await backend.undo()); return toast('NOTHING TO MERGE'); }
       record(`DELETE REDUNDANT TOPOLOGY ${ids.map(label).join(' ')}`, ids[0], `−${faces} FACES −${edges} EDGES`);
       await showScene(list);
       toast(faces || edges ? `MERGED AWAY ${faces} FACE${faces === 1 ? '' : 'S'} AND ${edges} EDGE${edges === 1 ? '' : 'S'}` : 'NOTHING TO MERGE');
