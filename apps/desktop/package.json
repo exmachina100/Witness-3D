@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && npm run build:studio",
+    "build": "vite build && npm run build:studio && npm run build:mcp",
     "tauri": "tauri",
-    "build:studio": "npm --prefix ../../web/studio-lab install --no-audit --no-fund && npm --prefix ../../web/studio-lab run build && node scripts/package-studio.mjs"
+    "build:studio": "npm --prefix ../../web/studio-lab install --no-audit --no-fund && npm --prefix ../../web/studio-lab run build && node scripts/package-studio.mjs",
+    "build:mcp": "node scripts/package-mcp.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.128.0",

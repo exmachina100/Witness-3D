@@ -19524,7 +19524,8 @@ export async function mount(root, backend) {
   function mcpConfigs() {
     const m = prefs.mcp, groups = MCP_GROUPS.filter(g => g.key !== 'files').map(g => g.key);
     const off = groups.filter(g => !m[g]);
-    return clientConfigs({ server: m.server || undefined, port: m.port, groups: off.length ? [...groups.filter(g => m[g]), 'files'] : null });
+    // The desktop app ships the server (its install folder's resources/mcp): that path, unless one is typed.
+    return clientConfigs({ server: m.server || bundledMcp || undefined, port: m.port, groups: off.length ? [...groups.filter(g => m[g]), 'files'] : null });
   }
   function mcpPageHtml() {
     const c = mcpConfigs();
@@ -19550,6 +19551,8 @@ export async function mount(root, backend) {
     if ($('mcp-count')) $('mcp-count').textContent = `(${tools.length})`;
     showMcpState();
   }
+  let bundledMcp = null;
+  backend.mcpServerPath?.().then(p => { bundledMcp = p || null; refreshMcpPage(); }, () => {});
   async function checkMcpServer() {
     const out = $('mcp-server');
     if (!out) return;
