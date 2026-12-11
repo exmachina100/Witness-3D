@@ -194,7 +194,7 @@ const KEYS = {
   spline: [['CLICK', 'POINTS'], ['CLICK START', 'CLOSE'], ['TAB', 'CONTROL POINTS'], ['X Y Z', 'AXIS'], ['CTRL Z', 'BACK'], ['⏎ / RMB', 'DONE']],
   'tangent-arc': [['CLICK', 'CURVE (END OR ANYWHERE) · SIZE'], ['D', 'FLIP'], ['N', "IN THE CURVE'S PLANE"], ['B', 'STANDING UP (BINORMAL)'], ['ALT', 'NO SNAP'], ['ESC', 'CANCEL']],
   spiral: [['CLICK', 'AXIS START · END · RADIUS'], ['X Y Z', 'AXIS'], ['A', 'ANGLE'], ['D', 'LENGTH'], ['R', 'RADIUS'], ['⏎ / RMB', 'OK']],
-  'offset-vertex': [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['⏎ / RMB', 'OK']],
+  'offset-vertex': [['MOVE', 'DISTANCE'], ['CLICK', 'FIX'], ['D', 'DISTANCE (MOUSE)'], ['⏎ / RMB', 'OK']],
   slide: [['DRAG DOT', 'DISTANCE'], ['D', 'DISTANCE'], ['U', 'POSITIVE U'], ['⇧U', 'NEGATIVE U'], ['V', 'POSITIVE V (SURFACE)'], ['⇧V', 'NEGATIVE V (SURFACE)'], ['N', 'NORMAL'], ['⏎ / RMB', 'OK']],
   'align-vertex': [['X / Y / Z', 'AXIS'], ['V', 'VALUE'], ['⏎ / RMB', 'OK']],
   'align-curve': [['TAB', 'CONTINUITY G0 G1 G2'], ['D', 'TENSION'], ['C', 'CREATE CONSTRAINTS'], ['P', 'PARTIAL'], ['⏎ / RMB', 'OK']],
@@ -2431,9 +2431,11 @@ export async function mount(root, backend) {
   // with the continuity it was fitted with, and the sheet fitted again in place.
   LINK_NAMES.square = 'SQUARE';
   linkRecipes.square = async l => {
-    const items = l.ins.map(r => r.body != null ? { kind: 'edge', body: r.body, n: linkedEdge(r) } : { kind: 'curve', id: headOf(r.curve, curveExists) });
-    if (items.some(it => it.kind === 'edge' ? it.n < 0 : it.id == null)) throw new Error('a side can no longer be found');
-    const reader = edgeSideReader({});
+    const x = l.options.xnurbs ?? null, nSides = x ? x.sides : l.ins.length;
+    const refs = l.ins.map(r => r.body != null ? { kind: 'edge', body: r.body, n: linkedEdge(r) } : { kind: 'curve', id: headOf(r.curve, curveExists) });
+    if (refs.some(it => it.kind === 'edge' ? it.n < 0 : it.id == null)) throw new Error('a side can no longer be found');
+    const items = refs.slice(0, nSides), guides = refs.slice(nSides);
+    const reader = edgeSideReader(x ? { xnurbs: true, quad: x.quad } : {});
     let sides = await Promise.all(items.map(reader.sideOf));
     const { opts, continuity, sideG } = l.options;
     const own = i => sideG?.[i] ?? (continuity === 'FREE' ? 'G0' : continuity);
@@ -2447,11 +2449,33 @@ export async function mount(root, backend) {
         return f;
       }) : faced;
     }
-    const fit = square(sides, opts);
-    const { scene: list } = await backend.commitSplineSheet({ data: splineSheetData(fit), more: [], replace: l.out.body });
+    let fit = null, data, more = [];
+    if (x) {
+      // xNURBS (LIVE): the command's own steps again, in its order: a closed curve cut at its
+      // corners, small gaps bridged, five sides or more as patches round a centre, Quad sided
+      // chained and cut at four corners, profile guides passed through.
+      const sizeOf = ss => { const all = ss.flat(); return Math.max(...all.map(q => Math.hypot(...q.map((v, k) => v - all[0][k])))) || 1; };
+      if (sides.length === 1) { const split = splitClosedAtCorners(sides[0], Math.max(0.01, 1e-3 * sizeOf(sides))); if (split) sides = split; }
+      if (sides.length > 1) { const b = bridgeGaps(sides, Math.max(0.01, 1e-3 * sizeOf(sides)), (x.satisfy ? 0.05 : 0.1) * sizeOf(sides)); if (b.widest > 0) sides = b.sides; }
+      let many = !x.quad && sides.length > 4;
+      if (x.quad && sides.length > 4 && loopCorners(sides, Math.max(0.01, 1e-3 * sizeOf(sides))) > 4) many = true;
+      if ((x.quad || sides.length === 1) && !many) sides = quadSides(sides, Math.max(0.01, 1e-3 * sizeOf(sides)));
+      if (many) {
+        if (guides.length) throw new Error('profile guides need four sides or Quad sided');
+        const r = nSidedFill(sides, { degree: opts.degree, spans: opts.spans, tolerance: opts.tolerance, continuity: continuity === 'FREE' ? 'G0' : continuity, tension: opts.tension });
+        data = splineSheetData(r.patches[0]);
+        more = r.patches.slice(1).map(splineSheetData);
+      } else if (guides.length) {
+        const paths = await Promise.all(guides.map(reader.sideOf));
+        const held = continuity === 'G2' ? 3 : continuity === 'G1' ? 2 : 1;
+        fit = fitThroughGuides(sp => square(sides, { ...opts, spans: sp }), paths, { spans: opts.spans, tolerance: opts.tolerance, held });
+      } else fit = square(sides, opts);
+    } else fit = square(sides, opts);
+    if (fit) data = splineSheetData(fit);
+    const { scene: list } = await backend.commitSplineSheet({ data, more, replace: l.out.body });
     await showScene(list);
     items.forEach((it, i) => { if (it.kind === 'edge') remark(l.ins[i], it.n); });
-    return `SQUARE · SIDES WITHIN ${fit.gap < 1e-4 ? '< 0.0001' : fit.gap.toFixed(4)} MM`;
+    return x ? `XNURBS${more.length ? ` · ${more.length + 1} PATCHES` : ''}` : `SQUARE · SIDES WITHIN ${fit.gap < 1e-4 ? '< 0.0001' : fit.gap.toFixed(4)} MM`;
   };
   // Loft and Sweep with LIVE on: made again in place from the newest versions of their curves.
   LINK_NAMES.form = 'LOFT / SWEEP / REVOLVE';
@@ -6576,7 +6600,7 @@ export async function mount(root, backend) {
    * too (the fillet's dot on selected edges). Started with nothing selected, a command keeps its
    * dialog from the start, since its selection steps are there.
    */
-  const QUIET_FIRST = new Set(['fillet', 'extrude', 'offset', 'pushpull', 'extend-sheet', 'thicken', 'shell', 'draft', 'fillet-vertex', 'offset-vertex', 'extend']);
+  const QUIET_FIRST = new Set(['fillet', 'extrude', 'offset', 'pushpull', 'extend-sheet', 'thicken', 'shell', 'draft', 'fillet-vertex', 'extend']);
   function quietUntilUsed(c) {
     if (c.quiet !== undefined) return;
     let auto = c.auto;
@@ -10489,6 +10513,8 @@ export async function mount(root, backend) {
     }
     c.key = action => {
       if (action !== 'distance') return false;
+      // D sets the distance by mouse movement (manual: Offset Vertex); typing while it follows sets it.
+      if (c.gizmo && lastPointer) { c.gizmo.activate(lastPointer); return true; }
       c.entry = { label: 'DISTANCE', text: '', apply: v => { $('ov-d').value = v; c.preview(); } };
       setHud('DISTANCE _');
       return true;
@@ -10505,6 +10531,9 @@ export async function mount(root, backend) {
     c.abort = () => endCmd('cancelled');
     c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); };
     c.preview();
+    // The manual's flow: once started, moving the mouse sets where the new vertices go and a click
+    // fixes them; the dialog (Distance) is there from the start, OK or right-click confirms.
+    if (c.gizmo && lastPointer) c.gizmo.activate(lastPointer);
   }
 
   /**
@@ -10949,7 +10978,7 @@ export async function mount(root, backend) {
     if (cmd) await finish();
     if (!backend.previewSplineSheet || !backend.edgeCurvature) return toast(`${xnurbs ? 'XNURBS' : 'SQUARE'} IS NOT IN THIS BUILD YET`);
     const c = cmd = { id: 'square', xnurbs, quad: false, guides: [], satisfy: true, quality: 'auto', data: null, sent: 0, shown: 0, edges: new Map(), faces: new Map(), continuity: 'G0', live: !xnurbs && liveByDefault() };
-    $('sq-live').hidden = xnurbs;
+    $('sq-live').hidden = false;
     $('sq-xrow').hidden = $('sq-qrow').hidden = $('sq-guide-row').hidden = !xnurbs;
     // XNURBS shows the manual's XNurbs fields only (Continuity G0-G2, Quad sided, Flatness, Tension,
     // Boundary, Quality, Satisfy tolerances): Free, Degree, Spans, Weight, Analysis and Constrain
@@ -11178,7 +11207,7 @@ export async function mount(root, backend) {
     };
     c.key = action => {
       if (action === 'constrain') { squareConstrain = !squareConstrain; c.analyse(); return true; }
-      if (action === 'live' && !c.xnurbs) { c.live = !c.live; c.analyse(); toast(c.live ? 'LIVE: THE SHEET FOLLOWS ITS SIDES' : 'LIVE OFF'); return true; }
+      if (action === 'live') { c.live = !c.live; c.analyse(); toast(c.live ? 'LIVE: THE SHEET FOLLOWS ITS SIDES' : 'LIVE OFF'); return true; }
       if (action === 'continuity') { c.setContinuity({ FREE: 'G0', G0: 'G1', G1: 'G2', G2: 'FREE' }[c.continuity]); return true; }
       if (action === 'tension') {
         c.entry = { label: 'TENSION', text: '', apply: v => { if (v > 0) { $('sq-t').value = v; c.preview(); } else toast('THE TENSION MUST BE GREATER THAN ZERO'); } };
@@ -11198,11 +11227,14 @@ export async function mount(root, backend) {
         const { ids, scene: list } = await backend.commitSplineSheet({ data: c.data, more: c.more ?? [], ...(c.replace != null ? { replace: c.replace } : {}) });
         endCmd('committed');
         record(c.xnurbs ? 'XNURBS' : c.refit ? 'SQUARE REFIT' : 'SQUARE', ids[0], $('sq-hint').textContent);
-        const live = c.live && c.fit && !c.refit && !c.quad && !c.xnurbs && c.items?.length;
+        const live = c.live && !c.refit && c.items?.length && (c.xnurbs ? !!c.data : c.fit && !c.quad);
         if (live) {
           // LIVE: a link reading every side (curves by chain, edges by mark), fitted again in place.
-          const ins = c.items.map(it => it.kind === 'curve' ? { curve: [it.id] } : { body: it.body, mark: edgeMark(edgeNow(it.body, it.n)) });
-          const options = { opts: c.opts, continuity: c.continuity, sideG: c.sideG };
+          // xNURBS keeps its own options (Quad sided, Satisfy tolerances, profile guides) with it.
+          const ins = [...c.items.map(it => it.kind === 'curve' ? { curve: [it.id] } : { body: it.body, mark: edgeMark(edgeNow(it.body, it.n)) }), ...(c.xnurbs ? c.guides.map(id => ({ curve: [id] })) : [])];
+          const su = Math.round(num('sq-u')) || 0, sv = Math.round(num('sq-v')) || su;
+          const opts = c.opts ?? { degree: Math.round(num('sq-d')), spans: su ? [su, sv] : 0, tolerance: { auto: 0.01, high: 0.001, max: 0.0001 }[c.quality], tension: num('sq-t') };
+          const options = { opts, continuity: c.continuity, sideG: c.sideG, ...(c.xnurbs ? { xnurbs: { quad: !!c.quad, satisfy: !!c.satisfy, sides: c.items.length } } : {}) };
           setTimeout(() => {
             const l = addLink({ kind: 'square', out: { body: ids[0] }, ins, options });
             if (l) { const b = bodyOf(ids[0]); if (b?.positions?.length) l.badgeAt = [0, 1, 2].map(k => { let t = 0; for (let i = k; i < b.positions.length; i += 3) t += b.positions[i]; return t / (b.positions.length / 3); }); drawConstraintMarks(); }
@@ -18603,6 +18635,22 @@ export async function mount(root, backend) {
       return;
     }
     if (!backend.addCurves) return toast('DRAWING IS NOT IN THIS BUILD YET');
+    // Solids or sheets alone (manual: Project Outline, Alt+D): their outlines seen along the
+    // construction plane's normal, as flat curves on that plane, then the Move gizmo.
+    const solids = sel.solids.filter(id => org.shows(id));
+    if (solids.length && !sel.curves.length && !sel.list('edge').length) {
+      if (!backend.previewProject) return toast('PROJECT OUTLINE IS NOT IN THIS BUILD YET');
+      try {
+        const flat = [];
+        for (const id of solids) flat.push(...await backend.previewProject({ mode: 'outline', body: id, origin: cplane.origin.toArray(), normal: cplane.normal.toArray() }));
+        if (!flat.length) return toast('THOSE BODIES HAVE NO OUTLINE ON THIS PLANE');
+        const { ids } = await backend.addCurves(flat);
+        record(`PROJECT OUTLINE ×${ids.length} ONTO ${cplane.name}`, ids[0], curveLabel(ids[0]));
+        await curvesChanged(ids);
+        startTransform('move');
+      } catch (e) { setState('failed'); toast(say(e)); }
+      return;
+    }
     const plane = { origin: cplane.origin.toArray(), x: frameFor(cplane.normal).toArray(), normal: cplane.normal.toArray() };
     const out = [];
     for (const id of sel.curves.filter(curveById)) {
@@ -19737,7 +19785,7 @@ export async function mount(root, backend) {
     ENTRIES.push({ action: `radial:${m.command}`, label: `RADIAL MENU: ${m.name.toUpperCase()}` });
   }
   // The manual's own names for commands we run under another name: each finds its command in the palette.
-  for (const [label, action] of [['BRIDGE VERTEX', 'tool:bridge'], ['OFFSET VERTEX', 'tool:offset-curve'], ['OFFSET REGION', 'tool:offset-curve'], ['OFFSET PLANAR CURVE', 'tool:offset-curve'], ['PROJECT OUTLINE', 'tool:project'], ['SHELL (HOLLOW)', 'tool:shell']])
+  for (const [label, action] of [['BRIDGE VERTEX', 'tool:bridge'], ['OFFSET VERTEX', 'tool:offset-curve'], ['OFFSET REGION', 'tool:offset-curve'], ['OFFSET PLANAR CURVE', 'tool:offset-curve'], ['PROJECT OUTLINE', 'alt-duplicate'], ['SHELL (HOLLOW)', 'tool:shell']])
     if (ENTRIES.some(e => e.action === action) && !ENTRIES.some(e => e.label === label)) ENTRIES.push({ action, label });
   // IGES needs a kernel build with its reader and writer (the desktop's; the browser's has none).
   if (!backend.exportIGES || backend.igesSupported === false) ENTRIES.splice(ENTRIES.findIndex(e => e.action === 'export:iges'), 1);
