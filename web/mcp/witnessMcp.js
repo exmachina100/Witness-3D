@@ -18,6 +18,10 @@ import { loadKernel } from '../src/Kernel.js';
 import { FILE_TOOLS } from './labsMcp.js';
 import { MODEL_TOOLS } from './headlessTools.js';
 
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { createRecorder, readRecipe } from './recipe.js';
+
 export const SERVER_INFO = { name: 'witness-3d', version: '0.2.0' };
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -46,11 +50,26 @@ fileTools.push({
     async run(s) { const list = await s.backend.redo(); s.show(list); return { bodies: list.map(b => b.id) }; },
 });
 
+// The recipe tools need the session's recorder and the other tools: createWitnessMcp fills `run`.
+const RECIPE_TOOLS = [
+    {
+        name: 'save_recipe',
+        description: 'Write the recipe of this headless session to a JSON file (absolute path): every model-changing tool call in order, with faces and edges by ref. run_recipe or `node web/mcp/replay.mjs` makes the same model from it.',
+        input_schema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    },
+    {
+        name: 'run_recipe',
+        description: 'Start an empty model and run a recipe file (absolute path) step by step. Stops at the first step that fails and says which and why. Returns the bodies as describe_model does.',
+        input_schema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    },
+];
+
 /** The headless tools, each with its group. */
 export const HEADLESS_TOOLS = [
     ...MODEL_TOOLS.map(t => ({ ...t, group: 'model' })),
     ...LABS_TOOLS.filter(t => t.name !== 'describe_model').map(t => ({ ...t, group: t.name === 'undo_last' ? 'model' : 'labs' })),
     ...fileTools.map(t => ({ ...t, group: t.name === 'redo' ? 'model' : 'files' })),
+    ...RECIPE_TOOLS.map(t => ({ ...t, group: 'files' })),
 ];
 
 const STATUS_TOOL = {
@@ -62,7 +81,7 @@ const STATUS_TOOL = {
 const INSTRUCTIONS = `Witness 3D, a CAD modeller with Plasticity's tools. Units are millimetres; coordinates x right, y back, z up.
 Start with describe_model to find body ids and face and edge numbers or refs; check results with describe_model again (and screenshot when the app is attached).
 Attached to the app, each registry tool starts the command as a user would and keeps it (one undo step) unless the app asks the user to confirm; run_command runs any palette command by its id (list_commands).
-Headless, tools act on the server's own model: open_step or build from primitives, then save_step.
+Headless, tools act on the server's own model: open_step or build from primitives, then save_step. save_recipe writes the steps so run_recipe can make the model again.
 LABS surfacing targets: gap 0.001 mm, angle 0.05 deg, G2 0.5 %, fit 0.05 mm; seam_check before and after any surfacing change.`;
 
 /**
@@ -71,6 +90,31 @@ LABS surfacing targets: gap 0.001 mm, angle 0.05 deg, G2 0.5 %, fit 0.05 mm; sea
  */
 export function createWitnessMcp({ backend = null, link = null, groups = GROUPS, notify = () => {} } = {}) {
     let session = null;
+    const recorder = createRecorder();
+    /** One headless tool call, noted in the recipe when it changed the model. */
+    async function run(name, args) {
+        if (name === 'save_recipe') {
+            const path = resolve(args.path), recipe = recorder.recipe();
+            await writeFile(path, JSON.stringify(recipe, null, 2) + '\n');
+            return { saved: path, steps: recipe.steps.length };
+        }
+        if (name === 'run_recipe') {
+            const steps = readRecipe(await readFile(resolve(args.path), 'utf8'));
+            await run('new_model', {});
+            for (const [i, step] of steps.entries()) {
+                if (step.tool === 'run_recipe' || step.tool === 'save_recipe') throw new Error(`step ${i + 1}: a recipe cannot run ${step.tool}`);
+                try { await run(step.tool, step.args); }
+                catch (e) { throw new Error(`step ${i + 1} (${step.tool}) failed: ${e?.message ?? e}; the ${i} step${i === 1 ? '' : 's'} before it ran`); }
+            }
+            return { steps: steps.length, ...(await describeTool.run(session, {})) };
+        }
+        const t = HEADLESS_TOOLS.find(x => x.name === name);
+        if (!t || !allowed(t)) throw new Error(`no tool called ${name}`);
+        const before = recorder.mark(session);
+        const result = await t.run(session, args);
+        recorder.note(name, args, before, session);
+        return result;
+    }
     const ready = (async () => {
         await loadKernel();
         if (!backend) { const { LocalBackend } = await import('../src/app/LocalBackend.js'); backend = new LocalBackend({ seed: 'empty' }); }
@@ -127,10 +171,10 @@ export function createWitnessMcp({ backend = null, link = null, groups = GROUPS,
                 const hint = link ? ' (it needs the app: turn on Preferences › MCP in Witness 3D)' : '';
                 return fail(id, -32602, `no tool called ${name}${hint}`);
             }
-            try { return ok(id, { content: [{ type: 'text', text: JSON.stringify(await t.run(session, args)) }], isError: false }); }
+            try { return ok(id, { content: [{ type: 'text', text: JSON.stringify(await run(name, args)) }], isError: false }); }
             catch (e) { return ok(id, { content: [{ type: 'text', text: String(e?.message ?? e) }], isError: true }); }
         }
         return fail(id, -32601, `no method ${method}`);
     }
-    return { handle, ready, changed, tools, status, session: () => session };
+    return { handle, ready, changed, tools, status, session: () => session, recipe: () => recorder.recipe() };
 }
