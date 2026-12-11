@@ -4226,7 +4226,6 @@ export async function mount(root, backend) {
     return {
       environment: env, envIntensity: view.envIntensity, envRotation: scene.environmentRotation,
       background: view.background === 'environment' ? env : litBackground(), backgroundBlur: scene.backgroundBlurriness,
-      exposure: view.finish?.exposure ?? 1,
     };
   }
   /** What Path traced lights the scene with. */
