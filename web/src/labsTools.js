@@ -14,6 +14,8 @@ import { g3Blend, nearestEdge } from './g3Blend.js';
 import { FIT_TOLERANCE, classAFitFace } from './classAFit.js';
 import { planFaceLayout } from './layoutPlanner.js';
 import { checkSurface, HIGHLIGHT_JUMP } from './surfaceCheck.js';
+import { SLIVER_WIDTH, findSlivers, healSlivers } from './slivers.js';
+import { GATE_RULES, runGate } from './qualityGate.js';
 
 const r4 = v => (v === null || v === undefined ? null : Math.round(v * 1e4) / 1e4);
 const pt = p => p.map(v => Math.round(v * 100) / 100);
@@ -142,6 +144,42 @@ export const LABS_TOOLS = [
                 inflections: r.inflections,
                 ...(r.deviation ? { deviation_mm: { max: r4(r.deviation.max), mean: r4(r.deviation.mean), at: pt(r.deviation.at) } } : {}),
             };
+        },
+    },
+    {
+        name: 'quality_gate',
+        description: `Run the release checks and report each as passed or failed with the face and number at fault: draft to a pull direction (faces under the minimum, undercuts), thinnest wall, tightest radius on the given bodies (default all); gap and flush on each pair in shutlines; closest distance on each pair in keep_outs. Rules not given use the defaults: ${JSON.stringify(GATE_RULES)}. pull is in model coordinates (y up).`,
+        input_schema: {
+            type: 'object',
+            properties: {
+                bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids to check; default every body' },
+                checks: { type: 'array', items: { type: 'string', enum: ['draft', 'wall', 'radius'] }, description: 'default all three' },
+                shutlines: { type: 'array', items: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2 }, description: 'pairs of panel body ids to measure gap and flush between' },
+                keep_outs: { type: 'array', items: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2 }, description: 'pairs of body ids that must stay min_clearance_mm apart' },
+                rules: { type: 'object', description: 'any of pull [x,y,z], min_draft_deg, min_wall_mm, min_radius_mm, gap_mm, gap_tolerance_mm, flush_tolerance_mm, min_clearance_mm' },
+            },
+        },
+        async run(s, a) {
+            const list = s.scene.length ? s.scene : (await s.backend.bodies?.()) ?? [];
+            if (!list.length) throw new Error('the model is empty');
+            const r = await runGate(s.backend, list, a.rules ?? {}, { bodies: a.bodies ?? null, checks: a.checks ?? ['draft', 'wall', 'radius'], shutlines: a.shutlines ?? [], keep_outs: a.keep_outs ?? [] });
+            return { ok: r.ok, failed: r.failed, checks: r.checks, rules: r.rules };
+        },
+    },
+    {
+        name: 'heal_slivers',
+        description: `Find the sliver faces of a body (narrower than width mm, default ${SLIVER_WIDTH}) and, unless heal is false, remove them so the neighbouring faces close over the gap. Reports each sliver (face, width, area, a point on it), which were removed and which could not be, with the reason.`,
+        input_schema: { type: 'object', properties: { body: { type: 'integer' }, width: { type: 'number', description: 'mm; faces narrower than this are slivers' }, heal: { type: 'boolean', description: 'false only lists them' } }, required: ['body'] },
+        async run(s, a) {
+            const list = s.scene.length ? s.scene : (await s.backend.bodies?.()) ?? [];
+            const body = list.find(b => b.id === a.body);
+            if (!body) throw new Error(`no body ${a.body}`);
+            const width = a.width ?? SLIVER_WIDTH;
+            const found = findSlivers(body, width).map(f => ({ face: f.face, width_mm: r4(f.width), area_mm2: r4(f.area), at: pt(f.at) }));
+            if (a.heal === false || !found.length) return { slivers: found, removed: [], failed: [] };
+            const r = await healSlivers(s.backend, list, a.body, width);
+            for (let i = 0; i < r.steps; i++) await s.committed(i === r.steps - 1 ? r.scene : null, 'heal_slivers', a.body);
+            return { slivers: found, removed: r.removed, failed: r.failed };
         },
     },
     {

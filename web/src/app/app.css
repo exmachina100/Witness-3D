@@ -918,6 +918,41 @@ input.scrubbing { border-color: var(--accent); }
 .cbadge.live { background: #3a2410; border-color: var(--accent); }
 .cbadge .ico .ac { stroke: #fff; }
 .cbadge:hover { background: #2fd35a; color: #0b0b0c; }
+/* Node list (SELECTION): a picked body's live links, beyond Plasticity. */
+.nodes { border-top: 1px solid var(--rule-soft); padding: 8px 14px 10px; font-size: 10px; }
+.nodes[hidden] { display: none; }
+.nodes-head { display: flex; align-items: center; gap: 6px; color: var(--muted); letter-spacing: 0.08em; }
+.nodes-n { color: var(--ink); font-variant-numeric: tabular-nums; }
+.nodes-all { margin-left: auto; display: flex; gap: 2px; }
+.nodes-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
+.node { display: flex; align-items: center; gap: 6px; min-height: 22px; padding: 0 2px 0 4px; border: 1px solid transparent; }
+.node:hover, .node:focus-within { border-color: var(--rule); background: var(--panel-2, rgba(255, 255, 255, 0.04)); }
+.node-sub { color: var(--muted); letter-spacing: 0.08em; padding: 6px 4px 2px; }
+.ndot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.node[data-tone="seam"] .ndot { background: #4aa3ff; }
+.node[data-tone="make"] .ndot { background: #2fd35a; }
+.node[data-tone="cut"] .ndot { background: #ff5a4a; }
+.node[data-role="in"] .ndot { opacity: 0.55; }
+.nname { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: var(--ink); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nname:hover { color: var(--accent); }
+.nbtn { flex: none; width: 20px; height: 20px; display: grid; place-items: center; background: none; border: 1px solid transparent; padding: 0; color: var(--muted); cursor: pointer; }
+.nbtn .ico { width: 14px; height: 14px; }
+.nbtn:hover:not(:disabled) { color: var(--ink); border-color: var(--rule); }
+.nbtn:disabled { opacity: 0.35; cursor: default; }
+.node .nbtn { visibility: hidden; }
+.node:hover .nbtn, .node:focus-within .nbtn { visibility: visible; }
+.fd-nodes { display: none; }
+/* Radial menus: a shader's swatch as its slice, and a mark on the slice of what is on now. */
+.radial-swatch { width: 24px; height: 24px; border-radius: 50%; display: block; border: 1px solid rgba(255, 255, 255, 0.18); }
+.radial-item[data-on] { box-shadow: 0 0 0 2px var(--ground), 0 0 0 3.5px #2fd35a; }
+/* Degree and spans of the picked sheet (SELECTION), beyond Plasticity. */
+.geo { border-top: 1px solid var(--rule-soft); padding: 8px 14px 10px; font-size: 10px; }
+.geo[hidden] { display: none; }
+.geo-grid { display: grid; grid-template-columns: 16px 1fr 1fr; align-items: center; gap: 4px 10px; margin-top: 6px; color: var(--muted); letter-spacing: 0.08em; }
+.geo-step { display: inline-flex; align-items: center; border: 1px solid var(--rule); width: max-content; }
+.geo-step output { min-width: 22px; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }
+.geo-hint { display: block; margin-top: 6px; color: #ff5a4a; }
+.geo-hint[hidden] { display: none; }
 .cbadge:hover .ico .ac { stroke: #0b0b0c; }
 .cbadge[hidden] { display: none; }
 /* Failure diagnostics (Plasticity 2026.2): a red banner above the command dialog. */
