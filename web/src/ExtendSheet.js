@@ -29,6 +29,16 @@ export function isoSide(edge, face, surface, b) {
     for (let side = 0; side < 4; side++) {
         if (uv.every(([u, v]) => Math.abs((side < 2 ? u : v) - b[side]) < (side < 2 ? eu : ev))) return side;
     }
+    // Where the surface closes on itself a seam's points project to either end: both are the seam.
+    const same = (p, q) => p.Distance(q) < 1e-7;
+    const shut = [0, 1].map(d => [0, 0.5, 1].every(t => {
+        const w = d ? b[0] + (b[1] - b[0]) * t : b[2] + (b[3] - b[2]) * t;
+        return d ? same(surface.Value(w, b[2]), surface.Value(w, b[3])) : same(surface.Value(b[0], w), surface.Value(b[1], w));
+    }));
+    // At a pole (a sphere's) the whole ring is one point and any parameter along it will do.
+    const poleU = v => same(surface.Value(b[0], v), surface.Value((b[0] + b[1]) / 2, v)), poleV = u => same(surface.Value(u, b[2]), surface.Value(u, (b[2] + b[3]) / 2));
+    if (shut[0] && uv.every(([u, v]) => Math.abs(u - b[0]) < eu || Math.abs(u - b[1]) < eu || poleU(v))) return 0;
+    if (shut[1] && uv.every(([u, v]) => Math.abs(v - b[2]) < ev || Math.abs(v - b[3]) < ev || poleV(u))) return 2;
     return -1;
 }
 

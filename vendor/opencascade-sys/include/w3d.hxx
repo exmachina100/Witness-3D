@@ -126,6 +126,7 @@
 #include <BRepLib.hxx>
 #include <BRepOffsetAPI_DraftAngle.hxx>
 #include <Geom_ConicalSurface.hxx>
+#include <Geom_ElementarySurface.hxx>
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom2d_Line.hxx>
 #include <BRepBndLib.hxx>
@@ -6591,9 +6592,10 @@ inline std::unique_ptr<TopoDS_Shape> w3d_raise_faces(const TopoDS_Shape &shape, 
         // A flat face is exactly the simplest spline, 2 x 2 points of degree 1 (as Plasticity's
         // kernel converts a plane, inferred), so the first raise gives 3 x 3.
         bs = w3d_refit(s, u0, u1, v0, v1, 1, 1, 1, 1);
-      } else if (s->IsKind(STANDARD_TYPE(Geom_CylindricalSurface)) || s->IsKind(STANDARD_TYPE(Geom_ConicalSurface))) {
+      } else if (s->IsKind(STANDARD_TYPE(Geom_ElementarySurface))) {
         // A cylinder or cone is exactly a rational spline (arcs of degree 2 by a line of degree 1),
-        // so the round wall keeps its true shape and the first raise gives degree 3 x 2.
+        // a sphere or torus one of degree 2 both ways, so the round face keeps its true shape and
+        // the first raise gives degree 3 x 2 (3 x 3).
         bs = GeomConvert::SurfaceToBSplineSurface(new Geom_RectangularTrimmedSurface(s, u0, u1, v0, v1));
       } else {
         for (int k : {1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48}) {

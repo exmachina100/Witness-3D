@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { blendEdges, boolean, box, count, loadKernel, numbered, numberedEdges, oc, primitive, volume } from '../src/Kernel.js';
 import { bridgeSurface } from '../src/BridgeSurface.js';
 import { patch } from '../src/Patch.js';
-import { raiseFaces, rebuildFaces } from '../src/rebuildFace.js';
+import { exactRound, raiseFaces, rebuildFaces } from '../src/rebuildFace.js';
 
 before(async () => { await loadKernel() });
 
@@ -142,4 +142,36 @@ test('raise degree on a whole solid fits its flat and round faces first', () => 
     assert.ok(round.length === 1 && round[0].degree[1] === 2 && round[0].poles[1] === 3 && round[0].deviation < 1e-9, JSON.stringify(rebuilt));
     assert.equal(count(shape, 'TopAbs_SOLID'), 1);
     close(volume(shape), Math.PI * 250, 1e-6);
+});
+
+test('raise degree keeps a sphere exact, quadratic both ways before the raise', () => {
+    const s = primitive({ kind: 'sphere', center: [0, 0, 0], radius: 5 });
+    const { shape, rebuilt } = raiseFaces(s);
+    assert.equal(rebuilt.length, 1);
+    assert.deepEqual(rebuilt[0].degree, [3, 3], JSON.stringify(rebuilt));
+    assert.ok(rebuilt[0].deviation < 1e-9, JSON.stringify(rebuilt));
+    assert.equal(count(shape, 'TopAbs_SOLID'), 1);
+    close(volume(shape), 4 / 3 * Math.PI * 125, 1e-4);
+});
+
+test('a torus patch converts exactly', () => {
+    const R = 10, r = 3, at = (u, v) => [(R + r * Math.cos(v)) * Math.cos(u), (R + r * Math.cos(v)) * Math.sin(u), r * Math.sin(v)];
+    const b = [0.2, 0.2 + 2 * Math.PI, -1, 2.5], s = exactRound(at, b, true);
+    for (let i = 0; i <= 40; i++) for (let j = 0; j <= 20; j++) {
+        const p = s.Value(b[0] + (b[1] - b[0]) * i / 40, b[2] + (b[3] - b[2]) * j / 20);
+        close(Math.hypot(Math.hypot(p.X(), p.Y()) - R, p.Z()), r, 1e-9);
+    }
+});
+
+test('raise degree goes on press after press on a round face with a seam', () => {
+    for (const req of [{ kind: 'cylinder', frame: ground, radius: 6, height: 14 }, { kind: 'sphere', center: [0, 0, 0], radius: 8 }]) {
+        let s = primitive(req);
+        for (let i = 0; i < 3; i++) {
+            const r = raiseFaces(s, [0]);
+            s = r.shape;
+            assert.equal(r.rebuilt[0].degree[0], 3 + i, req.kind);
+            assert.ok(r.rebuilt[0].deviation < 1e-9, JSON.stringify(r.rebuilt));
+        }
+        assert.equal(count(s, 'TopAbs_SOLID'), 1);
+    }
 });
