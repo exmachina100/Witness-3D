@@ -1945,6 +1945,36 @@ export async function mount(root, backend) {
       ?? { 'matcap-load': 'matcap-load', 'matcap-custom': 'matcap', 'tx-load': 'font-load', 'tx-system': 'font-system', 'hdr-load': 'hdr-load', 'hdr-custom': 'hdr', 'ex-lock': 'link', 'blend-link': 'link', 'rb-corners': 'corner-linear', 'bool-keep': 'keep', 'ex-keep': 'keep', 'prim-keep': 'keep', 'form-keep': 'keep', 'pipe-keep': 'keep', 'ex-free': 'freestyle', 'ex-pivot': 'pivot', 'ex-individual': 'individual', 'patch-individual': 'individual', 'mx-convex': 'convex', 'patch-quad': 'square', 'as-symmetric': 'symmetric', 'as-analysis': 'analysis', 'as-ratio': 'tangent-ratio', 'as-constrain': 'constrain', 'sq-analysis': 'analysis', 'ps-load': 'import', 'ps-exact': 'boundary-exact', 'ps-merge': 'merge-patches', 'sq-constrain': 'constrain', 'bs-add': 'wall-pair', 'bs-s1': 'flip', 'bs-s2': 'flip', 'dr-hidden': 'hidden-lines', 'dr-curves': 'drawing-curves', 'oc-lock': 'lock', 'oc-free': 'freestyle', 'oc-slot': 'slot', 'oc-combine': 'combine', 'oe-both': 'both-sides', 'xf-pick': 'pivot', 'xf-unpivot': 'pivot-remove', 'xf-free': 'freestyle', 'ls-loop': 'loft-loop', 'ls-limit': 'limit-point', 'ls-simplify': 'simplify', 'ls-trim-guides': 'trim-guides', 'ls-trim-profiles': 'trim-profiles', 'sw-simplify': 'simplify', 'iso-subdivide': 'subdivide', 'oe-individual': 'individual', 'blend-tangent': 'tangent-chain', 'blend-yblend': 'y-blend', 'es-unlimit': 'unlimit', 'shell-local': 'shell', 'es-modify': 'join', 'rf-shrink': 'shrink', 'ut-keep': 'keep-edges', 'section-btn': 'view-section', 'sa-flip': 'flip', 'pl-flip': 'flip', 'pl-instance': 'instance', 'mirror-instance': 'instance', 'mirror-neg': 'mirror-neg', 'mirror-free': 'freestyle', 'mirror-cut': 'mirror-cut', 'ra-instance': 'instance', 'ra-spacing': 'array-spacing', 'ra-extent': 'array-extent', 'rr-total': 'array-total', 'rr-spacing': 'array-angle-step', 'rr-instance': 'instance', 'ca-instance': 'instance', 'br-trim': 'trim', 'br-comb': 'view-curvature', 'br-constrain': 'constrain', 'ac-constrain': 'constrain', 'ac-comb': 'view-curvature', 'dc-reblend': 'reblend', 'dc-keep': 'keep', 'im-delete': 'delete', 'im-dup': 'duplicate', 'in-realize': 'realize-instance', 'cc-extend': 'extend', 'cc-screen': 'view-screen', 'cut-extend': 'extend', 'cut-screen': 'view-screen', 'in-dup': 'duplicate', 'in-delete': 'delete' }[b.dataset.id];
     b.insertAdjacentHTML('afterbegin', icon(name));
   }
+  // UI consistency (the icon rule): the options that were still text-only get their icon the same
+  // way, by selector. Only where the button has none yet; words that are the value itself (G0-G3,
+  // X Y Z, file formats) stay as they are.
+  for (const [sel, name] of [
+    ['[data-id$="-live"]', 'live'], ['[data-rflconv="any"]', 'conv-any'], ['[data-rflconv="convex"]', 'convex'], ['[data-rflconv="concave"]', 'concave'],
+    ['[data-id="cut-plane"]', 'plane-face'], ['[data-id="patch-tangent"]', 'tangent-chain'], ['[data-pcont="planar"]', 'planar'],
+    ['[data-pfaces="single"]', 'faces-single'], ['[data-pfaces="minimal"]', 'faces-minimal'], ['[data-pfaces="quality"]', 'faces-quality'],
+    ['[data-id="patch-analysis"]', 'analysis'], ['[data-id="th-lock"]', 'lock'], ['[data-id="hole-through"]', 'through-all'],
+    ['[data-id="be-start"]', 'end-start'], ['[data-id="be-end"]', 'end-end'], ['[data-id="as-asymmetric"]', 'asymmetric'],
+    ['[data-pacont="PERP"]', 'perp'], ['[data-pasolver="constrained"], [data-mfsolver="constrained"]', 'solver-constrained'], ['[data-pasolver="xnurbs"], [data-mfsolver="xnurbs"]', 'solver-xnurbs'],
+    ['[data-padir="normal"]', 'place-normal'], ['[data-padir="screen"]', 'view-screen'],
+    ['[data-popt="centre"]', 'opt-centre'], ['[data-popt="square"]', 'opt-square'], ['[data-popt="vertical"]', 'opt-vertical'],
+    ['[data-pop="union"], [data-op="join"], [data-id="mirror-join"]', 'union'], ['[data-pop="difference"], [data-op="cut"]', 'difference'], ['[data-pop="intersect"]', 'intersect'], ['[data-pop="slice"]', 'slice'], ['[data-pop="new"], [data-op="new"]', 'new-body'],
+    ['[data-id="ra-join"], [data-id="rr-join"], [data-id="ca-join"]', 'join'],
+    ['[data-id="ls-pick-guides"]', 'guide-pick'], ['[data-id="ls-clear-guides"]', 'clear'],
+    ['[data-profile="rect"]', 'rect'], ['[data-profile="circle"]', 'circle'],
+    ['[data-cffair="on"]', 'fair'], ['[data-cffair="off"]', 'closest'], ['[data-id="cf-load"]', 'import'], ['[data-id="pl-auto"]', 'repeat'],
+    ['[data-id="ag-savekey"]', 'key'], ['[data-id="ag-run"]', 'play'], ['[data-id="ag-stop"]', 'stop'], ['[data-id="ag-keep"]', 'keep'], ['[data-id="ag-discard"]', 'delete'],
+    ['[data-id="tx-custom"]', 'font-load'], ['[data-id="ex-swap"]', 'swap'], ['[data-id="sq-quad"]', 'square'], ['[data-id="sq-satisfy"]', 'check'],
+    ['[data-sqcont="FREE"]', 'freestyle'], ['[data-sqquality="auto"]', 'quality-auto'], ['[data-sqquality="high"]', 'quality-high'], ['[data-sqquality="max"]', 'quality-max'],
+    ['[data-id="oc-linear"]', 'corner-linear'], ['[data-id="oc-round"]', 'corner-round'],
+    ['[data-id="render-reset"], [data-id="camera-reset"], [data-id="units-reset"]', 'reset'],
+    ['[data-id="new-plane"]', 'plane-point'], ['[data-id="plane-pick-origin"]', 'pivot'], ['[data-id="plane-cancel"], [data-id="cd-cancel"], [data-xd="cancel"]', 'cancel'], ['[data-id="cd-ok"], [data-xd="ok"]', 'check'],
+    ['[data-action="material:set"]', 'material'], ['[data-action="material:remove"]', 'remove-material'], ['[data-action="app:preferences"]', 'preferences'],
+    ['[data-view="home"]', 'nav-home'], ['[data-view="front"]', 'face-front'], ['[data-view="back"]', 'face-back'], ['[data-view="left"]', 'face-left'], ['[data-view="right"]', 'face-right'], ['[data-view="top"]', 'face-top'], ['[data-view="bottom"]', 'face-bottom'], ['.nav-menu [data-view="focus"]', 'nav-focus'], ['.nav-menu [data-view="plane"]', 'plane-view'],
+  ]) {
+    const svg = icon(name);
+    if (!svg) continue;
+    for (const b of root.querySelectorAll(sel)) if (b.tagName === 'BUTTON' && !b.querySelector('svg')) { b.insertAdjacentHTML('afterbegin', svg); b.classList.add('lbl'); }
+  }
   const $ = id => root.querySelector(`[data-id="${id}"]`);
   const $$ = sel => [...root.querySelectorAll(sel)];
 
@@ -22163,6 +22193,8 @@ export async function mount(root, backend) {
     get decals() { return decals.map(d => ({ ...d, image: undefined })); },
     removeDecal(id) { removeDecal(id); },
     get bodies() { return current },
+    /** Every palette command (tests and the Focus dock audit). */
+    get paletteActions() { return ENTRIES.map(e => [e.action, e.label]) },
     get curves() { return curveList },
     get instances() { return instances.map(n => ({ id: n.id, master: n.master, curve: !!n.curve })) },
     get measures() { return measures.map(m => ({ ...m, value: measureShape(m).value })) },
