@@ -87,8 +87,16 @@ their rows rest on the 2026-11-24 reading until re-read.
     the view to it").
   - Materials: a right-click on a used material gives Select all with this material. The Outliner's
     object menu has Fork material; the group menu has Add material and Remove material.
-  - Still differing from that re-read: Measure Continuity (works on curve ends, not surface edges;
-    the earlier "match" above was wrong), the View Cube (ours is an axis ball without faces, edges
+  - Measure Continuity now works as the manual has it ("Select two adjacent, touching surface
+    edges"): with two touching edges selected (or one edge between two faces) a dialog gives
+    Continuity G0 / G1 / G2 (Tab cycles), G0 / G1 / G2 Scale and Show maxes; a comb and a mark at
+    each sample show along the edge (green check: holds; yellow check: G2 on flat surfaces; yellow
+    warning: only the level below holds; red cross: fails); OK or right-click keeps it in the
+    Outliner under Measurements. Position, behaviour, UX match. Inferred: the scales' starting
+    values, the rule behind each mark, the tolerances (0.01 mm, 0.5 degrees, 5 percent, as
+    Analysis). Differs: the scales cannot be changed after OK, and the measurement does not follow
+    the model. With no edge selected the earlier two-curve-ends check still runs (ours).
+  - Still differing from that re-read: the View Cube (ours is an axis ball without faces, edges
     and corners), 2D Snapping, Recent Files previews, import of STL / FBX / 3MF / SVG / SAT / 3dm,
     Create Instance on a group, Viewport: Toggle Meshes.
 

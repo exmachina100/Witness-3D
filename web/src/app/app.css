@@ -586,6 +586,17 @@ input[type="range"] { accent-color: var(--accent); }
 .measure-tag.live { border-style: dashed; }
 .measure-tag.picked { color: var(--accent); border-color: var(--accent); }
 .measure-tag[hidden] { display: none; }
+/* Measure Continuity: a mark at each sample along the seam, and the largest value on the comb. */
+.measure-mark { position: absolute; z-index: 6; transform: translate(-50%, -50%); width: 14px; height: 14px; display: grid; place-items: center; border-radius: 50%; background: rgba(15, 15, 17, 0.85); border: 1px solid currentColor; pointer-events: auto; }
+.measure-mark svg { width: 10px; height: 10px; }
+.measure-mark svg, .measure-mark svg .ac { stroke: currentColor; fill: none; stroke-width: 2.4; }
+.measure-mark.ok { color: #6cbf5f; }
+.measure-mark.flat, .measure-mark.near { color: #e2b93b; }
+.measure-mark.fail { color: #e5484d; }
+.measure-mark[hidden] { display: none; }
+.measure-tag.max { border-style: dotted; }
+.measure-tag.cont { transform: translate(-50%, 12px); }
+html[data-layout="focus"] .measure-mark { background: var(--float, rgba(15, 15, 17, 0.85)); border-width: 1.5px; }
 .plane-pill { display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 7px; border: 1px solid var(--rule); border-radius: 999px; background: var(--ground); color: var(--muted); font-size: 10px; }
 .plane-pill:hover { color: var(--ink); border-color: var(--ink); }
 .plane-pill .ico { width: 14px; height: 14px; }

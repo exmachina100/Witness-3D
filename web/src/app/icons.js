@@ -565,6 +565,8 @@ const ICONS = {
     reset: `<path d="M5 12a7 7 0 1 0 2-5"/><path ${A} d="M4 4v4h4"/>`,
     cancel: `<path ${A} d="M6 6l12 12M18 6L6 18"/>`,
     check: `<path ${A} d="M5 12l5 5 9-10"/>`,
+    // A caution mark: a triangle with a stroke and a dot (Measure Continuity, a level that nearly holds).
+    warning: `<path ${A} d="M12 4l9 16H3z"/><path ${A} d="M12 10v5"/><circle cx="12" cy="17.6" r="0.6" fill="currentColor" stroke="none"/>`,
     preferences: `<circle cx="12" cy="12" r="3"/><path ${A} d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>`,
     'guide-pick': `<path d="M4 20c2-8 6-12 16-14"/><path ${A} d="M13 13l7 2.5-3 1.2-1.2 3z"/>`,
     clear: `<path d="M4 20c2-8 6-12 16-14" stroke-dasharray="2 2"/><path ${A} d="M14 14l5 5M19 14l-5 5"/>`,
