@@ -571,6 +571,15 @@ const SHELL = `
           <dt>MASS</dt><dd data-id="mass">—</dd>
           <dt data-sel-row="xyz" hidden>XYZ</dt><dd data-id="sel-xyz" data-sel-row="xyz" hidden>—</dd>
         </dl>
+        <div class="geo" data-id="geo" hidden>
+          <div class="nodes-head"><span>SURFACE</span><span class="nodes-n" data-id="geo-name"></span></div>
+          <div class="geo-grid" title="The picked sheet's degree and spans each way: a step rebuilds it in place and its nodes meet again">
+            <span></span><span>DEGREE</span><span>SPANS</span>
+            <span>U</span><span class="geo-step"><button class="nbtn" data-geo="du" data-d="-1" title="Degree along U: one fewer" aria-label="Degree along U: one fewer">${icon('fewer')}</button><output data-id="geo-du">—</output><button class="nbtn" data-geo="du" data-d="1" title="Degree along U: one more" aria-label="Degree along U: one more">${icon('more')}</button></span><span class="geo-step"><button class="nbtn" data-geo="su" data-d="-1" title="Spans along U: one fewer" aria-label="Spans along U: one fewer">${icon('fewer')}</button><output data-id="geo-su">—</output><button class="nbtn" data-geo="su" data-d="1" title="Spans along U: one more" aria-label="Spans along U: one more">${icon('more')}</button></span>
+            <span>V</span><span class="geo-step"><button class="nbtn" data-geo="dv" data-d="-1" title="Degree along V: one fewer" aria-label="Degree along V: one fewer">${icon('fewer')}</button><output data-id="geo-dv">—</output><button class="nbtn" data-geo="dv" data-d="1" title="Degree along V: one more" aria-label="Degree along V: one more">${icon('more')}</button></span><span class="geo-step"><button class="nbtn" data-geo="sv" data-d="-1" title="Spans along V: one fewer" aria-label="Spans along V: one fewer">${icon('fewer')}</button><output data-id="geo-sv">—</output><button class="nbtn" data-geo="sv" data-d="1" title="Spans along V: one more" aria-label="Spans along V: one more">${icon('more')}</button></span>
+          </div>
+          <span class="hint geo-hint" data-id="geo-hint" hidden></span>
+        </div>
         <div class="nodes" data-id="nodes" hidden>
           <div class="nodes-head"><span>NODES</span><span class="nodes-n" data-id="nodes-n"></span><span class="nodes-all"><button class="nbtn" data-id="nodes-apply" title="Apply all: keep the shape as it is now and stop following (every node of this body is unlinked)" aria-label="Apply all nodes">${icon('apply')}</button><button class="nbtn" data-id="nodes-delete" title="Delete all: unlink every node of this body and delete what the nodes made" aria-label="Delete all nodes">${icon('delete')}</button></span></div>
           <ul class="nodes-list" data-id="nodes-list" role="list"></ul>
@@ -2272,6 +2281,58 @@ export async function mount(root, backend) {
     if (feeds.length) { const h = document.createElement('li'); h.className = 'node-sub'; h.textContent = 'FEEDS'; items.push(h, ...feeds.map(row)); }
     $('nodes-list').replaceChildren(...items);
   }
+  // --- degree and spans on the picked sheet (beyond Plasticity; Skeema's U/V Degree and Spans) ---
+  // With one sheet face picked (a sheet of one face, or one face of it) that is a plain B-spline,
+  // SELECTION shows its degree and spans each way with steppers: a step rebuilds the face in place
+  // (Rebuild Face, explicit), one undo step, and the body's live links meet again. The quick way
+  // out when a seam turns red for lack of rows (G3 wants four across).
+  const spansOf = (knots, degree) => { let n = 0; for (let i = degree; i < knots.length - degree - 1; i++) if (knots[i + 1] - knots[i] > 1e-12) n++; return Math.max(1, n); };
+  function geoFace() {
+    const body = nodeBody();
+    if (body == null) return null;
+    const b = bodyOf(body), faces = [...new Set(sel.list('face').map(it => it.n))], all = [...new Set(b.faceIds ?? [])];
+    const face = faces.length === 1 ? faces[0] : !faces.length && all.length === 1 ? all[0] : null;
+    return face == null || !b.sheet ? null : { body, face };
+  }
+  let geoBusy = false, geoRetry = 0;
+  function renderGeo() {
+    const box = $('geo');
+    if (!box) return;
+    const at = backend.commitRebuildFaces && backend.edgeFaces ? geoFace() : null;
+    if (!at) { box.hidden = true; return; }
+    const splines = fastNow(at.body);
+    if (!splines) { box.hidden = true; warmFast(at.body); clearTimeout(geoRetry); geoRetry = setTimeout(renderGeo, 350); return; }
+    const sp = splines.get(at.face);
+    box.hidden = !sp;
+    if (!sp) return;
+    const v = { du: sp.du, dv: sp.dv, su: spansOf(sp.uk, sp.du), sv: spansOf(sp.vk, sp.dv) };
+    box.geo = { ...at, ...v };
+    $('geo-name').textContent = label(at.body);
+    for (const k of Object.keys(v)) $(`geo-${k}`).textContent = String(v[k]);
+    for (const b of box.querySelectorAll('[data-geo]')) {
+      const k = b.dataset.geo, next = v[k] + Number(b.dataset.d), deg = k[0] === 'd';
+      b.disabled = geoBusy || (deg ? next < 1 || next > 7 : next < 1 || next > 32);
+    }
+    // A seam this sheet holds that falls short: more rows are what it lacks.
+    const short = readout?.el.dataset.level === 'broken' && links.nodesOf({ body: at.body }, curveExists).some(n => n.role === 'out' && SEAM_KINDS.has(n.link.kind));
+    $('geo-hint').hidden = !short;
+    if (short) $('geo-hint').textContent = 'THE SEAM FALLS SHORT: ADD A SPAN (OR RAISE THE DEGREE) ACROSS IT';
+  }
+  async function stepGeo(key, d) {
+    const g = $('geo').geo;
+    if (!g || geoBusy) return;
+    if (cmd) await finish();
+    const v = { ...g, [key]: g[key] + d };
+    geoBusy = true; renderGeo();
+    try {
+      const { id, scene: list, rebuilt } = await backend.commitRebuildFaces({ body: g.body, faces: [g.face], explicit: true, tolerance: 0.01, degree: [v.du, v.dv], spans: [v.su, v.sv], extend: [0, 0], shrink: false });
+      record(`REBUILD FACE · DEGREE ${v.du}×${v.dv} · SPANS ${v.su}×${v.sv}`, id, `${(rebuilt ?? []).map(f => `${f.poles[0]}×${f.poles[1]} CVS`).join(' ') || label(id)}`);
+      await showScene(list);
+    } catch (e) { toast(say(e)); }
+    geoBusy = false;
+    renderGeo(); setTimeout(() => { seamBar(); renderGeo(); }, 700);
+  }
+  for (const b of $('geo').querySelectorAll('[data-geo]')) b.onclick = e => { e.stopPropagation(); stepGeo(b.dataset.geo, Number(b.dataset.d)); };
   $('nodes-apply').onclick = () => applyNodes(nodesNow().filter(n => n.role === 'out').map(n => n.link));
   $('nodes-delete').onclick = () => deleteNodes(nodesNow().filter(n => n.role === 'out').map(n => n.link));
   // Focus: the dock's NODES chip opens the right drawer on the list.
@@ -6686,6 +6747,7 @@ export async function mount(root, backend) {
     renderSelectionInfo();
     renderNodes();
     seamBar();
+    renderGeo();
     if (cmd?.onSelection) return cmd.onSelection();
     if (quiet) return;
     // Plasticity's default command: with edges selected the fillet's dot is already there to drag.

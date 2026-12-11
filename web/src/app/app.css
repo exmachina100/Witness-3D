@@ -942,6 +942,14 @@ input.scrubbing { border-color: var(--accent); }
 .node .nbtn { visibility: hidden; }
 .node:hover .nbtn, .node:focus-within .nbtn { visibility: visible; }
 .fd-nodes { display: none; }
+/* Degree and spans of the picked sheet (SELECTION), beyond Plasticity. */
+.geo { border-top: 1px solid var(--rule-soft); padding: 8px 14px 10px; font-size: 10px; }
+.geo[hidden] { display: none; }
+.geo-grid { display: grid; grid-template-columns: 16px 1fr 1fr; align-items: center; gap: 4px 10px; margin-top: 6px; color: var(--muted); letter-spacing: 0.08em; }
+.geo-step { display: inline-flex; align-items: center; border: 1px solid var(--rule); width: max-content; }
+.geo-step output { min-width: 22px; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }
+.geo-hint { display: block; margin-top: 6px; color: #ff5a4a; }
+.geo-hint[hidden] { display: none; }
 .cbadge:hover .ico .ac { stroke: #0b0b0c; }
 .cbadge[hidden] { display: none; }
 /* Failure diagnostics (Plasticity 2026.2): a red banner above the command dialog. */

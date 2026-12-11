@@ -8,3 +8,9 @@ Additions to `live-editing.md` from the Skeema promo round (2026-12-11). All bey
 - One sheet can now hold several seams: a seam link on another edge of the same sheet is kept beside the first (`LinkGraph.add`'s `beside`); the same edge again replaces its link. A seam that already holds is left alone when its sheet is edited (no undo step), where it used to be unlinked with "select the face's control points to move".
 - Classic: in the right panel's SELECTION section. Focus: the same list in the drawer, opened by the dock's **NODES n** chip beside the selection.
 - Code: `links.js` `nodesOf`, App.js `renderNodes`/`applyNodes`/`deleteNodes`; icons `apply`, `nodes`. Test API `__w3d.links`.
+
+## Degree and spans on the picked sheet (beyond parity)
+
+- With one plain B-spline sheet face picked (a one-face sheet, or one face of a sheet), SELECTION shows **SURFACE**: degree and spans along U and V with steppers. A step rebuilds the face in place (Rebuild Face, explicit, tolerance 0.01 mm) as one undo step, and the body's live links meet again. When a seam the sheet holds falls short (the seam bar is red), a line says to add a span or raise the degree across it. Plasticity does this through Rebuild Face only; the inline steppers follow Skeema.
+- Both layouts (the list sits above NODES; Focus opens it from the NODES chip or the right drawer). Code: App.js `renderGeo`/`stepGeo`.
+- E2E: a 3×3, 1×1-span sheet aligned G1 to its neighbour; +1 span U then +1 degree V gave 3×4, 2×1 with the link kept and the seam at G1 (0.000 mm, 0.03°).
