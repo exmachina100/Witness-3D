@@ -143,6 +143,7 @@
 #include <cmath>
 #include <set>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <ShapeAnalysis_Surface.hxx>
 #include <GeomAPI_IntSS.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomProjLib.hxx>
@@ -6087,12 +6088,18 @@ inline double w3d_face_deviation(const TopoDS_Shape &a, const TopoDS_Shape &b, i
   double u0, u1, v0, v1;
   BRepTools::UVBounds(fa, u0, u1, v0, v1);
   BRepAdaptor_Surface sa(fa, false), sb(fb, false);
+  // An exact rational spline of a round face runs at another speed than the round itself, so a
+  // point is measured to the new surface, not to the point with the same parameters.
+  ShapeAnalysis_Surface onb(BRep_Tool::Surface(fb));
   const int n = 48;
   double worst = 0.0;
   for (int i = 0; i <= n; i++)
     for (int j = 0; j <= n; j++) {
       double u = u0 + (u1 - u0) * i / n, v = v0 + (v1 - v0) * j / n;
-      worst = std::max(worst, sa.Value(u, v).Distance(sb.Value(u, v)));
+      const gp_Pnt p = sa.Value(u, v);
+      double d = p.Distance(sb.Value(u, v));
+      if (d > 1e-9) d = std::min(d, p.Distance(onb.Value(onb.ValueOfUV(p, 1e-9))));
+      worst = std::max(worst, d);
     }
   return worst;
 }
@@ -6143,6 +6150,14 @@ inline TopoDS_Face w3d_face_on(const TopoDS_Face &f, const Handle(Geom_Surface) 
     // The edge's tolerance covers how far its curve now lies from the new surface.
     double off = 0.0;
     ShapeAnalysis_Edge().CheckSameParameter(e, off, 64);
+    if (off > 1e-7 && !BRep_Tool::Degenerated(e)) {
+      // An exact spline of a round face runs at another pace than the edge's curve: its curve on
+      // the face is matched to the edge again, so the edge needs no wide tolerance to cover it.
+      B.SameParameter(e, false);
+      BRepLib::SameParameter(e, 1e-6);
+      off = 0.0;
+      ShapeAnalysis_Edge().CheckSameParameter(e, off, 64);
+    }
     const double et = std::max(t, off * 1.05);
     B.UpdateEdge(e, et);
     B.UpdateVertex(TopExp::FirstVertex(e), et);
