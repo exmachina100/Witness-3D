@@ -102,3 +102,13 @@ Plasticity, whose Extend Sheet Limit is applied once.
 
 Fixed on the way: Ctrl+clicking a body to reach threw in the dot code before the preview was asked
 for, so the preview up to a body never showed.
+
+## G2 detent on control-point drags (2026-12-11)
+
+One step on from the G1 detent, with Live links on. While control points are dragged and the seam
+with the neighbour is in G1 (held by the G1 detent, or dragged there), a curvature difference across
+the seam within 15 % catches: the third row of control points is moved along the sheet's normal so
+the curvature across the seam is the neighbour's (`poleDetent.js` `g2Detent`: the curvature is linear
+in those moves, one least-squares solve). It lets go past 30 %. The readout says `DETENT · G2`, with
+the same catch and release pulse as G1. A sheet with fewer than three rows across (or degree 1
+across) has no G2 detent. Beyond Plasticity; thresholds are ours (inferred feel).
