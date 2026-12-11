@@ -147,7 +147,7 @@ their rows rest on the 2026-11-24 reading until re-read.
 
 ## Beyond Plasticity: simpler work (2026-12-11)
 
-These five are ours. Plasticity does not have them, so none of them changes a Plasticity behaviour
+These are ours. Plasticity does not have them, so none of them changes a Plasticity behaviour
 unless stated.
 
 - **Start with the last values** (Preferences › Commands, off by default). A command's number
@@ -161,6 +161,15 @@ unless stated.
 - **Rectangle corner radius.** In the rectangle's confirm step, R (or the third dot) sets a corner
   radius. 0 gives the sharp rectangle of Plasticity. **Select open curves** and **Select closed
   curves** are in the palette.
+
+- **Ask while a command waits.** Ctrl+K no longer ends the command that waits. A question leaves
+  it as it is. The same command from the AI changes only the values the AI gives. A different
+  command keeps the one that waits first.
+- **AI job as one recipe.** For a job of two or more steps the AI proposes a list of registered
+  commands. The Ask box shows the list with Run, then Keep or Discard. Each step is an `AI · …`
+  step in History; Discard undoes all of them. Stop ends the job after the current step.
+- **Export turntable video** (palette). The view makes one full turn in 8 s and the app saves a
+  WebM file. Escape or a click in the viewport stops it with no file.
 
 ## 1. Sketching and primitive tools
 

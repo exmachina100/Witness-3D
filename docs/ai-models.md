@@ -30,3 +30,16 @@ Code: `web/src/app/aiProviders.js` (connections, the request and answer conversi
 Live runs against real APIs are not part of the tests; the tests use mocked answers.
 
 Any other AI program can also drive Witness 3D through the MCP server: see `docs/mcp.md`.
+
+## Ask while a command waits
+
+Open the Ask box (Ctrl+K) while a command shows its preview. The command stays. Ask a question
+("how thick is this wall?") and the command does not change. Tell the AI to change the command
+("make it 25 high") and only that value changes.
+
+## A job as one recipe
+
+For a job that needs two or more steps, the model calls `recipe` with a list of steps. Each step is
+one registered tool with its arguments; a later step names a body that step n made as `"$n"`. The
+app checks each step, shows the list, and runs it only when you select Run. Then select Keep, or
+Discard to undo all the steps. The model cannot send code. The limit is 12 steps.

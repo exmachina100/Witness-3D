@@ -9,7 +9,7 @@ test('a command is found by what it does', () => {
     assert.equal(purposeFit('hollow', 'tool:shell'), 1);
     assert.equal(purposeFit('round corner', 'tool:box'), 0);
     assert.equal(purposeFit('', 'tool:fillet'), 0);
-    assert.equal(purposeFit('spin video', 'turntable'), 1);
+    assert.equal(purposeFit('spin video', 'export:turntable'), 1);
     // Purpose words are plain lower-case words.
     for (const [k, v] of Object.entries(PURPOSE)) assert.match(v, /^[a-z0-9 ]+$/, k);
 });

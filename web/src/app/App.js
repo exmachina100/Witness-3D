@@ -128,6 +128,7 @@ import { mountInstruments } from './studio/instruments.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, WEAR_DEFAULTS, WEAR_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, presetCredit, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
 import { claude, describe, reply, request } from './ai.js';
+import { RECIPE_DESCRIPTION, RECIPE_SCHEMA, readRecipe, resolveArgs, stepLine } from './aiRecipe.js';
 import { PROVIDERS, chatSender, connection, discover, listModels } from './aiProviders.js';
 import { keptValues, purposeFit, withRecent } from './purpose.js';
 import { ALIGN_AXES, alignOffsets, distributeOffsets, userBox } from '../alignBodies.js';
@@ -591,6 +592,14 @@ const SHELL = `
         <button class="ask-stop" data-id="ask-stop" title="Stop the AI" hidden>${icon('stop')}</button>
       </div>
       <div class="ask-out" data-id="ask-out"></div>
+      <div class="ask-recipe" data-id="ask-recipe" hidden>
+        <div class="ask-rhead"><span data-id="ask-rname"></span>
+          <button data-id="ask-rrun" aria-label="Run the steps" title="Run the steps">${icon('play')}</button>
+          <button data-id="ask-rkeep" aria-label="Keep the result" title="Keep the result" hidden>${icon('check')}</button>
+          <button data-id="ask-rdiscard" aria-label="Discard" title="Discard. Steps that ran are undone.">${icon('cancel')}</button>
+        </div>
+        <ol data-id="ask-rsteps"></ol>
+      </div>
     </div>
     <div class="toast" data-id="toast" hidden></div>
     <div class="sr-only" data-id="announcement" role="status" aria-atomic="true"></div>
@@ -20230,7 +20239,7 @@ export async function mount(root, backend) {
         }
         return true;
       }
-      case 'export': if (arg === 'mesh' || arg === 'drawing') await startTool(`export-${arg}`); else if (arg === 'iges') exportSelectedIGES(); else exportSelected(); return true;
+      case 'export': if (arg === 'turntable') exportTurntable(); else if (arg === 'mesh' || arg === 'drawing') await startTool(`export-${arg}`); else if (arg === 'iges') exportSelectedIGES(); else exportSelected(); return true;
       case 'import': {
         if (!backend.importStep && !backend.importStepData && !backend.addCurves) { toast('NOT IN THE BROWSER'); return true; }
         // The desktop asks for the file itself; the browser asks through its file input.
@@ -21015,7 +21024,7 @@ export async function mount(root, backend) {
   }
   const ICON_ALIAS = {
     unjoin: 'explode', 'unjoin:pieces': 'explode', 'unjoin:faces': 'explode', 'unjoin:curves': 'explode', select: 'mode-all', 'select:invert': 'mode-all', 'select:all': 'mode-all',
-    convert: 'mode-solid', export: 'export', 'export:drawing': 'export-drawing', material: 'material', 'material:set': 'material', 'material:fork': 'fork-material', measure: 'measure',
+    convert: 'mode-solid', export: 'export', 'export:drawing': 'export-drawing', 'export:turntable': 'nav-turntable', material: 'material', 'material:set': 'material', 'material:fork': 'fork-material', measure: 'measure',
     'view:focus': 'nav-focus', 'view:surface-curvature': 'view-curvature', 'plane:selection': 'plane-face', 'plane:selection-keep-view': 'plane-face', 'plane:view': 'plane-view',
     hide: 'view-faces', 'unhide-all': 'view-faces', 'tool:shell': 'shell', 'tool:offset': 'offset', 'tool:hole': 'hole', unify: 'unify', lock: 'padlock', 'unlock-all': 'unlock',
   };
@@ -21308,7 +21317,7 @@ export async function mount(root, backend) {
   }
   const AI_NOT_SET = 'set the AI connection first';
   /** Tools the Ask box offers beside the registry: they read the model and change nothing. */
-  const ASK_READ_TOOLS = [{ name: 'measure', description: `${MEASURE_DESCRIPTION} With no items, it measures the selection.`, input_schema: MEASURE_SCHEMA }];
+  const ASK_READ_TOOLS = [{ name: 'measure', description: `${MEASURE_DESCRIPTION} With no items, it measures the selection.`, input_schema: MEASURE_SCHEMA }, { name: 'recipe', description: RECIPE_DESCRIPTION, input_schema: RECIPE_SCHEMA }];
   /** Draw the Ask box's connection row and its setup fields from the preferences. */
   async function showAskConn() {
     const c = aiConn();
@@ -21354,28 +21363,56 @@ export async function mount(root, backend) {
     if (e.key === 'Enter') { e.preventDefault(); $(id).blur(); $('ask-input').focus(); }
     else if (e.key === 'Escape') { e.preventDefault(); askSetup(false); $('ask-input').focus(); }
   });
+  /** The command that waits with a preview while the Ask box is open (not one started automatically and not used). */
+  const waitingTool = () => (cmd && cmd.auto !== true ? cmd.id : null);
+  const waitingLabel = id => EDITS[id] ?? DRAW[id] ?? toolInfo(id)?.label ?? id.toUpperCase();
   async function openAsk() {
-    if (cmd) await finish();
+    // A command that waits stays as it is, with its preview and values: ask about the model, or
+    // tell the AI to change the command, and go on with it.
     asking = { busy: false, stop: null };
     $('ask').hidden = false;
     $('ask-input').value = '';
     $('ask-title').textContent = 'ASK';
     $('ask-stop').hidden = true;
+    showRecipe(null);
     await showAskConn();
     // First use: the connection comes before the first request.
     const ready = await aiReady();
-    askSetup(!ready, ready ? '' : 'SET THE AI CONNECTION. CLAUDE AND THE OPENAI API USE YOUR KEY. A LOCAL MODEL USES NO KEY.');
+    const waits = waitingTool();
+    askSetup(!ready, ready ? (waits ? `${waitingLabel(waits)} WAITS AND KEEPS ITS VALUES.` : '') : 'SET THE AI CONNECTION. CLAUDE AND THE OPENAI API USE YOUR KEY. A LOCAL MODEL USES NO KEY.');
     $('ask-input').focus();
   }
   function closeAsk() { asking?.stop?.abort(); asking = null; $('ask').hidden = true; $('ask-input').blur(); }
   /** Stop the AI: the request ends now. Steps that are complete stay; Undo removes them. */
   function stopAsk() { asking?.stop?.abort(); }
   $('ask-stop').onclick = stopAsk;
+  const ASK_SELECTION_KEYS = ['edges', 'body', 'bodies', 'face', 'faces', 'region', 'regions', 'path', 'target', 'tools', 'curves', 'with'];
+  /**
+   * Start the command that waits again with the AI's arguments, and keep its other values. The
+   * command starts one time with its selection only, to see the fields at their defaults; the
+   * fields the arguments leave at the default get back the values they had.
+   */
+  async function runKeeping(tool, args) {
+    const before = panelNumbers();
+    let base = null;
+    try { await api.run(tool, Object.fromEntries(Object.entries(args).filter(([k]) => ASK_SELECTION_KEYS.includes(k)))); base = panelNumbers(); } catch { base = null; }
+    await api.run(tool, args);
+    if (!base || cmd?.id !== tool) return;
+    const after = panelNumbers();
+    for (const [id, v] of Object.entries(before)) {
+      if (!(id in after) || after[id] !== base[id] || after[id] === v) continue;
+      const input = $(id);
+      input.value = v;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
   /** Ask for `prompt` and start the tool that comes back. Returns { tool, args, text }. */
   async function ask(prompt, { signal } = {}) {
     const t = await sender();
     if (!t) throw new Error(AI_NOT_SET);
     const described = describe({ bodies: current, curves: curveList, hidden: current.map(b => b.id).filter(id => !org.shows(id)), context: api.context(), toUser });
+    const waits = waitingTool();
+    if (waits) described.waiting = { tool: waits, values: panelNumbers() };
     // A question is answered with measure: its result goes back to the model, which then says the
     // number in a sentence. A modelling tool ends the turns: it starts with its preview.
     const turns = [], selection = sel.list().map(itemOf).filter(Boolean);
@@ -21393,19 +21430,80 @@ export async function mount(root, backend) {
     let r = reply(msg);
     // The model stopped on measure or said nothing after it: the measured value is the answer.
     if (r.tool === 'measure' || (!r.tool && measured && (!r.text || r.text === 'No command came back.'))) r = { text: measured ? measureLine(measured) : 'The measurement did not work.' };
+    // A whole job: the steps are shown, and run when the user says so.
+    if (r.tool === 'recipe') {
+      try { lastAsk = { prompt, recipe: readRecipe(r.args), started: false }; }
+      catch (e) { lastAsk = { prompt, text: `The steps are not correct: ${e.message}`, started: false }; }
+      return lastAsk;
+    }
     lastAsk = { prompt, ...r, started: false };
     if (r.tool) {
-      await api.run(r.tool, r.args);
+      const still = waitingTool();
+      // The same command again changes the one that waits: the values the AI did not give stay.
+      // A different command: the one that waits is kept first, as Enter keeps it.
+      if (still && still === r.tool) await runKeeping(r.tool, r.args);
+      else { if (still) await finish(); await api.run(r.tool, r.args); }
       lastAsk.started = true;
       // The step this command records is the AI's: History names it AI · <tool>.
       if (cmd) cmd.by = 'AI';
     }
     return lastAsk;
   }
+  // An AI job as one recipe (aiRecipe.js): the list of steps, Run, then Keep or Discard.
+  function showRecipe(job) {
+    if (asking) asking.recipe = job;
+    $('ask-recipe').hidden = !job;
+    if (!job) return;
+    $('ask-rname').textContent = `${job.name.toUpperCase()} · ${job.steps.length} STEPS`;
+    $('ask-rsteps').replaceChildren(...job.steps.map((st, i) => { const li = document.createElement('li'); li.className = i < job.at || job.state === 'done' ? 'done' : i === job.at && job.state !== 'ready' ? (job.state === 'failed' ? 'failed' : 'now') : ''; li.textContent = stepLine(st); return li; }));
+    $('ask-rrun').hidden = job.state !== 'ready';
+    $('ask-rkeep').hidden = !(job.state === 'done' || (job.state === 'failed' && history.length - undone > job.from));
+    $('ask-rdiscard').hidden = job.state === 'running';
+    $('ask-out').textContent = job.state === 'ready' ? 'RUN THE STEPS, OR DISCARD THEM.' : job.state === 'running' ? `STEP ${job.at + 1} OF ${job.steps.length}` : job.state === 'done' ? 'ALL STEPS ARE DONE. KEEP THE RESULT, OR DISCARD IT.' : job.error;
+  }
+  async function runRecipe() {
+    const job = asking?.recipe, mine = asking;
+    if (!job || job.state !== 'ready') return;
+    if (cmd) await finish();
+    Object.assign(job, { state: 'running', from: history.length - undone, at: 0 });
+    mine.stop = new AbortController();
+    $('ask-stop').hidden = false;
+    const made = [];
+    try {
+      for (let i = 0; i < job.steps.length; i++) {
+        job.at = i;
+        showRecipe(job);
+        const before = new Set(current.map(b => b.id));
+        await api.run(job.steps[i].tool, resolveArgs(job.steps[i].args, made));
+        if (cmd) { cmd.by = 'AI'; await finish(); }
+        if (cmd) { abort(); throw new Error('the command did not finish with those values'); }
+        made.push(current.map(b => b.id).filter(id => !before.has(id)));
+        if (mine.stop.signal.aborted) { job.at = i + 1; throw new Error('stopped'); }
+      }
+      job.state = 'done';
+    } catch (e) {
+      job.state = 'failed';
+      job.error = mine.stop.signal.aborted ? `STOPPED AFTER STEP ${job.at}. KEEP THE STEPS THAT ARE DONE, OR DISCARD THEM.` : `STEP ${job.at + 1} DID NOT WORK: ${say(e)} KEEP THE STEPS THAT ARE DONE, OR DISCARD THEM.`;
+    } finally { mine.stop = null; $('ask-stop').hidden = true; }
+    if (asking === mine) showRecipe(job);
+  }
+  async function discardRecipe() {
+    const job = asking?.recipe;
+    if (!job || job.state === 'running') return;
+    // The steps that ran go as one: Undo for each (Redo brings them back).
+    if (job.state !== 'ready') for (let n = history.length - undone - job.from; n > 0; n--) await step('undo');
+    showRecipe(null);
+    $('ask-out').textContent = 'DISCARDED.';
+  }
+  $('ask-rrun').onclick = runRecipe;
+  $('ask-rkeep').onclick = () => { const n = asking?.recipe?.name ?? ''; closeAsk(); toast(`${n.toUpperCase()} KEPT`); };
+  $('ask-rdiscard').onclick = discardRecipe;
   async function submitAsk() {
     const text = $('ask-input').value.trim();
     if (!text || asking.busy) return;
     if (!(await aiReady())) return askSetup(true, 'SET THE AI CONNECTION FIRST.');
+    if (asking.recipe?.state === 'running') return;
+    showRecipe(null);
     asking.busy = true;
     asking.stop = new AbortController();
     $('ask-stop').hidden = false;
@@ -21414,6 +21512,7 @@ export async function mount(root, backend) {
     try {
       const r = await ask(text, { signal: asking.stop.signal });
       if (asking !== mine) return;
+      if (r.recipe) { showRecipe({ ...r.recipe, state: 'ready', from: 0, at: -1 }); return; }
       if (!r.tool) { $('ask-out').textContent = r.text.toUpperCase(); return; }
       closeAsk();
       toast(`${toolInfo(r.tool)?.label ?? r.tool.toUpperCase()} FROM “${text.toUpperCase()}” · ADJUST, THEN ⏎ TO KEEP`);
@@ -22241,6 +22340,58 @@ export async function mount(root, backend) {
     const dt = turntable.last ? Math.min(0.05, (now - turntable.last) / 1000) : 0;
     turntable.last = now;
     if (dt) orbitBy(dt * 0.45, 0);
+  }
+  // Turntable video (ours, beyond Plasticity): the view makes one full turn about its target and
+  // the turn is saved as a video file, in the shading the viewport has. Escape (or the command
+  // again) stops it with no file. The browser records the canvas; no data leaves the computer.
+  let turnVideo = null;
+  const TURN_VIDEO_TYPES = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+  async function exportTurntable({ seconds = 8, fps = 30 } = {}) {
+    if (turnVideo) { turnVideo.stop = true; return null; }
+    const type = typeof MediaRecorder !== 'undefined' && canvas.captureStream ? TURN_VIDEO_TYPES.find(t => MediaRecorder.isTypeSupported(t)) : null;
+    if (!type) { toast('THIS BROWSER CANNOT RECORD VIDEO'); return null; }
+    if (cmd) await finish();
+    if (turntable.on) setTurntable(false);
+    const was = { position: camera.position.clone(), target: controls.target.clone() };
+    const stream = canvas.captureStream(fps), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12e6 }), chunks = [];
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    const ended = new Promise(ok => { rec.onstop = ok; });
+    const job = turnVideo = { stop: false };
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); job.stop = true; } };
+    const onHand = () => { job.stop = true; };
+    addEventListener('keydown', onKey, true);
+    canvas.addEventListener('pointerdown', onHand, true);
+    rec.start();
+    const t0 = performance.now();
+    let turned = 0;
+    try {
+      while (!job.stop && turned < Math.PI * 2) {
+        await new Promise(ok => requestAnimationFrame(ok));
+        const want = Math.min(1, (performance.now() - t0) / (seconds * 1000)) * Math.PI * 2;
+        orbitBy(want - turned, 0);
+        turned = want;
+        setHud(`RECORDING ${Math.round(turned / (Math.PI * 2) * 100)} % · ESC STOPS`);
+      }
+      // One more frame, so the last position is in the file.
+      await new Promise(ok => requestAnimationFrame(ok));
+    } finally {
+      rec.stop();
+      await ended;
+      for (const t of stream.getTracks()) t.stop();
+      removeEventListener('keydown', onKey, true);
+      canvas.removeEventListener('pointerdown', onHand, true);
+      camera.position.copy(was.position);
+      controls.target.copy(was.target);
+      controls.update();
+      turnVideo = null;
+      setHud('');
+    }
+    if (job.stop) { toast('STOPPED. NO FILE WAS SAVED.'); return null; }
+    const name = `turntable.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`;
+    const data = new Uint8Array(await new Blob(chunks, { type }).arrayBuffer());
+    const msg = await backend.saveExport(name, data);
+    if (msg) toast(msg);
+    return { name, bytes: data.length, type };
   }
   // Any hand on the view stops the turntable, as a hand on a real one would.
   canvas.addEventListener('pointerdown', () => { if (turntable.on) setTurntable(false); }, true);
@@ -23276,7 +23427,7 @@ export async function mount(root, backend) {
     },
     setDistance: d => setDistance(d),
     commit: () => finish(), cancel: () => abort(), finish: () => finish(), abort: () => abort(), step,
-    doAction, startTool, setView, setOrtho,
+    doAction, startTool, setView, setOrtho, exportTurntable,
     /** Select edges by number on one body, as clicks would. */
     selectEdges(body, edges) {
       sel.clear();

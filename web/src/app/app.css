@@ -399,6 +399,17 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .ask-setup label button:hover, .ask-stop:hover, .ask-found button:hover { border-color: var(--accent); }
 .ask-found { display: flex; flex-wrap: wrap; gap: 4px; font-size: 10px; letter-spacing: 1px; color: var(--muted); }
 .ask-found:empty { display: none; }
+.ask-recipe { padding: 0 14px 12px; font-size: 11px; letter-spacing: 1px; }
+.ask-recipe[hidden], .ask-recipe button[hidden] { display: none; }
+.ask-rhead { display: flex; align-items: center; gap: 6px; color: var(--ink); }
+.ask-rhead span { flex: 1; }
+.ask-rhead button { display: grid; place-items: center; width: 26px; height: 26px; color: var(--ink); background: none; border: 1px solid var(--rule); cursor: pointer; }
+.ask-rhead button:hover { border-color: var(--accent); }
+.ask-rhead button svg { width: 14px; height: 14px; }
+.ask-recipe ol { margin: 8px 0 0; padding-left: 26px; list-style: decimal; max-height: 190px; overflow: auto; color: var(--muted); line-height: 1.7; }
+.ask-recipe li.now { color: var(--accent); }
+.ask-recipe li.done { color: var(--ink); }
+.ask-recipe li.failed { color: #e5484d; }
 .ask-row { display: flex; align-items: center; }
 .ask-row input { flex: 1; min-width: 0; }
 .ask-stop { margin-right: 8px; border-color: var(--accent); }
