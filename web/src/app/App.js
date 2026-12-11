@@ -16148,7 +16148,14 @@ export async function mount(root, backend) {
         }
         paintShownPoints();
       }
-      sel.replace({ kind: 'solid', body: last });
+      // Plasticity raises only the selected faces and keeps them selected, so each Shift+S adds
+      // points to those faces again; a whole solid stays selected as a solid.
+      sel.clear();
+      for (const [body, faces] of byBody) {
+        if (faces.length) for (const n of faces) sel.add({ kind: 'face', body, n });
+        else sel.add({ kind: 'solid', body });
+      }
+      if (!sel.size && last != null) sel.add({ kind: 'solid', body: last });
       selectionChanged({ quiet: true });
       const degrees = [...new Set(done.map(f => `${f.degree[0]}×${f.degree[1]}`))].join(', ');
       toast(`${done.length} FACE${done.length > 1 ? 'S' : ''} RAISED TO DEGREE ${degrees}`);
