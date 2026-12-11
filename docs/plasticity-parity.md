@@ -47,6 +47,13 @@ Project Outline from Alt+D on solids, group instances, measurements that follow 
 instances inversely, Network's Bridge Host field and SpaceMouse's separate Pan and Zoom speeds,
 Unwrap Face's extra dialog. About 30 manual pages were not fetched again on the day (a fetch limit);
 their rows rest on the 2026-11-24 reading until re-read.
+- Bridge Surface, separated surfaces (manual: Bridge Surface): two sheets picked that do not cross are
+  now bridged, from the edge of one to the edge of the other that face each other most closely, with
+  Tension. Position, UX match; behaviour inferred (which edges Plasticity picks is not documented) and
+  differs in that Width, Shape and Trim stay with the crossing case.
+- Delete Redundant Topology leaves no undo step when nothing was merged. Offset Curve's S chip reads
+  LOCK DISTANCES, the manual's name.
+- Thicken Face has a LIVE chip (beyond Plasticity, off by default; see `live-editing.md`).
 
 ## 1. Sketching and primitive tools
 
