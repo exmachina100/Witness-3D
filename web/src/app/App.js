@@ -10472,6 +10472,8 @@ export async function mount(root, backend) {
     if (!ids.length) return toast(`SELECT A CURVE TO ${offset ? 'OFFSET' : 'FILLET'}`);
     if (!backend.addCurves || (!offset && !backend.replaceCurves)) return toast(`${toolInfo(id).label} IS NOT IN THIS BUILD YET`);
     const field = offset ? 'oc-d' : 'fc-r', hint = offset ? 'oc-hint' : 'fc-hint';
+    // Slot (manual): the field is the slot's Width, twice the offset to each side.
+    const wide = () => offset && cmd?.slot ? 2 : 1;
     // Offset Curve's S (lock distances: both sides) and F (freestyle: a click sets the distance).
     const c = cmd = { id, ids, out: null, both: false, placing: false, slot: false, combined: false, gizmo: null };
     lastTool = id;
@@ -10487,7 +10489,7 @@ export async function mount(root, backend) {
       return closed.length > 1 ? [...list.filter(x => !isClosed(x)), ...unionLoops(closed)] : list;
     };
     c.each = () => ids.flatMap(cid => {
-      const src = curveById(cid), d = num(field);
+      const src = curveById(cid), d = num(field) / wide();
       // Fillet Curve: a negative distance (the dot dragged out of the corner, or C) chamfers.
       if (!offset) return [filletCurve(src, Math.abs(d), null, d < 0)];
       // Offset Region O: an open curve becomes a slot round it, closed by half circles.
@@ -10496,7 +10498,7 @@ export async function mount(root, backend) {
     });
     c.preview = () => {
       clearPreview();
-      c.gizmo?.render(num(field));
+      c.gizmo?.render(num(field) / wide());
       for (const [k, on] of [['oc-lock', c.both], ['oc-free', c.placing], ['oc-slot', c.slot], ['oc-combine', c.combined]]) if (offset) $(k).setAttribute('aria-pressed', String(on));
       try {
         c.out = c.compute();
@@ -10514,7 +10516,7 @@ export async function mount(root, backend) {
         const mid = pts[Math.floor(pts.length / 2)], ahead = curve2d(offsetCurve(src, 1, corner()));
         const near = ahead.reduce((a, b) => (b.distanceTo(mid) < a.distanceTo(mid) ? b : a));
         const dir = lift(f, near).sub(lift(f, mid)).normalize();
-        c.gizmo = dot(lift(f, mid), dir, v => { $(field).value = +v.toFixed(3); c.preview(); });
+        c.gizmo = dot(lift(f, mid), dir, v => { $(field).value = +(v * wide()).toFixed(3); c.preview(); });
       } catch { c.gizmo = null; }
     } else {
       // Plasticity's yellow dot on the first corner, pointing into it along the bisector:
@@ -10526,7 +10528,7 @@ export async function mount(root, backend) {
         const u = lift(f, { x: prev[0], y: prev[1] }).sub(at), w = lift(f, { x: next[0], y: next[1] }).sub(at);
         if (u.length() < 1e-9 || w.length() < 1e-9) continue;
         const dir = u.normalize().add(w.normalize());
-        if (dir.length() > 1e-6) c.gizmo = dot(at, dir.normalize(), v => { $(field).value = +v.toFixed(3); c.preview(); });
+        if (dir.length() > 1e-6) c.gizmo = dot(at, dir.normalize(), v => { $(field).value = +(v * wide()).toFixed(3); c.preview(); });
       }
     }
     c.click = e => {
@@ -10536,7 +10538,7 @@ export async function mount(root, backend) {
       const p = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(f.n, f.o), new THREE.Vector3());
       if (!p) return true;
       const d = p.sub(f.o);
-      try { $(field).value = +offsetThrough(src, [d.dot(f.x), d.dot(f.y)], corner()).toFixed(3); }
+      try { $(field).value = +(offsetThrough(src, [d.dot(f.x), d.dot(f.y)], corner()) * wide()).toFixed(3); }
       catch (err) { toast(say(err)); return true; }
       c.placing = false;
       c.preview();
@@ -10551,7 +10553,7 @@ export async function mount(root, backend) {
       }
       if (offset && action === 'lock') { c.both = !c.both; c.preview(); return true; }
       if (offset && action === 'combine') { c.combined = !c.combined; c.preview(); return true; }
-      if (offset && action === 'slot') { c.slot = !c.slot; c.preview(); return true; }
+      if (offset && action === 'slot') { c.slot = !c.slot; $(field).value = +(num(field) * (c.slot ? 2 : 0.5)).toFixed(3); slotLabel(); c.preview(); return true; }
       if (offset && action === 'freestyle') { c.placing = !c.placing; c.preview(); return true; }
       if (!offset && (action === 'radius' || action === 'chamfer')) {
         // D types the fillet distance, C the chamfer distance (manual: Fillet Curve).
@@ -10575,7 +10577,8 @@ export async function mount(root, backend) {
       } catch (e) { setState('failed'); toast(say(e)); }
     };
     c.abort = () => endCmd('cancelled');
-    c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); };
+    const slotLabel = () => { if (offset) $(field).previousElementSibling.textContent = c.slot ? 'WIDTH' : 'DISTANCE'; };
+    c.cleanup = () => { c.gizmo?.dispose(); clearPreview(); if (offset && c.slot) { $(field).value = +(num(field) / 2).toFixed(3); c.slot = false; slotLabel(); } };
     c.preview();
   }
 
@@ -18606,6 +18609,28 @@ export async function mount(root, backend) {
    * Plasticity's Unjoin: the selected body taken apart into its faces (as sheets) or its separate
    * pieces. With faces selected (Unjoin Faces), only those faces come away from their body.
    */
+  /** Plasticity's Unjoin Shells (Alt+J on bodies): every face of each selected solid or sheet becomes a sheet of its own. */
+  async function unjoinShells() {
+    if (cmd) await finish();
+    const ids = targetBodies().filter(id => org.shows(id));
+    if (!ids.length) return toast('SELECT A BODY TO UNJOIN');
+    if (!backend.commitUnjoin) return toast('UNJOIN IS NOT IN THIS BUILD YET');
+    const made = [];
+    try {
+      for (const id of ids) {
+        const tag = label(id);
+        const { ids: pieces, scene: list } = await backend.commitUnjoin({ body: id, faces: true });
+        record(`UNJOIN SHELLS ${tag} ×${pieces.length}`, pieces[0]);
+        await showScene(list);
+        made.push(...pieces);
+      }
+    } catch (e) { toast(say(e)); }
+    if (!made.length) return;
+    sel.clear();
+    for (const id of made) sel.add({ kind: 'solid', body: id });
+    selectionChanged({ quiet: true });
+  }
+
   async function unjoinSelected(faces) {
     if (cmd) await finish();
     const picked = faces ? sel.list('face') : [];
@@ -19292,10 +19317,11 @@ export async function mount(root, backend) {
       // curves they were joined from (as Explode does here: a contour's pieces, a polyline's lines).
       case 'unjoin':
         // Alt+J: Unjoin Faces with faces selected, else Unjoin Curve.
-        // With a whole solid or sheet selected it is Unjoin Shells (each face a sheet when the body is one piece).
+        // With whole solids or sheets selected it is Unjoin Shells: every face its own sheet (manual:
+        // "Separate all Faces from selected Solids or Sheets into individual Faces").
         if (arg === 'key') {
           if (sel.list('face').length && !sel.curves.length) await unjoinSelected(true);
-          else if (!sel.curves.some(curveById) && targetBodies().length) await unjoinSelected(false);
+          else if (!sel.curves.some(curveById) && targetBodies().length) await unjoinShells();
           else await explodeSelected('UNJOIN');
           return true;
         }
