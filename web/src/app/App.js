@@ -111,6 +111,7 @@ import { slidePoles } from '../polesEdit.js';
 import { curveFrameAlong, densify, frameData, placeOnFace, smoothThrough } from '../deform.js';
 import { limitCurve } from '../loftLimits.js';
 import { CULLING, DEPTHS, checkImage, imageLook, newImage } from './images.js';
+import { CLOUD_EXTENSIONS, checkCloud, cloudBounds, fromBase64, isCloudFile, newCloud, parsePointCloud } from '../pointCloud.js';
 import { newInstance, checkInstance, matrixOf, motionOf, instanceFromMotion, mirroredInstance } from './instances.js';
 import { arrayMotions, radialSpec, rectangularSpec } from '../arrayMotions.js';
 import { FREE_STEPS, freeMove as freeMove3, freeRotate, freeScale } from '../freestyle.js';
@@ -544,7 +545,7 @@ const SHELL = `
     <div class="sr-only" data-id="announcement" role="status" aria-atomic="true"></div>
     <div class="loading" data-id="loading">${bootHTML()}</div>
     <div class="recover" data-id="recover" role="alertdialog" aria-label="Recover a backup" hidden></div>
-    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.obj,.png,.jpg,.jpeg" hidden>
+    <input type="file" data-id="import-file" accept=".step,.stp,.igs,.iges,.dxf,.obj,.png,.jpg,.jpeg,.ply,.xyz,.pts,.csv,.txt" hidden>
   </main>
 
   <aside class="right" aria-label="Inspector">
@@ -3065,6 +3066,7 @@ export async function mount(root, backend) {
     const ids = sel.size ? sel.bodies : current.map(b => b.id);
     const box = new THREE.Box3();
     for (const id of ids) { const m = bodyMesh(id); if (m) box.expandByObject(m); }
+    if (box.isEmpty()) for (const o of cloudGroup.children) box.expandByObject(o);
     if (box.isEmpty()) return;
     const s = box.getBoundingSphere(new THREE.Sphere());
     const dir = camera.position.clone().sub(controls.target).normalize();
@@ -3078,6 +3080,7 @@ export async function mount(root, backend) {
   const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, curvature: false, continuity: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio', renderEdges: false };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
+  const cloudGroup = new THREE.Group();   // point clouds (reference only, see drawClouds)
   const constraintMarks = new THREE.Group();
   const shadeU = {
     mode: { value: 0 }, sectioned: { value: false }, pull: { value: new THREE.Vector3(0, 1, 0) }, stripes: { value: SHADER_OPTIONS.stripes.value },
@@ -5333,6 +5336,37 @@ export async function mount(root, backend) {
       };
       out.append(row);
     }
+    if (clouds.length) out.insertAdjacentHTML('beforeend', '<div class="group-title">▾ POINT CLOUDS</div>');
+    for (const pc of clouds) {
+      const row = document.createElement('div');
+      row.className = 'row-item curve' + (pc.hidden ? ' off' : '') + (pc.locked ? ' locked' : '');
+      row.innerHTML = `${icon('point-cloud')}<span class="name"></span><span class="tag">${pc.count.toLocaleString('en')} PTS</span><button class="lk" aria-pressed="${!!pc.locked}" aria-label="Lock or unlock" title="${pc.locked ? 'Unlock: its points snap again' : 'Lock: its points stop snapping'}">${icon(pc.locked ? 'padlock' : 'unlock')}</button><button class="eye" aria-pressed="${!pc.hidden}" aria-label="Show or hide">${icon('eye')}</button>`;
+      row.dataset.okey = `pc:${pc.id}`;
+      const pname = row.querySelector('.name');
+      pname.textContent = pc.name;
+      pname.title = `${pc.name} · ${cloudLabel(pc.id)} · ${pc.count.toLocaleString('en')} points${pc.total > pc.count ? ` of ${pc.total.toLocaleString('en')}` : ''}`;
+      pname.ondblclick = e => { e.stopPropagation(); editName(pname, t => { const v = String(t).trim().slice(0, 120); if (v) pc.name = v; cloudsChanged(); }); };
+      const setSize = n => { pc.size = n; cloudsChanged(); };
+      row.onclick = e => {
+        if (e.target.closest('.eye')) { pc.hidden = !pc.hidden; return cloudsChanged(); }
+        if (e.target.closest('.lk')) { pc.locked = !pc.locked; return cloudsChanged(); }
+      };
+      row.oncontextmenu = e => {
+        e.preventDefault();
+        openOMenu(e, [
+          ['RENAME', () => pname.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))],
+          [pc.hidden ? 'SHOW' : 'HIDE', () => { pc.hidden = !pc.hidden; cloudsChanged(); }],
+          [pc.locked ? 'UNLOCK (SNAP TO POINTS)' : 'LOCK (NO SNAPPING)', () => { pc.locked = !pc.locked; cloudsChanged(); }],
+          null,
+          ['POINT SIZE 1 PX', () => setSize(1), pc.size === 1],
+          ['POINT SIZE 2 PX', () => setSize(2), (pc.size ?? 2) === 2],
+          ['POINT SIZE 4 PX', () => setSize(4), pc.size === 4],
+          null,
+          ['DELETE', () => removeClouds([pc.id])],
+        ]);
+      };
+      out.append(row);
+    }
     // A click on a section title folds it away or opens it again (the rows stay as they are).
     let folded = false;
     for (const el of out.children) {
@@ -5885,6 +5919,77 @@ export async function mount(root, backend) {
     drawImages();
     renderOutliner();
     toast(`IMAGE ${name.toUpperCase()} ON ${cplane.name} · SAVED WITH THE FILE`);
+  }
+  // --- point clouds (beyond Plasticity; Rhino's PointCloud) -----------------------------------
+  // A scan read from PLY, XYZ, PTS, CSV or TXT, drawn as dots to model over. Like reference images
+  // it lives in the file's app state (points as base64 float32, user z-up), is listed in the
+  // outliner under POINT CLOUDS and is never picked; its points are snap targets (Ctrl not needed).
+  let clouds = [], nextCloud = 1;
+  const cloudLabel = id => `PC-${String(id).padStart(2, '0')}`;
+  const cloudPoints = new Map();   // id → { pos: Float32Array model coords, rgb }
+  scene.add(cloudGroup);
+  function cloudData(c) {
+    if (!cloudPoints.has(c.id)) {
+      const u = fromBase64(c.points, Float32Array), pos = new Float32Array(u.length);
+      // user z-up → model y-up
+      for (let i = 0; i < u.length; i += 3) { pos[i] = u[i]; pos[i + 1] = u[i + 2]; pos[i + 2] = -u[i + 1]; }
+      cloudPoints.set(c.id, { pos, rgb: c.colors ? fromBase64(c.colors, Uint8Array) : null });
+    }
+    return cloudPoints.get(c.id);
+  }
+  function drawClouds() {
+    for (const o of cloudGroup.children) { o.geometry.dispose(); o.material.dispose(); }
+    cloudGroup.clear();
+    for (const c of clouds) {
+      if (c.hidden) continue;
+      const { pos, rgb } = cloudData(c);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      if (rgb) geo.setAttribute('color', new THREE.BufferAttribute(rgb, 3, true));
+      const mat = new THREE.PointsMaterial({ size: c.size ?? 2, sizeAttenuation: false, vertexColors: !!rgb, color: rgb ? 0xffffff : COLORS.accent, toneMapped: false });
+      const pts = new THREE.Points(geo, mat);
+      pts.userData.cloud = c.id;
+      cloudGroup.add(pts);
+    }
+  }
+  function cloudsChanged() { backupDue = unsaved = true; drawClouds(); renderOutliner(); }
+  /** Read a scan file and add it as a point cloud; the view frames it when it lies outside. */
+  async function importCloud(file) {
+    const parsed = parsePointCloud(file.name, await file.arrayBuffer());
+    if (!parsed.positions.length) throw new Error('that file has no points');
+    const c = newCloud(nextCloud++, file.name, parsed);
+    clouds.push(c);
+    cloudsChanged();
+    const b = cloudBounds(parsed.positions);
+    const box = new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(cloudData(c).pos, 3));
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    controls.target.copy(sphere.center);
+    camera.position.copy(sphere.center).addScaledVector(dir, Math.max(sphere.radius, 1) / Math.sin(persp.fov * DEG / 2) * 1.1);
+    if (camera.isOrthographicCamera) camera.zoom = (ortho.top - ortho.bottom) / (2.2 * Math.max(sphere.radius, 1));
+    camera.updateProjectionMatrix();
+    const thin = parsed.total > c.count ? ` (THINNED FROM ${parsed.total.toLocaleString('en')})` : '';
+    toast(`POINT CLOUD ${file.name.toUpperCase()} · ${c.count.toLocaleString('en')} POINTS${thin} · ${len(b.size.toFixed(1))} ${U()} ACROSS`);
+  }
+  function removeClouds(ids) {
+    clouds = clouds.filter(c => !ids.includes(c.id));
+    for (const id of ids) cloudPoints.delete(id);
+    cloudsChanged();
+    toast(ids.length === 1 ? `REMOVED ${cloudLabel(ids[0])}` : `REMOVED ${ids.length} POINT CLOUDS`);
+  }
+  /** Points of the shown clouds near the pointer ray, as snap candidates (closest few). */
+  function cloudSnaps(rayIn, tol) {
+    const out = [];
+    for (const c of clouds) {
+      if (c.hidden || c.locked) continue;
+      const { pos } = cloudData(c), p = new THREE.Vector3();
+      for (let i = 0; i < pos.length; i += 3) {
+        p.set(pos[i], pos[i + 1], pos[i + 2]);
+        const d = rayIn.distanceSqToPoint(p), t = tol(p);
+        if (d < t * t) out.push({ d, p: p.clone() });
+      }
+    }
+    return out.sort((a, b) => a.d - b.d).slice(0, 4).map(o => o.p);
   }
   /** The reference image under the pointer, unless `hit` lies in front of it. */
   function imageAt(e, hit) {
@@ -7033,6 +7138,13 @@ export async function mount(root, backend) {
     const curves = curvePolys();
     const refs = refPoints.length ? refLines(plane) : [];
     const all = [...meshes.flatMap(m => [...snapCandidates(m), ...sectionSnaps(m)]), ...placed, ...curves.snaps, ...(from ? fromSnaps(from, plane?.normal ?? normal) : []), ...refCrossings(refs), ...shownPointSnaps];
+    // Beyond Plasticity: points of a shown, unlocked point cloud (within the snap radius on screen).
+    if (clouds.some(q => !q.hidden && !q.locked)) {
+      ray(e);
+      const h = canvas.clientHeight || 1;
+      const px = q => camera.isOrthographicCamera ? (ortho.top - ortho.bottom) / camera.zoom / h : 2 * Math.tan(persp.fov * DEG / 2) * camera.position.distanceTo(q) / h;
+      for (const point of cloudSnaps(raycaster.ray, q => px(q) * SNAP_PX)) all.push({ point, kind: 'CLOUD POINT' });
+    }
     for (const s of all) {
       if (!ok(s) || (plane && Math.abs(plane.distanceToPoint(s.point)) > 1e-3)) continue;
       const p = screenOf(s.point);
@@ -8872,6 +8984,11 @@ export async function mount(root, backend) {
       return { origin: onPlane(s ? s.point : grid(hit.point.clone()), plane), normal, target: id, face, snap: s };
     }
     const plane = planeOf();
+    // A point of a point cloud: the sketch goes on a plane parallel to the construction plane through it.
+    if (!e.altKey && clouds.length) {
+      const cs = snapNear(e, []);
+      if (cs?.kind === 'CLOUD POINT') return { origin: cs.point.clone(), normal: cplane.normal.clone(), target: null, snap: cs };
+    }
     const at = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
     if (!at) return null;
     const s = e.altKey ? null : snapNear(e, visible, plane);
@@ -20594,7 +20711,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), variables, ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, clouds, nextCloud, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), variables, ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -20625,6 +20742,10 @@ export async function mount(root, backend) {
     images = (Array.isArray(st?.images) ? st.images : []).filter(m => !checkImage(m).length);
     nextImage = Math.max(Number.isInteger(st?.nextImage) ? st.nextImage : 1, ...images.map(m => m.id + 1));
     drawImages();
+    clouds = (Array.isArray(st?.clouds) ? st.clouds : []).filter(c => !checkCloud(c).length);
+    nextCloud = Math.max(Number.isInteger(st?.nextCloud) ? st.nextCloud : 1, ...clouds.map(c => c.id + 1));
+    cloudPoints.clear();
+    drawClouds();
     savedPlanes = (Array.isArray(st?.planes) ? st.planes : []).filter(q => typeof q?.name === 'string' && [q.origin, q.normal].every(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)));
     drawSavedPlanes();
     savedCameras = (Array.isArray(st?.cameras) ? st.cameras : []).filter(okCamera);
@@ -20751,12 +20872,13 @@ export async function mount(root, backend) {
     await showScene(r.scene);
     toast(`IMPORTED ${file.name.toUpperCase()}`);
   }
-  if (backend.igesSupported === false) $('import-file').accept = '.step,.stp,.dxf,.obj,.png,.jpg,.jpeg';
+  if (backend.igesSupported === false) $('import-file').accept = `.step,.stp,.dxf,.obj,.png,.jpg,.jpeg,${CLOUD_EXTENSIONS.join(',')}`;
   $('import-file').onchange = e => fileAction(async () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     if (/\.(png|jpe?g)$/i.test(file.name)) return importImage(file, file.name);
+    if (isCloudFile(file.name)) return importCloud(file);
     if (/\.(step|stp)$/i.test(file.name)) return importStepData(file);
     if (/\.(igs|iges)$/i.test(file.name)) return importIGESData(file);
     if (/\.obj$/i.test(file.name)) { if (cmd) await finish(); return startPolySplines({ mesh: parseObj(await file.text()), name: file.name }); }
