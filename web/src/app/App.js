@@ -269,7 +269,6 @@ const DRAW = {
   polygon: 'REGULAR POLYGON', spline: 'SPLINE CURVE', ellipse: 'CENTER ELLIPSE', ellipse3: 'THREE POINT ELLIPSE',
   'tangent-arc': 'TANGENT ARC', spiral: 'SPIRAL', cv: 'CONTROL POINT CURVE',
 };
-for (const id of Object.keys(DRAW)) KEYS[id]?.splice(-1, 0, ['K', 'KNIFE']);
 // Clicks that finish each drawing; lines and splines go on until closed or finished.
 const CLICKS = { rect: 2, 'center-rect': 2, rect3: 3, circle: 2, circle2: 2, circle3: 3, arc3: 3, arc: 3, polygon: 2, ellipse: 3, ellipse3: 3, 'tangent-arc': 2 };
 // Commands that grow a solid from drawn regions, sharing one panel.
@@ -9341,13 +9340,21 @@ export async function mount(root, backend) {
           if (snapping(e)) t = Math.round(t / gridStep()) * gridStep();
           return { origin: c.p1.clone().addScaledVector(d, t) };
         }
-        const at = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(c.plane.n, c.p1), new THREE.Vector3());
+        const at = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...c.plane.normal), c.p1), new THREE.Vector3());
         if (at && snapping(e)) at.set(...at.toArray().map(v => Math.round(v / gridStep()) * gridStep()));
         return at && { origin: at };
       }
       const n = c.p2.clone().sub(c.p1).normalize();
-      const at = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, c.p2), new THREE.Vector3());
-      if (!at) return null;
+      let at = Math.abs(raycaster.ray.direction.dot(n)) > 0.05 ? raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, c.p2), new THREE.Vector3()) : null;
+      if (!at) {
+        // Seen side on (the axis lies across the view): the plane holding the axis that faces the
+        // view, its point brought square to the axis at the end.
+        const m = raycaster.ray.direction.clone().addScaledVector(n, -raycaster.ray.direction.dot(n));
+        if (m.lengthSq() < 1e-12) return null;
+        at = raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(m.normalize(), c.p2), new THREE.Vector3());
+        if (!at) return null;
+        at.addScaledVector(n, -at.clone().sub(c.p2).dot(n));
+      }
       const off = at.clone().sub(c.p2);
       let r = off.length();
       if (snapping(e)) r = Math.round(r / gridStep()) * gridStep();
@@ -11054,7 +11061,7 @@ export async function mount(root, backend) {
             if (l) { const b = bodyOf(ids[0]); if (b?.positions?.length) l.badgeAt = [0, 1, 2].map(k => { let t = 0; for (let i = k; i < b.positions.length; i += 3) t += b.positions[i]; return t / (b.positions.length / 3); }); drawConstraintMarks(); }
           }, 0);
         } else if (squareConstrain && c.fit && c.onCurves) constraints.addSheet(ids[0], c.onCurves, c.opts);
-        else if (squareConstrain) toast('CONSTRAINTS HOLD A SQUARE ON CURVES ONLY: THIS SHEET STAYS AS IT IS');
+        else if (squareConstrain && !c.xnurbs && c.items?.some(it => it.kind === 'curve')) toast('CONSTRAINTS HOLD A SQUARE ON CURVES ONLY: THIS SHEET STAYS AS IT IS');
         await showScene(list);
         sel.clear();
         sel.add({ kind: 'solid', body: ids[0] });
@@ -18605,6 +18612,7 @@ export async function mount(root, backend) {
     if (!['select', 'view', 'plane', 'sources', 'sidebar', 'layout', 'grid', 'snap', 'constraints', 'overlays', 'undo', 'redo', 'app', 'radial'].includes(kind)) keepSources();
     switch (kind) {
       case 'sources': selectSources(arg === 'forward' ? 1 : -1); return true;
+      case 'measure': await startTool(arg === 'radius' ? 'measure-radius' : arg === 'continuity' ? 'measure-continuity' : 'measure-distance'); return true;
       case 'constraints':
         // Remove constraints: the bridges stay as they are and no longer follow their curves.
         toast(constraints.count ? `${constraints.count} CONSTRAINT${constraints.count > 1 ? 'S' : ''} REMOVED` : 'NO CONSTRAINTS');
@@ -18888,7 +18896,6 @@ export async function mount(root, backend) {
       case 'trim': await startTool('trim'); return true;
       case 'extend': await startTool('extend'); return true;
       case 'split': await startTool('split'); return true;
-      case 'measure': await startTool(arg === 'radius' ? 'measure-radius' : arg === 'continuity' ? 'measure-continuity' : 'measure-distance'); return true;
       case 'explode': await explodeSelected(); return true;
       case 'reverse': await reverseSelected(); return true;
       case 'align-vertex': await startAlignVertex(); return true;
