@@ -121,6 +121,7 @@ import { formatLength, fromUnit, parseAngle, parseLength, showLength, showMass, 
 import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
 import { KEY_DEFAULTS, SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
+import { WebGPURendered } from './webgpuRender.js';
 import { mountInstruments } from './studio/instruments.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, WEAR_DEFAULTS, WEAR_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, presetCredit, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
@@ -4078,6 +4079,15 @@ export async function mount(root, backend) {
     new THREE.CubeCamera(0.05, 100, target).update(renderer, environmentRoom(id));
     return (traceEnvs[id] = target.texture);
   }
+  /** Drops the environments drawn on the GPU so they are drawn again (after a GPU failure). */
+  function resetLitTextures() {
+    for (const k of Object.keys(envMaps)) { if (k !== 'hdr') { envMaps[k].dispose?.(); delete envMaps[k]; } }
+    for (const k of Object.keys(traceEnvs)) delete traceEnvs[k];
+    pmrem?.dispose(); pmrem = null;
+    viewRender?.disposeComposer();
+    viewRender?.restart();
+    applyView();
+  }
   function environmentRoom(id) {
     return lightingScene(id);
   }
@@ -4187,13 +4197,43 @@ export async function mount(root, backend) {
   /** The next frame drawn, as a PNG no longer than `size` px (as drawn: Rendered and Path traced included). */
   const nextFramePng = size => new Promise(ok => frameWaiters.push(() => ok(canvasPng(canvas, size))));
   const nextFrame = () => new Promise(ok => frameWaiters.push(ok));
+  // Rendered on WebGPU (Preferences > Performance > RENDERED WITH): loaded the first time it is asked
+  // for; until then, and if it fails, Rendered draws on WebGL as before.
+  let webgpu = null;
+  function webgpuFor() {
+    if (prefs.performance?.renderer !== 'webgpu') return null;
+    if (!webgpu) {
+      webgpu = new WebGPURendered();
+      webgpu.load().then(ok => { if (!ok) { webgpu.told = true; toast(`WEBGPU NOT AVAILABLE · ${webgpu.reason} · RENDERED USES WEBGL`); } });
+    }
+    if (webgpu.state === 'failed' && !webgpu.told) {
+      webgpu.told = true;
+      toast(`WEBGPU STOPPED · ${webgpu.reason} · RENDERED USES WEBGL`);
+      // A GPU that failed under WebGPU can take WebGL's drawn textures with it: make the environments again.
+      resetLitTextures();
+    }
+    return webgpu.state === 'ready' ? webgpu : null;
+  }
+  function gpuLook(gpu) {
+    const id = view.environment;
+    const env = id === 'hdr' && hdrSource ? gpu.environment('hdr', { image: hdrSource }) : gpu.environment(id === 'hdr' ? 'studio' : id, { room: () => environmentRoom(id === 'hdr' ? 'studio' : id) });
+    return {
+      environment: env, envIntensity: view.envIntensity, envRotation: scene.environmentRotation,
+      background: view.background === 'environment' ? env : litBackground(), backgroundBlur: scene.backgroundBlurriness,
+      exposure: view.finish?.exposure ?? 1,
+    };
+  }
   /** Draws Rendered or Path traced; false when the mode is drawn the usual way (or fell back). */
   function drawShading() {
     if (!viewRender) return false;
     const mode = shadingOf(view);
     const out = $('shade-samples');
     if (mode !== 'traced' && out && !out.hidden) out.hidden = true;
-    if (mode === 'rendered') return viewRender.renderRendered(camera, { dof: dofNow() });
+    if (mode === 'rendered') {
+      const gpu = webgpuFor();
+      if (gpu && viewRender.renderGpu(camera, gpu, gpuLook(gpu))) return true;
+      return viewRender.renderRendered(camera, { dof: dofNow() });
+    }
     if (mode !== 'traced') return false;
     const drawn = viewRender.renderTraced(camera, { busy: !!cmd || pointerHeld, env: traceEnvironment(view.environment), envIntensity: view.envIntensity, envRotation: scene.environmentRotation, background: litBackground(true), backgroundBlur: scene.backgroundBlurriness, dof: dofNow() });
     if (out) {
@@ -23131,6 +23171,7 @@ export async function mount(root, backend) {
     mcpCall: (name, args) => mcpCall(name, args ?? {}),
     setShading(id) { setShading(view, id); applyView(); return shadingOf(view); },
     get viewRender() { return viewRender },
+    get webgpu() { return webgpu },
     /** Give body `id` the library material `library` (an index into MATERIAL_LIBRARY), with optional changes. */
     setBodyMaterial(id, library, overrides) { return giveMaterial(id, library, overrides); },
     /** Lays an image on a body: { image: data URL, point, normal, size mm, angle deg, aspect h/w }. */
