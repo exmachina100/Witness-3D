@@ -41,8 +41,7 @@ files, `audit-2026-12/recheck/` (tools, common, sketch, surfaces, solids, interf
 
 Still differing after it (most visible first): Bridge Surface between two separate sheets (Width,
 Shape, Trim), Offset Vertex's dialog and click-to-fix step, Project Align's Create constraints,
-Match Face's Side (Front), PolySplines' Rounded corners, Revolve's Normal/Binormal/Tangent (the
-manual lists them without saying what they do), Project Outline from Alt+D on solids, group instances, measurements that follow the model, Transform
+PolySplines' Rounded corners, Project Outline from Alt+D on solids, group instances, measurements that follow the model, Transform
 instances inversely, Network's Bridge Host field and SpaceMouse's separate Pan and Zoom speeds,
 Unwrap Face's extra dialog. About 30 manual pages were not fetched again on the day (a fetch limit);
 their rows rest on the 2026-11-24 reading until re-read.
@@ -64,22 +63,33 @@ their rows rest on the 2026-11-24 reading until re-read.
   instead of staying sharp. Off by default (Plasticity's default is not documented: inferred), and
   Interpolate Boundary Exactly keeps the corners on the mesh.
 - Match Face, Side: Front (manual: "the Face will be matched to the front Face of the selected
-  surface"): still missing. What the option changes cannot be told from the manual line or its
-  video, so it is left as unknown rather than guessed.
+  surface"): built 2026-12-11 as a FRONT chip under SIDE, on by default. On: the target is the
+  face you click, as before. Off: the target is the face of the clicked body that is farthest
+  along the view line through the click (its back face). What Off does is not in the manual or
+  its video: inferred. No key (the manual gives none).
 - Slot (manual: "Width: Sets the slot's width", D sets the width): with Slot on, Offset Curve's field
   reads WIDTH and holds the full width (it was the offset to each side, half of it). Match.
 - Unjoin Shells (manual: "Separate all Faces from selected Solids or Sheets into individual Faces"):
   Alt+J with whole bodies selected now makes every face of each selected body a sheet, for several
   bodies at once (one undo step per body). It used to split a body of several pieces into its pieces
   and take one body at a time; that split stays in the palette as Unjoin pieces. Match.
-- Re-read on 2026-12-11 with nothing to change: Revolve (the page names Normal, Binormal and Tangent
-  with no key and no explanation: unknown, not built), Unwrap Face (no dialog on the page; ours ends
-  in Move as the 2026-12-07 videos show), Vertex Align (Partial alignment: a dot on the reference slides
-  to set where the curves meet, from a click on it or from P, and a typed Parameter does the same.
-  The manual names "start and end" handles; one handle is enough for a curve end, a second one is
-  unknown. Align Curve from the palette with two vertices selected now starts Vertex Align).
-- Bridge Edge, Q (the manual lists "toggle trim"): not built. A body edge is not a curve that a
-  bridge can trim, and the page does not say what Q does there: unknown.
+- Revolve, Normal | Binormal | Tangent (the page names them with no key and no explanation):
+  built 2026-12-11 as an AXIS row in the dialog. After the click for the axis start, each one
+  sets the axis through that point from the profile's frame where the profile curve comes
+  nearest it: Tangent along the curve, Normal square to it in the profile's plane, Binormal
+  square to the plane. The meaning is inferred. Two clicks for the axis still work. A curved
+  face profile has no such frame and says so.
+- Unwrap Face: no dialog on the page; ours ends in Move as the 2026-12-07 videos show.
+- Vertex Align (Partial alignment): a dot on the reference slides to set where the curves meet,
+  from a click on it or from P, and a typed Parameter does the same. The manual names "start and
+  end" handles. Built 2026-12-11: a second dot on the curve that moves (START PARAMETER in the
+  dialog). It slides along that curve and sets where the curve stops; the part past it is cut
+  off and the new end meets the reference. What the start handle does is inferred. Align Curve
+  from the palette with two vertices selected starts Vertex Align.
+- Bridge Edge, Q (the manual lists "toggle trim"): built 2026-12-11 as a TRIM chip (Q). A body
+  edge cannot be cut as a curve can, so with a parameter inside an edge the part of that edge
+  that leads up to the bridge is made as a curve with the bridge (one undo step); with both
+  parameters at edge ends it adds nothing and the hint says so. Inferred.
 - Manual pages the first pass could not fetch were all re-read (46 pages; table in the project
   files, `audit-2026-12/recheck/skipped-pages.md`). Fixed from it:
   - Camera: the field of view starts at 35 (manual: "The default is 35 in perspective mode"; it was 50).

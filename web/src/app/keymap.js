@@ -164,7 +164,7 @@ export const COMMAND = {
     // Cut Curve (manual: Tab extends the cutters, S cuts along the view)
     'cut-curve': { tab: 'extend', s: 'screen' },
     // Bridge Edge (manual: Tab continuity, D tension)
-    'bridge-edge': { d: 'tension', tab: 'continuity', x: 'axis-x', y: 'axis-y', z: 'axis-z' },
+    'bridge-edge': { d: 'tension', tab: 'continuity', x: 'axis-x', y: 'axis-y', z: 'axis-z', q: 'trim' },
     // Edge Align (2026.2): B toggles boundary alignment, P partial alignment
     'align-surface': { d: 'tension', tab: 'continuity', b: 'boundary', p: 'partial', c: 'constrain', l: 'live' },
     // Drag Edge (live edge blend, ours): Tab continuity at the seam, B blend, F falloff rows, L link.
