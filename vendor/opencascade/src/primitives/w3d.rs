@@ -361,9 +361,16 @@ impl Shape {
         let extra = Shape::from(crate::primitives::Compound::from_shapes(extra.iter().copied()));
         let r = ffi::w3d::w3d_cut(&self.inner, data, length, &extra.inner).map_err(reason)?;
         let others = ffi::w3d::w3d_result_others(&r);
-        let rest = (0..ffi::w3d::w3d_solid_count(&others))
-            .map(|i| ffi::w3d::w3d_solid_at(&others, i).map(|s| Shape::from_shape(&s)).map_err(reason))
-            .collect::<Result<Vec<_>, _>>()?;
+        // A cut sheet's other pieces are faces, the compound's own children.
+        let rest = if ffi::w3d::w3d_solid_count(&others) == 0 {
+            (0..ffi::w3d::w3d_child_count(&others))
+                .map(|i| ffi::w3d::w3d_child_at(&others, i).map(|s| Shape::from_shape(&s)).map_err(reason))
+                .collect::<Result<Vec<_>, _>>()?
+        } else {
+            (0..ffi::w3d::w3d_solid_count(&others))
+                .map(|i| ffi::w3d::w3d_solid_at(&others, i).map(|s| Shape::from_shape(&s)).map_err(reason))
+                .collect::<Result<Vec<_>, _>>()?
+        };
         Ok((Shape::from_shape(&ffi::w3d::w3d_result_shape(&r)), history(&r, 1), rest))
     }
 

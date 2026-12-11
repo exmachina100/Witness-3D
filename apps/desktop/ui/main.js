@@ -9,6 +9,8 @@ import '../../../web/src/app/focus.css';
 import { mount } from '../../../web/src/app/App.js';
 
 const tauri = window.__TAURI__;
+// An edge request on body 'preview' measures the last fillet preview.
+const ghost = req => req.body === 'preview' ? { ...req, body: 0, preview: true } : req;
 
 const W3D = [{ name: 'Witness 3D', extensions: ['w3d'] }];
 // STEP, and IGES on the desktop (the browser's OpenCascade build has no IGES).
@@ -61,6 +63,7 @@ const rust = {
   },
   previewCut: req => tauri.core.invoke('preview_cut', { req }),
   commitCut: req => tauri.core.invoke('commit_cut', { req }),
+  commitRetrim: req => tauri.core.invoke('commit_retrim', { req }),
   previewImprint: req => tauri.core.invoke('preview_imprint', { req }),
   commitImprint: req => tauri.core.invoke('commit_imprint', { req }),
   previewOffsetEdges: req => tauri.core.invoke('preview_offset_edges', { req }),
@@ -78,7 +81,7 @@ const rust = {
   commitExtendSheet: req => tauri.core.invoke('commit_extend_sheet', { req }),
   previewThicken: req => tauri.core.invoke('preview_thicken', { req }),
   commitThicken: req => tauri.core.invoke('commit_thicken', { req }),
-  edgeCurvature: req => tauri.core.invoke('edge_curvature', { req }),
+  edgeCurvature: req => tauri.core.invoke('edge_curvature', { req: ghost(req) }),
   curveRegions: req => tauri.core.invoke('curve_regions', { req }),
   previewSplineSheet: req => tauri.core.invoke('preview_spline_sheet', { req }),
   commitSplineSheet: req => tauri.core.invoke('commit_spline_sheet', { req }),
@@ -118,7 +121,9 @@ const rust = {
   faceSurfaces: req => tauri.core.invoke('face_surfaces', { req }),
   facePoles: req => tauri.core.invoke('face_poles', { req }),
   faceUvn: req => tauri.core.invoke('face_uvn', { req }),
-  edgeFaces: req => tauri.core.invoke('edge_faces', { req }),
+  edgeFaces: req => tauri.core.invoke('edge_faces', { req: ghost(req) }),
+  // The last fillet preview can be measured as body 'preview' (the fillet seam readout).
+  previewSeams: true,
   previewDeform: req => tauri.core.invoke('preview_deform', { req }),
   commitDeform: req => tauri.core.invoke('commit_deform', { req }),
   previewPlace: req => tauri.core.invoke('preview_place', { req }),
