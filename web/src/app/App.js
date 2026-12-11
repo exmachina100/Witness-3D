@@ -339,7 +339,7 @@ function focusBarHTML() {
       <div class="fb-group">${b('panel-right', 'View settings: shader, matcaps, show, camera, grid and snapping', 'Ctrl+Shift+B', 'data-action="sidebar:right" aria-pressed="false"', 'view')}${b('theme-tone', 'Light or dark', '', 'data-fproxy="[data-id=&quot;theme-toggle&quot;]"', 'shade')}${b('layout-focus', 'Back to the Classic layout', '', 'data-action="layout:toggle" aria-pressed="true"', 'view')}</div>${sep}
       <div class="fb-group">${b('ask', 'Ask for a command in words', 'Ctrl+K', 'data-action="ask"', 'ask')}</div>
     </nav>
-    <button class="fbrand" data-id="fbrand" aria-haspopup="menu" aria-label="Witness 3D: File menu" title="Witness 3D: File menu"><span class="logo f3" aria-hidden="true">W</span><span class="logo fd" aria-hidden="true">D</span></button>
+    <button class="fbrand" data-id="fbrand" aria-haspopup="menu" aria-label="Witness 3D: File menu" title="Witness 3D: File menu"><span class="logo fw" aria-hidden="true">W</span><span class="logo fd" aria-hidden="true">3D</span></button>
     <div class="fpath" data-id="fpath" hidden></div>
     <div class="fcrumb" data-id="fcrumb"><button class="fc-file" data-id="fc-file" aria-haspopup="menu" title="File menu">/ <span data-id="fc-name">UNTITLED.W3D</span></button><span class="fc-sel" data-id="fc-sel"></span></div>`;
 }
