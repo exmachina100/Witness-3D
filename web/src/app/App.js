@@ -72,6 +72,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { gridLines } from '../gridLines.js';
 import { thickness, updateThickLines } from './fatLines.js';
+import { updateRoundPoints } from './roundPoints.js';
 import { setCasing, setLanguage } from './i18n.js';
 import { filterFillets } from '../filletFilter.js';
 import { navAction, navHints, orbitMode } from '../navPresets.js';
@@ -4200,7 +4201,7 @@ export async function mount(root, backend) {
   }
   // Curve vertices (point mode): every vertex a small grey dot, the hovered one white, selected ones orange.
   const vertexDots = new THREE.Group();
-  const vertexMat = Object.fromEntries(Object.entries({ normal: [0x9a968c, 5], hover: [0xffffff, 9], selected: [COLORS.accent, 9] })
+  const vertexMat = Object.fromEntries(Object.entries({ normal: [0xbcb8ae, 6], hover: [0xffffff, 9], selected: [COLORS.accent, 9] })
     .map(([k, [color, size]]) => [k, new THREE.PointsMaterial({ color, size, sizeAttenuation: false, depthTest: false })]));
   // Shown control points (Toggle Points) have their own size (Preferences › Appearance).
   const cpMat = Object.fromEntries(Object.entries(vertexMat).map(([k, m]) => [k, m.clone()]));
@@ -4234,7 +4235,9 @@ export async function mount(root, backend) {
   scene.add(pointsGroup);
   // The shown control points snap (Plasticity's Object snaps: Control point).
   let shownPointSnaps = [];
-  const netLine = new THREE.LineBasicMaterial({ color: 0x9a968c, transparent: true, opacity: 0.7, depthTest: false });
+  // The control net (hull): a fine smooth line, a little under the curves' weight.
+  const HULL_PX = 1.2;
+  const netLine = thickness(new THREE.LineBasicMaterial({ color: 0x9a968c, transparent: true, opacity: 0.7, depthTest: false }), 'hull');
   const facesShown = (body, n) => { const w = shownPoints.faces.get(body); return w === 'all' || !!w?.has(n); };
   function paintShownPoints() {
     for (const o of [...pointsGroup.children]) dispose(o);
@@ -9609,6 +9612,7 @@ export async function mount(root, backend) {
     $('ex-outcome').textContent = '—';
     setExtrudeOps();
     c.gizmo = dot(src.at, src.normal, d => setExtrude(snapping(lastPointer) ? Math.round(d / gridStep()) * gridStep() : d));
+    c.gizmo.lead = 48; // Plasticity's Extrude shaft runs on past the distance (its minShaft; length inferred)
     c.gizmo.parseInput = parseDistanceEntry;
     c.gizmo.onStart = () => { controls.enabled = false; c.auto = false; c.dragVar = null; };
     // The angle (race) dot on the tip and the thickness dot at the base, both across the extrude
@@ -9621,9 +9625,10 @@ export async function mount(root, backend) {
       const typedDeg = c.angleDot.text && v !== c.angleDot.original;
       const deg = typedDeg ? v : Math.atan2(v, d) / DEG;
       setExtrudeShape({ angle: +Math.max(-89, Math.min(89, snapTo(deg, 1))).toFixed(2) });
-    });
+    }, null, 'ring');
     c.angleDot.onText = t => setHud(`ANGLE ° ${t}_`);
-    c.thickDot = dot(src.at, src.normal, v => setExtrudeShape({ thickness: Math.abs(snapTo(v, gridStep())) }));
+    // Plasticity's thickness handle: a yellow square on a short shaft in the face's plane.
+    c.thickDot = dot(src.at, src.normal, v => setExtrudeShape({ thickness: Math.abs(snapTo(v, gridStep())) }), null, 'square');
     c.thickDot.onText = t => setHud(`THICKNESS ${t}_`);
     for (const g of [c.angleDot, c.thickDot]) g.onStart = () => { controls.enabled = false; c.auto = false; };
     c.extraGizmos = () => [c.angleDot, c.thickDot];
@@ -9641,6 +9646,9 @@ export async function mount(root, backend) {
       if (!c.thickDot.busy) { c.thickDot.setFrame(c.pivot, across); c.thickDot.render(c.thickness); }
     };
     c.placeShapeDots();
+    // Plasticity hangs the angle (race) handle on the distance knob, which stands a fixed stretch
+    // past the tip: it follows the knob as the view zooms.
+    c.frameStep = () => { if (c.angleDot.visible) c.gizmo.knob.getWorldPosition(c.angleDot.position); };
     c.onSelection = () => {
       drawOverlays();
       // The default command goes when the selection changes; a new region brings its own.
@@ -19135,9 +19143,9 @@ export async function mount(root, backend) {
     // Technical shades bodies as soft clay in the default shader (full on light, half on dark).
     shadeU.clay.value = look.theme === 'tech-light' ? 1 : look.theme === 'tech-dark' ? 0.5 : 0;
     cpMat.normal.size = look.pointSize;
-    cpMat.hover.size = cpMat.selected.size = look.pointSize + 4;
+    cpMat.hover.size = cpMat.selected.size = look.pointSize + 3;
     vertexMat.normal.size = look.vertexSize;
-    vertexMat.hover.size = vertexMat.selected.size = look.vertexSize + 4;
+    vertexMat.hover.size = vertexMat.selected.size = look.vertexSize + 3;
     instanceEdgeMat.color.set(look.instanceEdge);
     measureMat.color.set(look.measurement);
     root.style.setProperty('--measure', look.measurement);
@@ -21365,6 +21373,7 @@ export async function mount(root, backend) {
     cmd?.guide?.userData.step();
     if (cmd?.gizmo) cmd.gizmo.render(cmd.gizmo.value);
     for (const g of [...Object.values(cmd?.dots ?? {}), ...(cmd?.extraGizmos?.() ?? [])]) if (g?.visible !== false) g.render(g.value);
+    cmd?.frameStep?.();
     thickLines();
     placeMeasureLabels();
     placeLoftCallouts();
@@ -21380,7 +21389,8 @@ export async function mount(root, backend) {
   const drawSize = new THREE.Vector2();
   function thickLines() {
     const look = prefs.appearance;
-    updateThickLines(scene, { edge: look.edgeThickness, curve: look.curveThickness }, renderer.getSize(drawSize));
+    updateThickLines(scene, { edge: look.edgeThickness, curve: look.curveThickness, hull: HULL_PX }, renderer.getSize(drawSize));
+    updateRoundPoints(scene, renderer.getPixelRatio());
   }
 
   /** Select by refs or numbers for `run`: edges of one body. */

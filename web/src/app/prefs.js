@@ -48,11 +48,13 @@ export const PREF_FIELDS = {
         { key: 'edge', label: 'REGULAR EDGE', type: 'color', value: '#d3d6dc' },
         { key: 'instanceEdge', label: 'INSTANCE EDGE', type: 'color', value: '#8d939e' },
         { key: 'measurement', label: 'MEASUREMENT', type: 'color', value: '#6cbf5f' },
-        // Edge and curve thickness in pixels (drawn as screen-space quads past 1).
-        { key: 'edgeThickness', label: 'EDGE THICKNESS', type: 'number', value: 1, min: 1, max: 8, step: 0.5 },
-        { key: 'curveThickness', label: 'CURVE THICKNESS', type: 'number', value: 1, min: 1, max: 8, step: 0.5 },
-        { key: 'pointSize', label: 'CONTROL POINT SIZE', type: 'number', value: 5, min: 2, max: 20 },
-        { key: 'vertexSize', label: 'VERTEX SIZE', type: 'number', value: 5, min: 2, max: 20 },
+        // Edge and curve thickness in pixels (drawn as smooth screen-space quads past 1; 1 is the
+        // plain GL line). Defaults are Plasticity's (open-source 0.6: edges 1.4, curves 1.5).
+        { key: 'edgeThickness', label: 'EDGE THICKNESS', type: 'number', value: 1.4, min: 1, max: 8, step: 0.1 },
+        { key: 'curveThickness', label: 'CURVE THICKNESS', type: 'number', value: 1.5, min: 1, max: 8, step: 0.1 },
+        // Point sizes in screen (CSS) pixels, round with a dark rim; hovered and picked ones a little larger.
+        { key: 'pointSize', label: 'CONTROL POINT SIZE', type: 'number', value: 6, min: 2, max: 20 },
+        { key: 'vertexSize', label: 'VERTEX SIZE', type: 'number', value: 6, min: 2, max: 20 },
         { key: 'cubeSize', label: 'VIEWPORT GIZMO SIZE', type: 'number', value: 1, min: 0.5, max: 2 },
         { key: 'uiScale', label: 'ZOOM FACTOR', type: 'number', value: 1, min: 0.5, max: 2 },
         // Plasticity's UI standard spacing (inferred: the manual names it only): how much room the
