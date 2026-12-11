@@ -81,3 +81,10 @@ patch over one loop of drawn curves and edges without guides, a new body extrude
 region, a new revolve from curves. Anything else says so and stays as it is. Off by default, as the
 other LIVE chips are (Preferences › Commands › Live links). Not linked yet: xNURBS and n-sided fills,
 crossing-sheet bridges, Thicken, fillets.
+
+## xNURBS adopts the live link (2026-12-11)
+
+xNURBS fills link as Square does (L, the LIVE chip): the `square` link carries `xnurbs: { quad,
+satisfy, sides }`, and its recipe runs the command's own steps again on the newest sides (a closed
+curve cut at its corners, gaps bridged, five sides or more as patches round a centre, Quad sided,
+profile guides, which are extra curve inputs after the sides), then replaces the sheet in place.
