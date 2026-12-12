@@ -123,7 +123,7 @@ import { formatLength, fromUnit, parseAngle, parseLength, showLength, showMass, 
 import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
 import { KEY_DEFAULTS, SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
-import { layoutRenderPanel } from './renderPanel.js';
+import { dressFields, dressRange, layoutRenderPanel } from './renderPanel.js';
 import { WebGPURendered } from './webgpuRender.js';
 import { mountInstruments } from './studio/instruments.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
@@ -1784,6 +1784,8 @@ export function plasticityInspector(root) {
   camReset.className = 'wide';
   camReset.title = 'Reset to default';
   camReset.textContent = 'RESET TO DEFAULT';
+  // Field of view, squish, comb scale and mesh density: drag fields as in Render options.
+  dressFields(root, ['fov', 'squish', 'comb-scale', 'mx-density']);
   const camera = inspectorSection('CAMERA', q('[data-id="fov"]')?.parentElement, q('[data-id="fov-value"]'), q('[data-id="squish"]')?.parentElement, q('[data-id="squish-value"]'), q('[data-id="cam-select"]')?.parentElement, q('[data-id="dof"]')?.parentElement, q('[data-id="dof-fstop"]')?.parentElement, camReset);
   const gridStep = q('[data-id="grid"]')?.parentElement;
   // Snap to grid is an icon button, as the other snapping controls are (the user's choice).
@@ -22538,6 +22540,8 @@ export async function mount(root, backend) {
       <button role="menuitem" data-fnav="np-reset" title="Back to 1:1. Ctrl+Alt+drag changes the ratio." ${np.on ? '' : 'disabled'}>${icon('nav-np')}<span>BACK TO 1:1</span><kbd>Ctrl+Alt+0</kbd></button>
       <button role="menuitem" data-fnav="np-toggle" title="Toggle between 1:1 and the last ratio">${icon('nav-np')}<span>${np.on ? '1:1' : 'LAST RATIO'}</span><kbd>Ctrl+Alt+N</kbd></button>
       <div class="fnav-row"><label class="fnav-lab" for="w3d-fnav-squish" title="Squish: compresses the perspective view along the depth (1 is none)">${icon('nav-squish')}<span>SQUISH</span></label><input id="w3d-fnav-squish" data-fnav="squish" type="range" min="0.25" max="4" step="0.05" value="${squish}"><output>${Number(squish).toFixed(2)}</output></div>`;
+    const sq = navMore.querySelector('[data-fnav="squish"]');
+    if (sq) { dressRange(sq, sq.parentElement, ''); sq.nextElementSibling.hidden = true; }
   }
   function closeNavMore() {
     navMore.hidden = true;

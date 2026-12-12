@@ -998,13 +998,29 @@ input.scrubbing { border-color: var(--accent); }
 .render-panel .rp-body > .field.scrub { grid-column: auto; display: block; position: relative; }
 .render-panel .field.scrub > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .render-panel .field.scrub > .scrub-input { position: absolute; inset: 0; width: 100%; opacity: 0; pointer-events: none; }
-.render-panel .scrub-face { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 4px; height: 28px; padding: 0 8px; overflow: hidden; border: 1px solid var(--rule-soft); background: var(--raised); cursor: ew-resize; user-select: none; touch-action: none; transition: border-color 120ms ease; }
-.render-panel .scrub-face:hover, .render-panel .field.scrub:focus-within .scrub-face { border-color: var(--rule); }
-.render-panel .scrub-face.busy { border-color: var(--accent); }
-.render-panel .scrub-fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 -2px 0 var(--accent); pointer-events: none; }
-.render-panel .scrub-name { position: relative; color: var(--muted); font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.render-panel .scrub-value { position: relative; color: var(--ink); font-variant-numeric: tabular-nums; }
+.scrub-face { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 4px; height: 28px; padding: 0 8px; overflow: hidden; border: 1px solid var(--rule-soft); background: var(--raised); cursor: ew-resize; user-select: none; touch-action: none; transition: border-color 120ms ease; }
+.scrub-face:hover, .field.scrub:focus-within .scrub-face, .scrub-host:focus-within .scrub-face { border-color: var(--rule); }
+.scrub-face.busy { border-color: var(--accent); }
+.scrub-fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 -2px 0 var(--accent); pointer-events: none; }
+.scrub-name { position: relative; color: var(--muted); font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scrub-value { position: relative; color: var(--ink); font-variant-numeric: tabular-nums; }
 .render-panel [data-id="render-reset"] { margin-top: 8px; }
+/* Headings that open and close what follows them (foldable in renderPanel.js). */
+.fold-head { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.fold-head::before { content: ""; width: 5px; height: 5px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(-45deg); transition: transform 120ms ease; }
+.fold-head[aria-expanded="true"]::before { transform: rotate(45deg); }
+.fold-shut { display: none !important; }
+/* Drag fields outside the render panel (dressFields): Camera, Curvature, Export mesh, Focus camera menu. */
+.scrub-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.field.scrub { position: relative; display: flex; align-items: center; gap: 4px; }
+.field.scrub > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.field.scrub > .scrub-face { flex: 1; min-width: 0; }
+.field.scrub > .scrub-input { inset: 0; width: 100%; height: 100%; }
+.fnav-row > .scrub-face { width: 96px; height: 24px; flex: none; }
+/* A drag field standing on its own (outside the render panel): its row holds only the face. */
+.scrub-host { position: relative; }
+.scrub-host > .scrub-input { position: absolute; inset: 0; width: 100%; opacity: 0; pointer-events: none; }
+.scrub-host > .sf-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .render-panel .rp-body > .field.rp-toggle { grid-column: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .render-panel .rp-body > .field.rp-toggle > label { color: var(--muted); font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; order: 2; }
 
