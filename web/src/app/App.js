@@ -4284,9 +4284,11 @@ export async function mount(root, backend) {
     const out = $('shade-samples');
     if (mode !== 'traced' && out && !out.hidden) out.hidden = true;
     if (mode === 'rendered') {
-      const gpu = webgpuFor();
+      // Depth of field is drawn by WebGL Rendered only (three.js's WebGPU blur drew black on our test GPU).
+      const dof = dofNow();
+      const gpu = dof ? null : webgpuFor();
       if (gpu && viewRender.renderGpu(camera, gpu, gpuLook(gpu))) return true;
-      const drawn = viewRender.renderRendered(camera, { dof: dofNow() });
+      const drawn = viewRender.renderRendered(camera, { dof });
       warmTraced();
       return drawn;
     }
