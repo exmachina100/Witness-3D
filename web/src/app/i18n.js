@@ -247,7 +247,8 @@ export function sentenceCase(text, key = false) {
     if (typeof text !== 'string' || !/\p{Lu}{2}/u.test(text) || /\p{Ll}/u.test(text)) return text;
     let end = 0;
     return text.replace(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu, (word, at) => {
-        const first = end === 0 || /[·/:]/.test(text.slice(end, at));
+        // A new sentence too: the word before ended with a full stop and a space follows.
+        const first = end === 0 || /[·/:]/.test(text.slice(end, at)) || (text[end - 1] === '.' && /^\s+$/.test(text.slice(end, at)));
         end = at + word.length;
         // A file name or a dotted code reads as a word (UNTITLED.W3D → Untitled.w3d, SYS.1 → Sys.1).
         const dotted = word.includes('.') && /\p{L}{2}/u.test(word);

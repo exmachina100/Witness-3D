@@ -80,6 +80,9 @@ export const PREF_FIELDS = {
         // Ours, beyond Plasticity (no history there): results made with LIVE on follow their inputs.
         // Off by default so commands behave as Plasticity's; each command's LIVE chip starts from it.
         { key: 'liveLinks', label: 'LIVE LINKS (RESULTS FOLLOW THEIR INPUTS)', type: 'bool', value: false },
+        // Ours, beyond Plasticity (its commands start from their defaults): a command's number fields
+        // start with the values typed the last time, for this session. Off by default for parity.
+        { key: 'lastValues', label: 'START WITH THE LAST VALUES', type: 'bool', value: false },
     ],
     // Plasticity's SpaceMouse section (its fields inferred: the manual names the section only).
     spaceMouse: [
