@@ -207,6 +207,7 @@ const ICONS = {
     // 2D Snapping: a snapped point dropped onto the construction plane.
     'view-snap2d': `<path d="M2 17l10-4 10 4-10 4z"/><path ${A} d="M12 3v10" stroke-dasharray="2 2"/><circle ${A} cx="12" cy="3.5" r="1.5"/><circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none"/>`,
     'view-snap': `<path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 4h4M14 4h4"/><path ${A} d="M6 8h4M14 8h4"/>`,
+    'view-meshes': `<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path ${A} d="M4 7.5l8 4.5 8-4.5M12 12v9M4 16.5l16-9M12 3v9"/>`,
     'view-images': `<rect x="3" y="5" width="18" height="14" rx="1"/><path ${A} d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/>`,
     'view-constraints': `<path d="M4 18c3-8 6-10 8-10"/><path d="M12 8c2 0 5 2 8 10"/><circle ${A} cx="12" cy="8" r="2.2"/><path ${A} d="M9 4l3 2 3-2"/>`,
     'view-curves': `<path d="M3 17C6 7 10 7 12 12s6 5 9-5"/><circle cx="3" cy="17" r="1.2"/><circle ${A} cx="21" cy="7" r="1.2"/>`,

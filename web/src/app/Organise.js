@@ -15,6 +15,8 @@ export class Organise {
         this.hidden = new Set();
         this.locked = new Set();
         this.disabled = new Set(); // Plasticity's Disable: off the viewport and out of every command
+        this.meshes = new Set();   // bodies that came from a mesh file (STL, 3MF, FBX): Toggle Meshes shows or hides them
+        this.showMeshes = true;    // the Toggle Meshes view switch (a view, not kept in the file)
         this.active = null;        // the active collection: the group new bodies go into
         this.layers = [];        // isolation layers, outermost first: each the set of ids it shows
         this.groups = [];        // { id, name, parent (group id or null), open }
@@ -68,7 +70,7 @@ export class Organise {
             if (this.active !== null && !this.groupOf.has(id)) this.groupOf.set(id, this.active);
         }
         this.knownOf[kind] = live;
-        for (const s of [this.hidden, this.locked, this.disabled, ...this.layers]) for (const id of [...s]) if (mine(id) && !live.has(id)) s.delete(id);
+        for (const s of [this.hidden, this.locked, this.disabled, this.meshes, ...this.layers]) for (const id of [...s]) if (mine(id) && !live.has(id)) s.delete(id);
         for (const id of [...this.groupOf.keys()]) if (mine(id) && !live.has(id)) this.groupOf.delete(id);
         for (const id of [...this.names.keys()]) if (mine(id) && !live.has(id)) this.names.delete(id);
         this.order = this.order.filter(k => !mine(k) || live.has(k));
@@ -76,7 +78,7 @@ export class Organise {
     }
 
     /** Shown in the viewport: not hidden or disabled, and in the innermost isolation layer when there is one. */
-    shows(id) { return !this.hidden.has(id) && !this.disabled.has(id) && (!this.layers.length || this.layers.at(-1).has(id)); }
+    shows(id) { return !this.hidden.has(id) && !this.disabled.has(id) && (this.showMeshes || !this.meshes.has(id)) && (!this.layers.length || this.layers.at(-1).has(id)); }
     /** Can be picked: shown and not locked. */
     picks(id) { return this.shows(id) && !this.locked.has(id); }
 
@@ -189,14 +191,14 @@ export class Organise {
     }
     /** What is kept in the file: groups, the group of each body, hidden, locked and disabled, and the active collection. Isolation is a view and isn't kept. */
     toJSON() {
-        return { groups: this.groups.map(g => ({ ...g })), groupOf: [...this.groupOf], hidden: [...this.hidden], locked: [...this.locked], disabled: [...this.disabled], active: this.active, nextGroup: this.nextGroup, names: [...this.names], order: [...this.order] };
+        return { groups: this.groups.map(g => ({ ...g })), groupOf: [...this.groupOf], hidden: [...this.hidden], locked: [...this.locked], disabled: [...this.disabled], meshes: [...this.meshes], active: this.active, nextGroup: this.nextGroup, names: [...this.names], order: [...this.order] };
     }
     /** Everything an undo step puts back: what toJSON() keeps and the isolation layers. */
     snapshot() { return { ...this.toJSON(), layers: this.layers.map(l => [...l]) }; }
     /** Back to a snapshot() (Ctrl+Z on an organising step). */
     restore(snap) {
         const o = Organise.from(snap);
-        for (const k of ['hidden', 'locked', 'disabled', 'groups', 'groupOf', 'active', 'nextGroup', 'names', 'order']) this[k] = o[k];
+        for (const k of ['hidden', 'locked', 'disabled', 'meshes', 'groups', 'groupOf', 'active', 'nextGroup', 'names', 'order']) this[k] = o[k];
         this.layers = (Array.isArray(snap?.layers) ? snap.layers : []).map(l => new Set(l));
     }
     /** Back from toJSON(); anything missing or malformed is left empty. */
@@ -207,6 +209,7 @@ export class Organise {
         o.hidden = new Set(ids(data.hidden));
         o.locked = new Set(ids(data.locked));
         o.disabled = new Set(ids(data.disabled));
+        o.meshes = new Set(ids(data.meshes));
         o.groups = Array.isArray(data.groups) ? data.groups.filter(g => Number.isInteger(g?.id)).map(g => ({ id: g.id, name: String(g.name ?? `GROUP ${g.id}`), parent: Number.isInteger(g.parent) ? g.parent : null, open: g.open !== false })) : [];
         const known = new Set(o.groups.map(g => g.id));
         for (const g of o.groups) if (!known.has(g.parent)) g.parent = null;

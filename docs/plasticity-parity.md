@@ -143,7 +143,7 @@ their rows rest on the 2026-11-24 reading until re-read.
     turns, scales, duplicates and is removed as one, in one undo step. The instances list under
     Instances. Differs: Realize takes one instance of the set at a time.
   - Import of `.3dm` and ACIS `.sat` / `.sab` on the desktop: read by the open-source cadmpeg crates (kernel feature `rhino`, now on in the desktop build), changed to STEP text, then read and repaired as a STEP import. A box written to `.3dm` and read again keeps its volume (test `exchange.rs`). The open `.3dm` writer takes flat-sided bodies only, so Export 3dm of a round body gives an error. No real Rhino or ACIS sample file was read here, and the desktop build was not compiled in the cloud. The browser does not read these two formats.
-  - Still differing from that re-read: Viewport: Toggle Meshes.
+  - Viewport: Toggle Meshes (2026.2 names the command and says no more): built 2026-12-12. Bodies that came from a mesh file (STL, 3MF, FBX) are marked as meshes in the file; the MESHES button in the view row and the palette command show or hide them, and hidden ones cannot be picked. Plasticity keeps meshes as mesh objects; here they are faceted bodies, so which objects count as meshes is inferred.
 
 ## Beyond Plasticity: simpler work (2026-12-11)
 

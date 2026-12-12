@@ -478,6 +478,7 @@ const SHELL = `
         <button data-toggle="curves" aria-pressed="true" aria-label="Curves" title="Curves: show or hide them in the viewport"></button>
         <button data-toggle="curvature" aria-pressed="false" aria-label="Curvature" title="Curvature combs on curves (Toggle Curvature)"></button>
         <button data-toggle="images" aria-pressed="true" aria-label="Images" title="Reference images: show or hide them in the viewport (Toggle Images)"></button>
+        <button data-toggle="meshes" aria-pressed="true" aria-label="Meshes" title="Meshes: show or hide the bodies that came from mesh files (Toggle Meshes)"></button>
         <button data-toggle="constraints" aria-pressed="true" aria-label="Constraints" title="Constraints: mark the constrained curves and sheets in the viewport (Toggle Constraints)"></button>
         <button data-toggle="render" aria-pressed="false" aria-label="Render" title="Render mode: lit by an environment, with the materials' roughness and metal"></button>
         <button data-toggle="ao" aria-pressed="false" aria-label="Ambient occlusion" title="Ambient occlusion: darken creases and corners where light reaches less"></button>
@@ -1757,7 +1758,7 @@ export function plasticityInspector(root) {
   icons.setAttribute('role', 'group');
   icons.setAttribute('aria-label', 'Viewport');
   // Plasticity's order: Show edges, Show faces, Show curves first, then our extra switches.
-  icons.append(...['edges', 'faces', 'curves', 'images', 'constraints', 'curvature', 'ao'].map(toggle).filter(Boolean), q('[data-id="section-btn"]'));
+  icons.append(...['edges', 'faces', 'curves', 'images', 'meshes', 'constraints', 'curvature', 'ao'].map(toggle).filter(Boolean), q('[data-id="section-btn"]'));
   // Plasticity's ALL MATCAPS is a closed list under the shader's own; its Show switches follow
   // as their own section, so they are seen without opening or scrolling past the matcaps.
   // Two rows of shaders in the panel (the user's ask, 2026-12-05); the rest under MORE MATCAPS,
@@ -3589,7 +3590,7 @@ export async function mount(root, backend) {
   }
 
   // --- drawing what the backend sends ---------------------------------------
-  const view = { edges: true, faces: true, curves: true, images: true, constraints: true, xray: false, snap: false, snap2d: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio', renderEdges: false, key: { ...KEY_DEFAULTS } };
+  const view = { edges: true, faces: true, curves: true, images: true, meshes: true, constraints: true, xray: false, snap: false, snap2d: false, curvature: false, shader: 'ceramic-dark', render: false, environment: 'studio', envRotation: 0, envIntensity: 1, ao: false, aoRadius: 15, aoFalloff: 0.5, renderLevel: 'material', background: 'plain', bgTop: '#3a3d44', bgBottom: '#121315', bgBlur: 0.3, finish: { ...FINISH_DEFAULTS }, dof: { on: false, fStop: 2.8, focus: null }, stage: 'studio', renderEdges: false, key: { ...KEY_DEFAULTS } };
   // Plasticity 2026.2's Toggle Images and Toggle Constraints: the groups they show or hide.
   const imageGroup = new THREE.Group();
   const constraintMarks = new THREE.Group();
@@ -4444,6 +4445,8 @@ export async function mount(root, backend) {
     $('render-edges')?.setAttribute('aria-pressed', String(!!view.renderEdges));
     curveGroup.visible = view.curves;
     imageGroup.visible = view.images;
+    // Toggle Meshes: bodies from mesh files leave the viewport (and picking) while it is off.
+    if (org.showMeshes !== view.meshes) { org.showMeshes = view.meshes; for (const m of bodies.children) m.visible = org.shows(m.userData.id); }
     drawConstraintMarks();
     drawCombs();
   }
@@ -13884,15 +13887,34 @@ export async function mount(root, backend) {
     c.cleanup = () => clearPreview();
     c.onSelection();
   }
-  // Bridge Surface between crossing sheets with LIVE on and Trim walls NONE: the bridge made again
-  // in place (same id) where the walls cross now. With trimmed walls the sheets become part of the
-  // bridge's body, so nothing is left to follow and no link is made.
+  // Bridge Surface between crossing sheets with LIVE on. Trim walls NONE: the bridge made again in
+  // place (same id) where the walls cross now. Trimmed walls (Both, Short, Long): the sheets become
+  // part of the bridge's body, so the walls as they were are kept (option `kept`) and read instead.
   LINK_NAMES['sheet-bridge'] = 'BRIDGE SURFACE';
   linkRecipes['sheet-bridge'] = async l => {
     const [a, b] = l.ins;
-    const { scene: list } = await backend.commitSheetBridge({ a: a.body, b: b.body, ...l.options, replace: l.out.body });
-    await showScene(list);
-    return `BRIDGE SURFACE · WIDTH ${l.options.width}`;
+    const { kept, ...options } = l.options;
+    if (!kept) {
+      const { scene: list } = await backend.commitSheetBridge({ a: a.body, b: b.body, ...options, replace: l.out.body });
+      await showScene(list);
+      return `BRIDGE SURFACE · WIDTH ${l.options.width}`;
+    }
+    // Trimmed walls: the walls as they were before the trim are kept (disabled copies, or the wall
+    // that stayed whole). Copies of them are bridged and trimmed again, and the result takes the
+    // linked body's place. All backend steps undo as one.
+    if (!bodyOf(a.body) || !bodyOf(b.body)) throw new Error('a wall as it was before the trim is gone');
+    const { ids: [ta, tb] } = await backend.duplicateBodies([a.body, b.body]);
+    let steps = 1;
+    try {
+      const res = await backend.commitSheetBridge({ a: ta, b: tb, ...options });
+      steps++;
+      const joined = res.id, spare = [ta, tb].filter(id => id !== joined && res.scene.some(x => x.id === id));
+      let list = await backend.adoptBody({ into: l.out.body, from: joined });
+      steps++;
+      if (spare.length) { list = await backend.deleteBodies(spare); steps++; }
+      await showScene(list);
+    } catch (e) { let list; for (let i = 0; i < steps; i++) list = await backend.undo(); await showScene(list); throw e; }
+    return { text: `BRIDGE SURFACE · WIDTH ${l.options.width} · TRIM ${String(l.options.trim).toUpperCase()}`, steps };
   };
   // Live Intersect: the curve where two bodies meet, drawn again where they meet now.
   LINK_NAMES.intersect = 'INTERSECT';
@@ -14756,7 +14778,7 @@ export async function mount(root, backend) {
       $('bs-s2').setAttribute('aria-pressed', String(c.sense[1]));
       $('bs-live').setAttribute('aria-pressed', String(!!c.live));
     };
-    c.setLive = on => { c.live = on; sync(); toast(on ? 'LIVE: THE BRIDGE FOLLOWS BOTH EDGES' : 'LIVE OFF'); };
+    c.setLive = on => { c.live = on; sync(); toast(on ? (crossing() ? 'LIVE: THE BRIDGE FOLLOWS BOTH SHEETS' : 'LIVE: THE BRIDGE FOLLOWS BOTH EDGES') : 'LIVE OFF'); };
     c.set = (key, v) => { c[key] = v; sync(); c.preview(); };
     c.flip = i => { c.sense = c.sense.map((s, k) => k === i ? !s : s); sync(); c.preview(); };
     c.preview = () => livePreview(c, async () => {
@@ -14833,7 +14855,7 @@ export async function mount(root, backend) {
         setHud('BRIDGE SURFACE · ADD WALL PAIR');
         return true;
       }
-      if (action === 'live') { if (crossing()) return toast('LIVE LINKS BRIDGE TWO EDGES'), true; return c.setLive(!c.live), true; }
+      if (action === 'live') return c.setLive(!c.live), true;
       if (action !== 'tension') return false;
       c.entry = { label: 'TENSION', text: '', apply: v => { if (v > 0) { $('bs-t').value = v; c.preview(); } else toast('THE TENSION MUST BE ABOVE ZERO'); } };
       setHud('TENSION _');
@@ -14859,16 +14881,37 @@ export async function mount(root, backend) {
         let list = null;
         // One undo step per pair, as each is its own bridge.
         for (const r of crossing() ? pairs().map(sheetRequest) : [c.request()]) {
-          const res = crossing() ? await backend.commitSheetBridge(r) : await backend.commitBridgeSurface(r);
+          // LIVE with trimmed walls: the walls as they are now are kept as disabled copies, so the
+          // link can bridge and trim them again (one history step with the commit).
+          const keep = crossing() && c.live && r.trim !== 'none' && backend.duplicateBodies && backend.adoptBody;
+          const copies = keep ? (await backend.duplicateBodies([r.a, r.b])).ids : null;
+          let res, steps = copies ? 1 : 0;
+          try { res = crossing() ? await backend.commitSheetBridge(r) : await backend.commitBridgeSurface(r); steps++; }
+          catch (e) { if (copies) await showScene(await backend.undo()); throw e; }
           made.push(res.id);
           list = res.scene;
-          record(text() + (c.live && (!crossing() || (r.trim === 'none' && res.bridge != null)) ? ' · LIVE' : ''), res.id);
+          let sources = null;
+          if (copies) {
+            // Short or Long: one wall stays whole. That wall is its own source, and its copy goes.
+            const whole = [r.a, r.b].map(id => id !== res.id && list.some(x => x.id === id));
+            sources = [whole[0] ? r.a : copies[0], whole[1] ? r.b : copies[1]];
+            const spare = copies.filter((id, i) => whole[i]);
+            if (spare.length) { list = await backend.deleteBodies(spare); steps++; }
+            org.setDisabled(sources.filter(id => copies.includes(id)), true);
+            organised(); renderOutliner(); renderTotals();
+          }
+          const linked = c.live && (!crossing() || copies || (r.trim === 'none' && res.bridge != null));
+          pushStep({ text: text() + (linked ? ' · LIVE' : ''), id: res.id, tag: label(res.id), sources: opSources ?? [], ...(steps > 1 && { steps }) });
+          if (sources) {
+            const { a, b, ...options } = r, out = res.id;
+            setTimeout(() => { if (addLink({ kind: 'sheet-bridge', out: { body: out }, ins: sources.map(body => ({ body })), options: { ...options, kept: true } })) drawConstraintMarks(); }, 0);
+          }
           // LIVE on crossing sheets left whole (Trim walls NONE): the bridge linked to both walls
           // (the browser build returns the bridge's id).
           if (crossing() && c.live && r.trim === 'none' && res.bridge != null) {
             const { a, b, ...options } = r, out = res.bridge;
             setTimeout(() => { if (addLink({ kind: 'sheet-bridge', out: { body: out }, ins: [{ body: a }, { body: b }], options })) drawConstraintMarks(); }, 0);
-          } else if (crossing() && c.live && r.trim !== 'none') toast('NOT LINKED. SET TRIM WALLS TO NONE FOR A LIVE BRIDGE.');
+          } else if (crossing() && c.live && r.trim !== 'none' && !copies) toast('NOT LINKED. SET TRIM WALLS TO NONE FOR A LIVE BRIDGE.');
         }
         // LIVE: the bridge is linked to both edges (links.js), made again in place when they change.
         if (!crossing() && c.live) {
@@ -20075,7 +20118,7 @@ export async function mount(root, backend) {
         else if (arg === 'reflection-check') { view.shader = view.shader === 'reflection' ? 'ceramic-dark' : 'reflection'; view.render = false; applyView(); }
         else if (arg === 'reflection-isophote') { view.shader = view.shader === 'isophote-ref' ? 'ceramic-dark' : 'isophote-ref'; view.render = false; applyView(); }
         else if (arg === 'render') { view.render = !view.render; applyView(); }
-        else if (arg === 'edges' || arg === 'faces' || arg === 'curves' || arg === 'images' || arg === 'constraints') { view[arg] = !view[arg]; applyView(); }
+        else if (arg === 'edges' || arg === 'faces' || arg === 'curves' || arg === 'images' || arg === 'meshes' || arg === 'constraints') { view[arg] = !view[arg]; applyView(); }
         else setView(arg);
         return true;
       case 'mode': {
@@ -21931,6 +21974,7 @@ export async function mount(root, backend) {
     if (!ids.length) throw new Error(res.errors.find(Boolean) ?? 'the mesh could not be made');
     const before = org.snapshot();
     res.ids.forEach((id, i) => { if (id != null && list[i].name) org.renameObject(id, list[i].name); });
+    for (const id of ids) org.meshes.add(id);
     pushStep({ text: `IMPORT ${name.toUpperCase()}`, id: ids[0], tag: `${ids.length} OBJECT${ids.length === 1 ? '' : 'S'}`, sources: [], org: { before, after: org.snapshot() } });
     await showScene(res.scene);
     organised();
