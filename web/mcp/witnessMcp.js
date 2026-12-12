@@ -55,7 +55,7 @@ fileTools.push({
 const EXPORT_EXT = { stp: 'step', igs: 'iges' };
 fileTools.push({
     name: 'import',
-    description: 'Add a STEP or IGES file (absolute path) to the model as a new body. One undo step. (open_step replaces the model instead. With the app attached, import also reads DXF, SVG, STL, 3MF, FBX and OBJ.)',
+    description: 'Add a STEP or IGES file (absolute path) to the model: a body for each solid or sheet of a STEP file. One undo step. IGES needs a kernel build that reads it. (open_step replaces the model instead. With the app attached, import also reads DXF, SVG, STL, 3MF, FBX and OBJ.)',
     input_schema: { type: 'object', properties: { path: { type: 'string', description: 'absolute path of the file' } }, required: ['path'] },
     async run(s, a) {
         const path = resolve(a.path), bytes = new Uint8Array(await readFile(path));

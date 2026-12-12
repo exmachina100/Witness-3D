@@ -1129,8 +1129,8 @@ fn startup_file(file: State<'_, StartupFile>) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-async fn import_step(model: State<'_, Model>, path: PathBuf) -> Result<api::Committed, String> {
-    on_model(&model, move |m| api::import_step(m, path)).await?
+async fn import_step(model: State<'_, Model>, path: PathBuf) -> Result<api::Imported, String> {
+    on_model(&model, move |m| api::import_file(m, path)).await?
 }
 
 /// A PNG or JPEG for File › Import, which places it as a reference image in the UI.

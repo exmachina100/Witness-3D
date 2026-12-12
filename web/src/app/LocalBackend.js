@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ExtrudeFactory } from '../ExtrudeFactory.js';
 import { NoOpError } from '../GeometryFactory.js';
-import { facePlanes as planesOf, hasSurfaceInflection, THROAT, arrayMotions, importSTEP, import3DM, importIGES, blendEdges, blendEdgesWithYBlend, boolean, booleanWithHistory, extrudeFace, bounds, box, count, draftFaces, faceSheet, imprintEdgesWithHistory, imprintWithHistory, planeSheet, regions, unifyWithHistory, dissolveEdgesWithHistory, boundaryEdges, splitWithHistory, draftWithHistory, exportSTEP, export3DM, exportIGES, facePlane, fingerprints, mirror, mirror as mirrorShape, numbered, numberedEdges, oc, primitive, shellFaces, stepFaces, tessellate, transform, volume, filletShell } from '../Kernel.js';
+import { facePlanes as planesOf, hasSurfaceInflection, THROAT, arrayMotions, importSTEP, importSTEPParts, import3DM, importIGES, blendEdges, blendEdgesWithYBlend, boolean, booleanWithHistory, extrudeFace, bounds, box, count, draftFaces, faceSheet, imprintEdgesWithHistory, imprintWithHistory, planeSheet, regions, unifyWithHistory, dissolveEdgesWithHistory, boundaryEdges, splitWithHistory, draftWithHistory, exportSTEP, export3DM, exportIGES, facePlane, fingerprints, mirror, mirror as mirrorShape, numbered, numberedEdges, oc, primitive, shellFaces, stepFaces, tessellate, transform, volume, filletShell } from '../Kernel.js';
 import { curveIsOpen, curveRegions, cutSheets, extrudeCurve, loft, loftFaces, loftGuided, loftSheet, loftSheetGuided, formFace, offsetFlatFaces, pipe, regionFace, revolve, revolveCurve, simplifyFlat, splineSamples, sweep, sweepCurve, sweepGuided } from '../Forms.js';
 import { curveFromNurbs, ends, join, loops, MEET, nurbsLoop } from '../curves.js';
 import { isoparam, meetCurves, projectCurveCurve, projectCurves, projectedEdges, sectionCurves } from '../Project.js';
@@ -60,6 +60,7 @@ function edgeThrough(shape, p) {
     return out;
 }
 import { edgeFaces } from '../edgeFaces.js';
+import { hexOf, stepParts } from '../stepMeta.js';
 import { copyFaces, dropFaces, joinSheets, unjoin, unjoinFaces } from '../Join.js';
 import { hiddenLines } from '../Drawing.js';
 
@@ -683,7 +684,7 @@ export class LocalBackend {
     async insertAsset({ name }) {
         const text = this.assetStore()[name];
         if (!text) throw new Error('that asset is no longer in the library');
-        return this.importStepData(new TextEncoder().encode(text));
+        return this.importStepData(new TextEncoder().encode(text), { whole: true });
     }
     async deleteAsset({ name }) {
         const all = { ...this.assetStore() };
@@ -691,13 +692,36 @@ export class LocalBackend {
         this.assetStore(all);
     }
 
-    /** File › Import of a STEP file's bytes: the whole file as one body, one undo step (as the desktop). */
-    async importStepData(bytes) {
-        const shape = importSTEP(bytes);
+    /**
+     * File › Import of a STEP file's bytes, one undo step (as the desktop). Each solid and each free
+     * sheet in the file becomes a body: `ids`, with `id` the first. `whole` keeps the file as one body.
+     */
+    async importStepData(bytes, { whole = false } = {}) {
+        if (whole) {
+            const shape = importSTEP(bytes);
+            this.checkpoint();
+            const id = this.nextId++;
+            this.put(id, shape);
+            return { id, ids: [id], scene: this.bodies() };
+        }
+        // The file's own names and colours for its solids and sheets, where it gives them.
+        let meta = [];
+        try { meta = stepParts(new TextDecoder().decode(bytes)).slice(0, 4000); } catch { /* geometry only */ }
+        const { shape, made } = importSTEPParts(bytes, meta.map(m => m.entity));
+        let pieces = [shape];
+        try { pieces = unjoin(shape, false); } catch { /* one piece */ }
+        const from = meta.filter(m => made.has(m.entity)).map(m => {
+            const s = made.get(m.entity);
+            return { ...m, shapes: [s, ...numbered(s, 'TopAbs_SOLID'), ...numbered(s, 'TopAbs_SHELL')] };
+        });
         this.checkpoint();
-        const id = this.nextId++;
-        this.put(id, shape);
-        return { id, scene: this.bodies() };
+        const parts = pieces.map(p => {
+            const id = this.nextId++;
+            this.put(id, p);
+            const m = from.find(m => m.shapes.some(s => p.IsPartner(s))) ?? (pieces.length === 1 && meta.length === 1 ? meta[0] : null);
+            return { id, name: m?.name ?? '', color: m?.color ? hexOf(m.color) : null };
+        });
+        return { id: parts[0].id, ids: parts.map(p => p.id), parts, scene: this.bodies() };
     }
 
     /** File › Import of a Rhino .3dm file's bytes. */
@@ -713,6 +737,7 @@ export class LocalBackend {
     /** Whether this kernel build reads and writes IGES (the browser's opencascade.js has no IGES). */
     get igesSupported() { return typeof oc().IGESControl_Writer === 'function'; }
     async importIGESData(bytes) {
+        if (!this.igesSupported) throw new Error('IGES import is not in this build; use the desktop app, or a STEP file');
         const shape = importIGES(bytes);
         this.checkpoint();
         const id = this.nextId++;
