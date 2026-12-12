@@ -976,6 +976,35 @@ export function importSTEP(bytes) {
     } finally { o.FS.unlink(path); }
 }
 
+/**
+ * A STEP file read as importSTEP reads it, with the shape each of the file's `entities` (entity
+ * numbers of its solids and surface models) made: { shape, made: Map(entity -> shape) }. A body cut
+ * from `shape` is from an entity when it is a partner of that entity's shape or of a solid or shell
+ * in it (the same geometry, placed where the assembly puts it).
+ */
+export function importSTEPParts(bytes, entities = []) {
+    const o = oc();
+    const path = '/witness3d-import.step';
+    o.FS.writeFile(path, bytes);
+    try {
+        const reader = new o.STEPControl_Reader();
+        if (reader.ReadFile(path) !== o.IFSelect_ReturnStatus.IFSelect_RetDone) throw new Error('that STEP file could not be read');
+        if (!reader.TransferRoots(new o.Message_ProgressRange())) throw new Error('that STEP file holds no shapes');
+        const shape = reader.OneShape();
+        if (shape.IsNull()) throw new Error('that STEP file holds no shapes');
+        const made = new Map();
+        try {
+            const h = reader.Model(), model = h.get ? h.get() : h;
+            for (const entity of entities) {
+                const n = model.NextNumberForLabel(`#${entity}`, 0, true), before = reader.NbShapes();
+                if (n <= 0 || !reader.TransferOne(n, new o.Message_ProgressRange())) continue;
+                if (reader.NbShapes() > before) made.set(entity, reader.Shape(reader.NbShapes()));
+            }
+        } catch { /* names and colours are extra: the shape stands without them */ }
+        return { shape, made };
+    } finally { o.FS.unlink(path); }
+}
+
 /** Write an IGES file and return its bytes. */
 export function exportIGES(shape) {
     const o = oc();

@@ -372,6 +372,17 @@ impl<K: Kernel> Document<K> {
         id
     }
 
+    /// An imported shape added as one undoable step: each separate solid and free sheet in it as a
+    /// body of its own (a shape that is all one piece as one body). Returns the new ids, in order.
+    pub fn add_pieces(&mut self, solid: K::Solid) -> Vec<BodyId> {
+        let pieces = match self.kernel.unjoin(&solid, false) {
+            Ok(p) if p.len() > 1 => p,
+            _ => vec![solid],
+        };
+        self.checkpoint();
+        pieces.into_iter().map(|p| self.add_unrecorded(p)).collect()
+    }
+
     pub fn remove(&mut self, id: BodyId) -> bool {
         if !self.state.bodies.contains_key(&id) { return false }
         self.checkpoint();

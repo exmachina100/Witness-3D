@@ -232,14 +232,16 @@ const rust = {
     }
     // Meshes and SVG drawings are read in the UI, as in the browser, from the file's bytes.
     if (/\.(stl|3mf|fbx|obj|svg)$/i.test(path)) return { bytes: new Uint8Array(await tauri.core.invoke('read_import', { path })), name: baseName(path) };
-    return tauri.core.invoke('import_step', { path });
+    return { ...(await tauri.core.invoke('import_step', { path })), name: baseName(path) };
   },
   // The MCP import and export tools name the file themselves: no dialog.
   async importPath(path) {
     if (/\.dxf$/i.test(path)) return { dxf: await tauri.core.invoke('read_dxf', { path }), name: baseName(path) };
     if (/\.(stl|3mf|fbx|obj|svg)$/i.test(path)) return { bytes: new Uint8Array(await tauri.core.invoke('read_import', { path })), name: baseName(path) };
-    return tauri.core.invoke('import_step', { path });
+    return { ...(await tauri.core.invoke('import_step', { path })), name: baseName(path) };
   },
+  // Files dropped on the window from the file manager: their paths.
+  onDropFiles: fn => tauri.event.listen('tauri://drag-drop', e => { if (e.payload?.paths?.length) fn(e.payload.paths); }),
   exportPath: (id, path) => tauri.core.invoke('export_step', { id, path, motion: null, mirror: null }),
   async exportStep(id, { motion = null, mirror = null, name = `body-${id}` } = {}) {
     const path = await tauri.dialog.save({ defaultPath: `witness3d-${name}.step`, filters: STEP });

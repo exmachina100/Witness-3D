@@ -24,7 +24,7 @@ export const FILE_TOOLS = [
         async run(s, a) {
             const { LocalBackend } = await import('../src/app/LocalBackend.js');
             const backend = new LocalBackend({ seed: 'empty' });
-            let { id, scene } = await backend.importStepData(new Uint8Array(await readFile(resolve(a.path))));
+            let { id, scene } = await backend.importStepData(new Uint8Array(await readFile(resolve(a.path))), { whole: true });
             if (a.separate !== false) {
                 try { ({ scene } = await backend.commitUnjoin({ body: id, faces: false })); } catch { /* one piece */ }
             }

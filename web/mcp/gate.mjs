@@ -33,7 +33,7 @@ try {
     const { LocalBackend } = await import('../src/app/LocalBackend.js');
     await loadKernel();
     const backend = new LocalBackend({ seed: 'empty' });
-    let { id, scene } = await backend.importStepData(new Uint8Array(await readFile(resolve(file))));
+    let { id, scene } = await backend.importStepData(new Uint8Array(await readFile(resolve(file))), { whole: true });
     try { ({ scene } = await backend.commitUnjoin({ body: id, faces: false })); } catch { /* one piece */ }
     if (!scene?.length) scene = backend.bodies();
     // Number the pieces 1, 2, … in the order they opened, whatever ids the kernel gave them.

@@ -1135,6 +1135,26 @@ pub fn import_step(m: &Model, path: PathBuf) -> Result<Committed, String> {
     })
 }
 
+#[derive(Serialize, Debug)]
+pub struct Imported {
+    /// The first body made.
+    pub id: BodyId,
+    /// Every body made, in the file's order.
+    pub ids: Vec<BodyId>,
+    pub scene: Vec<Body>,
+}
+
+/// File › Import of a STEP, IGES, .3dm or ACIS file (by its extension), as one undoable step.
+/// Each solid and each free sheet of a STEP file becomes a body; the other types come in as one body.
+pub fn import_file(m: &Model, path: PathBuf) -> Result<Imported, String> {
+    m.call(move |doc| {
+        let whole = is_iges(&path) || is_3dm(&path) || is_sat(&path);
+        let solid = if is_iges(&path) { doc.kernel.read_iges(&path) } else if is_3dm(&path) { doc.kernel.read_3dm(&path) } else if is_sat(&path) { doc.kernel.read_sat(&path) } else { doc.kernel.read_step(&path) }.map_err(|e| e.to_string())?;
+        let ids = if whole { vec![doc.add(solid)] } else { doc.add_pieces(solid) };
+        Ok(Imported { id: ids[0], ids, scene: bodies(doc)? })
+    })
+}
+
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct MotionRequest {

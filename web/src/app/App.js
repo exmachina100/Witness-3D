@@ -27,7 +27,7 @@
 //   save()                       -> file name, or null if the user backed out
 //   open()                       -> { name, scene: Body[] }, or null
 //   importStep()                 -> { id, scene: Body[] }, { dxf: text, name } for a drawing, or null
-//   importStepData(bytes)        -> { id, scene: Body[] }: a STEP file read in the browser
+//   importStepData(bytes)        -> { id, ids, scene: Body[] }: a STEP file read in the browser, a body per solid or sheet
 //   curves()                     -> Curve[]; addCurves(Curve[]) -> { ids }
 //   deleteItems(bodies, curves)  -> Body[]
 //   previewBoolean({ target, tools, op }) -> Body, or null when stale
@@ -21716,6 +21716,8 @@ export async function mount(root, backend) {
     const mat = e.dataTransfer.getData('application/x-w3d-material');
     if (mat) { e.preventDefault(); return dropMaterial(e, JSON.parse(mat)); }
     const f = [...e.dataTransfer.files].find(f => /\.json$/i.test(f.name));
+    const dropped = [...e.dataTransfer.files].filter(f => IMPORTS.test(f.name));
+    if (!f && dropped.length) { e.preventDefault(); return importDropped(dropped); }
     if (!f) return;
     e.preventDefault();
     const { menu, error } = parseRadial(await f.text(), actionKnown);
@@ -22907,25 +22909,51 @@ export async function mount(root, backend) {
     const left = Object.entries(skipped).map(([t, n]) => `${n} ${t}`).join(', ');
     toast(`${ids.length} CURVE${ids.length > 1 ? 'S' : ''} FROM ${name.toUpperCase()} (${units})${inserted ? ` · ${inserted} BLOCK${inserted > 1 ? 'S' : ''} PLACED` : ''}${texts ? ` · ${texts} TEXT${texts > 1 ? 'S' : ''} AS CURVES` : ''}${hatches ? ` · ${hatches} HATCH BOUNDAR${hatches > 1 ? 'IES' : 'Y'}` : ''}${dimensions ? ` · ${dimensions} DIMENSION${dimensions > 1 ? 'S' : ''}` : ''}${approximated ? ` · ${approximated} CURVE${approximated > 1 ? 'S' : ''} AS SPLINES THROUGH POINTS` : ''}${left ? ` · LEFT OUT ${left}` : ''}`);
   }
-  /** A STEP file read in the browser: the whole file as one body, as the desktop's import. */
+  /**
+   * The bodies a STEP or IGES import made, shown as one step: one body gets the file's name; two or
+   * more go into a group with the file's name, and stay selected.
+   */
+  async function importedBodies(r, fileName, kind = '') {
+    const ids = r.ids ?? [r.id], name = fileName.toUpperCase(), base = fileName.replace(/\.[^.]+$/, '');
+    if (cmd) abort();
+    const before = org.snapshot();
+    // A STEP file's own part names and colours (the browser reads them; a part without a name keeps its label).
+    const named = new Map((r.parts ?? []).filter(p => p.name).map(p => [p.id, p.name]));
+    for (const [id, n] of named) org.renameObject(id, n);
+    if (base && ids.length === 1 && !named.size) org.renameObject(ids[0], base);
+    else if (base && ids.length > 1) org.makeGroup(ids, base);
+    const tints = new Map();
+    for (const p of r.parts ?? []) if (p.color) {
+        let mat = tints.get(p.color) ?? [...materials.values()].find(m => m.imported === p.color && !m.edited);
+        if (!mat) {
+            mat = newMaterial(nextMaterial++, { color: p.color });
+            mat.id ??= nextMaterial - 1;
+            mat.name = `COLOUR ${p.color.toUpperCase()}`;
+            mat.imported = p.color;
+            materials.set(mat.id, mat);
+        }
+        tints.set(p.color, mat);
+        materialOf.set(p.id, mat.id);
+    }
+    pushStep({ text: `IMPORT ${kind}${name}`.trim(), id: ids[0], tag: ids.length > 1 ? `${ids.length} BODIES` : undefined, sources: [], org: { before, after: org.snapshot() } });
+    await showScene(r.scene);
+    organised();
+    renderOutliner();
+    sel.clear();
+    if (ids.length > 1) for (const id of ids) sel.add({ kind: 'solid', body: id });
+    selectionChanged({ quiet: true });
+    if (tints.size) materialsChanged();
+    toast(`IMPORTED ${name || 'THE FILE'}${ids.length > 1 ? ` · ${ids.length} BODIES` : ''}`);
+  }
+  /** A STEP file read in the browser: each solid and free sheet as a body, as the desktop's import. */
   async function importStepData(file) {
     if (!backend.importStepData) throw new Error('STEP import is not in this build');
-    const r = await backend.importStepData(new Uint8Array(await file.arrayBuffer()));
-    if (cmd) abort();
-    sel.clear();
-    record(`IMPORT STEP ${file.name.toUpperCase()}`, r.id);
-    await showScene(r.scene);
-    toast(`IMPORTED ${file.name.toUpperCase()}`);
+    await importedBodies(await backend.importStepData(new Uint8Array(await file.arrayBuffer())), file.name, 'STEP ');
   }
   /** An IGES file read in the browser: the whole file as one body. */
   async function importIGESData(file) {
     if (!backend.importIGESData || backend.igesSupported === false) throw new Error('IGES import needs the desktop app; this build reads STEP');
-    const r = await backend.importIGESData(new Uint8Array(await file.arrayBuffer()));
-    if (cmd) abort();
-    sel.clear();
-    record(`IMPORT IGES ${file.name.toUpperCase()}`, r.id);
-    await showScene(r.scene);
-    toast(`IMPORTED ${file.name.toUpperCase()}`);
+    await importedBodies(await backend.importIGESData(new Uint8Array(await file.arrayBuffer())), file.name, 'IGES ');
   }
   /** A saved document's bodies and curves added to the open one (a recent file dropped on the viewport). One undo step. */
   function appendFile(path) {
@@ -22958,12 +22986,22 @@ export async function mount(root, backend) {
       if (/\.obj$/i.test(name)) { if (cmd) await finish(); return startPolySplines({ mesh: parseObj(new TextDecoder().decode(bytes)), name }); }
       throw new Error('this file type is not read');
     }
-    if (cmd) abort();
-    sel.clear();
-    record('IMPORT', r.id);
-    await showScene(r.scene);
-    toast('IMPORTED');
+    await importedBodies(r, name);
   }
+  /** The file types Import reads, by extension. */
+  const IMPORTS = /\.(step|stp|igs|iges|dxf|svg|obj|stl|3mf|fbx|png|jpe?g)$/i;
+  const IMPORT_PATHS = /\.(step|stp|igs|iges|3dm|sat|sab|dxf|svg|obj|stl|3mf|fbx)$/i;
+  /** Files dropped on the viewport from the file manager: each one imported, as File › Import does. */
+  function importDropped(files) {
+    return fileAction(async () => { for (const f of files) await importFile(f); });
+  }
+  // The desktop gets dropped files as paths.
+  backend.onDropFiles?.(paths => fileAction(async () => {
+    for (const path of paths.filter(p => IMPORT_PATHS.test(p))) await importPicked(await backend.importPath(path));
+  }));
+  // A file dropped outside the viewport must not replace the app with the file.
+  addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+  addEventListener('drop', e => { if (e.dataTransfer?.files.length && !e.defaultPrevented) e.preventDefault(); });
   if (backend.igesSupported === false) $('import-file').accept = '.step,.stp,.dxf,.svg,.obj,.stl,.3mf,.fbx,.png,.jpg,.jpeg';
   $('import-file').onchange = e => fileAction(async () => {
     const file = e.target.files?.[0];
