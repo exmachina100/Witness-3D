@@ -143,6 +143,7 @@ export const PREF_FIELDS = {
         { key: 'labs', label: 'LABS SURFACING TOOLS', type: 'bool', value: true },
         { key: 'view', label: 'VIEW, SELECTION AND SCREENSHOTS', type: 'bool', value: true },
         { key: 'commands', label: 'COMMAND PALETTE', type: 'bool', value: true },
+        { key: 'blueprint', label: 'BLUEPRINT TOOLS', type: 'bool', value: true },
         // Where web/mcp/server.mjs is on this computer, for the client config below (only text: no key).
         { key: 'server', label: 'SERVER SCRIPT PATH', type: 'text', value: '', placeholder: '/path/to/Witness-3D/web/mcp/server.mjs' },
     ],

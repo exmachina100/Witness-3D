@@ -112,6 +112,7 @@ import { slidePoles } from '../polesEdit.js';
 import { curveFrameAlong, densify, frameData, placeOnFace, smoothThrough } from '../deform.js';
 import { limitCurve } from '../loftLimits.js';
 import { CULLING, DEPTHS, checkImage, imageLook, newImage } from './images.js';
+import { EXTENTS, VIEWS as BP_VIEWS, agreement, checkBlueprint, findBlocks, grow, guessViews, inkBox, inkMask, newBlueprint, placements, report, scaleFromExtent, scaleFromPoints, viewShowing } from './blueprint.js';
 import { newInstance, checkInstance, matrixOf, motionOf, instanceFromMotion, mirroredInstance } from './instances.js';
 import { arrayMotions, radialSpec, rectangularSpec } from '../arrayMotions.js';
 import { FREE_STEPS, freeMove as freeMove3, freeRotate, freeScale } from '../freestyle.js';
@@ -311,7 +312,7 @@ const CLICKS = { rect: 2, 'center-rect': 2, rect3: 3, circle: 2, circle2: 2, cir
 const FORMS = { revolve: true, loft: true, sweep: true };
 const PRIMS = { box: true, 'center-box': true, box3: true, cylinder: true, sphere: true };
 // Commands that aren't tools in the registry (they act on a click, not on settings).
-const EDITS = { 'remove-fillets': 'REMOVE FILLETS FROM SHELL', isoparam: 'ISOPARAM', 'offset-vertex': 'OFFSET VERTEX', slide: 'SLIDE CURVE CV', 'fillet-vertex': 'FILLET VERTEX', 'align-vertex': 'VERTEX ALIGN', 'align-curve': 'ALIGN CURVE', rebuild: 'REBUILD CURVE', 'rebuild-face': 'REBUILD FACE', 'match-face': 'MATCH FACE', 'deform-curve': 'DEFORM', image: 'REFERENCE IMAGE', instance: 'INSTANCE', untrim: 'UNTRIM', unwrap: 'UNWRAP FACE', section: 'SECTION ANALYSIS', place: 'PLACE', dimension: 'DIMENSION', text: 'TEXT', 'insert-knot': 'INSERT KNOT', 'offset-edge': 'OFFSET EDGE', material: 'SET MATERIAL', export: 'EXPORT', 'export-mesh': 'EXPORT MESH', 'export-drawing': 'EXPORT DRAWING', 'measure-continuity': 'MEASURE CONTINUITY', trim: 'TRIM', 'cut-curve': 'CUT CURVE', 'bridge-edge': 'BRIDGE EDGE', 'align-surface': 'EDGE ALIGN', 'project-align': 'PROJECT ALIGN', 'constrained-surface': 'CONSTRAINED SURFACE', polysplines: 'POLYSPLINES', 'edit-cage': 'EDIT CAGE', square: 'SQUARE', extend: 'EXTEND CURVE', 'tangent-circle': 'TANGENT CIRCLE', split: 'SPLIT SEGMENT', 'measure-distance': 'MEASURE DISTANCE', 'measure-radius': 'MEASURE RADIUS', 'move-measure': 'MOVE MEASUREMENT' };
+const EDITS = { 'remove-fillets': 'REMOVE FILLETS FROM SHELL', isoparam: 'ISOPARAM', 'offset-vertex': 'OFFSET VERTEX', slide: 'SLIDE CURVE CV', 'fillet-vertex': 'FILLET VERTEX', 'align-vertex': 'VERTEX ALIGN', 'align-curve': 'ALIGN CURVE', rebuild: 'REBUILD CURVE', 'rebuild-face': 'REBUILD FACE', 'match-face': 'MATCH FACE', 'deform-curve': 'DEFORM', image: 'REFERENCE IMAGE', blueprint: 'BLUEPRINT', instance: 'INSTANCE', untrim: 'UNTRIM', unwrap: 'UNWRAP FACE', section: 'SECTION ANALYSIS', place: 'PLACE', dimension: 'DIMENSION', text: 'TEXT', 'insert-knot': 'INSERT KNOT', 'offset-edge': 'OFFSET EDGE', material: 'SET MATERIAL', export: 'EXPORT', 'export-mesh': 'EXPORT MESH', 'export-drawing': 'EXPORT DRAWING', 'measure-continuity': 'MEASURE CONTINUITY', trim: 'TRIM', 'cut-curve': 'CUT CURVE', 'bridge-edge': 'BRIDGE EDGE', 'align-surface': 'EDGE ALIGN', 'project-align': 'PROJECT ALIGN', 'constrained-surface': 'CONSTRAINED SURFACE', polysplines: 'POLYSPLINES', 'edit-cage': 'EDIT CAGE', square: 'SQUARE', extend: 'EXTEND CURVE', 'tangent-circle': 'TANGENT CIRCLE', split: 'SPLIT SEGMENT', 'measure-distance': 'MEASURE DISTANCE', 'measure-radius': 'MEASURE RADIUS', 'move-measure': 'MOVE MEASUREMENT' };
 // The LABS commands (labs.js) share the command dialog's titles and the key strip.
 Object.assign(EDITS, LABS_NAMES);
 Object.assign(KEYS, LABS_KEYS);
@@ -915,6 +916,21 @@ const SHELL = `
       <div class="seg" role="group" aria-label="Image culling"><button data-imcull="front" aria-pressed="false" title="Seen from the front only">FRONT ONLY</button><button data-imcull="double" aria-pressed="true" title="Seen from both sides">DOUBLE SIDED</button></div>
       <div class="seg" role="group" aria-label="Handle"><button data-inmode="move" aria-pressed="true" title="Move the image (G)">MOVE</button><button data-inmode="rotate" aria-pressed="false" title="Turn the image (R)">ROTATE</button><button data-inmode="scale" aria-pressed="false" title="Scale the image (S); its width follows">SCALE</button></div>
       <div class="chips"><button data-id="im-dup" title="A copy of the image (Shift+D)"><kbd>⇧D</kbd>DUPLICATE</button><button data-id="im-delete" title="Remove the image (Delete)"><kbd>DEL</kbd>REMOVE</button></div>
+    </div>
+    <div class="sec" data-panel="blueprint" hidden>
+      <span class="hint" data-id="bp-hint">—</span>
+      <div class="bp-acts" role="group" aria-label="Blueprint actions"><button data-id="bp-load" aria-label="Load blueprint" title="Load a blueprint. Select a PNG or JPEG picture of the sheet.">${icon('bp-load')}</button><button data-id="bp-find" aria-label="Find views" title="Find the views on the sheet again.">${icon('bp-find')}</button><button data-id="bp-show" aria-pressed="true" aria-label="Show sheet" title="Show or hide the sheet above the viewport.">${icon('bp-sheet')}</button><button data-id="bp-place" aria-label="Place views" title="Put each view on its plane at the origin, to scale.">${icon('bp-place')}</button><button data-id="bp-remove" aria-label="Remove blueprint" title="Remove the blueprint and its views.">${icon('bp-remove')}</button></div>
+      <input data-id="bp-file" type="file" accept="image/png,image/jpeg" hidden>
+      <span class="label">VIEW</span>
+      <div class="seg" role="group" aria-label="View to set"><button data-bpview="top" aria-pressed="false" title="Top view. Drag a rectangle round it on the sheet.">TOP</button><button data-bpview="side" aria-pressed="false" title="Side view. Drag a rectangle round it on the sheet.">SIDE</button><button data-bpview="front" aria-pressed="false" title="Front view. Drag a rectangle round it on the sheet.">FRONT</button><button data-bpview="rear" aria-pressed="false" title="Rear view. Drag a rectangle round it on the sheet.">REAR</button></div>
+      <span class="label">SCALE FROM</span>
+      <div class="seg" role="group" aria-label="Known size"><button data-bpext="length" aria-pressed="true" title="The real size is the length of the object.">LENGTH</button><button data-bpext="width" aria-pressed="false" title="The real size is the width of the object.">WIDTH</button><button data-bpext="height" aria-pressed="false" title="The real size is the height of the object.">HEIGHT</button><button data-bpext="points" aria-pressed="false" title="The real size is between two points. Click the two points on the sheet.">2 POINTS</button></div>
+      <div class="field"><label for="w3d-bp-len">REAL SIZE</label><input id="w3d-bp-len" data-id="bp-len" type="number" step="1" min="0" title="The real size in mm"></div>
+      <div class="field"><label>1 PIXEL</label><output data-id="bp-scale">—</output></div>
+      <div class="field"><label>OBJECT</label><output data-id="bp-size" title="Length, width and height of the object from the views">—</output></div>
+      <div class="field"><label>VIEWS AGREE</label><output data-id="bp-agree" title="The largest difference between the views for the same size. More than 1 % is shown as a warning.">—</output></div>
+      <div class="field"><label for="w3d-bp-o">OPACITY</label><input id="w3d-bp-o" data-id="bp-o" type="number" step="0.05" min="0" max="1" value="0.6" title="1 is solid, 0 is clear"></div>
+      <div class="chips"><button data-id="bp-lock" aria-pressed="true" title="On: you cannot select the placed views in the viewport.">LOCK</button></div>
     </div>
     <div class="sec" data-panel="instance" hidden>
       <span class="hint" data-id="in-hint">—</span>
@@ -2089,7 +2105,7 @@ export async function mount(root, backend) {
   // X Y Z, file formats) stay as they are.
   for (const [sel, name] of [
     ['[data-id$="-live"]', 'live'], ['[data-rflconv="any"]', 'conv-any'], ['[data-rflconv="convex"]', 'convex'], ['[data-rflconv="concave"]', 'concave'],
-    ['[data-id="cut-plane"]', 'plane-face'], ['[data-id="patch-tangent"]', 'tangent-chain'], ['[data-pcont="planar"]', 'planar'],
+    ['[data-id="cut-plane"]', 'plane-face'], ['[data-bpview="top"]', 'bp-top'], ['[data-bpview="side"]', 'bp-side'], ['[data-bpview="front"]', 'bp-front'], ['[data-bpview="rear"]', 'bp-rear'], ['[data-bpext="length"]', 'bp-length'], ['[data-bpext="width"]', 'bp-width'], ['[data-bpext="height"]', 'bp-height'], ['[data-bpext="points"]', 'bp-points'], ['[data-id="bp-lock"]', 'padlock'], ['[data-id="patch-tangent"]', 'tangent-chain'], ['[data-pcont="planar"]', 'planar'],
     ['[data-pfaces="single"]', 'faces-single'], ['[data-pfaces="minimal"]', 'faces-minimal'], ['[data-pfaces="quality"]', 'faces-quality'],
     ['[data-id="patch-analysis"]', 'analysis'], ['[data-id="th-lock"]', 'lock'], ['[data-id="hole-through"]', 'through-all'],
     ['[data-id="be-start"]', 'end-start'], ['[data-id="be-end"]', 'end-end'], ['[data-id="as-asymmetric"]', 'asymmetric'],
@@ -3575,10 +3591,11 @@ export async function mount(root, backend) {
     return box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
   }
   /** Frame the selection, or everything (Plasticity 0.6.30's /). */
-  function focus() {
+  function focus(objects = null) {
     turning = null;
-    const ids = sel.size ? sel.bodies : current.map(b => b.id);
+    const ids = objects ? [] : sel.size ? sel.bodies : current.map(b => b.id);
     const box = new THREE.Box3();
+    for (const o of objects ?? []) box.expandByObject(o);
     for (const id of ids) { const m = bodyMesh(id); if (m) box.expandByObject(m); }
     if (box.isEmpty()) return;
     const s = box.getBoundingSphere(new THREE.Sphere());
@@ -3587,6 +3604,7 @@ export async function mount(root, backend) {
     camera.position.copy(s.center).addScaledVector(dir, s.radius / Math.sin(persp.fov * DEG / 2) * 1.1);
     if (camera.isOrthographicCamera) camera.zoom = (ortho.top - ortho.bottom) / (2.2 * s.radius);
     camera.updateProjectionMatrix();
+    controls.dispatchEvent({ type: 'change' });
   }
 
   // --- drawing what the backend sends ---------------------------------------
@@ -6227,6 +6245,352 @@ export async function mount(root, backend) {
     drawImages();
     renderOutliner();
     toast(`IMAGE ${name.toUpperCase()} ON ${cplane.name} · SAVED WITH THE FILE`);
+  }
+  // --- blueprint (blueprint.js) -----------------------------------------------
+  // Beyond Plasticity: one sheet with the views of an object. The app finds the views, takes one
+  // real size for the scale, says how well the views agree and stands each view on its plane as a
+  // locked reference image. The panel, the Ask box and the MCP tools all work through these.
+  let blueprint = newBlueprint(), bpPixels = null, bpInferred = [];
+  const bpPicture = src => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error('that file is not a PNG or JPEG picture')); i.src = src; });
+  const bpNeedSheet = () => { if (!blueprint.sheet) throw new Error('load a blueprint first'); };
+  /** Where the drawing is on the sheet (blueprint.js inkMask), found on a copy no larger than 1600 px. */
+  async function bpMask() {
+    bpNeedSheet();
+    const s = blueprint.sheet;
+    if (bpPixels?.src === s.src) return bpPixels;
+    const img = await bpPicture(s.src), k = Math.min(1, 1600 / Math.max(s.width, s.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(s.width * k));
+    cv.height = Math.max(1, Math.round(s.height * k));
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, cv.width, cv.height);
+    return bpPixels = { src: s.src, mask: inkMask(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height), w: cv.width, h: cv.height, kx: cv.width / s.width, ky: cv.height / s.height };
+  }
+  const bpUp = (b, p) => [b[0] / p.kx, b[1] / p.ky, b[2] / p.kx, b[3] / p.ky].map(v => Math.round(v * 100) / 100);
+  const bpPlacedKey = () => JSON.stringify([blueprint.views, blueprint.scale?.mmPerPx ?? null]);
+  const bpDirty = () => !Object.keys(blueprint.images).length || blueprint.placedKey !== bpPlacedKey();
+  const bpCopy = bp => ({ ...bp, sheet: bp.sheet && { ...bp.sheet }, views: JSON.parse(JSON.stringify(bp.views)), scale: bp.scale && JSON.parse(JSON.stringify(bp.scale)), images: { ...bp.images } });
+  const bpSnapshot = () => ({ blueprint: bpCopy(blueprint), pictures: images.filter(m => m.blueprint).map(m => ({ ...m })) });
+  /** Put a snapshot back: the blueprint and its own views (other reference images stay). */
+  function bpRestore(snap) {
+    for (const m of images.filter(m => m.blueprint)) if (!snap.pictures.some(p => p.id === m.id)) { textures.get(m.id)?.dispose(); textures.delete(m.id); sel.remove({ kind: 'image', id: m.id }); }
+    images = [...images.filter(m => !m.blueprint), ...snap.pictures.map(m => ({ ...m }))];
+    blueprint = bpCopy(snap.blueprint);
+    backupDue = unsaved = true;
+    drawImages();
+    renderOutliner();
+    bpShow();
+  }
+  function bpDropPictures() {
+    for (const m of images.filter(m => m.blueprint)) { textures.get(m.id)?.dispose(); textures.delete(m.id); sel.remove({ kind: 'image', id: m.id }); }
+    images = images.filter(m => !m.blueprint);
+    blueprint.images = {};
+    delete blueprint.placedKey;
+  }
+  /** Find the views on the sheet again (blueprint.js findBlocks and guessViews). */
+  async function bpFind() {
+    const p = await bpMask(), s = blueprint.sheet;
+    const { views, inferred } = guessViews(findBlocks(p.mask, p.w, p.h));
+    blueprint.views = {};
+    for (const [v, box] of Object.entries(views)) { const ink = bpUp(box, p); blueprint.views[v] = { rect: grow(ink, 0.04, s.width, s.height), ink }; }
+    bpInferred = inferred;
+    bpRescale();
+    backupDue = unsaved = true;
+    return { found: Object.keys(views), inferred };
+  }
+  /** A new sheet: the picture is kept with the file, and its views are found. */
+  async function bpLoad(blob, name) {
+    const src = await asDataUrl(blob);
+    if (!/^data:image\/(png|jpeg);base64,/.test(src)) throw new Error('a blueprint is a PNG or JPEG picture');
+    const [w, h] = await pictureSize(src);
+    if (!(w > 0 && h > 0)) throw new Error('that picture has no size');
+    bpDropPictures();
+    blueprint = { ...newBlueprint(), opacity: blueprint.opacity, locked: blueprint.locked, sheet: { name: String(name || 'blueprint').slice(0, 120), src, width: w, height: h } };
+    const found = await bpFind();
+    drawImages();
+    renderOutliner();
+    return found;
+  }
+  /** Set view rectangles ([x, y, w, h] in sheet pixels); null takes a view away. The drawing inside each is measured. */
+  async function bpSetViews(views) {
+    bpNeedSheet();
+    const p = await bpMask(), s = blueprint.sheet, next = { ...blueprint.views };
+    for (const [v, rect] of Object.entries(views ?? {})) {
+      if (!BP_VIEWS.includes(v)) throw new Error(`there is no view ${v}; the views are ${BP_VIEWS.join(', ')}`);
+      if (rect === null) { delete next[v]; continue; }
+      if (!Array.isArray(rect) || rect.length !== 4 || !rect.every(Number.isFinite) || !(rect[2] > 0 && rect[3] > 0)) throw new Error(`the ${v} rectangle must be [x, y, width, height] in pixels`);
+      const x = Math.max(0, rect[0]), y = Math.max(0, rect[1]), r = [x, y, Math.min(s.width, rect[0] + rect[2]) - x, Math.min(s.height, rect[1] + rect[3]) - y];
+      if (!(r[2] > 0 && r[3] > 0)) throw new Error(`the ${v} rectangle is not on the sheet`);
+      const box = inkBox(p.mask, p.w, p.h, [r[0] * p.kx, r[1] * p.ky, r[2] * p.kx, r[3] * p.ky]);
+      if (!box) throw new Error(`there is no drawing in the ${v} rectangle`);
+      next[v] = { rect: r.map(n => Math.round(n * 100) / 100), ink: bpUp(box, p) };
+      bpInferred = bpInferred.filter(n => n !== v);
+    }
+    blueprint.views = next;
+    bpRescale();
+    backupDue = unsaved = true;
+  }
+  /** The scale from one real size: two sheet points (from, to) or a size of the drawing (extent, and view). */
+  function bpSetScale(args = {}) {
+    bpNeedSheet();
+    const length = Number(args.length);
+    if (args.from || args.to) {
+      const ok = q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite);
+      if (!ok(args.from) || !ok(args.to)) throw new Error('from and to must be [x, y] in pixels');
+      blueprint.scale = { mmPerPx: scaleFromPoints(args.from, args.to, length), length, from: [...args.from], to: [...args.to] };
+    } else {
+      const extent = args.extent ?? 'length';
+      if (!EXTENTS.includes(extent)) throw new Error(`extent must be one of ${EXTENTS.join(', ')}`);
+      const view = args.view ?? viewShowing(blueprint.views, extent);
+      if (!view) throw new Error(`no view shows the ${extent}; set a view first`);
+      blueprint.scale = { mmPerPx: scaleFromExtent(blueprint.views, view, extent, length), length, extent, view };
+    }
+    backupDue = unsaved = true;
+  }
+  /** A scale from a size of the drawing follows the drawing when its view changes. */
+  function bpRescale() {
+    const sc = blueprint.scale;
+    if (!sc?.extent) return;
+    try { bpSetScale(sc); } catch { blueprint.scale = null; }
+  }
+  /** Stand each view on its plane: a crop of the sheet as a reference image, to scale. One step in History. */
+  async function bpPlace() {
+    bpNeedSheet();
+    const places = placements(blueprint), before = bpSnapshot();
+    const img = await bpPicture(blueprint.sheet.src), base = blueprint.sheet.name.replace(/\.[a-z0-9]+$/i, '');
+    bpDropPictures();
+    for (const p of places) {
+      const [x, y, w, h] = p.rect, k = Math.min(1, 4096 / Math.max(w, h));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(w * k));
+      cv.height = Math.max(1, Math.round(h * k));
+      cv.getContext('2d').drawImage(img, x, y, w, h, 0, 0, cv.width, cv.height);
+      const im = newImage(nextImage++, `${base} ${p.view}`, cv.toDataURL('image/png'), p.aspect, { origin: p.origin, quaternion: p.quaternion, width: p.width });
+      Object.assign(im, { opacity: blueprint.opacity, locked: blueprint.locked, blueprint: p.view });
+      images.push(im);
+      blueprint.images[p.view] = im.id;
+    }
+    blueprint.placedKey = bpPlacedKey();
+    drawImages();
+    renderOutliner();
+    // The views are often much larger than what was in view: look at all of them.
+    focus(imageGroup.children.filter(m => Object.values(blueprint.images).includes(m.userData.image)));
+    pushStep({ text: 'PLACE BLUEPRINT', tag: places.map(p => p.view.toUpperCase()).join(' '), sources: [], local: true, bp: { before, after: bpSnapshot() } });
+    renderHistory();
+    return places;
+  }
+  /** Opacity and lock, on the blueprint and on its placed views. */
+  function bpLook({ opacity, locked } = {}) {
+    if (opacity !== undefined) { if (!(opacity >= 0 && opacity <= 1)) throw new Error('opacity must be from 0 to 1'); blueprint.opacity = Number(opacity); }
+    if (locked !== undefined) blueprint.locked = !!locked;
+    for (const m of images.filter(m => m.blueprint)) { m.opacity = blueprint.opacity; m.locked = blueprint.locked; if (m.locked) sel.remove({ kind: 'image', id: m.id }); }
+    backupDue = unsaved = true;
+    drawImages();
+    renderOutliner();
+  }
+  function bpRemove() {
+    bpDropPictures();
+    blueprint = { ...newBlueprint(), opacity: blueprint.opacity, locked: blueprint.locked };
+    bpPixels = null;
+    bpInferred = [];
+    backupDue = unsaved = true;
+    drawImages();
+    renderOutliner();
+  }
+  /** What the panel and an AI model read; `inferred` names the views the sizes did not decide. */
+  const bpReport = () => { const unsure = bpInferred.filter(v => blueprint.views[v]); return { ...report(blueprint), ...(unsure.length && { inferred: unsure }) }; };
+  /** The sheet as a PNG no larger than `size`, with each view's rectangle and name on it. */
+  async function bpPreview(size = 1024) {
+    bpNeedSheet();
+    const s = blueprint.sheet, img = await bpPicture(s.src), k = Math.min(1, size / Math.max(s.width, s.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(s.width * k));
+    cv.height = Math.max(1, Math.round(s.height * k));
+    const g = cv.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, cv.width, cv.height);
+    g.drawImage(img, 0, 0, cv.width, cv.height);
+    g.lineWidth = 2;
+    g.font = '14px monospace';
+    for (const v of BP_VIEWS) {
+      const view = blueprint.views[v];
+      if (!view) continue;
+      g.strokeStyle = g.fillStyle = '#e8590c';
+      g.strokeRect(view.rect[0] * k, view.rect[1] * k, view.rect[2] * k, view.rect[3] * k);
+      g.fillText(v.toUpperCase(), view.rect[0] * k + 4, view.rect[1] * k + 16);
+    }
+    return cv.toDataURL('image/png');
+  }
+  /** The blueprint tools of the MCP server and the Ask box: { value, image } (image: a PNG data URL or null). */
+  async function bpTool(name, args = {}) {
+    if (cmd && cmd.id !== 'blueprint') await finish();
+    let image = null;
+    if (name === 'blueprint_load') {
+      if (typeof args.data !== 'string') throw new Error('the file did not arrive; the MCP server reads it and sends it');
+      const file = String(args.name ?? args.path ?? 'blueprint.png').split(/[\\/]/).pop();
+      if (!/\.(png|jpe?g)$/i.test(file)) throw new Error(`${file} is not a PNG or JPEG picture`);
+      await bpLoad(new Blob([Uint8Array.from(atob(args.data), ch => ch.charCodeAt(0))], { type: /\.png$/i.test(file) ? 'image/png' : 'image/jpeg' }), file);
+      image = await bpPreview();
+    } else if (name === 'blueprint_views') {
+      if (args.find) await bpFind();
+      if (args.views) await bpSetViews(args.views);
+      if (blueprint.sheet && args.picture !== false) image = await bpPreview();
+    } else if (name === 'blueprint_scale') bpSetScale(args);
+    else if (name === 'blueprint_place') {
+      if (args.opacity !== undefined || args.locked !== undefined) bpLook(args);
+      const places = await bpPlace();
+      bpShow();
+      return { value: { ...bpReport(), images: places.map(p => ({ view: p.view, image: blueprint.images[p.view], width_mm: Math.round(p.width * 1000) / 1000, middle: toUser(p.origin) })) }, image };
+    } else throw new Error(`there is no blueprint tool ${name}`);
+    bpShow();
+    return { value: bpReport(), image };
+  }
+  /** One line for the Ask box about the blueprint as it is now. */
+  function bpLine() {
+    const r = bpReport(), parts = [];
+    if (!r.sheet) return 'No blueprint is loaded. Load one in the Blueprint panel.';
+    parts.push(`Views: ${Object.keys(r.views).join(', ') || 'none'}.`);
+    if (r.inferred) parts.push(`Not sure: ${r.inferred.join(', ')}.`);
+    if (r.scale) parts.push(`1 pixel = ${r.scale.mm_per_pixel.toFixed(4)} mm.`);
+    if (r.agreement.worst !== null) parts.push(`The views agree within ${r.agreement.worst.toFixed(2)} %.`);
+    if (r.placed.length) parts.push(`In place: ${r.placed.join(', ')}.`);
+    return parts.join(' ');
+  }
+  // The sheet above the viewport while the Blueprint command runs: drag a rectangle for the view
+  // that is on in the panel, or click the two points of a known length.
+  const bpEditor = document.createElement('div');
+  bpEditor.className = 'bp-sheet';
+  bpEditor.hidden = true;
+  bpEditor.innerHTML = '<svg role="img" aria-label="Blueprint sheet"><image></image><g></g></svg>';
+  root.querySelector('main.view')?.appendChild(bpEditor);
+  const bpSvg = bpEditor.firstElementChild;
+  function bpDraw() {
+    const c = cmd?.id === 'blueprint' ? cmd : null, s = blueprint.sheet;
+    bpEditor.hidden = !(c && c.sheet && s);
+    if (bpEditor.hidden) return;
+    const pic = bpSvg.firstElementChild, u = Math.max(s.width, s.height) / 500;
+    if (bpSvg.dataset.src !== s.src.slice(-64) + s.src.length) {
+      bpSvg.dataset.src = s.src.slice(-64) + s.src.length;
+      bpSvg.setAttribute('viewBox', `0 0 ${s.width} ${s.height}`);
+      pic.setAttribute('href', s.src);
+      pic.setAttribute('width', s.width);
+      pic.setAttribute('height', s.height);
+    }
+    const box = (b, cls = '') => `<rect class="${cls}" x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}"/>`;
+    let out = '';
+    for (const v of BP_VIEWS) {
+      const view = blueprint.views[v];
+      if (!view) continue;
+      out += `<g class="bp-v${v === c.view && c.extent !== 'points' ? ' on' : ''}">${box(view.ink, 'ink')}${box(view.rect)}<text x="${view.rect[0] + 3 * u}" y="${view.rect[1] + 10 * u}" font-size="${8 * u}">${v.toUpperCase()}</text></g>`;
+    }
+    const pts = c.extent === 'points' ? c.points : blueprint.scale?.from ? [blueprint.scale.from, blueprint.scale.to] : [];
+    if (pts.length === 2) out += `<line x1="${pts[0][0]}" y1="${pts[0][1]}" x2="${pts[1][0]}" y2="${pts[1][1]}"/>`;
+    for (const q of pts) out += `<circle cx="${q[0]}" cy="${q[1]}" r="${2.5 * u}"/>`;
+    if (c.drag) { const a = c.drag.from, b = c.drag.to; out += box([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])], 'drag'); }
+    bpSvg.lastElementChild.innerHTML = out;
+  }
+  const bpAt = e => {
+    const m = bpSvg.getScreenCTM(), s = blueprint.sheet;
+    if (!m || !s) return null;
+    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    return [Math.min(s.width, Math.max(0, q.x)), Math.min(s.height, Math.max(0, q.y))].map(n => Math.round(n * 100) / 100);
+  };
+  bpSvg.addEventListener('pointerdown', e => {
+    const c = cmd?.id === 'blueprint' ? cmd : null, q = c && e.button === 0 ? bpAt(e) : null;
+    if (!q) return;
+    e.preventDefault();
+    if (c.extent === 'points') {
+      c.points = c.points.length >= 2 ? [q] : [...c.points, q];
+      if (c.points.length === 2) c.applyScale(); else bpShow();
+      return;
+    }
+    c.drag = { from: q, to: q };
+    bpSvg.setPointerCapture?.(e.pointerId);
+  });
+  bpSvg.addEventListener('pointermove', e => { const q = cmd?.drag ? bpAt(e) : null; if (q) { cmd.drag.to = q; bpDraw(); } });
+  bpSvg.addEventListener('pointerup', async () => {
+    const c = cmd?.id === 'blueprint' ? cmd : null, d = c?.drag;
+    if (!d) return;
+    c.drag = null;
+    const r = [Math.min(d.from[0], d.to[0]), Math.min(d.from[1], d.to[1]), Math.abs(d.to[0] - d.from[0]), Math.abs(d.to[1] - d.from[1])];
+    if (r[2] > 4 && r[3] > 4) {
+      try { await bpSetViews({ [c.view]: r }); c.view = BP_VIEWS.find(v => !blueprint.views[v]) ?? c.view; } catch (err) { toast(say(err)); }
+    }
+    bpShow();
+  });
+  /** The Blueprint panel and the sheet, drawn from the blueprint as it is now. */
+  function bpShow() {
+    const c = cmd?.id === 'blueprint' ? cmd : null;
+    if (!c) return;
+    const s = blueprint.sheet, k = blueprint.scale?.mmPerPx ?? null, a = agreement(blueprint.views, k), has = Object.keys(blueprint.views).length > 0;
+    const placed = Object.keys(blueprint.images).length > 0;
+    const hint = !s ? 'LOAD A BLUEPRINT' : c.extent === 'points' && c.points.length < 2 ? 'CLICK THE TWO ENDS OF A KNOWN SIZE ON THE SHEET' : !has ? 'DRAG A RECTANGLE ROUND A VIEW ON THE SHEET' : !k ? 'TYPE ONE REAL SIZE' : bpDirty() ? '⏎ TO PLACE THE VIEWS' : 'THE VIEWS ARE IN PLACE';
+    $('bp-hint').textContent = s ? `${s.name.toUpperCase()} · ${hint}` : hint;
+    setHud(`BLUEPRINT · ${hint}`);
+    for (const b of $$('[data-bpview]')) { b.setAttribute('aria-pressed', String(b.dataset.bpview === c.view && c.extent !== 'points')); b.classList.toggle('set', !!blueprint.views[b.dataset.bpview]); b.classList.toggle('guess', bpInferred.includes(b.dataset.bpview)); }
+    for (const b of $$('[data-bpext]')) b.setAttribute('aria-pressed', String(b.dataset.bpext === c.extent));
+    $('bp-scale').textContent = k ? `${k.toFixed(4)} MM` : '—';
+    const mm = e => (a[e] ? Math.round(a[e].mean) : '—');
+    $('bp-size').textContent = k && has ? `${mm('length')} × ${mm('width')} × ${mm('height')} MM` : '—';
+    $('bp-agree').textContent = a.worst === null ? '—' : `${a.worst.toFixed(2)} %`;
+    $('bp-agree').classList.toggle('warn', a.worst !== null && a.worst > 1);
+    if (document.activeElement !== $('bp-len')) $('bp-len').value = blueprint.scale?.length ?? '';
+    $('bp-o').value = blueprint.opacity;
+    $('bp-lock').setAttribute('aria-pressed', String(blueprint.locked));
+    $('bp-show').setAttribute('aria-pressed', String(c.sheet));
+    for (const id of ['bp-find', 'bp-show', 'bp-remove']) $(id).disabled = !s;
+    $('bp-place').disabled = !(s && has && k);
+    setState(placed && !bpDirty() ? 'updated' : 'none');
+    bpDraw();
+  }
+  /**
+   * Blueprint (beyond Plasticity): load a sheet, check the view rectangles, type one real size and
+   * place the views. OK or Enter places them when something changed; Escape puts the blueprint back.
+   */
+  function startBlueprint() {
+    const before = bpSnapshot();
+    const c = cmd = { id: 'blueprint', view: BP_VIEWS.find(v => !blueprint.views[v]) ?? 'side', extent: blueprint.scale?.from ? 'points' : blueprint.scale?.extent ?? 'length', points: blueprint.scale?.from ? [blueprint.scale.from, blueprint.scale.to] : [], sheet: bpDirty(), drag: null };
+    lastTool = 'blueprint';
+    showTool('blueprint');
+    c.refresh = bpShow;
+    c.cleanup = () => { bpEditor.hidden = true; };
+    c.applyScale = () => {
+      const length = num('bp-len');
+      if (length > 0) {
+        try {
+          if (c.extent !== 'points') bpSetScale({ extent: c.extent, length });
+          else if (c.points.length === 2) bpSetScale({ from: c.points[0], to: c.points[1], length });
+        } catch (e) { toast(say(e)); }
+      }
+      bpShow();
+    };
+    c.load = async file => {
+      try {
+        const found = await bpLoad(file, file.name);
+        c.sheet = true;
+        c.points = [];
+        c.view = BP_VIEWS.find(v => !blueprint.views[v]) ?? 'side';
+        toast(found.found.length ? `FOUND ${found.found.length} VIEW${found.found.length > 1 ? 'S' : ''} · CHECK THE RECTANGLES` : 'NO VIEW FOUND · DRAG A RECTANGLE ROUND EACH VIEW');
+      } catch (e) { toast(say(e)); }
+      bpShow();
+    };
+    c.place = async () => {
+      try { await bpPlace(); c.sheet = false; toast('THE VIEWS ARE IN PLACE'); } catch (e) { toast(say(e)); }
+      bpShow();
+    };
+    c.finish = async () => {
+      if (blueprint.sheet && blueprint.scale && Object.keys(blueprint.views).length && bpDirty()) {
+        try { await bpPlace(); } catch (e) { return reportDialogError(e); }
+      }
+      endCmd('committed');
+    };
+    c.abort = () => {
+      const placed = JSON.stringify(before.blueprint.images) !== JSON.stringify(blueprint.images);
+      // Views placed in this command are a step in History already: Undo takes them away.
+      if (!placed) bpRestore(before);
+      endCmd('cancelled');
+    };
+    bpShow();
   }
   /** The reference image under the pointer, unless `hit` lies in front of it. */
   function imageAt(e, hit) {
@@ -19467,6 +19831,7 @@ export async function mount(root, backend) {
     if (h.org) restoreOrg(dir === 'undo' ? h.org.before : h.org.after);
     if (h.inst) { instances = JSON.parse(dir === 'undo' ? h.inst.before : h.inst.after); drawInstances(); renderOutliner(); }
     if (h.cage) cages.set(h.cage.body, dir === 'undo' ? h.cage.before : h.cage.after);
+    if (h.bp) bpRestore(dir === 'undo' ? h.bp.before : h.bp.after);
     undone += dir === 'undo' ? 1 : -1;
     backupDue = unsaved = true;
     renderHistory();
@@ -20430,6 +20795,7 @@ export async function mount(root, backend) {
       case 'paste-place': if (cmd) await finish(); await takeSharedClipboard(); startPlace({ mode: 'paste' }); return true;
       case 'text': if (cmd) await finish(); startText(); return true;
       case 'slide': if (cmd) await finish(); startSlide(); return true;
+      case 'blueprint': if (cmd && cmd.id !== 'blueprint') await finish(); if (cmd?.id !== 'blueprint') startBlueprint(); return true;
       case 'section': if (cmd && cmd.id !== 'section') await finish(); if (cmd?.id !== 'section') startSection(); return true;
       case 'reverse-sheet': await reverseSheets(); return true;
       // Plasticity's Slot: Offset Curve with Offset Region's slot on (an open curve closed round its ends).
@@ -21396,11 +21762,21 @@ export async function mount(root, backend) {
   const ASK_READ_TOOLS = [{ name: 'measure', description: `${MEASURE_DESCRIPTION} With no items, it measures the selection.`, input_schema: MEASURE_SCHEMA }, { name: 'recipe', description: RECIPE_DESCRIPTION, input_schema: RECIPE_SCHEMA },
     { name: 'organize', description: ORGANIZE_DESCRIPTION, input_schema: ORGANIZE_SCHEMA },
     { name: 'export', description: `Give the user a file of bodies. format is one of ${EXPORT_FORMATS.join(', ')}. Without bodies, every shown body goes in one file.`, input_schema: { type: 'object', properties: { format: { type: 'string', enum: EXPORT_FORMATS }, bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids' }, name: { type: 'string', description: 'file name without the extension' } }, required: ['format'] } }];
-  const ASK_ACTIONS = ['organize', 'export'];
+  const ASK_BLUEPRINT = [
+    { name: 'blueprint_views', description: 'The blueprint in the Blueprint panel (the user loads the sheet there). find: true makes the app find the views on the sheet again. views sets rectangles in sheet pixels: { top|side|front|rear: [x, y, width, height] or null }.', input_schema: { type: 'object', properties: { find: { type: 'boolean' }, views: { type: 'object' } } } },
+    { name: 'blueprint_scale', description: 'Set the scale of the blueprint from one real size in mm that the user gives: extent is length, width or height of the whole object (the app measures the drawing), or give two sheet points from and to in pixels.', input_schema: { type: 'object', properties: { length: { type: 'number', description: 'the real size in mm' }, extent: { type: 'string', enum: EXTENTS }, view: { type: 'string', enum: BP_VIEWS }, from: { type: 'array', items: { type: 'number' } }, to: { type: 'array', items: { type: 'number' } } }, required: ['length'] } },
+    { name: 'blueprint_place', description: 'Stand each view of the blueprint on its plane as a reference image, to scale, round the origin. One step in History.', input_schema: { type: 'object', properties: { opacity: { type: 'number', minimum: 0, maximum: 1 }, locked: { type: 'boolean' } } } },
+  ];
+  ASK_READ_TOOLS.push(...ASK_BLUEPRINT);
+  const ASK_ACTIONS = ['organize', 'export', ...ASK_BLUEPRINT.map(t => t.name)];
   /** An action of the Ask box that is not a command with a preview: done now, one AI · step in History. Returns a line for the user. */
   async function askAction(name, args = {}) {
     stepBy = 'AI';
     try {
+      if (name.startsWith('blueprint_')) {
+        await bpTool(name, { ...args, picture: false });
+        return bpLine();
+      }
       if (name === 'organize') {
         orgOp(String(args.action).toUpperCase(), () => organize(org, args, mcpKnown()));
         organised();
@@ -21512,6 +21888,7 @@ export async function mount(root, backend) {
     const described = describe({ bodies: current, curves: curveList, hidden: current.map(b => b.id).filter(id => !org.shows(id)), context: api.context(), toUser });
     const waits = waitingTool();
     if (waits) described.waiting = { tool: waits, values: panelNumbers() };
+    if (blueprint.sheet) described.blueprint = bpReport();
     // A question is answered with measure: its result goes back to the model, which then says the
     // number in a sentence. A modelling tool ends the turns: it starts with its preview.
     const turns = [], selection = sel.list().map(itemOf).filter(Boolean);
@@ -21684,6 +22061,12 @@ export async function mount(root, backend) {
       { name: 'draw_curve', description: 'Draw a curve from coordinates (mm, x right, y back, z up): a line through points, a spline through points, a control-point curve or a circle. It is added as one undo step and selected; a closed flat curve is a region (same id), so Extrude, Revolve or Sweep can take it as region. Returns its curve id.', inputSchema: DRAW_CURVE_SCHEMA },
       { name: 'set_material', description: 'Give bodies a library material by name (as Set Material does). Without a name, lists the library.', inputSchema: { type: 'object', properties: { bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids' }, material: { type: 'string', description: 'library material name, e.g. WORN RED PAINT' } } } },
     ]);
+    add('blueprint', [
+      { name: 'blueprint_load', description: 'Load a blueprint: one PNG or JPEG picture (absolute path) of a sheet with the views of an object (top, side, front, rear). The app keeps it with the document, finds the views and returns the sheet size in pixels, each view rectangle, the box round its drawing, and a small picture of the sheet with the rectangles. inferred names the views the app is not sure of.', inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'absolute path of the picture' } }, required: ['path'] } },
+      { name: 'blueprint_views', description: 'Read or set the view rectangles of the blueprint, in sheet pixels (x right, y down). With no arguments it returns the blueprint as it is. views sets rectangles: { top|side|front|rear: [x, y, width, height] or null to remove }. find: true makes the app find the views again. The app measures the drawing inside each rectangle and returns how well the views agree (the same size seen in two views, spread in percent).', inputSchema: { type: 'object', properties: { views: { type: 'object', description: 'rectangles by view name: [x, y, width, height] in pixels, or null', properties: Object.fromEntries(BP_VIEWS.map(v => [v, { type: ['array', 'null'], items: { type: 'number' } }])) }, find: { type: 'boolean' }, picture: { type: 'boolean', description: 'false: no picture in the answer' } } } },
+      { name: 'blueprint_scale', description: 'Set the scale of the blueprint from one real size in mm. Give extent (length, width or height of the whole object; the app measures the drawing) or two sheet points from and to in pixels. Returns mm for each pixel, the size of the object in each view in mm and how well the views agree. More than 1 percent: tell the user, the views of the sheet do not agree.', inputSchema: { type: 'object', properties: { length: { type: 'number', description: 'the real size in mm' }, extent: { type: 'string', enum: EXTENTS }, view: { type: 'string', enum: BP_VIEWS, description: 'the view to measure the extent in; default the first that shows it' }, from: { type: 'array', items: { type: 'number' }, description: '[x, y] in sheet pixels' }, to: { type: 'array', items: { type: 'number' } } }, required: ['length'] } },
+      { name: 'blueprint_place', description: 'Stand each view of the blueprint on its plane as a reference image, to scale: the top view on the ground (z = 0), the side view on the centre plane (y = 0), the front and rear views across (x = 0). The middle of the object is at x = 0 and y = 0, its lowest line at z = 0, its length along x. One step in History. Returns each image with its width in mm and its middle point.', inputSchema: { type: 'object', properties: { opacity: { type: 'number', minimum: 0, maximum: 1 }, locked: { type: 'boolean', description: 'locked views cannot be selected in the viewport; default true' } } } },
+    ]);
     add('commands', [
       { name: 'list_commands', description: 'Every command the palette (F) has: its id and name. Most act on the selection, so select first.', inputSchema: MCP_NO_ARGS },
       { name: 'run_command', description: 'Run a palette command by its id (see list_commands), as picking it in the palette does. Commands that open a tool leave it running for keep/discard.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
@@ -21697,6 +22080,7 @@ export async function mount(root, backend) {
     const d = describe({ bodies: current, curves: curveList, hidden: current.map(b => b.id).filter(id => !org.shows(id)), context: api.context(), toUser });
     for (const b of d.bodies) { b.faces?.forEach((f, n) => { f.face = n; }); if (Array.isArray(b.edges)) b.edges.forEach((e, n) => { e.edge = n; }); }
     d.outliner = organisation(org, mcpKnown());
+    if (blueprint.sheet) d.blueprint = bpReport();
     return d;
   }
   const mcpKnown = () => ({ bodies: current.map(b => b.id), curves: curveList.map(c => c.id) });
@@ -21797,6 +22181,10 @@ export async function mount(root, backend) {
     }
     if (name === 'export') return mcpExport(args);
     if (name === 'import') return mcpImport(args, before);
+    if (name.startsWith('blueprint_')) {
+      stepBy = 'MCP';
+      try { const r = await bpTool(name, args); return mcpResult(r.value, r.image); } finally { stepBy = null; }
+    }
     if (name === 'undo' || name === 'redo') { await doAction(name); return mcpResult(mcpSummary(before)); }
     if (name === 'select') { api.select(args.items ?? []); return mcpResult({ selection: api.context() }); }
     if (name === 'set_view') { setView(args.view, { animate: false }); return mcpResult({ view: args.view }); }
@@ -21896,7 +22284,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), scanSets: customScans().filter(sc => [...materials.values()].some(m => m.scan === sc.id)).map(({ imported, ...sc }) => sc), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), scanSets: customScans().filter(sc => [...materials.values()].some(m => m.scan === sc.id)).map(({ imported, ...sc }) => sc), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, ...(blueprint.sheet && { blueprint }), instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -21936,6 +22324,10 @@ export async function mount(root, backend) {
     textures.clear();
     images = (Array.isArray(st?.images) ? st.images : []).filter(m => !checkImage(m).length);
     nextImage = Math.max(Number.isInteger(st?.nextImage) ? st.nextImage : 1, ...images.map(m => m.id + 1));
+    blueprint = st?.blueprint && !checkBlueprint({ ...newBlueprint(), ...st.blueprint }).length ? { ...newBlueprint(), ...st.blueprint } : newBlueprint();
+    for (const [v, id] of Object.entries(blueprint.images)) if (!images.some(m => m.id === id)) delete blueprint.images[v];
+    bpPixels = null;
+    bpInferred = [];
     drawImages();
     savedPlanes = (Array.isArray(st?.planes) ? st.planes : []).filter(q => typeof q?.name === 'string' && [q.origin, q.normal].every(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)));
     drawSavedPlanes();
@@ -23062,6 +23454,18 @@ export async function mount(root, backend) {
   $('im-delete').onclick = () => cmd?.id === 'image' && cmd.remove();
   for (const b of $$('[data-inmode]')) b.onclick = () => (cmd?.id === 'instance' || cmd?.id === 'image') && cmd.mode(b.dataset.inmode);
   $('im-dup').onclick = () => cmd?.id === 'image' && cmd.duplicate();
+  $('bp-load').onclick = () => $('bp-file').click();
+  $('bp-file').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f && cmd?.id === 'blueprint') cmd.load(f); };
+  $('bp-find').onclick = async () => { if (cmd?.id !== 'blueprint') return; try { await bpFind(); cmd.sheet = true; } catch (e) { toast(say(e)); } bpShow(); };
+  $('bp-show').onclick = () => { if (cmd?.id === 'blueprint') { cmd.sheet = !cmd.sheet; bpShow(); } };
+  $('bp-place').onclick = () => cmd?.id === 'blueprint' && cmd.place();
+  $('bp-remove').onclick = () => { if (cmd?.id === 'blueprint') { bpRemove(); cmd.points = []; bpShow(); } };
+  for (const b of $$('[data-bpview]')) b.onclick = () => { if (cmd?.id === 'blueprint') { cmd.view = b.dataset.bpview; if (cmd.extent === 'points') cmd.extent = 'length'; cmd.sheet = true; bpShow(); } };
+  for (const b of $$('[data-bpext]')) b.onclick = () => { if (cmd?.id === 'blueprint') { cmd.extent = b.dataset.bpext; if (cmd.extent === 'points') { cmd.sheet = true; cmd.points = []; bpShow(); } else cmd.applyScale(); } };
+  $('bp-len').addEventListener('input', () => cmd?.id === 'blueprint' && cmd.applyScale());
+  $('bp-o').addEventListener('input', () => { const o = num('bp-o'); if (cmd?.id === 'blueprint' && o >= 0 && o <= 1) bpLook({ opacity: o }); });
+  $('bp-lock').onclick = () => { if (cmd?.id === 'blueprint') { bpLook({ locked: !blueprint.locked }); bpShow(); } };
+
   $('cc-extend').onclick = () => cmd?.id === 'cut-curve' && cmd.key('extend');
   $('cc-screen').onclick = () => cmd?.id === 'cut-curve' && cmd.key('screen');
   $('in-realize').onclick = () => cmd?.id === 'instance' && cmd.realize();
@@ -23114,6 +23518,18 @@ export async function mount(root, backend) {
   };
   $('vtitle-x').onclick = () => { if ($('vtitle').dataset.kind === 'plane') doAction('plane:world'); else setOrtho(false); };
   controls.addEventListener('change', viewTitle);
+  /** A large model (a car is 4.5 m long): the clip planes follow the distance to what the view turns about. Their ratio stays. */
+  function fitClip() {
+    const far = Math.max(4000, camera.position.distanceTo(controls.target) * 8);
+    if (Math.abs(persp.far - far) <= far * 0.05) return;
+    persp.far = far;
+    persp.near = far / 4000;
+    persp.updateProjectionMatrix();
+    ortho.near = -far;
+    ortho.far = far;
+    ortho.updateProjectionMatrix();
+  }
+  controls.addEventListener('change', fitClip);
   controls.addEventListener('change', zoomFacetsSoon);
   $('fov').value = prefs.navigation.fov; $('fov-value').textContent = `${prefs.navigation.fov}°`;
   $('fov').oninput = () => { prefs = setPref(prefs, 'navigation', 'fov', $('fov').value); keepPrefs('navigation'); $('fov-value').textContent = `${prefs.navigation.fov}°`; };

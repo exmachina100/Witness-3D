@@ -75,6 +75,7 @@ export const PURPOSE = {
     'select:open-curves': 'find gaps not closed',
     'select:closed-curves': 'find loops profiles regions',
     'export:turntable': 'spin video rotate record animation movie',
+    blueprint: 'drawing sheet views trace reference car plan scale orthographic three view',
 };
 
 const words = text => String(text).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 1);

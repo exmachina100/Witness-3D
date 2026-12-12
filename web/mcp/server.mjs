@@ -3,7 +3,7 @@
 // (stdio, the default), or run it with --http and give the client its URL. See docs/mcp.md, and
 // Preferences › MCP in the app for ready-made config.
 //
-//   node web/mcp/server.mjs [--port 8982] [--tools model,labs,files,view,commands] [--no-app]
+//   node web/mcp/server.mjs [--port 8982] [--tools model,labs,files,view,commands,blueprint] [--no-app]
 //   node web/mcp/server.mjs --http [--port 8982] [--token <secret>]
 //
 // The app link listens on 127.0.0.1:<port>; with Preferences › MCP on, the running app connects to

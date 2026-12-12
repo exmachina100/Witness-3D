@@ -51,3 +51,10 @@ The Ask box can group, rename, hide, show and lock bodies and curves (`organize`
 file of bodies (`export`: STEP, IGES, STL, OBJ, 3MF, GLB). Each action is one `AI · …` step in
 History. For two or more actions in one request ("group the screws, hide the cover, export the
 base as STEP") the model sends them as one job.
+
+## Blueprint
+
+With a sheet loaded in the Blueprint panel, the model sees the blueprint in the model description
+and can call `blueprint_views`, `blueprint_scale` and `blueprint_place`. The app measures the
+drawing, so a model that cannot read pictures can still set the scale from a size that the user
+says. See [blueprint.md](blueprint.md).
