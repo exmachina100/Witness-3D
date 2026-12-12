@@ -252,6 +252,8 @@ export function sentenceCase(text, key = false) {
         end = at + word.length;
         // A file name or a dotted code reads as a word (UNTITLED.W3D → Untitled.w3d, SYS.1 → Sys.1).
         const dotted = word.includes('.') && /\p{L}{2}/u.test(word);
+        // An acronym at the end of a sentence ("NO GPU.") keeps its capitals.
+        if (ACRONYMS.has(word.replace(/\.+$/, ''))) return word;
         if (!dotted && (ACRONYMS.has(word) || /\p{N}/u.test(word) || word.length === 1 && word !== 'A')) return word;
         if (NAMES.has(word)) return NAMES.get(word);
         if (word === 'MS' || word === 'MM' || word === 'CM') return word.toLowerCase();

@@ -23,6 +23,7 @@ import { HDR_ACCEPT, loadEnvironmentImage } from '../src/app/hdrImage.js';
 import { mountInstruments } from './instruments.js';
 import { mountActions, setAction } from './studio-buttons.js';
 import { dressStudioPanels } from './studio-panels.js';
+import { GL_OPTIONS } from '../src/app/gpu.js';
 import { kelvinToHex, sunPosition } from './instrument-math.js';
 
 const $=id=>document.getElementById(id);
@@ -31,7 +32,7 @@ mountActions();
 dressStudioPanels();
 try {
   const canvas = document.querySelector('#view');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer:true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer:true, ...GL_OPTIONS });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;

@@ -127,6 +127,7 @@ import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
 import { KEY_DEFAULTS, SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
 import { dressFields, dressRange, layoutRenderPanel } from './renderPanel.js';
+import { GL_OPTIONS, gpuName, shortGpuName, softwareGpu } from './gpu.js';
 import { WebGPURendered } from './webgpuRender.js';
 import { mountInstruments } from './studio/instruments.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
@@ -3174,8 +3175,10 @@ export async function mount(root, backend) {
   // Without WebGL there is no 3D view: say so on the loading screen rather than hang on it.
   const NO_GL = '3D VIEW UNAVAILABLE: THE BROWSER COULD NOT START WEBGL. ITS GPU PROCESS IS OFF OR CRASHED, OFTEN WHEN DRIVE C: IS FULL. FREE SOME SPACE, CHECK HARDWARE ACCELERATION IS ON, THEN RESTART THE BROWSER OR APP.';
   let renderer;
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); }
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, ...GL_OPTIONS }); }
   catch (e) { $('loading').textContent = NO_GL; throw e; }
+  // The GPU the view draws on (Preferences > Performance shows it).
+  const gpu = gpuName(renderer.getContext());
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   // The GPU process can also go away later; the browser restores the context when it comes back.
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); $('loading').textContent = NO_GL; $('loading').hidden = false; });
@@ -21383,6 +21386,12 @@ export async function mount(root, backend) {
     col.needsUpdate = true;
   }
   let prefsTab = 'navigation';
+  // Preferences > Performance: the GPU the 3D view uses. A CPU renderer gets a warning.
+  function gpuRowHtml() {
+    const soft = softwareGpu(gpu);
+    const note = soft ? 'NO GPU. THE VIEW DRAWS ON THE CPU AND IS SLOW. TURN ON HARDWARE ACCELERATION, THEN RESTART.' : '';
+    return `<div class="pf-row pf-gpu${soft ? ' warn' : ''}" data-id="pf-gpu" title="${attr(gpu || 'Unknown')}"><span>GPU${note ? `<small>${note}</small>` : ''}</span><output>${escHtml(shortGpuName(gpu) || 'UNKNOWN')}</output></div>`;
+  }
   async function openPrefs() {
     closePMenu();
     if (backend.networkPrefs) {
@@ -21405,7 +21414,7 @@ export async function mount(root, backend) {
     el.innerHTML = `<div class="pf-head"><span>PREFERENCES</span><button data-id="prefs-reset" title="Put every setting back to its default">RESET</button><button data-id="prefs-close" title="Close (Esc)" aria-label="Close">${icon('close')}</button></div>`
       + `<div class="pf-body"><nav class="pf-tabs" role="tablist" aria-orientation="vertical">`
       + Object.keys(PREF_FIELDS).map(s => `<button role="tab" data-pftab="${s}" aria-selected="${s === tab}" title="${PREF_SECTIONS[s].charAt(0) + PREF_SECTIONS[s].slice(1).toLowerCase()} settings">${PREF_SECTIONS[s]}</button>`).join('')
-      + `</nav>` + Object.entries(PREF_FIELDS).map(([s, fs]) => `<section class="pf-page" role="tabpanel" data-pfpage="${s}"${s === tab ? '' : ' hidden'}><div class="pf-title">${PREF_SECTIONS[s]}</div>` + fs.map(f => field(s, f)).join('') + (s === 'mcp' ? mcpPageHtml() : '') + '</section>').join('')
+      + `</nav>` + Object.entries(PREF_FIELDS).map(([s, fs]) => `<section class="pf-page" role="tabpanel" data-pfpage="${s}"${s === tab ? '' : ' hidden'}><div class="pf-title">${PREF_SECTIONS[s]}</div>` + fs.map(f => field(s, f)).join('') + (s === 'mcp' ? mcpPageHtml() : '') + (s === 'performance' ? gpuRowHtml() : '') + '</section>').join('')
       + `</div>`;
     for (const b of el.querySelectorAll('[data-pftab]')) b.onclick = () => {
       prefsTab = b.dataset.pftab;
@@ -24348,6 +24357,8 @@ export async function mount(root, backend) {
   }
 
   const api = {
+    // The GPU the 3D view draws on, as the browser names it.
+    gpu: () => gpu,
     // Blender Outbox uploads, as the desktop bridge hands them over (tests drive it here).
     receiveOutbox,
     /** A blueprint tool as the MCP server and the Ask box call it (tests and scripts): { value, image }. */

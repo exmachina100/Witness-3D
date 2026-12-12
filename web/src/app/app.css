@@ -590,6 +590,9 @@ html[data-layout="focus"] .pmenu .pm-preview img { border-radius: 8px; }
 .prefs .pf-row:hover { background: var(--hover); }
 .prefs .pf-row.off { color: var(--dim); cursor: default; }
 .prefs .pf-row small { display: block; color: var(--muted); font-size: 9px; }
+.prefs .pf-gpu { cursor: default; }
+.prefs .pf-gpu output { font-family: var(--font-data, monospace); font-size: 10px; text-align: right; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prefs .pf-gpu.warn small, .prefs .pf-gpu.warn output { color: var(--warn, #e0a030); }
 .prefs input[type=number] { width: 72px; background: transparent; color: var(--ink); border: 0; border-bottom: 1px solid var(--rule); font: inherit; text-align: right; }
 .prefs input[type=color] { width: 36px; height: 18px; padding: 0; border: 1px solid var(--rule); background: none; cursor: pointer; }
 .prefs input[type=checkbox] { accent-color: var(--accent); }

@@ -12,6 +12,7 @@ import { frameObject } from '../frame.js';
 import { bodyPicking } from '../studio-pick.js';
 import { mountActions } from '../studio-buttons.js';
 import { dressStudioPanels } from '../studio-panels.js';
+import { GL_OPTIONS } from '../../src/app/gpu.js';
 mountActions();
 dressStudioPanels();
 import { fillBackgroundSelect, fillPresetSelect, gradientTexture, lightingScene, presetId } from '../../src/app/lighting.js';
@@ -43,7 +44,7 @@ async function backend(gpu) {
   }
   const THREE = await import('three');
   const { WebGLPathTracer } = await import('three-gpu-pathtracer/src/core/WebGLPathTracer.js');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true, ...GL_OPTIONS });
   const tracer = new WebGLPathTracer(renderer);
   tracer.tiles.set(2, 2);
   tracer.minSamples = 1;

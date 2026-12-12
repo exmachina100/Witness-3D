@@ -4,6 +4,7 @@
 // mode; each picture is cached by the material's values.
 import { scanGain, scanOf } from './scans.js';
 import * as THREE from 'three';
+import { GL_OPTIONS } from './gpu.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { procKind, procPixels } from './materialTextures.js';
 
@@ -20,7 +21,7 @@ export function swatchKey(m) {
 function setup() {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = SIZE;
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true, ...GL_OPTIONS });
     renderer.setSize(SIZE, SIZE, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // Exposure matched to Studio's calibration: the measured 18% grey card (GREY CARD preset) reads
