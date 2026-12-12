@@ -103,6 +103,41 @@ corner (side; by hand 11.7 mm).
 
 In the Ask box, `outline_deviation` answers the model, which then says the numbers.
 
+## Building (stage 4)
+
+Three tools make sheets from the traced curves and keep the place in a long job. They are in the
+same `blueprint` group; they need no blueprint, so they work on any curves.
+
+| Tool | What it does |
+| --- | --- |
+| `sections` | Flat cuts through curves: where each curve crosses `x`, `y` or `z` = a value (mm). Give `at` (values) or `count` (equal steps in the part all the curves reach). `draw: true` draws one curve through the points of each cut, in the order of the curves given. One step in History. |
+| `network_surface` | One sheet through curves that cross as a grid: `u` and `v`, 2 curve ids or more each. Each U curve must cross each V curve within `gap` mm (default 1). The answer has the body id and the largest gap found. One step in History. |
+| `job_state` | A small record of the job, kept in the file: with no arguments it reads; `state` (an object, 16,000 characters at most) replaces it; `clear: true` removes it. `describe_model` shows it as `job`. |
+
+The surface is `web/src/networkSurface.js` (tested in `web/test/networkSurface.test.js`): the
+surface through the U curves, plus the surface through the V curves, less the surface through
+their crossing points, each carried across by a natural cubic spline. A grid of its points becomes
+one bicubic B-spline sheet. The sheet runs between the first and the last curve each way. Two sheets
+that use the same curve as their outer curve meet on it. A curve cannot be on both lists. The order
+and the direction of the curves do not matter.
+
+Seams between sheets are checked and repaired with the LABS tools `seam_check` and `seam_solve`
+(group `labs`).
+
+Check through the MCP server on the test car (4500 mm long, 4 mm for each pixel): centre and edge
+lines of the bonnet and the roof traced in the side and top views, six 3D curves, five section
+curves, three sheets (bonnet, roof front, roof rear).
+
+- The two roof sheets share the section at the top of the roof: gap 0 mm, angle 0.52° as built.
+  After `seam_solve` G1: gap 0.0003 mm, angle 0.0019° (targets: 0.01 mm, 0.05°).
+- The bonnet and the roof front share the section at the foot of the screen: gap 0 mm, angle 38°.
+  That is the corner the drawing shows there, so it stays G0.
+- The traced centre and edge curves read 0 to 0.06 mm from the drawing in the side view.
+- A U curve that does not cross a V curve gives an error with the distance in mm.
+
+In the Ask box, `network_surface` and `sections` (it draws the section curves) are steps the model
+can call, alone or in a recipe.
+
 ## How the views are found
 
 `web/src/app/blueprint.js` (no drawing code, tested in `web/test/blueprint.test.js`):

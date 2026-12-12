@@ -98,6 +98,7 @@ import { nearestEdgePair } from '../nearEdges.js';
 import { ALIGN_CONTINUITY, alignAnalysis, alignRequest, readEdgeFaces, sideOf, sidePoint, skewFrames, targetFace } from '../alignSurface.js';
 import { PROJECT_CONTINUITY, projectAlignRequest } from '../projectAlign.js';
 import { constrainedSurface, splineSheetData } from '../constrainedSurface.js';
+import { cutPolylines, networkSurface } from '../networkSurface.js';
 import { parseObj, polySplines } from '../meshPatches.js';
 import { groupOrder, outboxRequest, polyhedronData } from './outbox.js';
 import { fbxMeshes, fbxUnitMm, read3mf, readStl } from '../meshImport.js';
@@ -6492,6 +6493,75 @@ export async function mount(root, backend) {
     const us = pts.map(toUser), box = [0, 1, 2].map(i => [Math.min(...us.map(q => q[i])), Math.max(...us.map(q => q[i]))].map(v => Math.round(v * 100) / 100));
     return { curve: made[0], from: ids, points: n, x_mm: box[0], y_mm: box[1], z_mm: box[2] };
   }
+  let aiJob = null;   // job_state: { state, saved }
+  /** A curve as a polyline of model points (a closed curve ends where it starts). */
+  function bpCurvePoly(id) {
+    const c = curveById(id);
+    if (!c) throw new Error(`there is no curve ${id}`);
+    const f = curveFrame(c), pts = curve2d(c).map(q => lift(f, q).toArray());
+    if (isClosed(c)) pts.push(pts[0]);
+    return pts;
+  }
+  const bpIds = (v, name, least = 1) => {
+    if (!Array.isArray(v) || v.length < least || !v.every(Number.isInteger)) throw new Error(`${name} must be ${least} curve id${least > 1 ? 's' : ''} or more`);
+    if (new Set(v).size !== v.length) throw new Error(`${name} has the same curve two times`);
+    return v;
+  };
+  const mm3 = q => q.map(v => Math.round(v * 1000) / 1000);
+  /** sections: where curves cross flat cuts (x, y or z = a value, user axes), and, with draw, a curve through the points of each cut. */
+  async function bpSections(args = {}) {
+    const ids = bpIds(args.curves, 'curves'), axis = String(args.axis ?? 'x').toLowerCase();
+    if (!['x', 'y', 'z'].includes(axis)) throw new Error('axis must be x, y or z');
+    // User x, y, z are model x, -z, y.
+    const k = { x: 0, y: 2, z: 1 }[axis], sign = axis === 'y' ? -1 : 1;
+    const polys = ids.map(bpCurvePoly);
+    let at = args.at;
+    if (at === undefined) {
+      const n = Number.isInteger(args.count) ? args.count : 5;
+      if (n < 1 || n > 50) throw new Error('count must be 1 to 50');
+      // Between the ends that all the curves reach.
+      const lo = Math.max(...polys.map(q => Math.min(...q.map(v => v[k] * sign)))), hi = Math.min(...polys.map(q => Math.max(...q.map(v => v[k] * sign))));
+      if (!(hi > lo)) throw new Error(`the curves have no part of ${axis} that all of them reach; give at`);
+      at = Array.from({ length: n }, (_, i) => lo + (hi - lo) * (i + 1) / (n + 1));
+    } else if (!Array.isArray(at) || !at.length || at.length > 50 || !at.every(Number.isFinite)) throw new Error('at must be 1 to 50 numbers in mm');
+    const cuts = cutPolylines(polys, k, at.map(v => v * sign), 1e-3).map((c, i) => ({ at: Math.round(at[i] * 1000) / 1000, points: c.points.map(q => ({ curve: ids[q.curve], point: mm3(toUser(q.point)) })) }));
+    if (args.draw) {
+      if (!backend.addCurves) throw new Error('drawing is not in this build yet');
+      const list = [], of = [];
+      cuts.forEach((c, i) => { if (c.points.length > 1) { list.push(mcpCurve({ kind: c.points.length > 2 ? 'spline' : 'line', points: c.points.map(q => q.point) }).curve); of.push(i); } });
+      if (!list.length) throw new Error('no cut meets two curves or more; there is nothing to draw');
+      const { ids: made } = await backend.addCurves(list);
+      record(`SECTIONS ${axis.toUpperCase()} ×${made.length}`, made[0], curveLabel(made[0]));
+      await curvesChanged(made);
+      of.forEach((i, n) => { cuts[i].curve = made[n]; });
+    }
+    return { axis, sections: cuts };
+  }
+  /** network_surface: one sheet through curves that cross as a grid (U curves and V curves). Returns the new body. */
+  async function bpNetwork(args = {}) {
+    const u = bpIds(args.u, 'u', 2), v = bpIds(args.v, 'v', 2);
+    if (u.some(id => v.includes(id))) throw new Error('a curve cannot be a U curve and a V curve');
+    const gap = args.gap === undefined ? 1 : args.gap;
+    if (!(Number.isFinite(gap) && gap > 0)) throw new Error('gap must be a number of mm above 0');
+    if (!backend.commitSplineSheet) throw new Error('spline sheets are not in this build yet');
+    const surf = networkSurface(u.map(bpCurvePoly), v.map(bpCurvePoly), { gap });
+    const { ids, scene: list } = await backend.commitSplineSheet({ data: splineSheetData(surf), more: [] });
+    await showScene(list);
+    record(`NETWORK SURFACE ${u.length}×${v.length}`, ids[0]);
+    return { body: ids[0], u: surf.order.u.map(i => u[i]), v: surf.order.v.map(j => v[j]), largest_gap_between_curves_mm: Math.round(surf.gap * 1e4) / 1e4, note: 'the sheet goes through the curves; where two curves did not meet, it goes through the middle' };
+  }
+  /** job_state: a small record of a long job, kept in the file, so a client that starts again knows where the job is. */
+  function bpJobState(args = {}) {
+    if (args.clear) aiJob = null;
+    else if (args.state !== undefined) {
+      if (!args.state || typeof args.state !== 'object' || Array.isArray(args.state)) throw new Error('state must be an object');
+      const text = JSON.stringify(args.state);
+      if (text.length > 16000) throw new Error(`state is too large: ${text.length} characters, the most is 16000`);
+      aiJob = { state: JSON.parse(text), saved: new Date().toISOString() };
+    }
+    if (args.clear || args.state !== undefined) backupDue = unsaved = true;
+    return aiJob ? { ...aiJob } : { state: null };
+  }
   /** The shown bodies (or `ids`) and curves as one view sees them, in sheet pixels: triangles of each body and a polyline for each curve. */
   async function bpProjected(view, { bodies, curves } = {}) {
     const ids = (bodies?.length ? bodies : current.map(b => b.id).filter(id => org.shows(id)));
@@ -6633,6 +6703,9 @@ export async function mount(root, backend) {
     else if (name === 'overlay_shot') return bpOverlay(args);
     else if (name === 'trace_curve') return { value: await bpTrace(args), image: null };
     else if (name === 'curve_from_views') return { value: await bpFromViews(args), image: null };
+    else if (name === 'sections') return { value: await bpSections(args), image: null };
+    else if (name === 'network_surface') return { value: await bpNetwork(args), image: null };
+    else if (name === 'job_state') return { value: bpJobState(args), image: null };
     else if (name === 'blueprint_scale') bpSetScale(args);
     else if (name === 'blueprint_place') {
       if (args.opacity !== undefined || args.locked !== undefined) bpLook(args);
@@ -21960,7 +22033,7 @@ export async function mount(root, backend) {
   const ASK_READ_TOOLS = [{ name: 'measure', description: `${MEASURE_DESCRIPTION} With no items, it measures the selection.`, input_schema: MEASURE_SCHEMA }, { name: 'recipe', description: RECIPE_DESCRIPTION, input_schema: RECIPE_SCHEMA },
     { name: 'organize', description: ORGANIZE_DESCRIPTION, input_schema: ORGANIZE_SCHEMA },
     { name: 'export', description: `Give the user a file of bodies. format is one of ${EXPORT_FORMATS.join(', ')}. Without bodies, every shown body goes in one file.`, input_schema: { type: 'object', properties: { format: { type: 'string', enum: EXPORT_FORMATS }, bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids' }, name: { type: 'string', description: 'file name without the extension' } }, required: ['format'] } }];
-  const BP_TRACE_TOOLS = ['trace_assist', 'trace_curve', 'curve_from_views', 'overlay_shot', 'outline_deviation'];
+  const BP_TRACE_TOOLS = ['trace_assist', 'trace_curve', 'curve_from_views', 'overlay_shot', 'outline_deviation', 'sections', 'network_surface', 'job_state'];
   const ASK_BLUEPRINT = [
     { name: 'blueprint_views', description: 'The blueprint in the Blueprint panel (the user loads the sheet there). find: true makes the app find the views on the sheet again. views sets rectangles in sheet pixels: { top|side|front|rear: [x, y, width, height] or null }.', input_schema: { type: 'object', properties: { find: { type: 'boolean' }, views: { type: 'object' } } } },
     { name: 'blueprint_scale', description: 'Set the scale of the blueprint from one real size in mm that the user gives: extent is length, width or height of the whole object (the app measures the drawing), or give two sheet points from and to in pixels.', input_schema: { type: 'object', properties: { length: { type: 'number', description: 'the real size in mm' }, extent: { type: 'string', enum: EXTENTS }, view: { type: 'string', enum: BP_VIEWS }, from: { type: 'array', items: { type: 'number' } }, to: { type: 'array', items: { type: 'number' } } }, required: ['length'] } },
@@ -21973,8 +22046,10 @@ export async function mount(root, backend) {
     { name: 'curve_from_views', description: 'Make one 3D curve from the same line drawn in two views: two flat curve ids on planes that cross. keep: false deletes the two flat curves.', input_schema: { type: 'object', properties: { curves: { type: 'array', items: { type: 'integer' } }, points: { type: 'integer' }, keep: { type: 'boolean' } }, required: ['curves'] } },
   ];
   ASK_TRACE.push({ name: 'outline_deviation', description: 'Measure, in one view of the blueprint, how far the bodies and curves are from the drawing, in mm (largest, mean, where). Answer the user with the numbers.', input_schema: { type: 'object', properties: { view: { type: 'string', enum: BP_VIEWS }, bodies: { type: 'array', items: { type: 'integer' } }, curves: { type: 'array', items: { type: 'integer' } }, tolerance: { type: 'number' } }, required: ['view'] } });
+  ASK_TRACE.push({ name: 'sections', description: 'Read where curves cross flat cuts: axis x, y or z, at values in mm (or count, for cuts at equal steps). draw: true draws a curve through the points of each cut, in the order of the curves given.', input_schema: { type: 'object', properties: { curves: { type: 'array', items: { type: 'integer' } }, axis: { type: 'string', enum: ['x', 'y', 'z'] }, at: { type: 'array', items: { type: 'number' } }, count: { type: 'integer' }, draw: { type: 'boolean' } }, required: ['curves', 'axis'] } },
+    { name: 'network_surface', description: 'Make one sheet through curves that cross as a grid: u and v are lists of curve ids, 2 or more each; each U curve must cross each V curve. gap is the most two curves can be apart where they cross, in mm (default 1).', input_schema: { type: 'object', properties: { u: { type: 'array', items: { type: 'integer' } }, v: { type: 'array', items: { type: 'integer' } }, gap: { type: 'number' } }, required: ['u', 'v'] } });
   ASK_READ_TOOLS.push(...ASK_BLUEPRINT, ...ASK_TRACE);
-  const ASK_ACTIONS = ['organize', 'export', ...ASK_BLUEPRINT.map(t => t.name), 'trace_curve', 'curve_from_views'];
+  const ASK_ACTIONS = ['organize', 'export', ...ASK_BLUEPRINT.map(t => t.name), 'trace_curve', 'curve_from_views', 'sections', 'network_surface'];
   /** An action of the Ask box that is not a command with a preview: done now, one AI · step in History. Returns a line for the user. */
   async function askAction(name, args = {}) {
     stepBy = 'AI';
@@ -21985,6 +22060,11 @@ export async function mount(root, backend) {
       }
       if (name === 'trace_curve') { const r = (await bpTool(name, args)).value; return `Curve ${r.curve} is on the ${r.view} view.`; }
       if (name === 'curve_from_views') { const r = (await bpTool(name, args)).value; return `Curve ${r.curve} is the 3D curve from curves ${r.from.join(' and ')}.`; }
+      if (name === 'network_surface') { const r = (await bpTool(name, args)).value; return `Sheet ${r.body} goes through ${r.u.length} U curves and ${r.v.length} V curves. The largest gap between two curves was ${r.largest_gap_between_curves_mm} mm.`; }
+      if (name === 'sections') {
+        const r = (await bpTool(name, { ...args, draw: true })).value, made = r.sections.filter(c => c.curve !== undefined);
+        return `${made.length} section curve${made.length === 1 ? '' : 's'}: ${made.map(c => `curve ${c.curve} at ${r.axis} = ${c.at} mm`).join(', ')}.`;
+      }
       if (name === 'organize') {
         orgOp(String(args.action).toUpperCase(), () => organize(org, args, mcpKnown()));
         organised();
@@ -22285,6 +22365,9 @@ export async function mount(root, backend) {
       { name: 'curve_from_views', description: 'Make one 3D curve from the same line drawn in two views: two flat curves (ids from trace_curve, or curves the user drew) on planes that cross, for example the roof edge in the side view (gives x and z) and in the top view (gives x and y). One step in History. Returns the new curve id and its box in mm. keep: false deletes the two flat curves.', inputSchema: { type: 'object', properties: { curves: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2 }, points: { type: 'integer', minimum: 4, maximum: 64, description: 'points of the 3D spline, default 16' }, keep: { type: 'boolean' } }, required: ['curves'] } },
       { name: 'overlay_shot', description: 'A picture of one view of the blueprint with the model over it, to the same scale: bodies filled orange (see-through), curves blue. Use it to see where the model and the drawing differ.', inputSchema: { type: 'object', properties: { view: { type: 'string', enum: BP_VIEWS }, bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids; default every shown body' }, curves: { type: 'array', items: { type: 'integer' }, description: 'curve ids; default every curve' }, size: { type: 'integer', minimum: 256, maximum: 2048 } }, required: ['view'] } },
       { name: 'outline_deviation', description: 'Measure, in one view, how far the model is from the blueprint drawing, in mm. Bodies: their outline against the outline of the drawing, both ways (largest, mean, the part within tolerance, and where the largest is as a sheet pixel and a model point). Curves: each curve against the nearest drawn line. pixel_mm is the size of one measured pixel: a value below it is as good as the picture allows. Call it for each view after each change.', inputSchema: { type: 'object', properties: { view: { type: 'string', enum: BP_VIEWS }, bodies: { type: 'array', items: { type: 'integer' } }, curves: { type: 'array', items: { type: 'integer' } }, tolerance: { type: 'number', description: 'mm; default 2 pixels of the sheet' } }, required: ['view'] } },
+      { name: 'sections', description: 'Flat cuts through curves: where each curve crosses the plane axis = value (x along the length, y across, z up; mm). Give at (values) or count (cuts at equal steps in the part that all the curves reach). Returns the points of each cut with the curve each is on. draw: true also draws one curve through the points of each cut, in the order of the curves given (2 points: a line), as one step in History: use these as the curves across for network_surface.', inputSchema: { type: 'object', properties: { curves: { type: 'array', items: { type: 'integer' }, description: 'curve ids, in the order the section curve must go through them' }, axis: { type: 'string', enum: ['x', 'y', 'z'] }, at: { type: 'array', items: { type: 'number' }, description: 'mm' }, count: { type: 'integer', minimum: 1, maximum: 50 }, draw: { type: 'boolean' } }, required: ['curves', 'axis'] } },
+      { name: 'network_surface', description: 'One sheet through a network of curves: u and v are curve ids, 2 or more each, and each U curve must cross each V curve (a grid). The sheet goes between the first and the last curve each way, and through every curve. gap is the most two curves can be apart where they cross, in mm (default 1); the answer has the largest gap found. One step in History. Returns the body id. Check it with outline_deviation, and check and repair seams between sheets with seam_check and seam_solve.', inputSchema: { type: 'object', properties: { u: { type: 'array', items: { type: 'integer' }, minItems: 2 }, v: { type: 'array', items: { type: 'integer' }, minItems: 2 }, gap: { type: 'number', description: 'mm, default 1' } }, required: ['u', 'v'] } },
+      { name: 'job_state', description: 'A small record of a long job, kept in the file (for example the stage, the curve ids by name, the numbers measured). With no arguments it returns the record. state: an object (JSON, 16000 characters at most) replaces it. clear: true removes it. Save it after each stage, and read it first when you start again.', inputSchema: { type: 'object', properties: { state: { type: 'object' }, clear: { type: 'boolean' } } } },
     ]);
     add('commands', [
       { name: 'list_commands', description: 'Every command the palette (F) has: its id and name. Most act on the selection, so select first.', inputSchema: MCP_NO_ARGS },
@@ -22300,6 +22383,7 @@ export async function mount(root, backend) {
     for (const b of d.bodies) { b.faces?.forEach((f, n) => { f.face = n; }); if (Array.isArray(b.edges)) b.edges.forEach((e, n) => { e.edge = n; }); }
     d.outliner = organisation(org, mcpKnown());
     if (blueprint.sheet) d.blueprint = bpReport();
+    if (aiJob) d.job = aiJob;
     return d;
   }
   const mcpKnown = () => ({ bodies: current.map(b => b.id), curves: curveList.map(c => c.id) });
@@ -22503,7 +22587,7 @@ export async function mount(root, backend) {
     if (!backend.setAppState) return;
     let preview = null;
     try { preview = previewPng(); } catch { preview = null; }
-    await backend.setAppState({ organise: org.toJSON(), scanSets: customScans().filter(sc => [...materials.values()].some(m => m.scan === sc.id)).map(({ imported, ...sc }) => sc), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, ...(blueprint.sheet && { blueprint }), instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), ...(preview && { preview }) });
+    await backend.setAppState({ organise: org.toJSON(), scanSets: customScans().filter(sc => [...materials.values()].some(m => m.scan === sc.id)).map(({ imported, ...sc }) => sc), materials: [...materials.values()], materialOf: [...materialOf], nextMaterial, images, nextImage, ...(blueprint.sheet && { blueprint }), ...(aiJob && { job: aiJob }), instances: instances.filter(masterOf), nextInstance, planes: savedPlanes, cameras: savedCameras, cages: [...cages].filter(([id]) => bodyOf(id)).map(([id, k]) => ({ id, ...k })), decals, nextDecal, measures, nextMeasure, links: links.toJSON(), ...(preview && { preview }) });
   }
   /**
    * The view as a small PNG (at most `size` px), saved at the top of the file for Explorer's
@@ -22543,6 +22627,7 @@ export async function mount(root, backend) {
     textures.clear();
     images = (Array.isArray(st?.images) ? st.images : []).filter(m => !checkImage(m).length);
     nextImage = Math.max(Number.isInteger(st?.nextImage) ? st.nextImage : 1, ...images.map(m => m.id + 1));
+    aiJob = st?.job && typeof st.job === 'object' && st.job.state ? { state: st.job.state, saved: st.job.saved } : null;
     blueprint = st?.blueprint && !checkBlueprint({ ...newBlueprint(), ...st.blueprint }).length ? { ...newBlueprint(), ...st.blueprint } : newBlueprint();
     for (const [v, id] of Object.entries(blueprint.images)) if (!images.some(m => m.id === id)) delete blueprint.images[v];
     bpPixels = null;
