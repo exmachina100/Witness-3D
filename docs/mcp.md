@@ -59,6 +59,13 @@ live preview in the app and the call waits until the user presses Enter (keep) o
   Arguments as read: edges = [3]: the edges to act on…; radius = 3: NOT USED…; fillet takes: edges,
   distance, angle`. A wrong `run_command` id gets the nearest command ids back.
 
+## Blueprint (2026-12-12)
+
+With the app attached, `blueprint_load`, `blueprint_views`, `blueprint_scale` and `blueprint_place`
+set up a sheet of views (top, side, front, rear) to scale and stand the views on their planes as
+reference images. The app finds the views and measures them. See [blueprint.md](blueprint.md).
+Switch the group off with `--tools` (leave out `blueprint`) or in Preferences › MCP.
+
 ## Clients
 
 Preferences › MCP shows these with your own path (Server script path), port and tool groups, each with

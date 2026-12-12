@@ -790,7 +790,12 @@ export class LocalBackend {
     mirrorCut({ bodies, origin, normal }) {
         if (!bodies?.length) throw new Error('select a solid first');
         if (bodies.some(id => !this.shapes.has(id))) throw new Error('that body no longer exists');
-        return bodies.map(id => { const half = this.halfBehind(this.shapes.get(id), origin, normal); return [id, half, mirror(half.shape, origin, normal)]; });
+        return bodies.map(id => {
+            const half = this.halfBehind(this.shapes.get(id), origin, normal), o = oc();
+            // A body that is all in front of the plane has no half to keep: say so, do not make it empty.
+            if (!new o.TopExp_Explorer(half.shape, o.TopAbs_ShapeEnum.TopAbs_FACE, o.TopAbs_ShapeEnum.TopAbs_SHAPE).More()) throw new Error('the body is all on the side that Cut removes; set Cut off or use the other direction');
+            return [id, half, mirror(half.shape, origin, normal)];
+        });
     }
     previewMirror(req) {
         return this.latest(async () => req.cut ? this.mirrorCut(req).flatMap(([, h, c]) => [this.body(0, h.shape), this.body(0, c)]) : this.mirrorCopies(req).flatMap(([, cs]) => cs.map(c => this.body(0, c))));

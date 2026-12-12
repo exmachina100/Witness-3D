@@ -28,7 +28,7 @@ export const SERVER_INFO = { name: 'witness-3d', version: '0.3.0' };
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 /** Tool groups, as Preferences › MCP and `--tools` name them. */
-export const GROUPS = ['model', 'labs', 'files', 'view', 'commands'];
+export const GROUPS = ['model', 'labs', 'files', 'view', 'commands', 'blueprint'];
 
 const describeTool = MODEL_TOOLS.find(t => t.name === 'describe_model');
 const fileTools = FILE_TOOLS.map(t => t.name !== 'open_step' ? t : {
@@ -218,6 +218,11 @@ export function createWitnessMcp({ backend = null, link = null, groups = GROUPS,
                         const path = resolve(String(args.path ?? ''));
                         const data = await readFile(path);
                         return ok(id, await link.call(name, { path, name: basename(path), data: data.toString('base64') }));
+                    }
+                    if (name === 'blueprint_load') {
+                        const path = resolve(String(args.path ?? ''));
+                        const data = await readFile(path);
+                        return ok(id, await link.call(name, { name: basename(path), data: data.toString('base64') }));
                     }
                     if (name === 'export') {
                         const path = resolve(String(args.path ?? ''));
