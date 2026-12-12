@@ -123,6 +123,7 @@ import { formatLength, fromUnit, parseAngle, parseLength, showLength, showMass, 
 import { MATCAPS, matcapById, matcapDataUrl } from './matcaps.js';
 import { fitThroughGuides } from '../profileGuides.js';
 import { KEY_DEFAULTS, SHADING_MODES, ViewportRender, setShading, shadingOf } from './viewportRender.js';
+import { layoutRenderPanel } from './renderPanel.js';
 import { WebGPURendered } from './webgpuRender.js';
 import { mountInstruments } from './studio/instruments.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
@@ -1737,6 +1738,8 @@ function renderControls(q) {
   out.setAttribute('aria-label', 'Image and Studio');
   out.append(...['save-image', 'studio-snapshot', 'open-studio'].map(id => q(`[data-id="${id}"]`)).filter(Boolean));
   options.after(out);
+  // Looks, sections and scrub fields in place of the slider list (renderPanel.js).
+  layoutRenderPanel(options, { store: globalThis.localStorage ?? null });
 }
 
 /**
