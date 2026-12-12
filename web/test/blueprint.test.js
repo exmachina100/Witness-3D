@@ -188,3 +188,46 @@ test('a wheel arch that doubles back in the side view reads its width from the t
     const out = combineViews(arch, side, line, top, 15);
     for (const p of out) { assert.ok(Math.abs(p[2] + 900) < 1e-6); assert.ok(Math.abs(Math.hypot(p[0], p[1]) - 350) < 1.5); }
 });
+
+// --- checking ---
+import { deviation, distanceMap, edgeOf, outerEdge } from '../src/app/blueprint.js';
+
+test('the distance map is exact', () => {
+    const w = 40, h = 30, m = new Uint8Array(w * h);
+    m[10 * w + 5] = 1; m[20 * w + 30] = 1;
+    const d = distanceMap(m, w, h);
+    for (const [x, y] of [[5, 10], [0, 0], [39, 29], [17, 15], [30, 5]]) {
+        const want = Math.min(Math.hypot(x - 5, y - 10), Math.hypot(x - 30, y - 20));
+        assert.ok(Math.abs(d[y * w + x] - want) < 1e-4, `${x},${y}: ${d[y * w + x]} against ${want}`);
+    }
+    assert.equal(distanceMap(new Uint8Array(12), 4, 3)[0], Infinity);
+});
+
+test('the outline of a drawing leaves out the lines inside it', () => {
+    const w = 60, h = 40, m = new Uint8Array(w * h);
+    const boxLine = (x, y, bw, bh) => { for (let i = x; i < x + bw; i++) { m[y * w + i] = 1; m[(y + bh - 1) * w + i] = 1; } for (let j = y; j < y + bh; j++) { m[j * w + x] = 1; m[j * w + x + bw - 1] = 1; } };
+    boxLine(10, 8, 40, 24);   // the body
+    boxLine(20, 14, 10, 8);   // a window inside it
+    const o = outerEdge(m, w, h, [4, 4, 52, 32]);
+    assert.equal(o[8 * w + 10], 1);
+    assert.equal(o[14 * w + 20], 0);
+    assert.equal(o.reduce((a, c) => a + c, 0), 2 * 40 + 2 * 22);
+    const fill = new Uint8Array(w * h);
+    for (let y = 8; y < 32; y++) for (let x = 10; x < 50; x++) fill[y * w + x] = 1;
+    assert.deepEqual([...edgeOf(fill, w, h)], [...o]);
+});
+
+test('a model 5 pixels too high is 5 pixels off the drawing', () => {
+    const w = 80, h = 60, draw = new Uint8Array(w * h), model = new Uint8Array(w * h);
+    for (let y = 20; y < 50; y++) for (let x = 10; x < 70; x++) draw[y * w + x] = 1;
+    for (let y = 15; y < 50; y++) for (let x = 10; x < 70; x++) model[y * w + x] = 1;
+    const de = edgeOf(draw, w, h), me = edgeOf(model, w, h);
+    const a = deviation(me, distanceMap(de, w, h), w, h, 2), b = deviation(de, distanceMap(me, w, h), w, h, 2);
+    assert.equal(a.largest, 5);
+    assert.equal(a.at[1], 15);
+    assert.equal(b.largest, 5);
+    assert.ok(a.within > 0.5 && a.within < 1);
+    // A point at y = 25 is 4.5 below the middle of the drawing's top row (20.5).
+    assert.equal(deviation([[10.2, 20.1], [40, 25]], distanceMap(de, w, h), w, h).largest, 4.5);
+    assert.equal(deviation([], distanceMap(de, w, h), w, h), null);
+});

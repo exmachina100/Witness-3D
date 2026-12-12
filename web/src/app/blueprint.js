@@ -394,3 +394,85 @@ export function combineViews(a, na, b, nb, n = 16) {
     const pa = evenly(a, n), pb = evenly(flip ? b.slice().reverse() : b, n);
     return pa.map((p, i) => build((dot3(p, sh) + dot3(pb[i], sh)) / 2, dot3(p, nb), dot3(pb[i], na)));
 }
+
+// --- checking (stage 3) -------------------------------------------------------
+
+/**
+ * For each pixel, the distance in pixels to the nearest pixel that is 1 in `mask` (exact, by the
+ * two-pass lower-envelope method). Infinity everywhere when the mask is empty.
+ */
+export function distanceMap(mask, w, h) {
+    const INF = 1e20, d = new Float64Array(w * h), n = Math.max(w, h);
+    const f = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1), out = new Float64Array(n);
+    const pass = len => {
+        let k = 0;
+        v[0] = 0; z[0] = -INF; z[1] = INF;
+        for (let q = 1; q < len; q++) {
+            let s;
+            do { const p = v[k]; s = ((f[q] + q * q) - (f[p] + p * p)) / (2 * q - 2 * p); } while (s <= z[k] && --k >= 0);
+            k++;
+            v[k] = q; z[k] = s; z[k + 1] = INF;
+        }
+        k = 0;
+        for (let q = 0; q < len; q++) { while (z[k + 1] < q) k++; const p = v[k]; out[q] = (q - p) * (q - p) + f[p]; }
+    };
+    for (let i = 0; i < w * h; i++) d[i] = mask[i] ? 0 : INF;
+    for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) f[y] = d[y * w + x]; pass(h); for (let y = 0; y < h; y++) d[y * w + x] = out[y]; }
+    for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) f[x] = d[y * w + x]; pass(w); for (let x = 0; x < w; x++) d[y * w + x] = out[x]; }
+    const r = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) r[i] = d[i] >= INF ? Infinity : Math.sqrt(d[i]);
+    return r;
+}
+
+/**
+ * The outline of what is drawn inside `rect`: the pixels of `mask` that touch the empty space
+ * reached from the rectangle's border (so lines inside the object, such as windows, are left out).
+ * Returns a mask of the sheet's size.
+ */
+export function outerEdge(mask, w, h, rect = [0, 0, w, h]) {
+    const x0 = Math.max(0, Math.floor(rect[0])), y0 = Math.max(0, Math.floor(rect[1]));
+    const x1 = Math.min(w, Math.ceil(rect[0] + rect[2])), y1 = Math.min(h, Math.ceil(rect[1] + rect[3]));
+    const out = new Uint8Array(w * h), seen = new Uint8Array(w * h), stack = [];
+    const push = (x, y) => {
+        if (x < x0 || y < y0 || x >= x1 || y >= y1) return;
+        const i = y * w + x;
+        if (seen[i]) return;
+        seen[i] = 1;
+        if (mask[i]) out[i] = 1; else stack.push(i);
+    };
+    for (let x = x0; x < x1; x++) { push(x, y0); push(x, y1 - 1); }
+    for (let y = y0; y < y1; y++) { push(x0, y); push(x1 - 1, y); }
+    while (stack.length) { const i = stack.pop(), x = i % w, y = (i - x) / w; push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1); }
+    return out;
+}
+
+/** The edge of a filled shape: its pixels with an empty pixel (or the picture's border) beside them. */
+export function edgeOf(mask, w, h) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (mask[i] && (x === 0 || y === 0 || x === w - 1 || y === h - 1 || !mask[i - 1] || !mask[i + 1] || !mask[i - w] || !mask[i + w])) out[i] = 1;
+    }
+    return out;
+}
+
+/**
+ * How far the pixels of `from` (a mask, or a list of [x, y] points) are from the nearest pixel of
+ * the mask that `dist` (its distanceMap) was made from, in pixels: the largest, the mean, where the
+ * largest is, how many were measured and the part within `tolerance`. null when there is nothing to measure.
+ */
+export function deviation(from, dist, w, h, tolerance = 2) {
+    let n = 0, sum = 0, worst = -1, at = null, inside = 0;
+    const take = (x, y, d) => { if (!Number.isFinite(d)) return; n++; sum += d; if (d <= tolerance) inside++; if (d > worst) { worst = d; at = [x, y]; } };
+    if (Array.isArray(from)) {
+        // A point is between pixel middles (a pixel's middle is at its number + 0.5): read the map between them.
+        const cl = (v, hi) => Math.min(hi, Math.max(0, v));
+        for (const [x, y] of from) {
+            if (x < 0 || y < 0 || x > w || y > h) continue;
+            const fx = cl(x - 0.5, w - 1), fy = cl(y - 0.5, h - 1), i = Math.min(w - 2, Math.floor(fx)), j = Math.min(h - 2, Math.floor(fy)), u = fx - i, v = fy - j;
+            if (w < 2 || h < 2) { take(x, y, dist[cl(Math.floor(y), h - 1) * w + cl(Math.floor(x), w - 1)]); continue; }
+            take(x, y, (dist[j * w + i] * (1 - u) + dist[j * w + i + 1] * u) * (1 - v) + (dist[(j + 1) * w + i] * (1 - u) + dist[(j + 1) * w + i + 1] * u) * v);
+        }
+    } else for (let i = 0; i < w * h; i++) if (from[i]) take(i % w, (i - i % w) / w, dist[i]);
+    return n ? { largest: worst, mean: sum / n, at, count: n, within: inside / n } : null;
+}

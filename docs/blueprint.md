@@ -9,8 +9,8 @@ and stands each view on its plane as a locked reference image. A person can do t
 model can do it through the MCP server or the Ask box. The app measures; the model never has to
 read a size from the picture.
 
-These are stages 1 and 2 of the plan "Blueprint to 3D modelling by AI". The next stages add checks
-(`overlay_shot`, `outline_deviation`) and surfaces (`sections`, `network_surface`, `job_state`).
+These are stages 1 to 3 of the plan "Blueprint to 3D modelling by AI". The next stage adds surfaces
+(`sections`, `network_surface`, `job_state`).
 
 ## In the app
 
@@ -79,6 +79,29 @@ In the Ask box, `trace_assist` answers the model (as `measure` does) and the mod
 
 Accuracy: on the test sheet (4 mm for each pixel, lines 2 pixels thick) the assisted points are
 within 1.1 pixels of the true line. The limit is the picture: a sharper sheet gives a closer trace.
+
+## Checking (stage 3)
+
+| Tool | Does |
+| --- | --- |
+| `overlay_shot { view, bodies?, curves? }` | A picture of one view with the model over the drawing, to the same scale: bodies orange and see-through, curves blue |
+| `outline_deviation { view, bodies?, curves?, tolerance? }` | How far the model is from the drawing in that view, in mm |
+
+`outline_deviation` measures on the sheet's pixels:
+
+- **Bodies**: the outline of the bodies (all of them as one shape) against the outline of the
+  drawing, both ways. Lines inside the drawing (windows, doors) are not part of its outline. The
+  answer has the largest distance, the mean, the part within the tolerance, and where the largest
+  is (a sheet pixel and a model point) with which side is off.
+- **Curves**: each curve against the nearest drawn line (any line, also one inside the drawing).
+
+`pixel_mm` is the size of one measured pixel. The numbers are correct to about one pixel, so a
+value at or below `pixel_mm` is as good as the picture allows. Check on a sheet made from a known
+box (400 × 200 × 100 mm, 0.5 mm for each pixel): the right box reads 0.5 mm in every view; a box
+10 mm too high and 6 mm too long at each end reads 10.5 mm (front), 6.5 mm (top) and 12.1 mm at the
+corner (side; by hand 11.7 mm).
+
+In the Ask box, `outline_deviation` answers the model, which then says the numbers.
 
 ## How the views are found
 
