@@ -9,6 +9,7 @@
 // not share a light (each keeps its shadow map on the light) or an environment texture (a texture
 // drawn by one GPU context can't be read by the other).
 import * as THREE from 'three';
+import { GL_OPTIONS } from './gpu.js';
 
 export const WEBGPU_STATES = ['none', 'loading', 'ready', 'failed'];
 
@@ -62,7 +63,7 @@ export class WebGPURendered {
             ]);
             this.GPU = GPU; this.TSL = TSL; this.ssgi = ssgi; this.fxaa = fxaa; this.ssr = ssr;
             this.canvas = document.createElement('canvas');
-            const r = new GPU.WebGPURenderer({ canvas: this.canvas, antialias: false, alpha: false });
+            const r = new GPU.WebGPURenderer({ canvas: this.canvas, antialias: false, alpha: false, ...GL_OPTIONS });
             await r.init();
             if (r.backend?.isWebGLBackend) throw new Error('WebGPU is not available, only its WebGL stand-in.');
             r.setPixelRatio(1);
