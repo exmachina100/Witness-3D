@@ -11,7 +11,9 @@ import { materialFor } from '../studio-material.js';
 import { frameObject } from '../frame.js';
 import { bodyPicking } from '../studio-pick.js';
 import { mountActions } from '../studio-buttons.js';
+import { dressStudioPanels } from '../studio-panels.js';
 mountActions();
+dressStudioPanels();
 import { fillBackgroundSelect, fillPresetSelect, gradientTexture, lightingScene, presetId } from '../../src/app/lighting.js';
 
 const status = document.querySelector('#status');

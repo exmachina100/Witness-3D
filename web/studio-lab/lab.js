@@ -22,11 +22,13 @@ import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from '../src/app/hdrImage.js';
 import { mountInstruments } from './instruments.js';
 import { mountActions, setAction } from './studio-buttons.js';
+import { dressStudioPanels } from './studio-panels.js';
 import { kelvinToHex, sunPosition } from './instrument-math.js';
 
 const $=id=>document.getElementById(id);
 const status = $('status');
 mountActions();
+dressStudioPanels();
 try {
   const canvas = document.querySelector('#view');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer:true });

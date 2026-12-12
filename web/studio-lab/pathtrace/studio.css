@@ -92,3 +92,10 @@ html:not([data-layout="focus"]) .f-catch, html:not([data-layout="focus"]) .f-set
 /* Action buttons are icons (the shared set); the tooltip gives the words. */
 .studio-action .ico { width: 16px; height: 16px; display: block; }
 .studio-action[aria-pressed="true"] { border-color: var(--accent) !important; }
+
+/* Side panel sections (studio-panels.js): title opens/closes, drag fields two to a row. */
+.studio-shell .studio-sec { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; }
+.studio-shell .studio-sec > * { grid-column: 1 / -1; }
+.studio-shell .studio-sec > .studio-scrub { grid-column: auto; position: relative; min-width: 0; }
+.studio-shell .studio-scrub[hidden] { display: none !important; }
+.studio-shell .studio-sec > .group-title.fold-head { cursor: pointer; }

@@ -50,8 +50,8 @@ export const SECTIONS = [
     { id: 'effects', name: 'EFFECTS', ids: ['bounce', 'render-edges', 'shade-ground', 'denoise', 'ao-radius', 'ao-falloff', 'shade-max'] },
 ];
 
-/** Units shown after a field's value. */
-const UNITS = { 'key-az': '°', 'key-el': '°', 'env-rot': '°', 'key-k': 'K' };
+/** Units shown after a field's value (by data-id, data-fin or id). */
+const UNITS = { 'key-az': '°', 'key-el': '°', 'env-rot': '°', rotation: '°', 'key-k': 'K', fov: '°' };
 
 /** The value of a range input as text: as many decimals as its step, and its unit. */
 export function scrubText(value, step, unit = '') {
@@ -68,7 +68,7 @@ export function scrubValue(start, dx, width, min, max, step, fine = false) {
     return Math.min(max, Math.max(min, +snapped.toFixed(6)));
 }
 
-const keyOf = el => el.dataset.id ?? el.dataset.fin;
+const keyOf = el => el.dataset.id ?? el.dataset.fin ?? el.id;
 
 /** Sets an input as a person would: value, then the event the app listens for. */
 function drive(el, value) {
@@ -90,14 +90,24 @@ export function applyLook(root, look) {
     for (const [k, v] of Object.entries(look.set)) drive(find(k === 'env' ? 'env-select' : k), v);
 }
 
-/** A range input dressed as a scrub field. The input stays (keyboard, events); the face shows it. */
+/** A range input dressed as a scrub field in its `.field` row (the row's label names it). */
 function scrubField(field, input) {
-    const label = field.querySelector('label');
+    const show = dressRange(input, field, field.querySelector('label')?.textContent ?? '');
+    field.classList.add('scrub');
+    return show;
+}
+
+/**
+ * Dresses a range input as a scrub field: a face appended to `host` shows `name`, the value and a
+ * fill; drag it to change the value (Shift: fine), click to set, double-click for the default.
+ * The input stays (keyboard, events, ids). Returns a function that shows the input's value again.
+ */
+export function dressRange(input, host, name = input.getAttribute('aria-label') ?? '') {
     const face = document.createElement('div');
     face.className = 'scrub-face';
-    face.title = input.title;
+    face.title = input.title || name;
     face.innerHTML = '<span class="scrub-fill"></span><span class="scrub-name"></span><output class="scrub-value"></output>';
-    face.querySelector('.scrub-name').textContent = label?.textContent ?? '';
+    face.querySelector('.scrub-name').textContent = name;
     const out = face.querySelector('.scrub-value');
     const fill = face.querySelector('.scrub-fill');
     const min = () => Number(input.min || 0), max = () => Number(input.max || 1), step = () => Number(input.step || 1);
@@ -126,11 +136,50 @@ function scrubField(field, input) {
     });
     face.addEventListener('dblclick', () => { set(input.defaultValue); input.dispatchEvent(new Event('change', { bubbles: true })); });
     input.addEventListener('input', show);
+    input.addEventListener('change', show);
     input.classList.add('scrub-input');
-    field.classList.add('scrub');
-    field.append(face);
+    host.append(face);
     show();
     return show;
+}
+
+/**
+ * Dresses the range rows named by `ids` (data-id) under `root` as drag fields in their `.field`
+ * rows. An <output> right after a row (a separate value line) is hidden: the field shows the value.
+ * Values the app sets in code show again every 400 ms while the row is visible.
+ */
+export function dressFields(root, ids) {
+    const shows = [];
+    for (const id of ids) {
+        const input = root.querySelector(`input[type="range"][data-id="${id}"]`);
+        const field = input?.closest('.field');
+        if (!field || field.classList.contains('scrub')) continue;
+        shows.push([field, scrubField(field, input)]);
+        if (field.nextElementSibling?.tagName === 'OUTPUT') field.nextElementSibling.hidden = true;
+    }
+    if (shows.length) setInterval(() => { for (const [field, show] of shows) if (field.offsetParent) show(); }, 400);
+    return shows.length;
+}
+
+/**
+ * Makes a heading open and close the elements after it in its box; `key` keeps the state in `store`.
+ * Returns the heading as a button-like element.
+ */
+export function foldable(head, body, key, store = null, startOpen = true) {
+    const saved = (() => { try { return JSON.parse(store?.getItem('w3d-folds') ?? '{}'); } catch { return {}; } })();
+    let open = saved[key] ?? startOpen;
+    head.classList.add('fold-head');
+    head.setAttribute('role', 'button');
+    head.tabIndex = 0;
+    const apply = () => { head.setAttribute('aria-expanded', String(open)); for (const el of body) el.classList.toggle('fold-shut', !open); };
+    const flip = () => {
+        open = !open; apply();
+        try { const all = JSON.parse(store?.getItem('w3d-folds') ?? '{}'); all[key] = open; store?.setItem('w3d-folds', JSON.stringify(all)); } catch { /* private mode */ }
+    };
+    head.addEventListener('click', flip);
+    head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+    apply();
+    return head;
 }
 
 /**
