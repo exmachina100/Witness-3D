@@ -248,7 +248,7 @@ export const ACTIONS = {
     'undo': 'Undo', 'redo': 'Redo', 'file:new': 'New', 'file:new-window': 'New window', 'file:open': 'Open…', 'file:save': 'Save',
     'file:save-as': 'Save as…', 'file:save-version': 'Quick save version', 'file:save-startup': 'Save as startup scene', 'file:reset-startup': 'Reset startup scene', 'file:export': 'Export…', 'file:recent': 'Recent files', 'app:quit': 'Quit', 'app:preferences': 'Preferences', 'app:menu': 'File menu (P-Menu)',
     'radial:selection-mode': 'Radial menu: selection mode', 'radial:viewport-settings': 'Radial menu: viewport settings', 'radial:display-mode': 'Radial menu: display mode', 'shader:options': 'Shader options',
-    'export:step': 'Export STEP', 'export:iges': 'Export IGES', 'export:mesh': 'Export mesh (OBJ, STL)', 'export:drawing': 'Export drawing (SVG, DXF)', 'export:turntable': 'Export turntable video', 'blueprint': 'Blueprint (views of a sheet, to scale)', 'import:step': 'Import (STEP, IGES, DXF)',
+    'export:step': 'Export STEP', 'export:iges': 'Export IGES', 'export:mesh': 'Export mesh (OBJ, STL)', 'export:drawing': 'Export drawing (SVG, DXF)', 'export:turntable': 'Export turntable video', 'blueprint': 'Blueprint (views of a sheet, to scale)', 'blueprint:job': 'Blueprint: build with AI (job in stages)', 'import:step': 'Import (STEP, IGES, DXF)',
 };
 // One action per shader mode (the display-mode radial menu, the palette, keys of your own).
 for (const s of SHADERS) ACTIONS[`shader:${s.id}`] = `Shader: ${s.name}`;

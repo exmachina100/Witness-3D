@@ -74,6 +74,11 @@ export function request(prompt, described, { tools = [], history = [] } = {}) {
     };
 }
 
+/** A request of the blueprint job (blueprintJob.js): its own system text, tools and turns. */
+export function jobRequest({ system, tools, messages }) {
+    return { model: MODEL, max_tokens: 16000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'medium' }, system, tools, tool_choice: { type: 'auto', disable_parallel_tool_use: true }, messages };
+}
+
 /** The tool call in a reply as { tool, args, text }, or { text } when there is none. */
 export function reply(message) {
     if (message.stop_reason === 'refusal') return { text: 'The model declined that request.' };

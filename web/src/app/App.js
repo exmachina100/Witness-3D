@@ -99,6 +99,7 @@ import { ALIGN_CONTINUITY, alignAnalysis, alignRequest, readEdgeFaces, sideOf, s
 import { PROJECT_CONTINUITY, projectAlignRequest } from '../projectAlign.js';
 import { constrainedSurface, splineSheetData } from '../constrainedSurface.js';
 import { cutPolylines, networkSurface } from '../networkSurface.js';
+import { JOB_STAGES, JOB_TURNS, STAGE_DONE, deviationReport, jobLine, newJob, stageRequest, trimPictures } from './blueprintJob.js';
 import { parseObj, polySplines } from '../meshPatches.js';
 import { groupOrder, outboxRequest, polyhedronData } from './outbox.js';
 import { fbxMeshes, fbxUnitMm, read3mf, readStl } from '../meshImport.js';
@@ -129,7 +130,7 @@ import { WebGPURendered } from './webgpuRender.js';
 import { mountInstruments } from './studio/instruments.js';
 import { HDR_ACCEPT, loadEnvironmentImage } from './hdrImage.js';
 import { ADVANCED_MATERIAL, ENVIRONMENTS, MAP_SLOTS, TEXTURE_DEFAULTS, TEXTURE_FIELDS, WEAR_DEFAULTS, WEAR_FIELDS, MATERIAL_CATEGORIES, MATERIAL_LIBRARY, presetCredit, SHADERS, SHADER_OPTIONS, checkMaterial, isColorKey, massOf, newMaterial, shader } from './shading.js';
-import { claude, describe, reply, request } from './ai.js';
+import { claude, describe, jobRequest, reply, request } from './ai.js';
 import { RECIPE_DESCRIPTION, RECIPE_SCHEMA, readRecipe, resolveArgs, stepLine } from './aiRecipe.js';
 import { PROVIDERS, chatSender, connection, discover, listModels } from './aiProviders.js';
 import { keptValues, purposeFit, withRecent } from './purpose.js';
@@ -920,7 +921,7 @@ const SHELL = `
     </div>
     <div class="sec" data-panel="blueprint" hidden>
       <span class="hint" data-id="bp-hint">—</span>
-      <div class="bp-acts" role="group" aria-label="Blueprint actions"><button data-id="bp-load" aria-label="Load blueprint" title="Load a blueprint. Select a PNG or JPEG picture of the sheet.">${icon('bp-load')}</button><button data-id="bp-find" aria-label="Find views" title="Find the views on the sheet again.">${icon('bp-find')}</button><button data-id="bp-show" aria-pressed="true" aria-label="Show sheet" title="Show or hide the sheet above the viewport.">${icon('bp-sheet')}</button><button data-id="bp-place" aria-label="Place views" title="Put each view on its plane at the origin, to scale.">${icon('bp-place')}</button><button data-id="bp-remove" aria-label="Remove blueprint" title="Remove the blueprint and its views.">${icon('bp-remove')}</button></div>
+      <div class="bp-acts" role="group" aria-label="Blueprint actions"><button data-id="bp-load" aria-label="Load blueprint" title="Load a blueprint. Select a PNG or JPEG picture of the sheet.">${icon('bp-load')}</button><button data-id="bp-find" aria-label="Find views" title="Find the views on the sheet again.">${icon('bp-find')}</button><button data-id="bp-show" aria-pressed="true" aria-label="Show sheet" title="Show or hide the sheet above the viewport.">${icon('bp-sheet')}</button><button data-id="bp-place" aria-label="Place views" title="Put each view on its plane at the origin, to scale.">${icon('bp-place')}</button><button data-id="bp-job" aria-label="Build with AI" title="Build with AI. The job runs in stages in the Ask box. You start each stage.">${icon('bp-job')}</button><button data-id="bp-remove" aria-label="Remove blueprint" title="Remove the blueprint and its views.">${icon('bp-remove')}</button></div>
       <input data-id="bp-file" type="file" accept="image/png,image/jpeg" hidden>
       <span class="label">VIEW</span>
       <div class="seg" role="group" aria-label="View to set"><button data-bpview="top" aria-pressed="false" title="Top view. Drag a rectangle round it on the sheet.">TOP</button><button data-bpview="side" aria-pressed="false" title="Side view. Drag a rectangle round it on the sheet.">SIDE</button><button data-bpview="front" aria-pressed="false" title="Front view. Drag a rectangle round it on the sheet.">FRONT</button><button data-bpview="rear" aria-pressed="false" title="Rear view. Drag a rectangle round it on the sheet.">REAR</button></div>
@@ -5912,12 +5913,13 @@ export async function mount(root, backend) {
     row.className = 'row-item hist recipe-head';
     row.dataset.id = 'recipe-head';
     const b = (id, title, ico, show) => (show ? `<button data-recipe="${id}" aria-label="${title}" title="${title}">${icon(ico)}</button>` : '');
+    const guide = job.kind === 'guide';
     row.innerHTML = `<span class="n">AI</span><span class="name"></span>`
-      + b('run', 'Run the steps', 'play', job.state === 'ready')
+      + b('run', guide ? 'Run the next stage' : 'Run the steps', 'play', job.state === 'ready' || job.state === 'waiting')
       + b('keep', 'Keep the result', 'check', job.state === 'done' || (job.state === 'failed' && history.length - undone > job.from))
       + b('discard', 'Discard. Steps that ran are undone.', 'cancel', job.state !== 'running');
-    row.querySelector('.name').textContent = `${job.name.toUpperCase()} · ${job.steps.length} STEPS`;
-    for (const btn of row.querySelectorAll('[data-recipe]')) btn.onclick = () => ({ run: runRecipe, keep: keepRecipe, discard: discardRecipe })[btn.dataset.recipe]();
+    row.querySelector('.name').textContent = guide ? `${job.name} · ${job.stages.length} STAGES` : `${job.name.toUpperCase()} · ${job.steps.length} STEPS`;
+    for (const btn of row.querySelectorAll('[data-recipe]')) btn.onclick = () => ({ run: guide ? runGuide : runRecipe, keep: keepRecipe, discard: discardRecipe })[btn.dataset.recipe]();
     return row;
   }
   function renderHistory() {
@@ -5937,7 +5939,7 @@ export async function mount(root, backend) {
     });
     if (job && (!ran || job.from >= history.length)) {
       $('history').append(recipeHead(job));
-      if (!ran) job.steps.forEach((st, i) => {
+      if (!ran) (job.steps ?? []).forEach((st, i) => {
         const row = document.createElement('div');
         row.className = 'row-item hist pending in-recipe';
         row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name"></span>`;
@@ -6490,7 +6492,7 @@ export async function mount(root, backend) {
     record(`CURVE FROM 2 VIEWS ×${n}`, made[0], curveLabel(made[0]));
     await curvesChanged(made);
     if (args.keep === false) { sel.replace(...ids.map(id => ({ kind: 'curve', id }))); await deleteSelected(); }
-    const us = pts.map(toUser), box = [0, 1, 2].map(i => [Math.min(...us.map(q => q[i])), Math.max(...us.map(q => q[i]))].map(v => Math.round(v * 100) / 100));
+    const us = pts.map(toUser), box = [0, 1, 2].map(i => [Math.min(...us.map(q => q[i])), Math.max(...us.map(q => q[i]))].map(v => Math.round(v * 1000) / 1000));
     return { curve: made[0], from: ids, points: n, x_mm: box[0], y_mm: box[1], z_mm: box[2] };
   }
   let aiJob = null;   // job_state: { state, saved }
@@ -6524,7 +6526,7 @@ export async function mount(root, backend) {
       if (!(hi > lo)) throw new Error(`the curves have no part of ${axis} that all of them reach; give at`);
       at = Array.from({ length: n }, (_, i) => lo + (hi - lo) * (i + 1) / (n + 1));
     } else if (!Array.isArray(at) || !at.length || at.length > 50 || !at.every(Number.isFinite)) throw new Error('at must be 1 to 50 numbers in mm');
-    const cuts = cutPolylines(polys, k, at.map(v => v * sign), 1e-3).map((c, i) => ({ at: Math.round(at[i] * 1000) / 1000, points: c.points.map(q => ({ curve: ids[q.curve], point: mm3(toUser(q.point)) })) }));
+    const cuts = cutPolylines(polys, k, at.map(v => v * sign), 0.01).map((c, i) => ({ at: Math.round(at[i] * 1000) / 1000, points: c.points.map(q => ({ curve: ids[q.curve], point: mm3(toUser(q.point)) })) }));
     if (args.draw) {
       if (!backend.addCurves) throw new Error('drawing is not in this build yet');
       const list = [], of = [];
@@ -6572,7 +6574,7 @@ export async function mount(root, backend) {
       for (let i = 0, j = 0; i < m.positions.length; i += 3, j += 2) { const q = bpToSheet(blueprint, view, [m.positions[i], m.positions[i + 1], m.positions[i + 2]]); xy[j] = q[0]; xy[j + 1] = q[1]; }
       return { id: m.id, xy, indices: m.indices };
     });
-    const cids = curves?.length ? curves : curveList.map(c => c.id);
+    const cids = Array.isArray(curves) ? curves : curveList.map(c => c.id);
     const lines = cids.map(id => {
       const c = curveById(id);
       if (!c) throw new Error(`there is no curve ${id}`);
@@ -6631,6 +6633,7 @@ export async function mount(root, backend) {
       const worst = a.largest >= b.largest ? a : b;
       out.bodies = {
         ids: tris.map(t => t.id), largest_mm: r2(worst.largest * mm), mean_mm: r2((a.mean + b.mean) / 2 * mm), within_tolerance_percent: r2(Math.min(a.within, b.within) * 100),
+        model_to_drawing_mm: r2(a.largest * mm), drawing_to_model_mm: r2(b.largest * mm),
         where: { ...where(worst.at), what: worst === a ? 'the model outline is this far from the drawing' : 'the drawing outline has no model near it' },
       };
     }
@@ -6809,7 +6812,7 @@ export async function mount(root, backend) {
     $('bp-o').value = blueprint.opacity;
     $('bp-lock').setAttribute('aria-pressed', String(blueprint.locked));
     $('bp-show').setAttribute('aria-pressed', String(c.sheet));
-    for (const id of ['bp-find', 'bp-show', 'bp-remove']) $(id).disabled = !s;
+    for (const id of ['bp-find', 'bp-show', 'bp-remove', 'bp-job']) $(id).disabled = !s;
     $('bp-place').disabled = !(s && has && k);
     setState(placed && !bpDirty() ? 'updated' : 'none');
     bpDraw();
@@ -21066,6 +21069,7 @@ export async function mount(root, backend) {
       case 'paste-place': if (cmd) await finish(); await takeSharedClipboard(); startPlace({ mode: 'paste' }); return true;
       case 'text': if (cmd) await finish(); startText(); return true;
       case 'slide': if (cmd) await finish(); startSlide(); return true;
+      case 'blueprint:job': await startGuide(); return true;
       case 'blueprint': if (cmd && cmd.id !== 'blueprint') await finish(); if (cmd?.id !== 'blueprint') startBlueprint(); return true;
       case 'section': if (cmd && cmd.id !== 'section') await finish(); if (cmd?.id !== 'section') startSection(); return true;
       case 'reverse-sheet': await reverseSheets(); return true;
@@ -22136,6 +22140,7 @@ export async function mount(root, backend) {
     $('ask').hidden = false;
     $('ask-input').value = '';
     $('ask-title').textContent = 'ASK';
+    $('ask-input').placeholder = 'E.G. ROUND THE TOP EDGES BY 4 MM';
     $('ask-stop').hidden = true;
     showRecipe(null);
     await showAskConn();
@@ -22231,6 +22236,9 @@ export async function mount(root, backend) {
     renderHistory();
     $('ask-recipe').hidden = !job;
     if (!job) return;
+    if (job.kind === 'guide') return showGuide(job);
+    $('ask-rrun').title = 'Run the steps';
+    $('ask-rrun').setAttribute('aria-label', 'Run the steps');
     $('ask-rname').textContent = `${job.name.toUpperCase()} · ${job.steps.length} STEPS`;
     $('ask-rsteps').replaceChildren(...job.steps.map((st, i) => { const li = document.createElement('li'); li.className = i < job.at || job.state === 'done' ? 'done' : i === job.at && job.state !== 'ready' ? (job.state === 'failed' ? 'failed' : 'now') : ''; li.textContent = stepLine(st); return li; }));
     $('ask-rrun').hidden = job.state !== 'ready';
@@ -22276,13 +22284,111 @@ export async function mount(root, backend) {
     showRecipe(null);
     $('ask-out').textContent = 'DISCARDED.';
   }
-  $('ask-rrun').onclick = runRecipe;
+  // The blueprint job (blueprintJob.js): the stages, one at a time, each run when the user says so.
+  function showGuide(job) {
+    $('ask-rrun').title = 'Run the next stage';
+    $('ask-rrun').setAttribute('aria-label', 'Run the next stage');
+    $('ask-rname').textContent = `${job.name} · ${job.stages.length} STAGES`;
+    $('ask-rsteps').replaceChildren(...job.stages.map(st => { const li = document.createElement('li'); li.className = st.state === 'todo' ? '' : st.state; li.textContent = st.name.toUpperCase() + (st.summary ? ` · ${st.summary.toUpperCase()}` : ''); return li; }));
+    $('ask-rrun').hidden = !(job.state === 'ready' || job.state === 'waiting');
+    $('ask-rkeep').hidden = !(job.state === 'done' || (job.state === 'waiting' && job.at > 0));
+    $('ask-rdiscard').hidden = job.state === 'running';
+    $('ask-out').textContent = job.note ?? jobLine(job);
+    $('ask-input').placeholder = job.state === 'ready' ? 'E.G. THE LENGTH IS 4500 MM' : 'A NOTE FOR THE NEXT STAGE';
+  }
+  /** Start the blueprint job in the Ask box: the stage list, nothing runs yet. */
+  async function startGuide() {
+    if (!blueprint.sheet) { toast('LOAD A BLUEPRINT FIRST'); return; }
+    if (cmd) await finish();
+    await openAsk();
+    $('ask-title').textContent = 'BLUEPRINT JOB';
+    showRecipe(newJob());
+    tab('history');
+  }
+  /** The last stage: the app measures the bodies against the drawing in each view. */
+  async function guideReport(job) {
+    // Only the bodies that the job made: a body that was there before is not part of the result.
+    const bodies = current.map(b => b.id).filter(id => !job.before?.includes(id) && org.shows(id)), rows = [];
+    for (const view of BP_VIEWS.filter(v => blueprint.views[v])) {
+      if (!bodies.length) { rows.push({ view }); continue; }
+      try { rows.push(await bpDeviation({ view, bodies, curves: [] })); } catch (e) { rows.push({ view, error: e?.message ?? e }); }
+    }
+    const lines = deviationReport(rows);
+    bpJobState({ state: { ...(aiJob?.state ?? {}), report: rows.map(r => ({ view: r.view, ...(r.bodies ? { largest_mm: r.bodies.largest_mm, mean_mm: r.bodies.mean_mm, within_tolerance_percent: r.bodies.within_tolerance_percent, model_to_drawing_mm: r.bodies.model_to_drawing_mm, drawing_to_model_mm: r.bodies.drawing_to_model_mm, tolerance_mm: r.tolerance_mm } : { error: String(r.error ?? 'no body') }) })) } });
+    return lines.join(' ');
+  }
+  /** One stage with the model: its task, its tools, turns until stage_done. Returns the summary. */
+  async function guideStage(job, stage, notes, signal) {
+    const t = await sender();
+    if (!t) throw new Error(AI_NOT_SET);
+    const all = mcpTools(true);
+    const tools = [...stage.tools.map(n => all.find(x => x.name === n)).filter(Boolean).map(d => ({ name: d.name, description: d.description, input_schema: d.inputSchema })), STAGE_DONE];
+    const first = stageRequest(job, { described: mcpModel(), saved: aiJob?.state ?? null, notes });
+    const messages = [{ role: 'user', content: first.text }];
+    for (let turn = 0; turn < JOB_TURNS; turn++) {
+      const msg = await t(jobRequest({ system: first.system, tools, messages: trimPictures(messages) }), { signal });
+      if (signal.aborted) throw new DOMException('stopped', 'AbortError');
+      if (msg.stop_reason === 'refusal') throw new Error('the model declined the stage');
+      const call = msg.content.find(b => b.type === 'tool_use');
+      const said = msg.content.filter(b => b.type === 'text').map(b => b.text).join(' ').trim();
+      if (!call) return (said || 'The model ended the stage and gave no summary.').slice(0, 600);
+      if (call.name === 'stage_done') {
+        const st = call.input?.state;
+        if (st && typeof st === 'object' && !Array.isArray(st)) { try { bpJobState({ state: { ...(aiJob?.state ?? {}), [stage.id]: st } }); } catch { /* too large: the summary is kept */ } }
+        return (String(call.input?.summary ?? '').trim() || 'The stage is done.').slice(0, 600);
+      }
+      const out = { type: 'tool_result', tool_use_id: call.id };
+      $('ask-out').textContent = `${jobLine(job)} · ${call.name.toUpperCase().replace(/_/g, ' ')}`;
+      try {
+        if (!stage.tools.includes(call.name)) throw new Error(`${call.name} is not a tool of this stage`);
+        const r = await mcpCall(call.name, call.input ?? {}, 'AI');
+        out.content = r.content.map(c => (c.type === 'image' ? { type: 'image', source: { type: 'base64', media_type: c.mimeType, data: c.data } } : { type: 'text', text: c.text }));
+      } catch (e) { out.content = String(e?.message ?? e); out.is_error = true; }
+      messages.push({ role: 'assistant', content: msg.content }, { role: 'user', content: [out] });
+    }
+    throw new Error(`the stage did not end in ${JOB_TURNS} turns`);
+  }
+  async function runGuide() {
+    const job = asking?.recipe, mine = asking;
+    if (!job || job.kind !== 'guide' || !(job.state === 'ready' || job.state === 'waiting') || mine.busy) return;
+    const stage = JOB_STAGES[job.at], row = job.stages[job.at];
+    if (!stage.app && !(await aiReady())) return askSetup(true, 'SET THE AI CONNECTION FIRST.');
+    if (cmd) await finish();
+    const notes = $('ask-input').value.trim();
+    if (job.state === 'ready') { job.goal = notes.slice(0, 400); job.from = history.length - undone; job.before = current.map(b => b.id); }
+    $('ask-input').value = '';
+    Object.assign(job, { state: 'running', note: null });
+    row.state = 'now';
+    mine.busy = true;
+    mine.stop = new AbortController();
+    $('ask-stop').hidden = false;
+    showRecipe(job);
+    try {
+      row.summary = stage.app ? await guideReport(job) : await guideStage(job, stage, job.at ? notes : '', mine.stop.signal);
+      row.state = 'done';
+      job.at++;
+      job.state = job.at === job.stages.length ? 'done' : 'waiting';
+      if (job.state === 'done') job.note = `${row.summary} KEEP THE RESULT, OR DISCARD IT.`;
+    } catch (e) {
+      const stopped = e?.name === 'AbortError' || mine.stop?.signal.aborted;
+      row.state = 'failed';
+      job.state = 'waiting';
+      job.note = stopped ? `STAGE ${job.at + 1} STOPPED. RUN IT AGAIN, KEEP THE STEPS THAT ARE DONE, OR DISCARD THEM.` : `STAGE ${job.at + 1} DID NOT WORK: ${say(e)} RUN IT AGAIN, KEEP THE STEPS THAT ARE DONE, OR DISCARD THEM.`;
+      if (e?.status === 401) { await setAiKey(''); await showAskConn(); askSetup(true, 'THE KEY IS NOT CORRECT.'); }
+    } finally { mine.busy = false; mine.stop = null; $('ask-stop').hidden = true; }
+    job.to = history.length - undone;
+    try { bpJobState({ state: { ...(aiJob?.state ?? {}), stage: job.at, stages: job.stages.map(st => ({ id: st.id, state: st.state, summary: st.summary })) } }); } catch { /* the record is too large: the job goes on */ }
+    if (asking === mine) showRecipe(job);
+  }
+  $('ask-rrun').onclick = () => (asking?.recipe?.kind === 'guide' ? runGuide() : runRecipe());
   function keepRecipe() { const n = recipeJob?.name ?? ''; closeAsk(); toast(`${n.toUpperCase()} KEPT`); }
   $('ask-rkeep').onclick = keepRecipe;
   $('ask-rdiscard').onclick = discardRecipe;
   async function submitAsk() {
     const text = $('ask-input').value.trim();
-    if (!text || asking.busy) return;
+    if (asking.busy) return;
+    if (asking.recipe?.kind === 'guide' && asking.recipe.state !== 'done' && asking.recipe.state !== 'running') return runGuide();
+    if (!text) return;
     if (!(await aiReady())) return askSetup(true, 'SET THE AI CONNECTION FIRST.');
     if (asking.recipe?.state === 'running') return;
     showRecipe(null);
@@ -22318,11 +22424,11 @@ export async function mount(root, backend) {
   // whole tool set: every registry tool (as Ctrl+K Ask runs them), the command palette, selection,
   // view and screenshots, and the LABS tools. Each change lands in the history as one step, named
   // MCP · <tool>. No API key is involved: the AI client brings its own model.
-  let mcpConn = null, mcpReady = false, mcpOn = '', mcpLabs = null, mcpState = 'off';
+  let mcpConn = null, mcpReady = false, mcpOn = '', mcpLabs = null, mcpState = 'off', mcpBy = 'MCP';
   const MCP_NO_ARGS = { type: 'object', properties: {} };
-  function mcpTools() {
+  function mcpTools(all = false) {
     const m = prefs.mcp, out = [];
-    const add = (group, list) => { if (m[group]) out.push(...list.map(t => ({ ...t, group }))); };
+    const add = (group, list) => { if (all || m[group]) out.push(...list.map(t => ({ ...t, group }))); };
     const kept = m.confirm === 'ask' ? ' The app shows its preview and the call waits for the user to keep it (Enter) or discard it (Escape).' : ' It is kept straight away, as one undo step.';
     add('model', [
       { name: 'describe_model', description: 'The model as it is now: bodies with their faces and edges (numbers and refs, points in mm, x right, y back, z up), the drawn curves, the selection and the construction plane.', inputSchema: MCP_NO_ARGS },
@@ -22363,7 +22469,7 @@ export async function mount(root, backend) {
       { name: 'trace_assist', description: 'Find the drawn line of the blueprint near a rough path. Give a view and rough points in sheet pixels along one line of the drawing; the app returns clean points on the middle of that line (sheet pixels), the part of the path that met the drawing (found, 0 to 1) and a picture of the view with the points. Use the returned points in trace_curve. Do this before each trace: do not guess pixel positions.', inputSchema: { type: 'object', properties: { view: { type: 'string', enum: BP_VIEWS }, points: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'rough [x, y] sheet pixels, in order along the line' }, radius: { type: 'number', description: 'how far from the path to look, in sheet pixels; default 1.2 percent of the view' }, most: { type: 'integer', description: 'the most points to return, default 40' }, picture: { type: 'boolean' } }, required: ['view', 'points'] } },
       { name: 'trace_curve', description: 'Draw a curve through points given in sheet pixels of one view of the blueprint. The app changes pixels to mm and draws the curve flat on that view plane (side: y = 0; top: z = 0; front and rear: x = 0). kind: spline (through the points), line or cv. One step in History. Returns the curve id; a closed curve is a region.', inputSchema: { type: 'object', properties: { view: { type: 'string', enum: BP_VIEWS }, points: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: '[x, y] sheet pixels in order' }, kind: { type: 'string', enum: ['spline', 'line', 'cv'] }, closed: { type: 'boolean' } }, required: ['view', 'points'] } },
       { name: 'curve_from_views', description: 'Make one 3D curve from the same line drawn in two views: two flat curves (ids from trace_curve, or curves the user drew) on planes that cross, for example the roof edge in the side view (gives x and z) and in the top view (gives x and y). One step in History. Returns the new curve id and its box in mm. keep: false deletes the two flat curves.', inputSchema: { type: 'object', properties: { curves: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2 }, points: { type: 'integer', minimum: 4, maximum: 64, description: 'points of the 3D spline, default 16' }, keep: { type: 'boolean' } }, required: ['curves'] } },
-      { name: 'overlay_shot', description: 'A picture of one view of the blueprint with the model over it, to the same scale: bodies filled orange (see-through), curves blue. Use it to see where the model and the drawing differ.', inputSchema: { type: 'object', properties: { view: { type: 'string', enum: BP_VIEWS }, bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids; default every shown body' }, curves: { type: 'array', items: { type: 'integer' }, description: 'curve ids; default every curve' }, size: { type: 'integer', minimum: 256, maximum: 2048 } }, required: ['view'] } },
+      { name: 'overlay_shot', description: 'A picture of one view of the blueprint with the model over it, to the same scale: bodies filled orange (see-through), curves blue. Use it to see where the model and the drawing differ.', inputSchema: { type: 'object', properties: { view: { type: 'string', enum: BP_VIEWS }, bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids; default every shown body' }, curves: { type: 'array', items: { type: 'integer' }, description: 'curve ids; default every curve; an empty list: no curve' }, size: { type: 'integer', minimum: 256, maximum: 2048 } }, required: ['view'] } },
       { name: 'outline_deviation', description: 'Measure, in one view, how far the model is from the blueprint drawing, in mm. Bodies: their outline against the outline of the drawing, both ways (largest, mean, the part within tolerance, and where the largest is as a sheet pixel and a model point). Curves: each curve against the nearest drawn line. pixel_mm is the size of one measured pixel: a value below it is as good as the picture allows. Call it for each view after each change.', inputSchema: { type: 'object', properties: { view: { type: 'string', enum: BP_VIEWS }, bodies: { type: 'array', items: { type: 'integer' } }, curves: { type: 'array', items: { type: 'integer' } }, tolerance: { type: 'number', description: 'mm; default 2 pixels of the sheet' } }, required: ['view'] } },
       { name: 'sections', description: 'Flat cuts through curves: where each curve crosses the plane axis = value (x along the length, y across, z up; mm). Give at (values) or count (cuts at equal steps in the part that all the curves reach). Returns the points of each cut with the curve each is on. draw: true also draws one curve through the points of each cut, in the order of the curves given (2 points: a line), as one step in History: use these as the curves across for network_surface.', inputSchema: { type: 'object', properties: { curves: { type: 'array', items: { type: 'integer' }, description: 'curve ids, in the order the section curve must go through them' }, axis: { type: 'string', enum: ['x', 'y', 'z'] }, at: { type: 'array', items: { type: 'number' }, description: 'mm' }, count: { type: 'integer', minimum: 1, maximum: 50 }, draw: { type: 'boolean' } }, required: ['curves', 'axis'] } },
       { name: 'network_surface', description: 'One sheet through a network of curves: u and v are curve ids, 2 or more each, and each U curve must cross each V curve (a grid). The sheet goes between the first and the last curve each way, and through every curve. gap is the most two curves can be apart where they cross, in mm (default 1); the answer has the largest gap found. One step in History. Returns the body id. Check it with outline_deviation, and check and repair seams between sheets with seam_check and seam_solve.', inputSchema: { type: 'object', properties: { u: { type: 'array', items: { type: 'integer' }, minItems: 2 }, v: { type: 'array', items: { type: 'integer' }, minItems: 2 }, gap: { type: 'number', description: 'mm, default 1' } }, required: ['u', 'v'] } },
@@ -22469,14 +22575,16 @@ export async function mount(root, backend) {
     }
     return mcpResult(info, png);
   }
-  async function mcpCall(name, args) {
-    if (!mcpTools().some(t => t.name === name)) throw new Error(`${name} is switched off in Preferences › MCP`);
+  async function mcpCall(name, args, by = 'MCP') {
+    // `by` 'AI': the blueprint job of the Ask box runs a tool as an AI client does; Preferences › MCP does not gate it.
+    if (by === 'MCP' && !mcpTools().some(t => t.name === name)) throw new Error(`${name} is switched off in Preferences › MCP`);
+    mcpBy = by;
     const before = new Set(current.map(b => b.id));
     if (name === 'describe_model') return mcpResult(mcpModel());
     if (name === 'measure') return mcpResult(measure(current, args, { selection: sel.list().map(itemOf).filter(Boolean) }));
     if (name === 'organize') {
       let out = null;
-      stepBy = 'MCP';
+      stepBy = by;
       try { orgOp(String(args.action).toUpperCase(), () => { out = organize(org, args, mcpKnown()); }); } finally { stepBy = null; }
       organised();
       renderOutliner();
@@ -22485,7 +22593,7 @@ export async function mount(root, backend) {
     if (name === 'export') return mcpExport(args);
     if (name === 'import') return mcpImport(args, before);
     if (name.startsWith('blueprint_') || BP_TRACE_TOOLS.includes(name)) {
-      stepBy = 'MCP';
+      stepBy = by;
       try { const r = await bpTool(name, args); return mcpResult(r.value, r.image); } finally { stepBy = null; }
     }
     if (name === 'undo' || name === 'redo') { await doAction(name); return mcpResult(mcpSummary(before)); }
@@ -22497,7 +22605,7 @@ export async function mount(root, backend) {
       if (!backend.addCurves) throw new Error('drawing is not in this build yet');
       if (cmd) await finish();
       const { ids } = await backend.addCurves([curve]);
-      record(`MCP · ${label}`, ids[0], curveLabel(ids[0]));
+      record(`${by} · ${label}`, ids[0], curveLabel(ids[0]));
       await curvesChanged(ids);
       return mcpResult({ curve: ids[0], region: !!(curve.closed || curve.kind === 'circle'), ...mcpSummary(before) });
     }
@@ -22526,7 +22634,7 @@ export async function mount(root, backend) {
     if (name === 'discard') { if (!cmd) return mcpResult({ discarded: false }); const id = cmd.id; abort(); return mcpResult({ discarded: id }); }
     const labs = LABS_TOOLS.find(t => t.name === name);
     if (labs) {
-      mcpLabs ??= labsSession(backend, { onScene: list => showScene(list), onCommit: (what, id) => record(`MCP · ${what.toUpperCase().replace(/_/g, ' ')}`, id ?? undefined), onUndo: () => { history.pop(); renderHistory(); } });
+      mcpLabs ??= labsSession(backend, { onScene: list => showScene(list), onCommit: (what, id) => record(`${mcpBy} · ${what.toUpperCase().replace(/_/g, ' ')}`, id ?? undefined), onUndo: () => { history.pop(); renderHistory(); } });
       mcpLabs.scene = current;
       return mcpResult(await labs.run(mcpLabs, args));
     }
@@ -22535,8 +22643,8 @@ export async function mount(root, backend) {
     // An error says how each argument was read: which answer went to which question.
     const readAs = () => `. Arguments as read: ${argReport(name, args).join('; ')}`;
     try { await api.run(name, args); } catch (e) { throw new Error(`${name}: ${e?.message ?? e}${readAs()}`); }
-    if (cmd) cmd.by = 'MCP';
-    if (prefs.mcp.confirm === 'ask') {
+    if (cmd) cmd.by = by;
+    if (by === 'MCP' && prefs.mcp.confirm === 'ask') {
       toast(`${toolInfo(name)?.label ?? name.toUpperCase()} FROM AN AI CLIENT · ⏎ TO KEEP, ESC TO DISCARD`);
       while (cmd) await new Promise(r => setTimeout(r, 150));
     } else if (cmd) await finish();
@@ -23763,6 +23871,7 @@ export async function mount(root, backend) {
   $('bp-find').onclick = async () => { if (cmd?.id !== 'blueprint') return; try { await bpFind(); cmd.sheet = true; } catch (e) { toast(say(e)); } bpShow(); };
   $('bp-show').onclick = () => { if (cmd?.id === 'blueprint') { cmd.sheet = !cmd.sheet; bpShow(); } };
   $('bp-place').onclick = () => cmd?.id === 'blueprint' && cmd.place();
+  $('bp-job').onclick = () => startGuide();
   $('bp-remove').onclick = () => { if (cmd?.id === 'blueprint') { bpRemove(); cmd.points = []; bpShow(); } };
   for (const b of $$('[data-bpview]')) b.onclick = () => { if (cmd?.id === 'blueprint') { cmd.view = b.dataset.bpview; if (cmd.extent === 'points') cmd.extent = 'length'; cmd.sheet = true; bpShow(); } };
   for (const b of $$('[data-bpext]')) b.onclick = () => { if (cmd?.id === 'blueprint') { cmd.extent = b.dataset.bpext; if (cmd.extent === 'points') { cmd.sheet = true; cmd.points = []; bpShow(); } else cmd.applyScale(); } };
@@ -24234,6 +24343,8 @@ export async function mount(root, backend) {
   const api = {
     // Blender Outbox uploads, as the desktop bridge hands them over (tests drive it here).
     receiveOutbox,
+    /** A blueprint tool as the MCP server and the Ask box call it (tests and scripts): { value, image }. */
+    blueprintTool: (name, args) => bpTool(name, args),
     /** A B-spline sheet from splineSheet.js's flat numbers, as one undo step (tests and scripts). */
     async addSplineSheet(data) {
       const { ids, scene: list } = await backend.commitSplineSheet({ data, more: [] });
@@ -24556,6 +24667,8 @@ export async function mount(root, backend) {
         await startTool(id);
         if (cmd?.id !== id) throw new Error(`select a solid to ${toolInfo(id).label.toLowerCase()}`);
         if (p.axis && id !== 'rect-array') cmd.key(p.axis);
+        if (id === 'mirror' && p.negative) cmd.key('negative');
+        if (id === 'mirror' && p.cut === false) cmd.key('cut');
         if (p.join) cmd.key('join');
       } else if (FORMS[id]) {
         const list = id === 'loft' ? regions ?? [] : [region];

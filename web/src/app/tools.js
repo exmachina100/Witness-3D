@@ -144,6 +144,8 @@ export const TOOLS = [
             axis: { type: 'enum', values: ['x', 'y', 'z'], default: 'x', describe: 'the axis the plane is square to; x reflects left to right' },
             position: { type: 'number', unit: 'mm', default: 0, describe: 'where the plane crosses that axis' },
             join: { type: 'boolean', default: false, describe: 'fuse each reflection into its original instead of making a new body' },
+            cut: { type: 'boolean', default: true, describe: 'cut each body at the plane first and keep only the half on the negative side of the axis; set false to reflect a body that is all on one side' },
+            negative: { type: 'boolean', default: false, describe: 'with cut, keep the half on the positive side and put the reflection on the negative side' },
         },
     },
     {

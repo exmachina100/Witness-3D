@@ -76,6 +76,7 @@ export const PURPOSE = {
     'select:closed-curves': 'find loops profiles regions',
     'export:turntable': 'spin video rotate record animation movie',
     blueprint: 'drawing sheet views trace reference car plan scale orthographic three view',
+    'blueprint:job': 'ai build car body from drawing stages job guided model surface',
 };
 
 const words = text => String(text).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 1);

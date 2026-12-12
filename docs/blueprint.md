@@ -138,6 +138,50 @@ curves, three sheets (bonnet, roof front, roof rear).
 In the Ask box, `network_surface` and `sections` (it draws the section curves) are steps the model
 can call, alone or in a recipe.
 
+## The blueprint job (stage 5)
+
+The job builds the outer body in stages, in the Ask box. Start it with the last but one button of
+the Blueprint panel (Build with AI) or the palette command "Blueprint: build with AI (job in
+stages)". It needs a loaded blueprint and the AI connection of the Ask box.
+
+The card shows the seven stages. Nothing runs until you start a stage (Enter, or the Run button).
+After each stage the app stops and shows what the model said about it. Read it, look at the model,
+then start the next stage. You can write a note for the next stage first. Each change is a step
+in History (`AI · …`); the job is one group there.
+
+| Stage | The model has these tools | What it does |
+| --- | --- | --- |
+| 1 Views and scale | `blueprint_views`, `blueprint_scale`, `blueprint_place` | Sets the scale from the size you write (for example "the length is 4500 mm") and places the views. |
+| 2 Trace the lines | `blueprint_views`, `trace_assist`, `trace_curve` | Traces the centre, edge and sill lines of one half in the side and top views. |
+| 3 3D curves and sections | `describe_model`, `curve_from_views`, `sections`, `measure` | Makes the 3D curves and the curves across. |
+| 4 Sheets | `describe_model`, `network_surface`, `outline_deviation`, `overlay_shot` | Makes one sheet for each surface and measures it. |
+| 5 Seams | `describe_model`, `seam_check`, `seam_solve` | Checks each seam; makes smooth seams G1; leaves the corners of the drawing. |
+| 6 Mirror | `describe_model`, `mirror` | Mirrors the half body. |
+| 7 Check against the drawing | none: the app does this stage | For each view: the largest distance from the model outline to the drawing, the largest part of the drawing with no model near it, the mean, and the part within tolerance. Only the bodies of the job are measured. |
+
+- A tool that is not in the list of the stage is refused, and the model is told.
+- A stage ends when the model calls `stage_done` with a summary. A stage stops after 40 turns.
+- Stop (the square button, or Escape) stops a stage. A stage that stopped or failed can run again.
+- Keep closes the job and keeps the steps. Discard undoes every step of the job.
+- The stage, the summaries, the ids that the model saved and the last report are in the file
+  (`job_state`), so an MCP client can read where the job is.
+- The pictures of old turns are taken out of the request; the last two stay.
+
+The code is `web/src/app/blueprintJob.js` (stages, texts, report; `web/test/blueprintJob.test.js`)
+and `runGuide` in `App.js`.
+
+Check in the browser, Classic and Focus, with a stand-in model that plays all stages on the test
+car (44 requests, 3 with a picture): 10 traced lines, 5 3D curves, 10 section curves, 6 sheets
+(bonnet, roof front and rear, three side panels), mirrored to 12. Roof seam after `seam_solve`:
+gap 0 mm, angle 0° (0.34° before). Roof to side panel: gap 0.0003 mm (a corner). Bonnet to screen:
+gap 0.0001 mm (a corner). Report: side view 63 % of the outline within 9.5 mm, the largest miss
+701 mm at the tail; top view 61 %, 696 mm. The stand-in built no tail, no nose and no ends, so
+these misses are correct: the report shows what is not built. Discard undid all 28 steps.
+
+Mirror has two new arguments for AI clients: `cut` (default true, as the command: the body is cut
+at the plane and one half stays) and `negative`. A body that is all on the side that Cut removes
+now gives an error; before, it became empty.
+
 ## How the views are found
 
 `web/src/app/blueprint.js` (no drawing code, tested in `web/test/blueprint.test.js`):
@@ -155,4 +199,8 @@ can call, alone or in a recipe.
   "Views agree" value; set each rectangle and decide which view to trust.
 - Dimension lines and notes that touch a view are measured as part of its drawing. Drag the
   rectangle inside them.
-- Not tested with a live model (no API key in the build environment) or in the desktop app.
+- Not tested with a live model (no API key in the build environment) or in the desktop app. The
+  job was run with a stand-in model that sends known calls: how well a real model traces a real
+  blueprint is not known yet.
+- The network surface is one bicubic sheet through the curves. It has no trimmed edges and no
+  three-sided or five-sided patches.

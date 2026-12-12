@@ -325,6 +325,7 @@ const ICONS = {
     'bp-find': `<path d="M4 5h10v6H4zM4 14h6v5H4z" stroke-dasharray="2 1.5"/><circle ${A} cx="16.5" cy="15.5" r="3"/><path ${A} d="M18.7 17.7L21 20"/>`,
     'bp-sheet': `<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/><path ${A} d="M8 12h8M8 16h5"/>`,
     'bp-place': `<path d="M4 7l8-4 8 4M4 7v10l8 4 8-4V7"/><path ${A} d="M12 3v10M12 13l-8 4M12 13l8 4"/>`,
+    'bp-job': `<path d="M4 6h8M4 12h6M4 18h8"/><path ${A} d="M15 8l6 4-6 4z"/>`,
     'bp-remove': `<path d="M5 3h10l4 4v14H5z"/><path ${A} d="M9 10l6 6M15 10l-6 6"/>`,
     'bp-top': `<path d="M4 7v10l8 4 8-4V7M12 11v10"/><path ${A} d="M12 3l8 4-8 4-8-4z"/>`,
     'bp-side': `<path d="M4 7l8-4 8 4v10l-8 4M12 11l8-4"/><path ${A} d="M4 7l8 4v10l-8-4z"/>`,
