@@ -117,3 +117,74 @@ test('a stored blueprint is checked, and the report has no picture in it', () =>
     assert.deepEqual(r.views.side, { rect: views.side.rect, drawing: SIDE });
     assert.deepEqual(r.placed, ['side']);
 });
+
+// --- tracing ---
+import { combineViews, planeOf, snapPath, thin, toPlane } from '../src/app/blueprint.js';
+
+test('a view plane and plane coordinates agree with the model point', () => {
+    const bp = { ...newBlueprint(), views, scale: { mmPerPx: 10 } };
+    for (const v of ['top', 'side', 'front', 'rear']) {
+        const pl = planeOf(v), [a, b] = toPlane(bp, v, [300, 120]);
+        const y = [pl.normal[1] * pl.x[2] - pl.normal[2] * pl.x[1], pl.normal[2] * pl.x[0] - pl.normal[0] * pl.x[2], pl.normal[0] * pl.x[1] - pl.normal[1] * pl.x[0]];
+        const p = [0, 1, 2].map(i => pl.x[i] * a + y[i] * b + 0);
+        assert.deepEqual(p, toModel(bp, v, [300, 120]), v);
+    }
+    assert.throws(() => planeOf('left'), /no view/);
+});
+
+test('a rough path goes to the middle of the drawn line', () => {
+    // A horizontal line 3 px thick at y = 50..52 and a rough path 6 px above it.
+    const w = 200, h = 100, m = new Uint8Array(w * h);
+    for (let x = 20; x < 180; x++) for (let y = 50; y <= 52; y++) m[y * w + x] = 1;
+    const r = snapPath(m, w, h, [[30, 44], [100, 46], [170, 43]], { radius: 12 });
+    assert.equal(r.found, 1);
+    assert.ok(r.points.every(p => Math.abs(p[1] - 51) < 0.01), JSON.stringify(r.points));
+    assert.equal(r.points.length, 2);   // a straight line needs its two ends only
+    assert.ok(r.shift <= 8.1);
+    // Too far from the drawing: nothing is found.
+    const none = snapPath(m, w, h, [[30, 10], [170, 10]], { radius: 12 });
+    assert.equal(none.found, 0);
+    assert.deepEqual(none.points, []);
+    assert.throws(() => snapPath(m, w, h, [[1, 1]]), /2 points/);
+});
+
+test('a rough path follows a curved line', () => {
+    const w = 240, h = 160, m = new Uint8Array(w * h);
+    // A half circle (an arch) of radius 60 about (120, 120).
+    for (let t = 0; t <= 1000; t++) { const a = Math.PI * t / 1000; m[Math.round(120 - 60 * Math.sin(a)) * w + Math.round(120 - 60 * Math.cos(a))] = 1; }
+    const rough = [[55, 118], [70, 80], [120, 55], [170, 80], [185, 118]];
+    const r = snapPath(m, w, h, rough, { radius: 14 });
+    assert.ok(r.found > 0.95);
+    assert.ok(r.points.length >= 6 && r.points.length <= 60);
+    for (const p of r.points) assert.ok(Math.abs(Math.hypot(p[0] - 120, p[1] - 120) - 60) < 1.2, JSON.stringify(p));
+    assert.deepEqual(thin([[0, 0], [5, 0.1], [10, 0]], 0.5), [[0, 0], [10, 0]]);
+    assert.deepEqual(thin([[0, 0], [5, 3], [10, 0]], 0.5), [[0, 0], [5, 3], [10, 0]]);
+});
+
+test('two views of one line make the 3D curve', () => {
+    // A roof rail: in the side view (plane y_model... normal +z) its height changes; in the top view (normal +y) its width does.
+    const side = planeOf('side').normal, top = planeOf('top').normal;
+    const truth = t => [1000 * t, 1200 + 200 * Math.sin(Math.PI * t), -(600 - 150 * t * t)];   // model x, up, -back
+    const ts = Array.from({ length: 41 }, (_, i) => i / 40);
+    const a = ts.map(t => { const p = truth(t); return [p[0], p[1], 0]; });      // side view: on z = 0
+    const b = ts.map(t => { const p = truth(t); return [p[0], 0, p[2]]; });      // top view: on y = 0
+    const out = combineViews(a, side, b, top, 21);
+    assert.equal(out.length, 21);
+    for (const p of out) {
+        const t = p[0] / 1000, want = truth(t);
+        assert.ok(Math.abs(p[1] - want[1]) < 1 && Math.abs(p[2] - want[2]) < 1, `${p} against ${want}`);
+    }
+    // The same answer with the views given the other way round, and with one curve drawn backwards.
+    const back = combineViews(b.slice().reverse(), top, a, side, 21);
+    for (const p of back) { const want = truth(p[0] / 1000); assert.ok(Math.abs(p[1] - want[1]) < 1 && Math.abs(p[2] - want[2]) < 1); }
+    assert.throws(() => combineViews(a, side, a, side), /two different views/);
+});
+
+test('a wheel arch that doubles back in the side view reads its width from the top view', () => {
+    const side = planeOf('side').normal, top = planeOf('top').normal;
+    const arch = Array.from({ length: 41 }, (_, i) => { const t = Math.PI * i / 40; return [-350 * Math.cos(t), 350 * Math.sin(t), 0]; });
+    // In the front view it would be a line; in the top view it is a straight line at 900 back.
+    const line = [[-400, 0, -900], [400, 0, -900]];
+    const out = combineViews(arch, side, line, top, 15);
+    for (const p of out) { assert.ok(Math.abs(p[2] + 900) < 1e-6); assert.ok(Math.abs(Math.hypot(p[0], p[1]) - 350) < 1.5); }
+});

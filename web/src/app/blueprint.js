@@ -269,3 +269,128 @@ export function report(bp) {
         placed: VIEWS.filter(v => bp.images?.[v] != null),
     };
 }
+
+// --- tracing (stage 2) --------------------------------------------------------
+
+/** A view's plane as a drawn curve has it: origin, x axis and normal (the curve's y is the view's up). */
+export function planeOf(view) {
+    const f = FRAMES[view];
+    if (!f) throw new Error(`there is no view ${view}; the views are ${VIEWS.join(', ')}`);
+    return { origin: [0, 0, 0], x: [...f.right], normal: cross(f.right, f.up).map(c => c + 0) };
+}
+
+/** A sheet pixel of one view as [right, up] in mm on that view's plane. */
+export function toPlane(bp, view, [px, py]) {
+    const v = bp.views[view], k = bp.scale?.mmPerPx;
+    if (!v) throw new Error(`the ${view} view is not set`);
+    if (!(k > 0)) throw new Error('the scale is not set');
+    const [fx, fy] = footOf(view, v);
+    return [(px - fx) * k, (fy - py) * k];
+}
+
+/**
+ * The drawing's line near a rough path (trace_assist). The path is walked in steps; each step goes
+ * to the nearest drawing pixel inside `radius`, then to the middle of the line's thickness there.
+ * Steps with no drawing near them are left out. The points are then thinned (a point stays only
+ * where the line bends more than `tolerance`). All in mask pixels.
+ * Returns { points, found (the part of the steps that met the drawing, 0 to 1), shift (the largest move) }.
+ */
+export function snapPath(mask, w, h, path, { radius = 12, step = Math.max(2, radius / 3), tolerance = 0.75, most = 60 } = {}) {
+    if (!Array.isArray(path) || path.length < 2) throw new Error('the path needs 2 points or more');
+    const r = Math.ceil(radius), walk = [];
+    for (let i = 0; i < path.length - 1; i++) {
+        const a = path[i], b = path[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+        for (let j = i ? 1 : 0; j <= n; j++) walk.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
+    }
+    const ink = (x, y) => x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] === 1;
+    const out = [];
+    let hits = 0, shift = 0;
+    for (const [qx, qy] of walk) {
+        const cx = Math.round(qx), cy = Math.round(qy);
+        let best = null, bd = radius * radius + 1e-9;
+        for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+            if (!ink(x, y)) continue;
+            const d = (x - qx) ** 2 + (y - qy) ** 2;
+            if (d < bd) { bd = d; best = [x, y]; }
+        }
+        if (!best) continue;
+        // The middle of the line's thickness: the mean of the drawing pixels next to the nearest one.
+        let sx = 0, sy = 0, n = 0;
+        for (let y = best[1] - 2; y <= best[1] + 2; y++) for (let x = best[0] - 2; x <= best[0] + 2; x++) if (ink(x, y)) { sx += x; sy += y; n++; }
+        const p = [sx / n, sy / n], last = out[out.length - 1];
+        hits++;
+        shift = Math.max(shift, Math.hypot(p[0] - qx, p[1] - qy));
+        if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) >= 1) out.push(p);
+    }
+    let points = out, tol = tolerance;
+    for (let i = 0; i < 12; i++) { points = thin(out, tol); if (points.length <= most) break; tol *= 1.5; }
+    return { points: points.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]), found: walk.length ? Math.round(hits / walk.length * 1000) / 1000 : 0, shift: Math.round(shift * 100) / 100 };
+}
+
+/** A polyline with the points left out that lie within `tol` of the line between their neighbours (Douglas-Peucker). */
+export function thin(pts, tol) {
+    if (pts.length < 3) return pts.slice();
+    const keep = new Uint8Array(pts.length), stack = [[0, pts.length - 1]];
+    keep[0] = keep[pts.length - 1] = 1;
+    while (stack.length) {
+        const [a, b] = stack.pop(), [ax, ay] = pts[a], dx = pts[b][0] - ax, dy = pts[b][1] - ay, l = Math.hypot(dx, dy);
+        let far = -1, fd = tol;
+        for (let i = a + 1; i < b; i++) {
+            const d = l > 1e-12 ? Math.abs((pts[i][0] - ax) * dy - (pts[i][1] - ay) * dx) / l : Math.hypot(pts[i][0] - ax, pts[i][1] - ay);
+            if (d > fd) { fd = d; far = i; }
+        }
+        if (far > 0) { keep[far] = 1; stack.push([a, far], [far, b]); }
+    }
+    return pts.filter((_, i) => keep[i]);
+}
+
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** `n` points spaced evenly along a 3D polyline. */
+function evenly(poly, n) {
+    const acc = [0];
+    for (let i = 1; i < poly.length; i++) acc.push(acc[i - 1] + Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][1] - poly[i - 1][1], poly[i][2] - poly[i - 1][2]));
+    const total = acc[acc.length - 1], out = [];
+    let j = 1;
+    for (let i = 0; i < n; i++) {
+        const t = total * i / (n - 1);
+        while (j < poly.length - 1 && acc[j] < t) j++;
+        const span = acc[j] - acc[j - 1], u = span > 1e-12 ? (t - acc[j - 1]) / span : 0;
+        out.push([0, 1, 2].map(c => poly[j - 1][c] + (poly[j][c] - poly[j - 1][c]) * u));
+    }
+    return out;
+}
+
+/**
+ * One 3D curve from the same line drawn in two views (curve_from_views). `a` and `b` are polylines
+ * in model coordinates, each flat on a plane with the unit normal `na` or `nb`; the planes must
+ * not be parallel. The planes share one direction s = na × nb. Each point of the result takes its
+ * place along s and off b's plane from the one curve, and its distance off a's plane from the other
+ * curve at the same s. Where one curve doubles back along s, the other one is the table that is read;
+ * where both double back, the curves are matched by their length. Returns `n` model points.
+ */
+export function combineViews(a, na, b, nb, n = 16) {
+    const s = cross(na, nb), sl = Math.hypot(...s);
+    if (sl < 0.2) throw new Error('the two curves are in the same view; trace the line in two different views');
+    const sh = s.map(c => c / sl);
+    if (a.length < 2 || b.length < 2) throw new Error('each curve needs 2 points or more');
+    const mono = p => { let up = 0, down = 0; for (let i = 1; i < p.length; i++) { const d = dot3(p[i], sh) - dot3(p[i - 1], sh); if (d > 1e-6) up++; else if (d < -1e-6) down++; } return up === 0 || down === 0; };
+    // A point from its three parts: along s, along nb (read from the curve on a's plane) and along na (from b's).
+    // With planes at right angles, a's own plane holds s and nb, and b's plane holds s and na.
+    const build = (along, offB, offA) => [0, 1, 2].map(c => sh[c] * along + nb[c] * offB + na[c] * offA);
+    const lookup = (table, key) => {   // the table curve's point at `key` along s (ends held)
+        const first = dot3(table[0], sh), lastS = dot3(table[table.length - 1], sh), fwd = lastS >= first;
+        if (fwd ? key <= first : key >= first) return table[0];
+        for (let i = 1; i < table.length; i++) {
+            const s0 = dot3(table[i - 1], sh), s1 = dot3(table[i], sh);
+            if (fwd ? key <= s1 : key >= s1) { const u = Math.abs(s1 - s0) > 1e-12 ? (key - s0) / (s1 - s0) : 0; return [0, 1, 2].map(c => table[i - 1][c] + (table[i][c] - table[i - 1][c]) * u); }
+        }
+        return table[table.length - 1];
+    };
+    const ma = mono(a), mb = mono(b);
+    if (mb) return evenly(a, n).map(p => build(dot3(p, sh), dot3(p, nb), dot3(lookup(b, dot3(p, sh)), na)));
+    if (ma) return evenly(b, n).map(p => build(dot3(p, sh), dot3(lookup(a, dot3(p, sh)), nb), dot3(p, na)));
+    // Both double back: match by length, with b turned to start at the same end as a.
+    const flip = Math.abs(dot3(a[0], sh) - dot3(b[0], sh)) > Math.abs(dot3(a[0], sh) - dot3(b[b.length - 1], sh));
+    const pa = evenly(a, n), pb = evenly(flip ? b.slice().reverse() : b, n);
+    return pa.map((p, i) => build((dot3(p, sh) + dot3(pb[i], sh)) / 2, dot3(p, nb), dot3(pb[i], na)));
+}

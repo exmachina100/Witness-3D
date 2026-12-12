@@ -14,7 +14,7 @@ export const MCP_GROUPS = [
     { key: 'labs', label: 'LABS SURFACING', describe: 'Seam Check, Seam Solver, G3 Blend, Class-A Fit, Patch Layout' },
     { key: 'view', label: 'VIEW AND SELECTION', describe: 'select, set_view, screenshot, render_shot (Rendered or Path traced PNG)' },
     { key: 'commands', label: 'COMMAND PALETTE', describe: 'list_commands and run_command: any command the palette (F) has' },
-    { key: 'blueprint', label: 'BLUEPRINT', describe: 'blueprint_load, blueprint_views, blueprint_scale, blueprint_place: a sheet of views set to scale and put on its planes' },
+    { key: 'blueprint', label: 'BLUEPRINT', describe: 'blueprint_load, blueprint_views, blueprint_scale, blueprint_place: a sheet of views set to scale and put on its planes; trace_assist, trace_curve, curve_from_views: curves traced from the views' },
     { key: 'files', label: 'FILES', describe: 'headless only: open_step, save_step, new_model' },
 ];
 

@@ -9,9 +9,8 @@ and stands each view on its plane as a locked reference image. A person can do t
 model can do it through the MCP server or the Ask box. The app measures; the model never has to
 read a size from the picture.
 
-This is stage 1 of the plan "Blueprint to 3D modelling by AI". The next stages add tracing
-(`trace_curve`, `curve_from_views`, `trace_assist`), checks (`overlay_shot`, `outline_deviation`)
-and surfaces (`sections`, `network_surface`, `job_state`).
+These are stages 1 and 2 of the plan "Blueprint to 3D modelling by AI". The next stages add checks
+(`overlay_shot`, `outline_deviation`) and surfaces (`sections`, `network_surface`, `job_state`).
 
 ## In the app
 
@@ -54,6 +53,32 @@ that the sizes did not decide. `describe_model` has a `blueprint` entry when a s
 
 The Ask box offers `blueprint_views`, `blueprint_scale` and `blueprint_place` to the model the user
 chose (the user loads the sheet in the panel). "The car is 4500 mm long" sets the scale.
+
+## Tracing (stage 2)
+
+| Tool | Does |
+| --- | --- |
+| `blueprint_views { view }` | Returns one view alone as a larger picture; `picture` says how its pixels map to sheet pixels |
+| `trace_assist { view, points }` | Takes rough sheet pixels along one line of the drawing and returns clean points on the middle of that line, the part of the path that met the drawing (`found`) and a picture with the points |
+| `trace_curve { view, points, kind?, closed? }` | Draws a spline, line or control-point curve through sheet pixels, flat on that view's plane; one `Trace` step |
+| `curve_from_views { curves: [a, b], points?, keep? }` | Makes one 3D curve from the same line drawn in two views (two flat curves on planes that cross) |
+
+The usual order for an AI model: look at one view, give `trace_assist` a rough path, give its points
+to `trace_curve`, do the same line in a second view, then `curve_from_views`. The model does not
+have to hit the line: the app finds it inside a radius (default 1.2 % of the view) and returns how
+far each point moved.
+
+`curve_from_views` works on any two flat curves, also ones that a person drew over the placed
+views. The two planes share one direction (for side and top: x). Each point takes its place along
+that direction and its height from the one curve, and its width from the other curve at the same
+place. Where one curve doubles back (a wheel arch in the side view), the other curve is read as the
+table. Where both double back, the curves are matched by length.
+
+In the Ask box, `trace_assist` answers the model (as `measure` does) and the model then calls
+`trace_curve`; both draw one `AI ·` step.
+
+Accuracy: on the test sheet (4 mm for each pixel, lines 2 pixels thick) the assisted points are
+within 1.1 pixels of the true line. The limit is the picture: a sharper sheet gives a closer trace.
 
 ## How the views are found
 

@@ -112,7 +112,7 @@ import { slidePoles } from '../polesEdit.js';
 import { curveFrameAlong, densify, frameData, placeOnFace, smoothThrough } from '../deform.js';
 import { limitCurve } from '../loftLimits.js';
 import { CULLING, DEPTHS, checkImage, imageLook, newImage } from './images.js';
-import { EXTENTS, VIEWS as BP_VIEWS, agreement, checkBlueprint, findBlocks, grow, guessViews, inkBox, inkMask, newBlueprint, placements, report, scaleFromExtent, scaleFromPoints, viewShowing } from './blueprint.js';
+import { EXTENTS, VIEWS as BP_VIEWS, agreement, checkBlueprint, findBlocks, grow, guessViews, inkBox, inkMask, newBlueprint, placements, report, scaleFromExtent, scaleFromPoints, viewShowing, combineViews, planeOf as bpPlaneOf, snapPath, toPlane as bpToPlane, toModel as bpToModel } from './blueprint.js';
 import { newInstance, checkInstance, matrixOf, motionOf, instanceFromMotion, mirroredInstance } from './instances.js';
 import { arrayMotions, radialSpec, rectangularSpec } from '../arrayMotions.js';
 import { FREE_STEPS, freeMove as freeMove3, freeRotate, freeScale } from '../freestyle.js';
@@ -6421,6 +6421,77 @@ export async function mount(root, backend) {
     }
     return cv.toDataURL('image/png');
   }
+  const bpPoints = (pts, least) => {
+    if (!Array.isArray(pts) || pts.length < least) throw new Error(`give ${least} points or more, each [x, y] in sheet pixels`);
+    return pts.map((q, i) => { if (!Array.isArray(q) || q.length !== 2 || !q.every(Number.isFinite)) throw new Error(`point ${i + 1} must be [x, y] in sheet pixels`); return [q[0], q[1]]; });
+  };
+  const bpViewArg = view => { if (!BP_VIEWS.includes(view)) throw new Error(`view must be one of ${BP_VIEWS.join(', ')}`); if (!blueprint.views[view]) throw new Error(`the ${view} view is not set`); return view; };
+  /** One view of the sheet as a PNG no larger than `size`, with `marks` (sheet pixels) drawn on it. `at` says how its pixels map to the sheet. */
+  async function bpViewPicture(view, marks = [], size = 1024) {
+    const [x, y, w, h] = blueprint.views[view].rect, img = await bpPicture(blueprint.sheet.src), k = Math.min(4, size / Math.max(w, h));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(w * k));
+    cv.height = Math.max(1, Math.round(h * k));
+    const g = cv.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, cv.width, cv.height);
+    g.drawImage(img, x, y, w, h, 0, 0, cv.width, cv.height);
+    if (marks.length) {
+      g.strokeStyle = g.fillStyle = '#e8590c';
+      g.lineWidth = 2;
+      g.beginPath();
+      marks.forEach((q, i) => g[i ? 'lineTo' : 'moveTo']((q[0] - x) * k, (q[1] - y) * k));
+      g.stroke();
+      for (const q of marks) g.fillRect((q[0] - x) * k - 3, (q[1] - y) * k - 3, 6, 6);
+    }
+    return { png: cv.toDataURL('image/png'), at: { view, sheet_x: x, sheet_y: y, picture_pixels_for_each_sheet_pixel: Math.round(k * 1e4) / 1e4 } };
+  }
+  /** trace_assist: the drawing's line near a rough path of one view, in sheet pixels. */
+  async function bpAssist(args = {}) {
+    const view = bpViewArg(args.view), path = bpPoints(args.points, 2), p = await bpMask();
+    const radius = Number.isFinite(args.radius) && args.radius > 0 ? args.radius : Math.max(6, Math.max(...blueprint.views[view].rect.slice(2)) * 0.012);
+    const r = snapPath(p.mask, p.w, p.h, path.map(q => [q[0] * p.kx, q[1] * p.ky]), { radius: radius * p.kx, most: args.most > 3 ? Math.min(200, args.most) : 40 });
+    const points = r.points.map(q => [Math.round(q[0] / p.kx * 100) / 100, Math.round(q[1] / p.ky * 100) / 100]);
+    return { view, points, found: r.found, largest_move_pixels: Math.round(r.shift / p.kx * 100) / 100, ...(blueprint.scale && { largest_move_mm: Math.round(r.shift / p.kx * blueprint.scale.mmPerPx * 100) / 100 }) };
+  }
+  /** trace_curve: a curve through sheet pixels of one view, drawn flat on that view's plane. Returns its curve id. */
+  async function bpTrace(args = {}) {
+    bpNeedSheet();
+    const view = bpViewArg(args.view), kind = args.kind ?? 'spline', closed = !!args.closed;
+    if (!['line', 'spline', 'cv'].includes(kind)) throw new Error('kind must be line, spline or cv');
+    const pts = bpPoints(args.points, closed ? 3 : 2).map(q => [...bpToPlane(blueprint, view, q), 0]);
+    if (!backend.addCurves) throw new Error('drawing is not in this build yet');
+    const curve = { ...bpPlaneOf(view), ...drawnCurve3d(kind, pts, closed) };
+    const { ids } = await backend.addCurves([curve]);
+    record(`TRACE ${view.toUpperCase()} ×${pts.length}${closed ? ' CLOSED' : ''}`, ids[0], curveLabel(ids[0]));
+    await curvesChanged(ids);
+    return { curve: ids[0], view, points: pts.length, closed, region: closed };
+  }
+  /** A drawn curve as a model polyline and the unit normal of the plane it lies flat on. */
+  function bpFlatCurve(id) {
+    const c = curveById(id);
+    if (!c) throw new Error(`there is no curve ${id}`);
+    const f = curveFrame(c), pts = curve2d(c).map(q => lift(f, q).toArray()), n = f.n.toArray();
+    const off = pts.map(q => q[0] * n[0] + q[1] * n[1] + q[2] * n[2]);
+    if (Math.max(...off) - Math.min(...off) > 1e-3) throw new Error(`curve ${id} is not flat; give a curve drawn in one view`);
+    if (isClosed(c)) pts.push(pts[0]);
+    return { pts, n };
+  }
+  /** curve_from_views: one 3D curve from the same line drawn in two views (two flat curves on planes that cross). */
+  async function bpFromViews(args = {}) {
+    const ids = args.curves;
+    if (!Array.isArray(ids) || ids.length !== 2 || !ids.every(Number.isInteger)) throw new Error('curves must be two curve ids');
+    const a = bpFlatCurve(ids[0]), b = bpFlatCurve(ids[1]);
+    const n = Math.max(4, Math.min(64, Number.isInteger(args.points) ? args.points : 16));
+    const pts = combineViews(a.pts, a.n, b.pts, b.n, n);
+    const { curve } = mcpCurve({ kind: 'spline', points: pts.map(toUser) });
+    const { ids: made } = await backend.addCurves([curve]);
+    record(`CURVE FROM 2 VIEWS ×${n}`, made[0], curveLabel(made[0]));
+    await curvesChanged(made);
+    if (args.keep === false) { sel.replace(...ids.map(id => ({ kind: 'curve', id }))); await deleteSelected(); }
+    const us = pts.map(toUser), box = [0, 1, 2].map(i => [Math.min(...us.map(q => q[i])), Math.max(...us.map(q => q[i]))].map(v => Math.round(v * 100) / 100));
+    return { curve: made[0], from: ids, points: n, x_mm: box[0], y_mm: box[1], z_mm: box[2] };
+  }
   /** The blueprint tools of the MCP server and the Ask box: { value, image } (image: a PNG data URL or null). */
   async function bpTool(name, args = {}) {
     if (cmd && cmd.id !== 'blueprint') await finish();
@@ -6434,8 +6505,20 @@ export async function mount(root, backend) {
     } else if (name === 'blueprint_views') {
       if (args.find) await bpFind();
       if (args.views) await bpSetViews(args.views);
+      if (blueprint.sheet && args.view) {
+        // One view alone, larger: `picture` says how its pixels map to sheet pixels.
+        const pic = await bpViewPicture(bpViewArg(args.view));
+        bpShow();
+        return { value: { ...bpReport(), picture: pic.at }, image: pic.png };
+      }
       if (blueprint.sheet && args.picture !== false) image = await bpPreview();
-    } else if (name === 'blueprint_scale') bpSetScale(args);
+    } else if (name === 'trace_assist') {
+      const out = await bpAssist(args);
+      const pic = args.picture === false || !out.points.length ? null : await bpViewPicture(out.view, out.points);
+      return { value: { ...out, ...(pic && { picture: pic.at }) }, image: pic?.png ?? null };
+    } else if (name === 'trace_curve') return { value: await bpTrace(args), image: null };
+    else if (name === 'curve_from_views') return { value: await bpFromViews(args), image: null };
+    else if (name === 'blueprint_scale') bpSetScale(args);
     else if (name === 'blueprint_place') {
       if (args.opacity !== undefined || args.locked !== undefined) bpLook(args);
       const places = await bpPlace();
@@ -21762,13 +21845,20 @@ export async function mount(root, backend) {
   const ASK_READ_TOOLS = [{ name: 'measure', description: `${MEASURE_DESCRIPTION} With no items, it measures the selection.`, input_schema: MEASURE_SCHEMA }, { name: 'recipe', description: RECIPE_DESCRIPTION, input_schema: RECIPE_SCHEMA },
     { name: 'organize', description: ORGANIZE_DESCRIPTION, input_schema: ORGANIZE_SCHEMA },
     { name: 'export', description: `Give the user a file of bodies. format is one of ${EXPORT_FORMATS.join(', ')}. Without bodies, every shown body goes in one file.`, input_schema: { type: 'object', properties: { format: { type: 'string', enum: EXPORT_FORMATS }, bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids' }, name: { type: 'string', description: 'file name without the extension' } }, required: ['format'] } }];
+  const BP_TRACE_TOOLS = ['trace_assist', 'trace_curve', 'curve_from_views'];
   const ASK_BLUEPRINT = [
     { name: 'blueprint_views', description: 'The blueprint in the Blueprint panel (the user loads the sheet there). find: true makes the app find the views on the sheet again. views sets rectangles in sheet pixels: { top|side|front|rear: [x, y, width, height] or null }.', input_schema: { type: 'object', properties: { find: { type: 'boolean' }, views: { type: 'object' } } } },
     { name: 'blueprint_scale', description: 'Set the scale of the blueprint from one real size in mm that the user gives: extent is length, width or height of the whole object (the app measures the drawing), or give two sheet points from and to in pixels.', input_schema: { type: 'object', properties: { length: { type: 'number', description: 'the real size in mm' }, extent: { type: 'string', enum: EXTENTS }, view: { type: 'string', enum: BP_VIEWS }, from: { type: 'array', items: { type: 'number' } }, to: { type: 'array', items: { type: 'number' } } }, required: ['length'] } },
     { name: 'blueprint_place', description: 'Stand each view of the blueprint on its plane as a reference image, to scale, round the origin. One step in History.', input_schema: { type: 'object', properties: { opacity: { type: 'number', minimum: 0, maximum: 1 }, locked: { type: 'boolean' } } } },
   ];
-  ASK_READ_TOOLS.push(...ASK_BLUEPRINT);
-  const ASK_ACTIONS = ['organize', 'export', ...ASK_BLUEPRINT.map(t => t.name)];
+  // Tracing: trace_assist reads (its answer goes back to the model); the two others draw.
+  const ASK_TRACE = [
+    { name: 'trace_assist', description: 'Find the drawn line of the blueprint near a rough path: give a view and rough points in sheet pixels along one line. The answer has clean points on that line. Use them in trace_curve.', input_schema: { type: 'object', properties: { view: { type: 'string', enum: BP_VIEWS }, points: { type: 'array', items: { type: 'array', items: { type: 'number' } } }, radius: { type: 'number' } }, required: ['view', 'points'] } },
+    { name: 'trace_curve', description: 'Draw a curve through points in sheet pixels of one view of the blueprint, flat on that view plane. kind: spline, line or cv.', input_schema: { type: 'object', properties: { view: { type: 'string', enum: BP_VIEWS }, points: { type: 'array', items: { type: 'array', items: { type: 'number' } } }, kind: { type: 'string', enum: ['spline', 'line', 'cv'] }, closed: { type: 'boolean' } }, required: ['view', 'points'] } },
+    { name: 'curve_from_views', description: 'Make one 3D curve from the same line drawn in two views: two flat curve ids on planes that cross. keep: false deletes the two flat curves.', input_schema: { type: 'object', properties: { curves: { type: 'array', items: { type: 'integer' } }, points: { type: 'integer' }, keep: { type: 'boolean' } }, required: ['curves'] } },
+  ];
+  ASK_READ_TOOLS.push(...ASK_BLUEPRINT, ...ASK_TRACE);
+  const ASK_ACTIONS = ['organize', 'export', ...ASK_BLUEPRINT.map(t => t.name), 'trace_curve', 'curve_from_views'];
   /** An action of the Ask box that is not a command with a preview: done now, one AI · step in History. Returns a line for the user. */
   async function askAction(name, args = {}) {
     stepBy = 'AI';
@@ -21777,6 +21867,8 @@ export async function mount(root, backend) {
         await bpTool(name, { ...args, picture: false });
         return bpLine();
       }
+      if (name === 'trace_curve') { const r = (await bpTool(name, args)).value; return `Curve ${r.curve} is on the ${r.view} view.`; }
+      if (name === 'curve_from_views') { const r = (await bpTool(name, args)).value; return `Curve ${r.curve} is the 3D curve from curves ${r.from.join(' and ')}.`; }
       if (name === 'organize') {
         orgOp(String(args.action).toUpperCase(), () => organize(org, args, mcpKnown()));
         organised();
@@ -21897,15 +21989,19 @@ export async function mount(root, backend) {
       msg = await t(request(prompt, described, { tools: ASK_READ_TOOLS, history: turns }), { signal });
       if (signal?.aborted) throw new DOMException('stopped', 'AbortError');
       const call = msg.content.find(b => b.type === 'tool_use');
-      if (call?.name !== 'measure') break;
+      if (call?.name !== 'measure' && call?.name !== 'trace_assist') break;
       const out = { type: 'tool_result', tool_use_id: call.id };
-      try { measured = measure(current, call.input ?? {}, { selection }); out.content = JSON.stringify(measured); }
+      try {
+        if (call.name === 'trace_assist') out.content = JSON.stringify(await bpAssist(call.input ?? {}));
+        else { measured = measure(current, call.input ?? {}, { selection }); out.content = JSON.stringify(measured); }
+      }
       catch (e) { out.content = String(e?.message ?? e); out.is_error = true; }
       turns.push({ role: 'assistant', content: msg.content }, { role: 'user', content: [out] });
     }
     let r = reply(msg);
     // The model stopped on measure or said nothing after it: the measured value is the answer.
     if (r.tool === 'measure' || (!r.tool && measured && (!r.text || r.text === 'No command came back.'))) r = { text: measured ? measureLine(measured) : 'The measurement did not work.' };
+    if (r.tool === 'trace_assist') r = { text: 'The trace did not finish. Ask again for the curve.' };
     // A whole job: the steps are shown, and run when the user says so.
     if (r.tool === 'recipe') {
       try { lastAsk = { prompt, recipe: readRecipe(r.args, ASK_ACTIONS), started: false }; }
@@ -22066,6 +22162,9 @@ export async function mount(root, backend) {
       { name: 'blueprint_views', description: 'Read or set the view rectangles of the blueprint, in sheet pixels (x right, y down). With no arguments it returns the blueprint as it is. views sets rectangles: { top|side|front|rear: [x, y, width, height] or null to remove }. find: true makes the app find the views again. The app measures the drawing inside each rectangle and returns how well the views agree (the same size seen in two views, spread in percent).', inputSchema: { type: 'object', properties: { views: { type: 'object', description: 'rectangles by view name: [x, y, width, height] in pixels, or null', properties: Object.fromEntries(BP_VIEWS.map(v => [v, { type: ['array', 'null'], items: { type: 'number' } }])) }, find: { type: 'boolean' }, picture: { type: 'boolean', description: 'false: no picture in the answer' } } } },
       { name: 'blueprint_scale', description: 'Set the scale of the blueprint from one real size in mm. Give extent (length, width or height of the whole object; the app measures the drawing) or two sheet points from and to in pixels. Returns mm for each pixel, the size of the object in each view in mm and how well the views agree. More than 1 percent: tell the user, the views of the sheet do not agree.', inputSchema: { type: 'object', properties: { length: { type: 'number', description: 'the real size in mm' }, extent: { type: 'string', enum: EXTENTS }, view: { type: 'string', enum: BP_VIEWS, description: 'the view to measure the extent in; default the first that shows it' }, from: { type: 'array', items: { type: 'number' }, description: '[x, y] in sheet pixels' }, to: { type: 'array', items: { type: 'number' } } }, required: ['length'] } },
       { name: 'blueprint_place', description: 'Stand each view of the blueprint on its plane as a reference image, to scale: the top view on the ground (z = 0), the side view on the centre plane (y = 0), the front and rear views across (x = 0). The middle of the object is at x = 0 and y = 0, its lowest line at z = 0, its length along x. One step in History. Returns each image with its width in mm and its middle point.', inputSchema: { type: 'object', properties: { opacity: { type: 'number', minimum: 0, maximum: 1 }, locked: { type: 'boolean', description: 'locked views cannot be selected in the viewport; default true' } } } },
+      { name: 'trace_assist', description: 'Find the drawn line of the blueprint near a rough path. Give a view and rough points in sheet pixels along one line of the drawing; the app returns clean points on the middle of that line (sheet pixels), the part of the path that met the drawing (found, 0 to 1) and a picture of the view with the points. Use the returned points in trace_curve. Do this before each trace: do not guess pixel positions.', inputSchema: { type: 'object', properties: { view: { type: 'string', enum: BP_VIEWS }, points: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'rough [x, y] sheet pixels, in order along the line' }, radius: { type: 'number', description: 'how far from the path to look, in sheet pixels; default 1.2 percent of the view' }, most: { type: 'integer', description: 'the most points to return, default 40' }, picture: { type: 'boolean' } }, required: ['view', 'points'] } },
+      { name: 'trace_curve', description: 'Draw a curve through points given in sheet pixels of one view of the blueprint. The app changes pixels to mm and draws the curve flat on that view plane (side: y = 0; top: z = 0; front and rear: x = 0). kind: spline (through the points), line or cv. One step in History. Returns the curve id; a closed curve is a region.', inputSchema: { type: 'object', properties: { view: { type: 'string', enum: BP_VIEWS }, points: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: '[x, y] sheet pixels in order' }, kind: { type: 'string', enum: ['spline', 'line', 'cv'] }, closed: { type: 'boolean' } }, required: ['view', 'points'] } },
+      { name: 'curve_from_views', description: 'Make one 3D curve from the same line drawn in two views: two flat curves (ids from trace_curve, or curves the user drew) on planes that cross, for example the roof edge in the side view (gives x and z) and in the top view (gives x and y). One step in History. Returns the new curve id and its box in mm. keep: false deletes the two flat curves.', inputSchema: { type: 'object', properties: { curves: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2 }, points: { type: 'integer', minimum: 4, maximum: 64, description: 'points of the 3D spline, default 16' }, keep: { type: 'boolean' } }, required: ['curves'] } },
     ]);
     add('commands', [
       { name: 'list_commands', description: 'Every command the palette (F) has: its id and name. Most act on the selection, so select first.', inputSchema: MCP_NO_ARGS },
@@ -22181,7 +22280,7 @@ export async function mount(root, backend) {
     }
     if (name === 'export') return mcpExport(args);
     if (name === 'import') return mcpImport(args, before);
-    if (name.startsWith('blueprint_')) {
+    if (name.startsWith('blueprint_') || BP_TRACE_TOOLS.includes(name)) {
       stepBy = 'MCP';
       try { const r = await bpTool(name, args); return mcpResult(r.value, r.image); } finally { stepBy = null; }
     }
