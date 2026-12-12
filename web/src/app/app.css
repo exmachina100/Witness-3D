@@ -113,6 +113,14 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--accent); ou
 .row-item.hist { cursor: default; }
 .row-item.hist .n { width: 22px; color: var(--muted); flex: none; }
 .row-item.hist.undone { color: var(--dim); }
+.row-item.hist.recipe-head { color: var(--accent); gap: 4px; }
+.row-item.hist.recipe-head .n { color: var(--accent); }
+.row-item.hist.recipe-head .name { flex: 1; }
+.row-item.hist.recipe-head button { display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; color: var(--ink); background: none; border: 1px solid var(--rule); cursor: pointer; }
+.row-item.hist.recipe-head button:hover { border-color: var(--accent); }
+.row-item.hist.recipe-head button svg { width: 12px; height: 12px; }
+.row-item.hist.in-recipe { box-shadow: inset 2px 0 0 var(--accent); }
+.row-item.hist.pending { color: var(--muted); font-style: italic; }
 .empty { padding: 8px 14px; color: var(--dim); }
 .stats { padding: 10px 14px; border-top: 1px solid var(--rule-soft); display: grid; grid-template-columns: 1fr auto; row-gap: 5px; font-size: 10px; }
 .stats dt { color: var(--muted); }

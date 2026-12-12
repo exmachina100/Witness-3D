@@ -7,7 +7,7 @@ import { check, tool } from './tools.js';
 
 export const RECIPE_MAX = 12;
 
-export const RECIPE_DESCRIPTION = `Propose a job that needs two or more modelling steps as one recipe. The user sees the steps and runs them. Each step is one modelling tool with its arguments, in order. A later step can name a body that step n makes as "$n" (for example "body": "$1"); it cannot name the faces or edges of a new body. Use at most ${RECIPE_MAX} steps. For one step, call that tool and not recipe.`;
+export const RECIPE_DESCRIPTION = `Propose a job that needs two or more modelling steps as one recipe. The user sees the steps and runs them. Each step is one modelling tool, or organize or export, with its arguments, in order. A later step can name a body that step n makes as "$n" (for example "body": "$1"); it cannot name the faces or edges of a new body. Use at most ${RECIPE_MAX} steps. For one step, call that tool and not recipe.`;
 
 export const RECIPE_SCHEMA = {
     type: 'object',
@@ -38,14 +38,17 @@ const REF = /^\$(\d+)$/;
 /**
  * The recipe as the app runs it: { name, steps: [{ tool, args }] }. Throws with the reasons when a
  * step names no registered tool, has wrong values, or names a step that is not before it.
+ * `extra` names the actions that are not in the registry and that the caller runs itself.
  */
-export function readRecipe(input) {
+export function readRecipe(input, extra = []) {
     const steps = Array.isArray(input?.steps) ? input.steps : [];
     if (steps.length < 1) throw new Error('the recipe has no steps');
     if (steps.length > RECIPE_MAX) throw new Error(`the recipe has ${steps.length} steps; the limit is ${RECIPE_MAX}`);
     const errors = [];
     const out = steps.map((s, i) => {
         const tool = String(s?.tool ?? ''), args = s?.args && typeof s.args === 'object' && !Array.isArray(s.args) ? s.args : {};
+        // An action of the Ask box (organize, export): its own code checks the arguments when it runs.
+        if (extra.includes(tool)) { for (const n of refs(args)) if (n < 1 || n > i) errors.push(`step ${i + 1} (${tool}): "$${n}" must name a step before this one`); return { tool, args }; }
         if (!known(tool)) { errors.push(`step ${i + 1}: there is no tool "${tool}"`); return { tool, args }; }
         const values = Object.fromEntries(Object.entries(args).filter(([k]) => !SELECTION.includes(k)));
         for (const e of check(tool, values)) errors.push(`step ${i + 1} (${tool}): ${e}`);

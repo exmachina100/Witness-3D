@@ -5881,16 +5881,46 @@ export async function mount(root, backend) {
     }
     if ($('outliner-search').value) filterOutliner();
   }
+  // The AI job that the Ask box holds: { name, steps, state: ready | running | done | failed, from, to, at }.
+  let recipeJob = null;
+  function recipeHead(job) {
+    const row = document.createElement('div');
+    row.className = 'row-item hist recipe-head';
+    row.dataset.id = 'recipe-head';
+    const b = (id, title, ico, show) => (show ? `<button data-recipe="${id}" aria-label="${title}" title="${title}">${icon(ico)}</button>` : '');
+    row.innerHTML = `<span class="n">AI</span><span class="name"></span>`
+      + b('run', 'Run the steps', 'play', job.state === 'ready')
+      + b('keep', 'Keep the result', 'check', job.state === 'done' || (job.state === 'failed' && history.length - undone > job.from))
+      + b('discard', 'Discard. Steps that ran are undone.', 'cancel', job.state !== 'running');
+    row.querySelector('.name').textContent = `${job.name.toUpperCase()} · ${job.steps.length} STEPS`;
+    for (const btn of row.querySelectorAll('[data-recipe]')) btn.onclick = () => ({ run: runRecipe, keep: keepRecipe, discard: discardRecipe })[btn.dataset.recipe]();
+    return row;
+  }
   function renderHistory() {
     const live = history.length - undone;
     $('history-count').textContent = String(live).padStart(2, '0');
     $('history').innerHTML = history.length ? '' : '<div class="empty">NOTHING YET</div>';
+    // An AI job (aiRecipe.js) shows as one group: its head with Run, Keep and Discard, then its
+    // steps. Before Run the steps are a list only: nothing is in the model yet.
+    const job = recipeJob, ran = job && job.state !== 'ready';
+    if (job && !history.length) $('history').innerHTML = '';
     history.forEach((h, i) => {
+      if (ran && i === job.from) $('history').append(recipeHead(job));
       const row = document.createElement('div');
-      row.className = 'row-item hist' + (i >= live ? ' undone' : '');
+      row.className = 'row-item hist' + (i >= live ? ' undone' : '') + (ran && i >= job.from && i < (job.to ?? Infinity) ? ' in-recipe' : '');
       row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${h.text}</span><span class="tag">${h.tag}</span>`;
       $('history').append(row);
     });
+    if (job && (!ran || job.from >= history.length)) {
+      $('history').append(recipeHead(job));
+      if (!ran) job.steps.forEach((st, i) => {
+        const row = document.createElement('div');
+        row.className = 'row-item hist pending in-recipe';
+        row.innerHTML = `<span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name"></span>`;
+        row.querySelector('.name').textContent = stepLine(st);
+        $('history').append(row);
+      });
+    }
     $('undo').disabled = live === 0;
     $('redo').disabled = undone === 0;
   }
@@ -21184,9 +21214,10 @@ export async function mount(root, backend) {
     // command, or the favourites.
     for (const b of $$('[data-pltab]')) b.setAttribute('aria-selected', String(b.dataset.pltab === (palette.tab ?? 'all')));
     const all = !palette.suggest && palette.tab !== 'fav';
-    // With nothing typed, the commands used last come first.
+    // With nothing typed, the favourites (the pins) come first, then the commands used last.
+    const first = [...new Set([...favourites, ...recentCommands])];
     const pool = palette.suggest ? suggestions() : palette.tab === 'fav' ? favourites.map(a => ENTRIES.find(x => x.action === a)).filter(Boolean)
-      : q ? ENTRIES : [...recentCommands.map(a => ENTRIES.find(x => x.action === a)).filter(Boolean), ...ENTRIES.filter(e => !recentCommands.includes(e.action))];
+      : q ? ENTRIES : [...first.map(a => ENTRIES.find(x => x.action === a)).filter(Boolean), ...ENTRIES.filter(e => !first.includes(e.action))];
     const typed = $('palette-input').value;
     // Whole-word starts first, then anywhere in the name, then letters in order.
     const rank = e => {
@@ -21209,7 +21240,7 @@ export async function mount(root, backend) {
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', i === palette.index);
       const clash = palette.binding === e && palette.clash;
-      li.innerHTML = `<span>${iconFor(e.action)}${e.label}${!q && all && recentCommands.includes(e.action) ? '<small class="pl-recent">RECENT</small>' : ''}</span><button class="pl-more" aria-label="More for ${e.label}" title="Shortcut and favourites">…</button><kbd class="${clash ? 'clash' : ''}">${palette.binding !== e ? keyLabel(e.action) : clash ? `${showKey(clash)} IS ${labelOf(keys[clash])} · AGAIN TAKES IT` : 'PRESS A KEY'}</kbd>`;
+      li.innerHTML = `<span>${iconFor(e.action)}${e.label}${!q && all && favourites.includes(e.action) ? '<small class="pl-recent">FAVOURITE</small>' : !q && all && recentCommands.includes(e.action) ? '<small class="pl-recent">RECENT</small>' : ''}</span><button class="pl-more" aria-label="More for ${e.label}" title="Shortcut and favourites">…</button><kbd class="${clash ? 'clash' : ''}">${palette.binding !== e ? keyLabel(e.action) : clash ? `${showKey(clash)} IS ${labelOf(keys[clash])} · AGAIN TAKES IT` : 'PRESS A KEY'}</kbd>`;
       li.onmousedown = ev => { ev.preventDefault(); if (ev.button === 0 && !ev.target.closest('.pl-more')) runPalette(i); };
       // Plasticity (manual: Command Palette): right-click a command for Assign Shortcut, Remove Shortcut
       // and favourites; 2026.2 also puts a "…" on each row for the same menu.
@@ -21317,7 +21348,30 @@ export async function mount(root, backend) {
   }
   const AI_NOT_SET = 'set the AI connection first';
   /** Tools the Ask box offers beside the registry: they read the model and change nothing. */
-  const ASK_READ_TOOLS = [{ name: 'measure', description: `${MEASURE_DESCRIPTION} With no items, it measures the selection.`, input_schema: MEASURE_SCHEMA }, { name: 'recipe', description: RECIPE_DESCRIPTION, input_schema: RECIPE_SCHEMA }];
+  const ASK_READ_TOOLS = [{ name: 'measure', description: `${MEASURE_DESCRIPTION} With no items, it measures the selection.`, input_schema: MEASURE_SCHEMA }, { name: 'recipe', description: RECIPE_DESCRIPTION, input_schema: RECIPE_SCHEMA },
+    { name: 'organize', description: ORGANIZE_DESCRIPTION, input_schema: ORGANIZE_SCHEMA },
+    { name: 'export', description: `Give the user a file of bodies. format is one of ${EXPORT_FORMATS.join(', ')}. Without bodies, every shown body goes in one file.`, input_schema: { type: 'object', properties: { format: { type: 'string', enum: EXPORT_FORMATS }, bodies: { type: 'array', items: { type: 'integer' }, description: 'body ids' }, name: { type: 'string', description: 'file name without the extension' } }, required: ['format'] } }];
+  const ASK_ACTIONS = ['organize', 'export'];
+  /** An action of the Ask box that is not a command with a preview: done now, one AI · step in History. Returns a line for the user. */
+  async function askAction(name, args = {}) {
+    stepBy = 'AI';
+    try {
+      if (name === 'organize') {
+        orgOp(String(args.action).toUpperCase(), () => organize(org, args, mcpKnown()));
+        organised();
+        renderOutliner();
+        return `${String(args.action).toUpperCase()} DONE.`;
+      }
+      const format = String(args.format ?? '').toLowerCase(), ext = { step: 'step', iges: 'igs' }[format] ?? format;
+      const file = `${String(args.name ?? 'export').replace(/[^\w .-]/g, '').trim().slice(0, 60) || 'export'}.${ext}`;
+      const out = await exportOut({ format, bodies: args.bodies, path: file });
+      let msg = out.saved ? `SAVED ${file.toUpperCase()}` : null;
+      if (out.base64) msg = await backend.saveExport(file, Uint8Array.from(atob(out.base64), ch => ch.charCodeAt(0)));
+      if (!msg) throw new Error('the file was not saved');
+      pushStep({ text: `EXPORT ${format.toUpperCase()}`, tag: '', sources: [], local: true });
+      return `${msg}.`;
+    } finally { stepBy = null; }
+  }
   /** Draw the Ask box's connection row and its setup fields from the preferences. */
   async function showAskConn() {
     const c = aiConn();
@@ -21382,7 +21436,7 @@ export async function mount(root, backend) {
     askSetup(!ready, ready ? (waits ? `${waitingLabel(waits)} WAITS AND KEEPS ITS VALUES.` : '') : 'SET THE AI CONNECTION. CLAUDE AND THE OPENAI API USE YOUR KEY. A LOCAL MODEL USES NO KEY.');
     $('ask-input').focus();
   }
-  function closeAsk() { asking?.stop?.abort(); asking = null; $('ask').hidden = true; $('ask-input').blur(); }
+  function closeAsk() { asking?.stop?.abort(); asking = null; $('ask').hidden = true; $('ask-input').blur(); if (recipeJob) { recipeJob = null; renderHistory(); } }
   /** Stop the AI: the request ends now. Steps that are complete stay; Undo removes them. */
   function stopAsk() { asking?.stop?.abort(); }
   $('ask-stop').onclick = stopAsk;
@@ -21432,8 +21486,13 @@ export async function mount(root, backend) {
     if (r.tool === 'measure' || (!r.tool && measured && (!r.text || r.text === 'No command came back.'))) r = { text: measured ? measureLine(measured) : 'The measurement did not work.' };
     // A whole job: the steps are shown, and run when the user says so.
     if (r.tool === 'recipe') {
-      try { lastAsk = { prompt, recipe: readRecipe(r.args), started: false }; }
+      try { lastAsk = { prompt, recipe: readRecipe(r.args, ASK_ACTIONS), started: false }; }
       catch (e) { lastAsk = { prompt, text: `The steps are not correct: ${e.message}`, started: false }; }
+      return lastAsk;
+    }
+    if (ASK_ACTIONS.includes(r.tool)) {
+      if (waitingTool()) await finish();
+      lastAsk = { prompt, text: await askAction(r.tool, r.args), started: false };
       return lastAsk;
     }
     lastAsk = { prompt, ...r, started: false };
@@ -21452,6 +21511,8 @@ export async function mount(root, backend) {
   // An AI job as one recipe (aiRecipe.js): the list of steps, Run, then Keep or Discard.
   function showRecipe(job) {
     if (asking) asking.recipe = job;
+    recipeJob = job;
+    renderHistory();
     $('ask-recipe').hidden = !job;
     if (!job) return;
     $('ask-rname').textContent = `${job.name.toUpperCase()} · ${job.steps.length} STEPS`;
@@ -21474,14 +21535,18 @@ export async function mount(root, backend) {
         job.at = i;
         showRecipe(job);
         const before = new Set(current.map(b => b.id));
-        await api.run(job.steps[i].tool, resolveArgs(job.steps[i].args, made));
+        const args = resolveArgs(job.steps[i].args, made);
+        if (ASK_ACTIONS.includes(job.steps[i].tool)) await askAction(job.steps[i].tool, args);
+        else await api.run(job.steps[i].tool, args);
         if (cmd) { cmd.by = 'AI'; await finish(); }
         if (cmd) { abort(); throw new Error('the command did not finish with those values'); }
         made.push(current.map(b => b.id).filter(id => !before.has(id)));
         if (mine.stop.signal.aborted) { job.at = i + 1; throw new Error('stopped'); }
       }
       job.state = 'done';
+      job.to = history.length - undone;
     } catch (e) {
+      job.to = history.length - undone;
       job.state = 'failed';
       job.error = mine.stop.signal.aborted ? `STOPPED AFTER STEP ${job.at}. KEEP THE STEPS THAT ARE DONE, OR DISCARD THEM.` : `STEP ${job.at + 1} DID NOT WORK: ${say(e)} KEEP THE STEPS THAT ARE DONE, OR DISCARD THEM.`;
     } finally { mine.stop = null; $('ask-stop').hidden = true; }
@@ -21496,7 +21561,8 @@ export async function mount(root, backend) {
     $('ask-out').textContent = 'DISCARDED.';
   }
   $('ask-rrun').onclick = runRecipe;
-  $('ask-rkeep').onclick = () => { const n = asking?.recipe?.name ?? ''; closeAsk(); toast(`${n.toUpperCase()} KEPT`); };
+  function keepRecipe() { const n = recipeJob?.name ?? ''; closeAsk(); toast(`${n.toUpperCase()} KEPT`); }
+  $('ask-rkeep').onclick = keepRecipe;
   $('ask-rdiscard').onclick = discardRecipe;
   async function submitAsk() {
     const text = $('ask-input').value.trim();
@@ -21512,7 +21578,7 @@ export async function mount(root, backend) {
     try {
       const r = await ask(text, { signal: asking.stop.signal });
       if (asking !== mine) return;
-      if (r.recipe) { showRecipe({ ...r.recipe, state: 'ready', from: 0, at: -1 }); return; }
+      if (r.recipe) { showRecipe({ ...r.recipe, state: 'ready', from: 0, at: -1 }); tab('history'); return; }
       if (!r.tool) { $('ask-out').textContent = r.text.toUpperCase(); return; }
       closeAsk();
       toast(`${toolInfo(r.tool)?.label ?? r.tool.toUpperCase()} FROM “${text.toUpperCase()}” · ADJUST, THEN ⏎ TO KEEP`);
@@ -21591,7 +21657,9 @@ export async function mount(root, backend) {
   const mcpKnown = () => ({ bodies: current.map(b => b.id), curves: curveList.map(c => c.id) });
   const EXPORT_EXT = { stp: 'step', igs: 'iges' };
   /** MCP export: the file's bytes for the server to write (base64), or on the desktop a STEP or IGES file written here. */
-  async function mcpExport(args = {}) {
+  async function mcpExport(args = {}) { return mcpResult(await exportOut(args)); }
+  /** Bodies as a file: { format, bodies, base64 } for the caller to write, or { saved } where the desktop wrote the path. */
+  async function exportOut(args = {}) {
     const ext = String(args.path ?? '').split('.').pop().toLowerCase();
     const format = EXPORT_EXT[args.format ?? ext] ?? String(args.format ?? ext).toLowerCase();
     if (!EXPORT_FORMATS.includes(format)) throw new Error(`format must be one of ${EXPORT_FORMATS.join(', ')}; "${format}" is not`);
@@ -21600,18 +21668,18 @@ export async function mount(root, backend) {
     if (!ids.length) throw new Error('there is nothing to export');
     const b64 = data => { const u = typeof data === 'string' ? new TextEncoder().encode(data) : data; let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(t); };
     if (format === 'step' || format === 'iges') {
-      if (backend.exportData) return mcpResult({ format, bodies: ids, base64: b64(backend.exportData(ids, format)) });
+      if (backend.exportData) return ({ format, bodies: ids, base64: b64(backend.exportData(ids, format)) });
       if (!backend.exportPath) throw new Error(`${format} export is not in this build`);
       if (ids.length !== 1) throw new Error(`the desktop app writes one body for each ${format} file: give one body`);
       await backend.exportPath(ids[0], args.path);
-      return mcpResult({ format, bodies: ids, saved: args.path });
+      return ({ format, bodies: ids, saved: args.path });
     }
     const made = await backend.meshBodies(ids, {});
     const look = id => { const m = materials.get(materialOf.get(id)); return m ? { color: m.color, roughness: m.roughness, metalness: m.metalness, opacity: m.opacity, mat: m } : {}; };
     const meshes = made.map(m => ({ name: label(m.id), ...look(m.id), sheet: !!current.find(b => b.id === m.id)?.sheet, positions: m.positions, indices: m.indices }));
     if (format === 'glb') await Promise.all(meshes.map(m => loadScanBytes(m.mat?.scan)));
     const data = { obj: toObj, stl: toStl, glb: toGlb, '3mf': to3mf }[format](meshes);
-    return mcpResult({ format, bodies: ids, triangles: meshes.reduce((n, m) => n + m.indices.length / 3, 0), base64: b64(data) });
+    return ({ format, bodies: ids, triangles: meshes.reduce((n, m) => n + m.indices.length / 3, 0), base64: b64(data) });
   }
   /** MCP import: the file the server read (name and base64 bytes), or on the desktop the path itself. */
   async function mcpImport(args = {}, before) {

@@ -154,7 +154,7 @@ unless stated.
   fields start with the values of its last use in this session. Off, each command starts with its
   defaults, as in Plasticity. A command an AI or the MCP server starts always uses the values of the call.
 - **Command palette.** Type what you want to do ("round corner" finds Fillet). With nothing typed,
-  the last six commands come first, below RECENT. Names and keys match first, as before.
+  the favourites come first, then the last six commands (RECENT). Names and keys match first, as before.
 - **Selection name.** The Classic context strip and the Focus dock show what is selected ("2 edges").
 - **Align and Distribute** for two or more bodies: context strip, Focus dock and palette. Each
   axis has low side, middle, high side and equal gaps. One step in History.
@@ -166,8 +166,9 @@ unless stated.
   it as it is. The same command from the AI changes only the values the AI gives. A different
   command keeps the one that waits first.
 - **AI job as one recipe.** For a job of two or more steps the AI proposes a list of registered
-  commands. The Ask box shows the list with Run, then Keep or Discard. Each step is an `AI · …`
-  step in History; Discard undoes all of them. Stop ends the job after the current step.
+  commands. The Ask box and History show the list as one group with Run, then Keep or Discard.
+  Each step is an `AI · …` step in History; Discard undoes all of them. The Ask box can also
+  organize (group, rename, hide, lock) and export a file, alone or as steps of a job. Stop ends the job after the current step.
 - **Export turntable video** (palette). The view makes one full turn in 8 s and the app saves a
   WebM file. Escape or a click in the viewport stops it with no file.
 

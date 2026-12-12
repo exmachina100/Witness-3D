@@ -27,3 +27,11 @@ test('a step is shown as its label and values', () => {
     assert.equal(stepLine({ tool: 'box', args: { width: 40, height: 5 } }), 'CORNER BOX · WIDTH 40 · HEIGHT 5');
     assert.equal(stepLine({ tool: 'move', args: { body: '$1', offset: [0, 0, 10] } }), 'MOVE · BODY $1 · OFFSET [0, 0, 10]');
 });
+
+test('organize and export are steps when the caller names them', () => {
+    const steps = [{ tool: 'box' }, { tool: 'organize', args: { action: 'group', bodies: ['$1'] } }, { tool: 'export', args: { format: 'step', bodies: ['$1'] } }];
+    assert.throws(() => readRecipe({ steps }), /there is no tool "organize"/);
+    assert.equal(readRecipe({ steps }, ['organize', 'export']).steps.length, 3);
+    assert.throws(() => readRecipe({ steps: [{ tool: 'export', args: { bodies: ['$3'] } }, { tool: 'box' }] }, ['export']), /"\$3" must name a step before this one/);
+    assert.equal(stepLine({ tool: 'export', args: { format: 'step' } }), 'EXPORT · FORMAT STEP');
+});
