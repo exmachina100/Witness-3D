@@ -30,6 +30,8 @@ export const DECODE_HDR_GLSL = `vec3 decodeHdr(vec3 e) { vec3 x = min(pow(e, vec
 
 export class WebGPURendered {
     constructor() {
+        // How much of the screen-space reflection is laid over the lit colour (1 = all of it).
+        this.reflectStrength = 1;
         this.state = 'none';
         this.reason = '';
         this.canvas = null;
@@ -53,11 +55,12 @@ export class WebGPURendered {
         if (blocker) { this.fail(blocker); return false; }
         this.state = 'loading';
         try {
-            const [GPU, TSL, { ssgi }, { fxaa }] = await Promise.all([
+            const [GPU, TSL, { ssgi }, { fxaa }, { ssr }] = await Promise.all([
                 import('three/webgpu'), import('three/tsl'),
                 import('three/addons/tsl/display/SSGINode.js'), import('three/addons/tsl/display/FXAANode.js'),
+                import('three/addons/tsl/display/SSRNode.js'),
             ]);
-            this.GPU = GPU; this.TSL = TSL; this.ssgi = ssgi; this.fxaa = fxaa;
+            this.GPU = GPU; this.TSL = TSL; this.ssgi = ssgi; this.fxaa = fxaa; this.ssr = ssr;
             this.canvas = document.createElement('canvas');
             const r = new GPU.WebGPURenderer({ canvas: this.canvas, antialias: false, alpha: false });
             await r.init();
@@ -87,23 +90,29 @@ export class WebGPURendered {
     /** The post-processing chain for `camera` (made again when the camera object changes). */
     build(camera) {
         const { GPU, TSL } = this;
-        const { pass, mrt, output, normalView, diffuseColor, add, vec3, vec4, pow, max, packNormalToRGB, unpackRGBToNormal, sample } = TSL;
+        const { pass, mrt, output, normalView, diffuseColor, metalness, roughness, add, vec2, vec3, vec4, pow, max, mix, packNormalToRGB, unpackRGBToNormal, sample } = TSL;
         this.pipeline?.dispose?.();
         const pipeline = new GPU.RenderPipeline(this.renderer);
         const scenePass = pass(this.scene, camera);
-        scenePass.setMRT(mrt({ output, diffuseColor, normal: packNormalToRGB(normalView) }));
+        scenePass.setMRT(mrt({ output, diffuseColor, normal: packNormalToRGB(normalView), metalRough: vec2(metalness, roughness) }));
         const color = scenePass.getTextureNode('output');
         const diffuse = scenePass.getTextureNode('diffuseColor');
         const depth = scenePass.getTextureNode('depth');
         const normals = scenePass.getTextureNode('normal');
         scenePass.getTexture('diffuseColor').type = THREE.UnsignedByteType;
         scenePass.getTexture('normal').type = THREE.UnsignedByteType;
+        const metalRough = scenePass.getTextureNode('metalRough');
+        scenePass.getTexture('metalRough').type = THREE.UnsignedByteType;
         const normal = sample(uv => unpackRGBToNormal(normals.sample(uv)));
         const gi = this.ssgi(color, depth, normal, camera);
         // No temporal filter here (it drew black on our test GPU), so the 'medium, without temporal' preset.
         gi.sliceCount.value = 3;
         gi.stepCount.value = 8;
-        const lit = vec4(add(color.rgb.mul(gi.getAONode().r), diffuse.rgb.mul(gi.getGINode().rgb)), color.a);
+        const lit0 = add(color.rgb.mul(gi.getAONode().r), diffuse.rgb.mul(gi.getGINode().rgb));
+        // Reflections of the solids in glossy and metal faces, as SSRPass gives WebGL Rendered.
+        // Rough faces blur theirs; matte ones (roughness near 1) show next to none.
+        const refl = this.ssr ? this.ssr(color, depth, normal, { metalnessNode: metalRough.r, roughnessNode: metalRough.g, reflectNonMetals: true, camera }) : null;
+        const lit = refl ? vec4(mix(lit0, refl.rgb, refl.a.mul(this.reflectStrength)), color.a) : vec4(lit0, color.a);
         // Linear colour encoded for the 8-bit hand-over (encodeHdr), then smooth edges: FXAA wants
         // colours spaced like screen colours, which the encoding gives.
         const c = max(lit.rgb, vec3(0));
@@ -111,6 +120,7 @@ export class WebGPURendered {
         pipeline.outputNode = this.fxaa(vec4(pow(c.div(c.add(1)), vec3(1 / HDR_GAMMA)), 1));
         this.pipeline = pipeline;
         this.gi = gi;
+        this.reflection = refl;
         this.camera = camera;
     }
 
