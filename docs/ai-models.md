@@ -43,3 +43,11 @@ For a job that needs two or more steps, the model calls `recipe` with a list of 
 one registered tool with its arguments; a later step names a body that step n made as `"$n"`. The
 app checks each step, shows the list, and runs it only when you select Run. Then select Keep, or
 Discard to undo all the steps. The model cannot send code. The limit is 12 steps.
+History shows the job as one group: its name with Run, Keep and Discard, then its steps.
+
+## Organize and export
+
+The Ask box can group, rename, hide, show and lock bodies and curves (`organize`), and give you a
+file of bodies (`export`: STEP, IGES, STL, OBJ, 3MF, GLB). Each action is one `AI · …` step in
+History. For two or more actions in one request ("group the screws, hide the cover, export the
+base as STEP") the model sends them as one job.
